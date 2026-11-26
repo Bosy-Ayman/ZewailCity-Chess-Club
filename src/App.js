@@ -16,9 +16,11 @@ import NotFound from "./pages/NotFound.jsx";
 import MultimediaForm from './pages/MultimediaForm'; 
 import HRForm from './pages/HRForm';
 import OCMemberForm from './pages/OCMemberForm';
+import OCHeadForm from './pages/OCHeadForm';
 import TrainerForm from './pages/TrainerForm';
 import TraineeForm from './pages/TraineeForm';
 import PRForm from './pages/PRForm';
+import SoftwareDevForm from './pages/SoftwareDevForm';
 import Admin from './pages/Admin';
 import History from './pages/History';
 import PrivacyPolicy from './pages/PrivacyPolicy';
@@ -57,8 +59,12 @@ function App() {
         <Route path="/apply/hr" element={<HRForm />} />
         <Route path="/apply/pr" element={<PRForm />} />
         <Route path="/apply/oc-member" element={<OCMemberForm />} />
+        <Route path="/apply/oc-head" element={<OCHeadForm />} />
         <Route path="/apply/trainer" element={<TrainerForm />} />
         <Route path="/apply/trainee" element={<TraineeForm />} />
+        <Route path="/apply/software-development" element={<SoftwareDevForm />} />
+        <Route path="/apply/software-dev" element={<SoftwareDevForm />} />
+        <Route path="/apply/dev" element={<SoftwareDevForm />} />
         <Route path="/applicationtable" element={<Navigate to="/admin?tab=applications" replace />} />
         <Route path="/createtournament" element={<Navigate to="/admin?tab=add-tournament" replace />} />
         <Route path="/createchampionship" element={<Navigate to="/admin?tab=add-tournament" replace />} />

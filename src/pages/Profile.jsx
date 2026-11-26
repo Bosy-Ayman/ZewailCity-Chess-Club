@@ -16,7 +16,6 @@ import {
   ExternalLink, 
   Camera, 
   Settings, 
-  Mail, 
   Phone, 
   BookOpen, 
   Crown, 
@@ -1306,20 +1305,6 @@ const deriveAuthorityRoleFromClubRoles = (roles) => {
 
                 {/* Metadata Pills Strip */}
                 <div className="hero-meta-strip">
-                  <div className="hero-meta-item copyable" onClick={() => handleCopy(profile.email, 'email')} title="Click to copy email">
-                    <Mail size={14} className="meta-icon" />
-                    <span>{profile.email}</span>
-                    {copiedField === 'email' ? <Check size={13} className="copy-check" /> : <Copy size={13} className="copy-icon" />}
-                  </div>
-
-                  {profile.idNumber && (
-                    <div className="hero-meta-item copyable" onClick={() => handleCopy(profile.idNumber, 'id')} title="Click to copy Student ID">
-                      <Hash size={14} className="meta-icon" />
-                      <span>ID: {profile.idNumber}</span>
-                      {copiedField === 'id' ? <Check size={13} className="copy-check" /> : <Copy size={13} className="copy-icon" />}
-                    </div>
-                  )}
-
                   {profile.major && (
                     <div className="hero-meta-item">
                       <BookOpen size={14} className="meta-icon" />
@@ -1822,21 +1807,6 @@ const deriveAuthorityRoleFromClubRoles = (roles) => {
                   <div className="detail-item">
                     <span className="detail-label"><User size={14} /> Full Name</span>
                     <span className="detail-val">{profile?.name || "Not specified"}</span>
-                  </div>
-                  <div className="detail-item">
-                    <span className="detail-label"><Mail size={14} /> Email Address</span>
-                    <span className="detail-val copyable" onClick={() => handleCopy(profile?.email, 'ov-email')}>
-                      {profile?.email}
-                      {copiedField === 'ov-email' ? <Check size={12} className="copy-check" /> : <Copy size={12} className="copy-icon" />}
-                    </span>
-                  </div>
-                  <div className="detail-item">
-                    <span className="detail-label"><Hash size={14} /> Student ID</span>
-                    <span className="detail-val">{profile?.idNumber || "N/A"}</span>
-                  </div>
-                  <div className="detail-item">
-                    <span className="detail-label"><BookOpen size={14} /> Academic Major</span>
-                    <span className="detail-val">{profile?.major || "General Academic"}</span>
                   </div>
                   <div className="detail-item">
                     <span className="detail-label"><Calendar size={14} /> Batch / Year</span>

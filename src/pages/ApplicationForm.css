@@ -116,6 +116,38 @@
     font-weight: bold;
 }
 
+.trainee-checkbox-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 10px;
+    margin: 8px 0 18px;
+}
+
+.trainee-checkbox-option {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    margin: 0 !important;
+    padding: 10px 12px;
+    border: 1px solid #4a453d;
+    border-radius: 8px;
+    background: #36332b;
+    cursor: pointer;
+}
+
+.trainee-checkbox-option input[type="checkbox"] {
+    width: 16px;
+    height: 16px;
+    accent-color: #f3c144;
+    cursor: pointer;
+}
+
+.trainee-checkbox-option:has(input:checked) {
+    border-color: #f3c144;
+    background: rgba(243, 193, 68, 0.12);
+    color: #f3e8cc;
+}
+
 /* --- Submit Button --- */
 .submit-btn {
     display: block;
@@ -138,6 +170,10 @@
 
 /* --- Mobile Responsiveness --- */
 @media (max-width: 600px) {
+    .trainee-checkbox-grid {
+        grid-template-columns: 1fr;
+    }
+
     .form-container {
         padding: 1.5rem 1rem 3rem;
     }

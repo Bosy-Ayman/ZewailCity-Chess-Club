@@ -14,7 +14,7 @@ const MultimediaForm = () => {
             </p>
 
             <label htmlFor="multimedia-area">Which area are you most interested in?*</label>
-            <select id="multimedia-area" required>
+            <select id="multimedia-area" name="multimedia-area" required>
                 <option value="">-- Select an area --</option>
                 <option value="graphic-design">Graphic Design (Posters, Graphics)</option>
                 <option value="video-editing">Video Editing (Trailers, Event Highlights)</option>
@@ -38,7 +38,7 @@ const MultimediaForm = () => {
   return (
     <ApplicationForm
       title={roleTitle}
-      department="Multimedia & Media"
+      department="Multimedia & Design"
       roleDescription={roleDesc}
       roleSpecificContent={roleSpecificContent}
     />
