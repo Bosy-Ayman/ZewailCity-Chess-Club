@@ -56,6 +56,13 @@ const handleSubmit = async (e) => {
   setError(null);
   setSuccess(false);
 
+  const traineeConceptGroup = e.target.querySelector(".trainee-checkbox-grid");
+  if (traineeConceptGroup && !traineeConceptGroup.querySelector("input[type='checkbox']:checked")) {
+    setError("Please select at least one chess concept, or select 'None of these yet'.");
+    setIsLoading(false);
+    return;
+  }
+
   // Validate that profile details exist
   if (!profile.name || !profile.idNumber || !profile.phone || !profile.major) {
     setError("Please complete all basic information fields. Toggle 'Verify / Edit Profile Fields' to enter missing details.");
@@ -73,11 +80,16 @@ const handleSubmit = async (e) => {
     "role-choice", "roleTitle", "department"
   ]);
 
+  const collectedValues = new Map();
   for (const [key, value] of formData.entries()) {
     if (!basicKeys.has(key) && value !== undefined && String(value).trim() !== "") {
-      roleSpecificData[key] = value;
+      if (!collectedValues.has(key)) collectedValues.set(key, []);
+      collectedValues.get(key).push(String(value).trim());
     }
   }
+  collectedValues.forEach((values, key) => {
+    roleSpecificData[key] = values.length > 1 ? values.join(", ") : values[0];
+  });
 
   const payload = {
     name: profile.name,

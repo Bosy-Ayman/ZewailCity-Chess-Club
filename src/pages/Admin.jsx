@@ -4,9 +4,11 @@ import { Chessboard } from "react-chessboard";
 import { Chess } from "chess.js";
 import Header from "../components/Header";
 import Footer from "../components/Footer";
-import { Search, Users, Filter, Eye, Send, Mail, Bell, CheckCircle2, Sparkles, Camera, X } from "lucide-react";
+import { Search, Users, Send, Mail, Bell, CheckCircle2, Sparkles, X } from "lucide-react";
 import "./Admin.css";
 import { safeFetchJson, compressImage } from "../utils/api";
+import TrainingTracksGraph, { inferTraineeSkillAssessment } from "../components/TrainingTracksGraph";
+import { canViewTrainingAnalytics, getAccessibleAdminTabs } from "../utils/adminAccess";
 
 // API Base URL - works for both local and production
 const API_BASE = process.env.REACT_APP_API_URL || (process.env.NODE_ENV === "production" ? "" : "http://localhost:5000");
@@ -18,11 +20,24 @@ const ROLE_QUESTION_LABELS = {
   "swiss-avail": "Available to help organize the Swiss tournament (after 4:00 PM)?",
   "knockout-avail": "Available to help organize the Knockout tournament (throughout the day)?",
   "oc-member-desc": "Additional Description",
+  "oc-head-leadership-exp": "Tournament or event leadership experience",
+  "oc-head-rules-familiarity": "Familiarity with chess tournament rules and formats",
+  "head-swiss-avail": "Available for the Swiss tournament",
+  "head-knockout-avail": "Available for the knockout tournament",
+  "oc-head-desc": "Additional OC Head description",
 
   // ── PR Member ──────────────────────────────────────────────
   "pr-experience": "Previous experience in public relations, sponsorship, outreach, or student representation?",
   "pr-experience-details": "Describe your outreach / communication / marketing experience",
   "pr-partnerships": "How would you approach securing sponsorships or collaborating with other clubs?",
+  "multimedia-area": "Preferred multimedia area",
+  "multimedia-availability": "Available to cover campus events",
+
+  // ── Software Development ──────────────────────────────────
+  "dev-tech-stack": "Programming languages, frameworks, and technologies",
+  "dev-portfolio": "Portfolio, GitHub, or project links",
+  "dev-experience": "Previous full-stack or chess software experience",
+  "dev-contributions": "Proposed ZC Chess Club platform contributions",
 
   // ── HR Member ──────────────────────────────────────────────
   "hr-experience": "Previous experience related to this role (recruitment, record-keeping, event registration)?",
@@ -30,10 +45,20 @@ const ROLE_QUESTION_LABELS = {
 
   // ── Trainee ────────────────────────────────────────────────
   "trainee-skill-level": "Current chess skill level",
+  "trainee-chess-knowledge": "Current chess knowledge",
+  "trainee-concepts": "Chess concepts familiar with",
+  "trainee-playing-duration": "How long have they been playing chess?",
+  "trainee-frequency": "How frequently do they play chess?",
+  "trainee-tournament-experience": "Tournament participation",
+  "trainee-online-rating": "Online chess rating",
+  "trainee-self-level": "Self-described chess level",
   "trainee-goals": "Main goals for joining the ZC Chess Club",
+  "trainee-university-representation": "Interested in university tournament representation?",
+  "trainee-sessions": "Available training sessions per week",
 
   // ── Trainer ────────────────────────────────────────────────
   "chess-score": "Highest rating (chess.com / Lichess / FIDE)",
+  "chess-rating-platform": "Rating platform and time control",
   "trainer-previous-app": "Have you ever applied to this role before?",
   "trainer-availability": "Days/times available on campus for training sessions",
   "sunday-avail": "Sunday availability",
@@ -108,38 +133,6 @@ const getSelectedRoleKeysFromClubRoles = (clubRoles) => {
 const computeLegacyRoleFromKeys = (selectedKeys) => {
   const found = ROLE_PRIORITY.find(key => selectedKeys.includes(key));
   return found || 'member';
-};
-
-// Returns the list of admin tab IDs this role is actually allowed to view.
-// Used to validate the `?tab=` URL param so it can't be used to bypass RBAC.
-export const getAccessibleAdminTabs = (userRole) => {
-  const rawUserClubRoles = localStorage.getItem("userClubRoles");
-  let userClubRoles = [];
-  try { if (rawUserClubRoles) userClubRoles = JSON.parse(rawUserClubRoles); } catch (e) {}
-
-  const isExec = ['admin', 'president', 'vice_president'].includes(userRole);
-  const isHeadHR = userRole === 'hr' || (Array.isArray(userClubRoles) && userClubRoles.some(r => r.department === 'Human Resources' && (r.position === 'Head' || r.position === 'President' || r.position === 'Vice President')));
-  const isHeadOC = userRole === 'oc' || (Array.isArray(userClubRoles) && userClubRoles.some(r => r.department === 'Tournament Organizing Committee' && (r.position === 'Head' || r.position === 'President' || r.position === 'Vice President')));
-  const isHeadPR = userRole === 'pr' || (Array.isArray(userClubRoles) && userClubRoles.some(r => r.department === 'Public Relations' && (r.position === 'Head' || r.position === 'President' || r.position === 'Vice President')));
-  const isHeadMedia = userRole === 'media' || (Array.isArray(userClubRoles) && userClubRoles.some(r => r.department === 'Multimedia & Design' && (r.position === 'Head' || r.position === 'President' || r.position === 'Vice President')));
-  const isHeadTrainer = userRole === 'trainer' || (Array.isArray(userClubRoles) && userClubRoles.some(r => r.department === 'Training & Masterclasses' && (r.position === 'Head' || r.position === 'President' || r.position === 'Vice President')));
-
-  const isOCMember = userRole === 'member_oc' || (Array.isArray(userClubRoles) && userClubRoles.some(r => r.department === 'Tournament Organizing Committee'));
-  const isPRMember = userRole === 'member_pr' || (Array.isArray(userClubRoles) && userClubRoles.some(r => r.department === 'Public Relations'));
-
-  if (isExec) {
-    return ["add-tournament", "tournaments-list", "applications", "manage-users", "manage-puzzles", "broadcast", "inquiries", "tournament-feedback"];
-  }
-
-  const tabIds = [];
-  if (isHeadHR) tabIds.push("manage-users", "applications", "broadcast", "inquiries");
-  if (isHeadOC) tabIds.push("add-tournament", "tournaments-list", "manage-puzzles", "inquiries", "tournament-feedback");
-  else if (isOCMember) tabIds.push("add-tournament", "tournaments-list", "manage-puzzles", "tournament-feedback");
-  if (isHeadPR || isPRMember) tabIds.push("broadcast", "inquiries");
-  if (isHeadMedia) tabIds.push("broadcast", "inquiries");
-  if (isHeadTrainer) tabIds.push("manage-puzzles");
-
-  return Array.from(new Set(tabIds));
 };
 
 export default function AdminDashboard() {
@@ -266,6 +259,7 @@ export default function AdminDashboard() {
   // Modal state for applications
   const [modalOpen, setModalOpen] = useState(false);
   const [selectedApp, setSelectedApp] = useState(null);
+  const showApplicationAnalytics = false;
 
   // Form state for new tournament
   const [form, setForm] = useState({
@@ -396,7 +390,7 @@ export default function AdminDashboard() {
     let defaultTab = "add-tournament";
     if (userRole === "hr") defaultTab = "applications";
     else if (userRole === "pr" || userRole === "member_pr" || userRole === "media") defaultTab = "broadcast";
-    else if (userRole === "trainer") defaultTab = "manage-puzzles";
+    else if (userRole === "trainer") defaultTab = "training-tracks";
     if (!accessibleTabs.includes(defaultTab)) {
       defaultTab = accessibleTabs[0];
     }
@@ -442,6 +436,23 @@ export default function AdminDashboard() {
       fetchData();
     } catch (err) {
       setErrorMessage(err.message || "Failed to update status.");
+    }
+  };
+
+  const handleDeleteApplication = async (id) => {
+    if (!window.confirm("Are you sure you want to permanently delete this application record?")) return;
+    setErrorMessage("");
+    setSuccessMessage("");
+    try {
+      await safeFetchJson(`${API_BASE}/api/applications/${id}`, {
+        method: "DELETE"
+      });
+      setSuccessMessage("Application deleted successfully!");
+      setModalOpen(false);
+      setSelectedApp(null);
+      fetchData();
+    } catch (err) {
+      setErrorMessage(err.message || "Failed to delete application.");
     }
   };
 
@@ -511,48 +522,6 @@ export default function AdminDashboard() {
     } catch (err) {
       setErrorMessage(err.message || "Failed to update user roles.");
       fetchData();
-    }
-  };
-
-  // Direct Photo Upload for any registered user (Admin authority)
-  const handleUserPhotoUpload = async (targetUser, file) => {
-    if (!file) return;
-    if (file.size > 10 * 1024 * 1024) {
-      alert("Image must be smaller than 10MB");
-      return;
-    }
-    setErrorMessage("");
-    setSuccessMessage("");
-    try {
-      const compressedBase64 = await compressImage(file, 250, 250, 0.75);
-      
-      // Optimistic visual update
-      setUsers(prev => prev.map(u => {
-        if (u.email?.toLowerCase() === targetUser.email?.toLowerCase()) {
-          return { ...u, profileImage: compressedBase64 };
-        }
-        return u;
-      }));
-
-      await safeFetchJson(`${API_BASE}/api/profile/image`, {
-        method: "PUT",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          email: targetUser.email,
-          profileImage: compressedBase64
-        })
-      });
-
-      const currentEmail = localStorage.getItem("adminEmail") || localStorage.getItem("userEmail") || "";
-      if (targetUser.email?.toLowerCase() === currentEmail.toLowerCase()) {
-        localStorage.setItem("userAvatar", compressedBase64);
-        window.dispatchEvent(new Event("userAvatarUpdated"));
-      }
-
-      setSuccessMessage(`Profile image updated for ${targetUser.name || targetUser.email}!`);
-      setTimeout(() => setSuccessMessage(""), 4000);
-    } catch (err) {
-      setErrorMessage(err.message || "Failed to upload profile photo.");
     }
   };
 
@@ -1585,6 +1554,14 @@ const PrettyRoleData = ({ data }) => {
               desc: "Review player feedback from completed tournaments",
               roles: ['admin', 'president', 'vice_president', 'oc', 'member_oc'],
               badge: tournamentFeedback.length
+            },
+            {
+              id: "training-tracks",
+              label: "Club Data & Training Analytics",
+              icon: "🎓",
+              desc: "Player skill breakdown, cohort tracking, and syllabus roadmap",
+              roles: ['admin', 'president', 'vice_president', 'trainer', 'hr'],
+              badge: "Tracks"
             }
           ];
 
@@ -1612,6 +1589,7 @@ const PrettyRoleData = ({ data }) => {
             if (item.id === "tournaments-list" && (isHeadOC || isOCMember)) return true;
             if (item.id === "manage-puzzles" && (isHeadOC || isOCMember || isHeadTrainer)) return true;
             if (item.id === "tournament-feedback" && (isHeadOC || isOCMember)) return true;
+            if (item.id === "training-tracks" && canViewTrainingAnalytics(userRole, userClubRoles)) return true;
             return false;
           });
           const currentNavItem = accessibleNavItems.find(item => item.id === activeTab) || accessibleNavItems[0] || { id: activeTab, icon: "⚙️", label: "Admin Section" };
@@ -2548,10 +2526,253 @@ const PrettyRoleData = ({ data }) => {
             </div>
           )}
 
+          {/* Tab: Club Data & Training Analytics */}
+          {activeTab === "training-tracks" && canViewTrainingAnalytics(userRole) && (
+            <div style={{ marginTop: "12px" }}>
+              <TrainingTracksGraph />
+            </div>
+          )}
+
           {/* Tab 3: Applications */}
           {activeTab === "applications" && (
             <div className="table-card">
-              <h2>Received Member Applications</h2>
+              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: "12px", marginBottom: "16px" }}>
+                <div>
+                  <h2>Received Member Applications ({applications.length})</h2>
+                  <p style={{ color: "#caba91", margin: "4px 0 0" }}>
+                    Live recruitment database • Review applicant answers and manage candidacy decisions.
+                  </p>
+                </div>
+              </div>
+
+              {/* 📊 Real Form Analytics & Visual Graphs for Admin */}
+              {showApplicationAnalytics && applications.length > 0 && (() => {
+                // 1. Skill Levels parsed from Trainee form
+                const skillCounts = { new: 0, beginner: 0, intermediate: 0, advanced: 0 };
+                let totalTraineeSkills = 0;
+
+                // 2. Department Breakdown
+                const deptCounts = {};
+
+                // 3. Status Breakdown
+                const statusCounts = { Accepted: 0, Pending: 0, Rejected: 0 };
+
+                // 4. Majors Breakdown
+                const majorCounts = {};
+
+                // 5. Trainer Ratings
+                const trainerRatings = [];
+
+                applications.forEach(app => {
+                  // Department
+                  const dept = app.department || "Other";
+                  deptCounts[dept] = (deptCounts[dept] || 0) + 1;
+
+                  // Status
+                  const st = app.status || "Pending";
+                  statusCounts[st] = (statusCounts[st] || 0) + 1;
+
+                  // Major
+                  const major = app.major || "General / Undecided";
+                  majorCounts[major] = (majorCounts[major] || 0) + 1;
+
+                  // Skill level from trainee-skill-level
+                  const d = app.roleSpecificData || {};
+                  const inner = (d && typeof d === "object" && d.roleSpecificData) ? d.roleSpecificData : d;
+                  const title = (app.roleTitle || "").toLowerCase();
+                  const isTrainee = title.includes("trainee") || dept.toLowerCase().includes("trainee");
+                  if (isTrainee) {
+                    const assessedSkill = inferTraineeSkillAssessment({
+                      roleSpecificData: inner
+                    });
+                    if (assessedSkill) {
+                      skillCounts[assessedSkill] += 1;
+                      totalTraineeSkills += 1;
+                    }
+                  }
+
+                  // Trainer Rating from chess-score
+                  if (inner?.["chess-score"]) {
+                    const ratingNum = Number(inner["chess-score"]);
+                    if (!isNaN(ratingNum) && ratingNum > 0) trainerRatings.push(ratingNum);
+                  }
+                });
+
+                // Accepted/changed applicants can remain only in All Registered Users.
+                // Merge them into the trainee skill pool once, by email, and avoid
+                // double-counting people who still have an application record.
+                const applicationEmails = new Set(
+                  applications
+                    .filter(app => {
+                      const title = (app.roleTitle || "").toLowerCase();
+                      const deptName = (app.department || "").toLowerCase();
+                      return title.includes("trainee") || deptName.includes("trainee");
+                    })
+                    .map(app => (app.email || "").toLowerCase())
+                    .filter(Boolean)
+                );
+
+                users.forEach(user => {
+                  const email = (user.email || "").toLowerCase();
+                  if (!email || applicationEmails.has(email)) return;
+
+                  const clubRoles = Array.isArray(user.clubRoles) ? user.clubRoles : [];
+                  const isTrainee = (user.role || "").toLowerCase() === "trainee" ||
+                    clubRoles.some(role =>
+                      (role.department || "").toLowerCase().includes("trainee")
+                    );
+                  if (!isTrainee) return;
+
+                  const rating = Math.max(
+                    Number(user.fideRating) || 0,
+                    Number(user.chessComRating) || 0,
+                    Number(user.lichessRating) || 0
+                  );
+                  if (rating >= 1600) skillCounts.advanced += 1;
+                  else if (rating >= 1200) skillCounts.intermediate += 1;
+                  else if (rating >= 800) skillCounts.beginner += 1;
+                  else skillCounts.new += 1;
+                  totalTraineeSkills += 1;
+                });
+
+                const sortedDepts = Object.entries(deptCounts).sort((a, b) => b[1] - a[1]);
+                const sortedMajors = Object.entries(majorCounts).sort((a, b) => b[1] - a[1]).slice(0, 6);
+                const avgTrainerRating = trainerRatings.length > 0
+                  ? Math.round(trainerRatings.reduce((a, b) => a + b, 0) / trainerRatings.length)
+                  : 0;
+
+                return (
+                  <div className="feedback-analytics-grid" style={{ marginBottom: "28px" }}>
+                    {/* Graph 1: Trainee Chess Skill Distribution */}
+                    <div className="feedback-analytics-card">
+                      <h3 className="analytics-card-title">
+                        🎯 Trainee Skill Distribution ({totalTraineeSkills} Form Responses)
+                      </h3>
+                      <div className="analytics-bars-container">
+                        {[
+                          { key: "beginner", label: "♟️ Beginner", count: skillCounts.beginner, color: "green" },
+                          { key: "new", label: "🌱 Brand New", count: skillCounts.new, color: "blue" },
+                          { key: "intermediate", label: "♞ Intermediate", count: skillCounts.intermediate, color: "amber" },
+                          { key: "advanced", label: "👑 Advanced", count: skillCounts.advanced, color: "purple" }
+                        ].map(({ key, label, count, color }) => {
+                          const pct = totalTraineeSkills > 0 ? (count / totalTraineeSkills) * 100 : 0;
+                          return (
+                            <div key={key} className="analytics-bar-row">
+                              <span className="analytics-bar-label">{label}</span>
+                              <div className="analytics-bar-track">
+                                <div
+                                  className={`analytics-bar-fill ${color}`}
+                                  style={{ width: `${pct}%` }}
+                                />
+                              </div>
+                              <span className="analytics-bar-val">{count} ({pct.toFixed(0)}%)</span>
+                            </div>
+                          );
+                        })}
+                      </div>
+                      <div style={{ marginTop: "12px", padding: "8px 10px", background: "rgba(243, 193, 68, 0.08)", borderLeft: "3px solid #f3c144", borderRadius: "4px", fontSize: "0.76rem", color: "#e2d9c8", lineHeight: "1.4" }}>
+                        <strong>Curriculum Advisory for Trainers:</strong> {skillCounts.beginner} Beginners &amp; {skillCounts.new} Novices form {totalTraineeSkills > 0 ? Math.round(((skillCounts.beginner + skillCounts.new) / totalTraineeSkills) * 100) : 0}% of all applicants. Recommend establishing 2 Beginner groups and 1 Foundations cohort.
+                      </div>
+                    </div>
+
+                    {/* Graph 2: Applications by Department */}
+                    <div className="feedback-analytics-card">
+                      <h3 className="analytics-card-title">
+                        👥 Applications by Department ({applications.length} Total)
+                      </h3>
+                      <div className="analytics-bars-container">
+                        {sortedDepts.map(([deptName, count]) => {
+                          const pct = applications.length > 0 ? (count / applications.length) * 100 : 0;
+                          return (
+                            <div key={deptName} className="analytics-bar-row">
+                              <span className="analytics-bar-label truncate" title={deptName}>{deptName}</span>
+                              <div className="analytics-bar-track">
+                                <div
+                                  className="analytics-bar-fill gold"
+                                  style={{ width: `${pct}%` }}
+                                />
+                              </div>
+                              <span className="analytics-bar-val">{count} ({pct.toFixed(0)}%)</span>
+                            </div>
+                          );
+                        })}
+                      </div>
+                    </div>
+
+                    {/* Graph 3: Candidacy & Review Decisions */}
+                    <div className="feedback-analytics-card">
+                      <h3 className="analytics-card-title">📋 Review Status Breakdown</h3>
+                      <div className="analytics-bars-container">
+                        {[
+                          { key: "Accepted", label: "🎉 Accepted", count: statusCounts.Accepted, color: "green" },
+                          { key: "Pending", label: "⏳ Pending", count: statusCounts.Pending, color: "amber" },
+                          { key: "Rejected", label: "❌ Rejected", count: statusCounts.Rejected, color: "red" }
+                        ].map(({ key, label, count, color }) => {
+                          const pct = applications.length > 0 ? (count / applications.length) * 100 : 0;
+                          return (
+                            <div key={key} className="analytics-bar-row">
+                              <span className="analytics-bar-label">{label}</span>
+                              <div className="analytics-bar-track">
+                                <div
+                                  className={`analytics-bar-fill ${color}`}
+                                  style={{ width: `${pct}%` }}
+                                />
+                              </div>
+                              <span className="analytics-bar-val">{count} ({pct.toFixed(0)}%)</span>
+                            </div>
+                          );
+                        })}
+                      </div>
+                    </div>
+
+                    {/* Graph 4: Academic Majors */}
+                    <div className="feedback-analytics-card">
+                      <h3 className="analytics-card-title">🎓 Top Applicant Majors</h3>
+                      <div className="analytics-bars-container">
+                        {sortedMajors.map(([majorName, count]) => {
+                          const pct = applications.length > 0 ? (count / applications.length) * 100 : 0;
+                          return (
+                            <div key={majorName} className="analytics-bar-row">
+                              <span className="analytics-bar-label truncate" title={majorName}>{majorName}</span>
+                              <div className="analytics-bar-track">
+                                <div
+                                  className="analytics-bar-fill purple"
+                                  style={{ width: `${pct}%` }}
+                                />
+                              </div>
+                              <span className="analytics-bar-val">{count} ({pct.toFixed(0)}%)</span>
+                            </div>
+                          );
+                        })}
+                      </div>
+                    </div>
+
+                    {/* Graph 5 (Trainer Capacity & Rating): only if trainer ratings submitted */}
+                    {trainerRatings.length > 0 && (
+                      <div className="feedback-analytics-card">
+                        <h3 className="analytics-card-title">🧠 Trainer Coaching Capacity</h3>
+                        <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "10px", margin: "10px 0" }}>
+                          <div style={{ background: "rgba(0,0,0,0.3)", padding: "10px", borderRadius: "8px", textAlign: "center" }}>
+                            <div style={{ fontSize: "1.2rem", fontWeight: "800", color: "#f3c144" }}>{avgTrainerRating}</div>
+                            <div style={{ fontSize: "0.75rem", color: "#a89f91" }}>Avg Trainer Rating</div>
+                          </div>
+                          <div style={{ background: "rgba(0,0,0,0.3)", padding: "10px", borderRadius: "8px", textAlign: "center" }}>
+                            <div style={{ fontSize: "1.2rem", fontWeight: "800", color: "#22c55e" }}>
+                              {Math.round(totalTraineeSkills / Math.max(1, trainerRatings.length))} : 1
+                            </div>
+                            <div style={{ fontSize: "0.75rem", color: "#a89f91" }}>Trainee / Coach Ratio</div>
+                          </div>
+                        </div>
+                        <div style={{ fontSize: "0.78rem", color: "#caba91", lineHeight: "1.5" }}>
+                          <div>• Peak Coach Elo: <strong>{Math.max(...trainerRatings)}</strong></div>
+                          <div>• Total Trainer Candidates: <strong>{trainerRatings.length}</strong></div>
+                        </div>
+                      </div>
+                    )}
+                  </div>
+                );
+              })()}
+
               {applications.length === 0 ? (
                 <p className="empty-message">No applications submitted yet.</p>
               ) : (
@@ -2561,68 +2782,137 @@ const PrettyRoleData = ({ data }) => {
                       <thead>
                         <tr>
                           <th>Applicant</th>
-                          <th>Email</th>
-                          <th>ID</th>
-                          <th>Major & Batch</th>
-                          <th>Department</th>
-                          <th>Applied Role</th>
-                          <th>Status</th>
-                          <th>Details</th>
+                          <th>Role &amp; Department</th>
+                          <th style={{ textAlign: "center" }}>Status</th>
+                          <th style={{ textAlign: "center" }}>Action</th>
                         </tr>
                       </thead>
                       <tbody>
-                        {applications.map((app) => (
-                          <tr key={app._id}>
-                            <td className="strong">{app.name}</td>
-                            <td>{app.email}</td>
-                            <td>{app.idNumber}</td>
-                            <td>{app.major} (Batch {app.batch})</td>
-                            <td>{app.department}</td>
-                            <td className="strong">{app.roleTitle}</td>
-                            <td>
-                              <span className={`status-badge ${(app.status || 'Pending').toLowerCase()}`}>
-                                {app.status || 'Pending'}
-                              </span>
-                            </td>
-                            <td>
-                              <button className="view-btn" onClick={() => {
-                                setSelectedApp(app);
-                                setModalOpen(true);
-                              }}>
-                                View Answers
-                              </button>
-                            </td>
-                          </tr>
-                        ))}
+                        {applications.map((app) => {
+                          const applicantUser = users.find(u =>
+                            u.email && app.email &&
+                            u.email.toLowerCase() === app.email.toLowerCase()
+                          );
+                          const initials = (app.name || "?")
+                            .split(" ")
+                            .map(word => word[0])
+                            .join("")
+                            .slice(0, 2)
+                            .toUpperCase();
+
+                          return (
+                            <tr key={app._id}>
+                              <td>
+                                <div className="admin-user-cell">
+                                  {applicantUser?.profileImage ? (
+                                    <div className="admin-user-avatar-wrap">
+                                      <img
+                                        src={applicantUser.profileImage}
+                                        alt={app.name}
+                                        className="admin-user-avatar-img"
+                                      />
+                                    </div>
+                                  ) : (
+                                    <div className="admin-user-avatar-wrap">
+                                      <span className="admin-user-avatar-initials">{initials}</span>
+                                    </div>
+                                  )}
+                                  <div className="admin-user-info-col">
+                                    {applicantUser ? (
+                                      <button
+                                        type="button"
+                                        className="admin-user-name-link"
+                                        onClick={() => navigate(`/profile?email=${encodeURIComponent(app.email)}`)}
+                                        title="Open Applicant Profile"
+                                      >
+                                        {app.name}
+                                      </button>
+                                    ) : (
+                                      <strong style={{ color: "#ffffff", fontSize: "0.92rem" }}>{app.name}</strong>
+                                    )}
+                                    <span className="admin-user-email-sub">{app.email}</span>
+                                  </div>
+                                </div>
+                              </td>
+                              <td>
+                                <div className="strong" style={{ color: "#f3c144", fontSize: "0.9rem" }}>{app.roleTitle}</div>
+                                <div style={{ fontSize: "0.76rem", color: "#8e8677", marginTop: "2px" }}>{app.department}</div>
+                              </td>
+                              <td style={{ textAlign: "center" }}>
+                                <span className={`status-badge ${(app.status || 'Pending').toLowerCase()}`}>
+                                  {app.status || 'Pending'}
+                                </span>
+                              </td>
+                              <td style={{ textAlign: "center" }}>
+                                <button className="view-btn" onClick={() => {
+                                  setSelectedApp(app);
+                                  setModalOpen(true);
+                                }}>
+                                  View Answers
+                                </button>
+                              </td>
+                            </tr>
+                          );
+                        })}
                       </tbody>
                     </table>
                   </div>
 
                   {/* Mobile Applications Cards View */}
                   <div className="tournaments-mobile-cards">
-                    {applications.map((app) => (
-                      <div key={app._id} className="mobile-tournament-card" style={{ padding: "16px" }}>
-                        <div className="mobile-card-header">
-                          <h3 className="mobile-card-title">{app.name}</h3>
-                          <span className={`status-badge ${(app.status || 'Pending').toLowerCase()}`}>{app.status || 'Pending'}</span>
+                    {applications.map((app) => {
+                      const applicantUser = users.find(u =>
+                        u.email && app.email &&
+                        u.email.toLowerCase() === app.email.toLowerCase()
+                      );
+                      const initials = (app.name || "?")
+                        .split(" ")
+                        .map(word => word[0])
+                        .join("")
+                        .slice(0, 2)
+                        .toUpperCase();
+
+                      return (
+                        <div key={app._id} className="mobile-tournament-card" style={{ padding: "16px" }}>
+                          <div className="mobile-card-header">
+                            <div className="admin-user-cell" style={{ flex: 1 }}>
+                              {applicantUser?.profileImage ? (
+                                <div className="admin-user-avatar-wrap mobile">
+                                  <img
+                                    src={applicantUser.profileImage}
+                                    alt={app.name}
+                                    className="admin-user-avatar-img"
+                                  />
+                                </div>
+                              ) : (
+                                <div className="admin-user-avatar-wrap mobile">
+                                  <span className="admin-user-avatar-initials">{initials}</span>
+                                </div>
+                              )}
+                              <div className="admin-user-info-col">
+                                <h3 className="mobile-card-title" style={{ margin: 0 }}>{app.name}</h3>
+                                <span className="admin-user-email-sub">{app.email}</span>
+                              </div>
+                            </div>
+                            <span className={`status-badge ${(app.status || 'Pending').toLowerCase()}`}>{app.status || 'Pending'}</span>
+                          </div>
+                          <div style={{ fontSize: "0.85rem", color: "#bab19c", margin: "8px 0", lineHeight: "1.5" }}>
+                            <div>Role: <strong style={{ color: "#f3c144" }}>{app.roleTitle}</strong> ({app.department})</div>
+                            <div>Major: {app.major} (Batch {app.batch})</div>
+                          </div>
+                          <button
+                            className="view-btn mobile-full-btn"
+                            style={{ marginTop: "8px" }}
+                            onClick={() => {
+                              setSelectedApp(app);
+                              setModalOpen(true);
+                            }}
+                          >
+                            View Full Application ➔
+                          </button>
                         </div>
-                        <div style={{ fontSize: "0.85rem", color: "#bab19c", margin: "8px 0", lineHeight: "1.5" }}>
-                          <div>Role: <strong style={{ color: "#f3c144" }}>{app.roleTitle}</strong> ({app.department})</div>
-                          <div>Email: {app.email}</div>
-                          <div>Major: {app.major} (Batch {app.batch})</div>
-                        </div>
-                        <button 
-                          className="view-btn mobile-full-btn" 
-                          style={{ marginTop: "8px" }}
-                          onClick={() => {
-                            setSelectedApp(app);
-                            setModalOpen(true);
-                          }}
-                        >
-                          View Full Application ➔
-                        </button>
-                      </div>
-                    ))}
+                      );
+                    })}
                   </div>
                 </>
               )}
@@ -2676,28 +2966,33 @@ const PrettyRoleData = ({ data }) => {
                       )}
                     </div>
 
-                    <div className="admin-role-filter-wrap">
-                      <Filter size={15} className="admin-filter-icon" />
-                      <select
-                        value={userRoleFilter}
-                        onChange={(e) => setUserRoleFilter(e.target.value)}
-                        className="admin-role-filter-select"
-                      >
-                        <option value="all">All Roles ({users.length})</option>
-                        <option value="president">👑 Presidents ({users.filter(u => getEffectiveUserRole(u) === 'president').length})</option>
-                        <option value="vice_president">⭐ Vice Presidents ({users.filter(u => getEffectiveUserRole(u) === 'vice_president').length})</option>
-                        <option value="oc">⚡ Head of OC ({users.filter(u => getEffectiveUserRole(u) === 'oc').length})</option>
-                        <option value="member_oc">✨ Member of OC ({users.filter(u => getEffectiveUserRole(u) === 'member_oc').length})</option>
-                        <option value="hr">👥 Head of HR ({users.filter(u => getEffectiveUserRole(u) === 'hr').length})</option>
-                        <option value="member_hr">👥 Member of HR ({users.filter(u => getEffectiveUserRole(u) === 'member_hr').length})</option>
-                        <option value="pr">📢 Head of PR ({users.filter(u => getEffectiveUserRole(u) === 'pr').length})</option>
-                        <option value="member_pr">📢 Member of PR ({users.filter(u => getEffectiveUserRole(u) === 'member_pr').length})</option>
-                        <option value="media">🎨 Head of Multimedia ({users.filter(u => getEffectiveUserRole(u) === 'media').length})</option>
-                        <option value="member_media">🎨 Member of Multimedia ({users.filter(u => getEffectiveUserRole(u) === 'member_media').length})</option>
-                        <option value="trainer">🎓 Head of Training ({users.filter(u => getEffectiveUserRole(u) === 'trainer').length})</option>
-                        <option value="trainee">♟️ Trainees ({users.filter(u => getEffectiveUserRole(u) === 'trainee').length})</option>
-                        <option value="member">♟️ General Members ({users.filter(u => getEffectiveUserRole(u) === 'member').length})</option>
-                      </select>
+                    <div className="admin-role-chip-slider" aria-label="Filter users by role">
+                      {[
+                        ["all", "All Roles"],
+                        ["president", "👑 Presidents"],
+                        ["vice_president", "⭐ Vice Presidents"],
+                        ["oc", "⚡ OC Heads"],
+                        ["member_oc", "✨ OC Members"],
+                        ["hr", "👥 HR Heads"],
+                        ["member_hr", "HR Members"],
+                        ["pr", "📢 PR Heads"],
+                        ["member_pr", "PR Members"],
+                        ["media", "🎨 Media Heads"],
+                        ["member_media", "Media Members"],
+                        ["trainer", "🎓 Trainers"],
+                        ["trainee", "♟️ Trainees"],
+                        ["member", "♟️ Members"]
+                      ].map(([role, label]) => (
+                        <button
+                          key={role}
+                          type="button"
+                          className={`admin-role-chip ${userRoleFilter === role ? "active" : ""}`}
+                          onClick={() => setUserRoleFilter(role)}
+                        >
+                          {label}
+                          <span>{role === "all" ? users.length : users.filter(u => getEffectiveUserRole(u) === role).length}</span>
+                        </button>
+                      ))}
                     </div>
                   </div>
                 </div>
@@ -2718,172 +3013,59 @@ const PrettyRoleData = ({ data }) => {
                   </div>
                 ) : (
                   <>
-                    <div className="admin-table-container tournaments-desktop-table">
-                      <table className="admin-table users-table">
-                        <thead>
-                          <tr>
-                            <th>Player / Member</th>
-                            <th>Student ID</th>
-                            <th>Major & Batch</th>
-                            <th>Ratings</th>
-                            <th>Role</th>
-                            <th>Actions</th>
-                          </tr>
-                        </thead>
-                        <tbody>
-                          {filteredUsers.map((u) => {
-                            const initials = (u.name || "?")
-                              .split(" ")
-                              .map(w => w[0])
-                              .join("")
-                              .slice(0, 2)
-                              .toUpperCase();
+                    <div className="admin-user-community-section tournaments-desktop-table">
+                      <div className="admin-user-community-count">
+                        {filteredUsers.length} registered player{filteredUsers.length === 1 ? "" : "s"}
+                      </div>
+                      <div className="admin-user-community-grid">
+                        {filteredUsers.map((u) => {
+                          const initials = (u.name || "?").split(" ").map(w => w[0]).join("").slice(0, 2).toUpperCase();
+                          return (
+                            <article key={u._id} className="admin-user-profile-card">
+                              <div className="admin-user-card-head">
+                                <div className="admin-user-avatar-wrap" onClick={() => navigate(`/profile?email=${encodeURIComponent(u.email)}`)}>
+                                  {u.profileImage ? <img src={u.profileImage} alt={u.name} className="admin-user-avatar-img" /> : <span className="admin-user-avatar-initials">{initials}</span>}
+                                </div>
+                                <div className="admin-user-info-col">
+                                  <button type="button" className="admin-user-name-link" onClick={() => navigate(`/profile?email=${encodeURIComponent(u.email)}`)}>{u.name}</button>
+                                  <span className="admin-user-email-sub">{u.email}</span>
+                                </div>
+                              </div>
 
-                            return (
-                              <tr key={u._id}>
-                                <td className="admin-user-cell">
-                                  <div 
-                                    className="admin-user-avatar-wrap"
-                                    onClick={() => navigate(`/profile?email=${encodeURIComponent(u.email)}`)}
-                                    title={`View ${u.name}'s Profile`}
-                                  >
-                                    {u.profileImage ? (
-                                      <img src={u.profileImage} alt={u.name} className="admin-user-avatar-img" />
-                                    ) : (
-                                      <span className="admin-user-avatar-initials">{initials}</span>
-                                    )}
-                                  </div>
-                                  <div className="admin-user-info-col">
-                                    <button 
-                                      type="button" 
-                                      className="admin-user-name-link"
-                                      onClick={() => navigate(`/profile?email=${encodeURIComponent(u.email)}`)}
-                                      title="Open Player Dossier"
-                                    >
-                                      {u.name}
-                                    </button>
-                                    <span className="admin-user-email-sub">{u.email}</span>
-                                  </div>
-                                </td>
-                                <td>
-                                  <span className="admin-id-badge">{u.idNumber || "N/A"}</span>
-                                </td>
-                                <td>
-                                  <div className="admin-major-line">
-                                    <strong>{u.major || "General"}</strong>
-                                    {u.batch && <span className="admin-batch-pill">B{u.batch}</span>}
-                                  </div>
-                                </td>
-                                <td>
-                                  <div className="admin-ratings-cell">
-                                    {u.fideRating > 0 && <span className="admin-rating-chip fide">FIDE {u.fideRating}</span>}
-                                    {u.chessComRating > 0 && <span className="admin-rating-chip chesscom">C.com {u.chessComRating}</span>}
-                                    {u.lichessRating > 0 && <span className="admin-rating-chip lichess">Lichess {u.lichessRating}</span>}
-                                    {(!u.fideRating && !u.chessComRating && !u.lichessRating) && <span className="admin-rating-none">Unrated</span>}
-                                  </div>
-                                </td>
-                                <td>
-                                  <button
-                                    type="button"
-                                    onClick={() => openRoleModal(u)}
-                                    style={{
-                                      display: "flex",
-                                      alignItems: "center",
-                                      justifyContent: "center",
-                                      gap: "6px",
-                                      width: "100%",
-                                      background: "rgba(243, 193, 68, 0.12)",
-                                      color: "#f3c144",
-                                      border: "1px solid rgba(243, 193, 68, 0.35)",
-                                      borderRadius: "6px",
-                                      padding: "6px 10px",
-                                      fontSize: "0.8rem",
-                                      fontWeight: "700",
-                                      cursor: "pointer"
-                                    }}
-                                    title="Manage this member's roles"
-                                  >
-                                    🛠️ {Array.isArray(u.clubRoles) && u.clubRoles.length > 0 ? "Manage Roles" : "Assign Roles"}
-                                  </button>
-                                  {Array.isArray(u.clubRoles) && u.clubRoles.length > 0 && (
-                                    <div style={{ display: "flex", flexWrap: "wrap", gap: "4px", marginTop: "4px" }}>
-                                      {u.clubRoles.map((cr, cIdx) => (
-                                        <span
-                                          key={cIdx}
-                                          style={{
-                                            fontSize: "0.7rem",
-                                            background: "rgba(243, 193, 68, 0.1)",
-                                            color: "#f3c144",
-                                            padding: "2px 6px",
-                                            borderRadius: "4px",
-                                            border: "1px solid rgba(243, 193, 68, 0.25)"
-                                          }}
-                                          title={`${cr.position} of ${cr.department}`}
-                                        >
-                                          {cr.position === "Head" ? "👑" : "✨"} {cr.position} ({cr.department.replace("Tournament Organizing Committee", "OC").replace("Human Resources", "HR").replace("Public Relations", "PR").replace("Multimedia & Design", "Media").replace("Training & Masterclasses", "Trainer").replace("Trainee Development Pathway", "Trainee")})
-                                        </span>
-                                      ))}
-                                    </div>
-                                  )}
-                                </td>
-                                <td>
-                                  <div className="admin-user-actions-group">
-                                    <button
-                                      type="button" 
-                                      className="admin-view-profile-btn"
-                                      onClick={() => navigate(`/profile?email=${encodeURIComponent(u.email)}`)}
-                                      title={`View ${u.name}'s Profile`}
-                                    >
-                                      <Eye size={14} />
-                                      <span>Profile</span>
-                                    </button>
-                                    <label
-                                      className="admin-view-profile-btn"
-                                      style={{ cursor: "pointer", display: "inline-flex", alignItems: "center", gap: "6px" }}
-                                      title={`Change ${u.name}'s Profile Photo`}
-                                    >
-                                      <Camera size={14} />
-                                      <span>Photo</span>
-                                      <input
-                                        type="file"
-                                        accept="image/*"
-                                        style={{ display: "none" }}
-                                        onChange={(e) => {
-                                          if (e.target.files && e.target.files[0]) {
-                                            handleUserPhotoUpload(u, e.target.files[0]);
-                                          }
-                                        }}
-                                      />
-                                    </label>
-                                    <button
-                                      type="button"
-                                      className="admin-message-user-btn"
-                                      onClick={() => {
-                                        setBroadcastRecipientType("specific");
-                                        setBroadcastTargetEmail(u.email);
-                                        setActiveTab("broadcast");
-                                      }}
-                                      title={`Direct Message ${u.name}`}
-                                    >
-                                      <Mail size={14} />
-                                      <span>Direct Message</span>
-                                    </button>
-                                    {!['admin', 'president', 'vice_president'].includes(u.role) && (
-                                      <button
-                                        className="delete-btn"
-                                        onClick={() => handleDeleteUser(u._id)}
-                                        title="Delete user account"
-                                      >
-                                        Delete
-                                      </button>
-                                    )}
-                                  </div>
-                                </td>
-                              </tr>
-                            );
-                          })}
-                        </tbody>
-                      </table>
+                              <div className="admin-user-card-meta">
+                                <span><strong>ID</strong>{u.idNumber || "N/A"}</span>
+                                <span><strong>Major</strong>{u.major || "General"}{u.batch ? ` · Batch ${u.batch}` : ""}</span>
+                              </div>
+
+                              <div className="admin-ratings-cell">
+                                {u.fideRating > 0 && <span className="admin-rating-chip fide">FIDE {u.fideRating}</span>}
+                                {u.chessComRating > 0 && <span className="admin-rating-chip chesscom">C.com {u.chessComRating}</span>}
+                                {u.lichessRating > 0 && <span className="admin-rating-chip lichess">Lichess {u.lichessRating}</span>}
+                                {(!u.fideRating && !u.chessComRating && !u.lichessRating) && <span className="admin-rating-none">Unrated</span>}
+                              </div>
+
+                              <button type="button" className="admin-user-role-button" onClick={() => openRoleModal(u)}>
+                                🛠️ {Array.isArray(u.clubRoles) && u.clubRoles.length > 0 ? "Manage Roles" : "Assign Roles"}
+                              </button>
+
+                              {Array.isArray(u.clubRoles) && u.clubRoles.length > 0 && (
+                                <div className="admin-user-role-tags">
+                                  {u.clubRoles.map((cr, cIdx) => (
+                                    <span key={cIdx} title={`${cr.position} of ${cr.department}`}>
+                                      {cr.position === "Head" ? "👑" : "✨"} {cr.position} · {cr.department.replace("Tournament Organizing Committee", "OC").replace("Human Resources", "HR").replace("Public Relations", "PR").replace("Multimedia & Design", "Media").replace("Training & Masterclasses", "Training").replace("Trainee Development Pathway", "Trainee")}
+                                    </span>
+                                  ))}
+                                </div>
+                              )}
+
+                              <div className="admin-user-card-actions">
+                                <button type="button" className="admin-message-user-btn" onClick={() => { setBroadcastRecipientType("specific"); setBroadcastTargetEmail(u.email); setActiveTab("broadcast"); }}><Mail size={14} /><span>Message</span></button>
+                                {!['admin', 'president', 'vice_president'].includes(u.role) && <button className="delete-btn" onClick={() => handleDeleteUser(u._id)}>Delete</button>}
+                              </div>
+                            </article>
+                          );
+                        })}
+                      </div>
                     </div>
 
                     {/* Mobile Users Cards View */}
@@ -2965,31 +3147,6 @@ const PrettyRoleData = ({ data }) => {
                             </div>
 
                             <div className="admin-mobile-user-actions" style={{ display: "flex", gap: "8px", marginTop: "12px", flexWrap: "wrap" }}>
-                              <button
-                                type="button"
-                                className="admin-view-profile-btn mobile-full-btn"
-                                onClick={() => navigate(`/profile?email=${encodeURIComponent(u.email)}`)}
-                              >
-                                <Eye size={14} />
-                                <span>Profile</span>
-                              </button>
-                              <label
-                                className="admin-view-profile-btn mobile-full-btn"
-                                style={{ cursor: "pointer", display: "inline-flex", alignItems: "center", justifyContent: "center", gap: "6px" }}
-                              >
-                                <Camera size={14} />
-                                <span>Photo</span>
-                                <input
-                                  type="file"
-                                  accept="image/*"
-                                  style={{ display: "none" }}
-                                  onChange={(e) => {
-                                    if (e.target.files && e.target.files[0]) {
-                                      handleUserPhotoUpload(u, e.target.files[0]);
-                                    }
-                                  }}
-                                />
-                              </label>
                               <button
                                 type="button"
                                 className="admin-message-user-btn mobile-full-btn"
@@ -4545,29 +4702,41 @@ const PrettyRoleData = ({ data }) => {
               <hr className="modal-divider" />
               <h4>Role-Specific Answers</h4>
               <PrettyRoleData data={selectedApp.roleSpecificData || selectedApp} />
-              {selectedApp.status === "Pending" && (
-                <div className="modal-action-buttons" style={{ display: "flex", gap: "10px", marginTop: "25px", justifyContent: "flex-end" }}>
-                  <button 
-                    onClick={() => handleUpdateStatus(selectedApp._id, "Accepted")}
-                    className="view-btn" 
-                    style={{ cursor: "pointer" }}
-                  >
-                    Accept Application
-                  </button>
-                  <button 
-                    onClick={() => handleUpdateStatus(selectedApp._id, "Rejected")}
-                    className="delete-btn" 
-                    style={{ cursor: "pointer" }}
-                  >
-                    Reject Application
-                  </button>
+              <div className="modal-action-buttons" style={{ display: "flex", gap: "10px", marginTop: "25px", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap" }}>
+                <button
+                  type="button"
+                  onClick={() => handleDeleteApplication(selectedApp._id)}
+                  style={{ background: "rgba(231, 76, 60, 0.15)", color: "#e74c3c", border: "1px solid rgba(231, 76, 60, 0.35)", padding: "7px 14px", borderRadius: "8px", fontSize: "0.8rem", cursor: "pointer", fontWeight: "600" }}
+                  title="Permanently remove application record"
+                >
+                  🗑️ Delete Entry
+                </button>
+
+                <div style={{ display: "flex", gap: "10px", alignItems: "center" }}>
+                  {selectedApp.status === "Pending" ? (
+                    <>
+                      <button
+                        onClick={() => handleUpdateStatus(selectedApp._id, "Accepted")}
+                        className="view-btn"
+                        style={{ cursor: "pointer" }}
+                      >
+                        Accept Application
+                      </button>
+                      <button
+                        onClick={() => handleUpdateStatus(selectedApp._id, "Rejected")}
+                        className="delete-btn"
+                        style={{ cursor: "pointer" }}
+                      >
+                        Reject Application
+                      </button>
+                    </>
+                  ) : (
+                    <div style={{ color: selectedApp.status === "Accepted" ? "#2ecc71" : "#e74c3c", fontWeight: "bold", fontSize: "0.9rem" }}>
+                      Status: {selectedApp.status}
+                    </div>
+                  )}
                 </div>
-              )}
-              {selectedApp.status && selectedApp.status !== "Pending" && (
-                <div style={{ marginTop: "25px", textAlign: "right", color: selectedApp.status === "Accepted" ? "#2ecc71" : "#e74c3c", fontWeight: "bold" }}>
-                  Application Status: {selectedApp.status}
-                </div>
-              )}
+              </div>
             </div>
           </div>
         )}

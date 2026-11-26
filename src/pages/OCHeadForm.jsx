@@ -15,10 +15,10 @@ const OCHeadForm = () => {
             </p>
 
             <label htmlFor="oc-head-leadership-exp">Have you ever led or organized any tournaments or events before? If yes, please describe briefly.*</label>
-            <textarea id="oc-head-leadership-exp" rows="3" required></textarea>
+            <textarea id="oc-head-leadership-exp" name="oc-head-leadership-exp" rows="3" required></textarea>
             
             <label htmlFor="oc-head-rules-familiarity">How familiar are you with chess tournament rules and formats (e.g., Swiss, Knockout, time controls, tie-breaks)?*</label>
-            <select id="oc-head-rules-familiarity" required>
+            <select id="oc-head-rules-familiarity" name="oc-head-rules-familiarity" required>
                 <option value="">-- Select Familiarity Level --</option>
                 <option value="beginner">Beginner (Only basic knowledge)</option>
                 <option value="intermediate">Intermediate (Familiar with main formats/controls)</option>
@@ -44,7 +44,7 @@ const OCHeadForm = () => {
             </div>
 
             <label htmlFor="oc-head-desc">Additional Description (optional)</label>
-            <textarea id="oc-head-desc" rows="3"></textarea>
+            <textarea id="oc-head-desc" name="oc-head-desc" rows="3"></textarea>
 
         </section>
     </Fragment>
@@ -53,6 +53,7 @@ const OCHeadForm = () => {
   return (
     <ApplicationForm
       title={roleTitle}
+      department="Tournament Organizing Committee"
       roleDescription={roleDesc}
       roleSpecificContent={roleSpecificContent}
     />

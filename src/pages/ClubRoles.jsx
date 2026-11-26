@@ -108,6 +108,16 @@ export default function ClubRoles() {
       path: "/apply/trainee",
       perks: ["Personal Mentorship", "Weekly Tournaments", "Structured Roadmap"]
     },
+    {
+      id: "dev",
+      department: "Software Development",
+      icon: "💻",
+      title: "Software Developer",
+      desc: "Build and maintain the ZC Chess Club official platform, pairing algorithms, live arenas, leaderboards, and interactive chess tools.",
+      image: "/Images/Positions/software_dev.jpg",
+      path: "/apply/software-development",
+      perks: ["Full-Stack Experience", "React & Node.js Projects", "Official Club Contributor"]
+    },
   ];
 
   const userCurrentlyHoldsRole = (role) => {
@@ -298,7 +308,7 @@ export default function ClubRoles() {
             const isRejected = existingApp && existingApp.status === "Rejected";
 
             return (
-              <div key={role.id} className={`role-card glass-panel ${existingApp ? "role-card--applied" : ""}`}>
+              <div key={role.id} id={`role-card-${role.id}`} className={`role-card glass-panel ${existingApp ? "role-card--applied" : ""}`}>
                 <div className="role-info">
                   <div className="role-header-line">
                     <span className="role-icon-badge">{role.icon}</span>
