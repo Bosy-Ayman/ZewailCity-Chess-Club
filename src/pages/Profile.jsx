@@ -1,4 +1,6 @@
-import React, { useState, useEffect } from "react";
+import React, { useState, useEffect, useRef, useCallback } from "react";
+import { driver } from "driver.js";
+import "driver.js/dist/driver.css";
 import Header from "../components/Header";
 import Footer from "../components/Footer";
 import { safeFetchJson, safeSetLocalStorage, compressImage, getPlayerAvatarUrl } from "../utils/api";
@@ -96,6 +98,14 @@ export default function Profile() {
   const queryParams = new URLSearchParams(window.location.search);
   const queryEmail = queryParams.get("email");
   const queryName = queryParams.get("name");
+  const isKnockoutAvailabilityWalkthrough = queryParams.get("walkthrough") === "knockout-availability";
+  const requestedWalkthroughReturnTo = queryParams.get("returnTo");
+  const walkthroughReturnTo = requestedWalkthroughReturnTo &&
+    requestedWalkthroughReturnTo.startsWith("/") &&
+    !requestedWalkthroughReturnTo.startsWith("//") &&
+    !requestedWalkthroughReturnTo.startsWith("/\\")
+    ? requestedWalkthroughReturnTo
+    : "/tournaments";
   
   const loggedInEmail = localStorage.getItem("adminEmail") || localStorage.getItem("userEmail") || "";
   const loggedInRole = localStorage.getItem("userRole") || "member";
@@ -109,7 +119,10 @@ export default function Profile() {
   const targetEmail = queryEmail || (queryName ? null : loggedInEmail);
   const isOwnProfile = (!queryEmail && !queryName) || (queryEmail && loggedInEmail && queryEmail.toLowerCase() === loggedInEmail.toLowerCase());
 
-  const [activeTab, setActiveTab] = useState("overview"); // 'overview' | 'tournaments' | 'challenges' | 'settings' | 'admin'
+  const [activeTab, setActiveTab] = useState(() => (
+    queryParams.get("tab") === "availability" ? "availability" : "overview"
+  )); // 'overview' | 'tournaments' | 'challenges' | 'settings' | 'admin'
+  const availabilityWalkthroughRef = useRef(null);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
 
   const [profile, setProfile] = useState(() => {
@@ -252,6 +265,7 @@ const deriveAuthorityRoleFromClubRoles = (roles) => {
 
   // Weekly Free Hours & Match Availability State
   const [availability, setAvailability] = useState([]);
+  const availabilityRef = useRef(availability);
   const [viewerAvailability, setViewerAvailability] = useState([]);
   const [newSlotDay, setNewSlotDay] = useState("Tuesday");
   const [newSlotFrom, setNewSlotFrom] = useState("08:00");
@@ -271,8 +285,15 @@ const deriveAuthorityRoleFromClubRoles = (roles) => {
       });
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || "Failed to update availability");
+      availabilityRef.current = updatedList;
       setAvailability(updatedList);
       setProfile(prev => prev ? { ...prev, availability: updatedList } : prev);
+      if (
+        isKnockoutAvailabilityWalkthrough &&
+        availabilityWalkthroughRef.current?.getActiveIndex() === 1
+      ) {
+        availabilityWalkthroughRef.current.advance();
+      }
       setAvailSuccessMsg("Weekly free hours saved & synced with tournament matchmaker!");
       setTimeout(() => setAvailSuccessMsg(""), 4000);
     } catch (err) {
@@ -305,6 +326,87 @@ const deriveAuthorityRoleFromClubRoles = (roles) => {
     const updated = [...availability, { day, from, to }];
     handleSaveAvailability(updated);
   };
+
+  const dismissAvailabilityWalkthrough = useCallback(() => {
+    availabilityWalkthroughRef.current?.destroy();
+    availabilityWalkthroughRef.current = null;
+    const url = new URL(window.location.href);
+    url.searchParams.delete("walkthrough");
+    url.searchParams.delete("returnTo");
+    window.history.replaceState(window.history.state, "", `${url.pathname}${url.search}${url.hash}`);
+  }, []);
+
+  useEffect(() => {
+    if (!isOwnProfile || !isKnockoutAvailabilityWalkthrough) return undefined;
+
+    const walkthrough = driver({
+      animate: true,
+      smoothScroll: true,
+      allowScroll: true,
+      overlayOpacity: 0.72,
+      overlayClickBehavior: "none",
+      stagePadding: 8,
+      stageRadius: 12,
+      showProgress: true,
+      progressText: "Step {{current}} of {{total}}",
+      nextBtnText: "Next",
+      prevBtnText: "Back",
+      doneBtnText: "Return to tournament",
+      closeBtnLabel: "Skip walkthrough",
+      popoverClass: "knockout-availability-tour",
+      onCloseClick: dismissAvailabilityWalkthrough,
+      onDoneClick: () => {
+        availabilityWalkthroughRef.current?.destroy();
+        availabilityWalkthroughRef.current = null;
+        window.location.href = walkthroughReturnTo;
+      },
+      steps: [
+        {
+          element: "#availability-tour-heading",
+          popover: {
+            title: "Knockout registration: availability",
+            description: "You’re in the right section. Add your weekly campus free hours here before joining the Knockout tournament.",
+            side: "bottom",
+            showButtons: ["next", "close"]
+          }
+        },
+        {
+          element: "#availability-tour-add-form",
+          popover: {
+            title: "Add at least one free time slot",
+            description: "Use a Quick Preset, or select a day and enter your From Time and To Time, then click + Add Slot. The tour continues after your availability is saved.",
+            showButtons: ["next", "previous", "close"],
+            onNextClick: (_element, _step, { driver: tour }) => {
+              if (availabilityRef.current.length === 0) {
+                tour.nudge("Save at least one free-time slot before continuing.");
+                return;
+              }
+              tour.moveNext();
+            }
+          }
+        },
+        {
+          element: "#availability-tour-schedule",
+          popover: {
+            title: "Availability saved",
+            description: "Return to the tournament, then click Join to finish registration.",
+            side: "top",
+            showButtons: ["previous", "next", "close"]
+          }
+        }
+      ]
+    });
+
+    availabilityWalkthroughRef.current = walkthrough;
+    walkthrough.drive();
+
+    return () => {
+      if (availabilityWalkthroughRef.current === walkthrough) {
+        availabilityWalkthroughRef.current = null;
+      }
+      walkthrough.destroy();
+    };
+  }, [dismissAvailabilityWalkthrough, isKnockoutAvailabilityWalkthrough, isOwnProfile, walkthroughReturnTo]);
 
   useEffect(() => {
     if (!targetEmail && !queryName) {
@@ -351,7 +453,8 @@ const deriveAuthorityRoleFromClubRoles = (roles) => {
         ...profData,
         role: effectiveLoadedRole
       });
-      setAvailability(profData.availability || []);
+      availabilityRef.current = profData.availability || [];
+      setAvailability(availabilityRef.current);
       setCheerCount(profData.cheers || 0);
       setIsFollowing(!!profData.isFollowing);
       setFollowersCount(profData.followersCount || 0);
@@ -2847,7 +2950,7 @@ const deriveAuthorityRoleFromClubRoles = (roles) => {
               {/* Header Hero */}
               <div className="tab-pane-header-row" style={{ marginBottom: "20px" }}>
                 <div>
-                  <h3 className="section-title" style={{ display: "flex", alignItems: "center", gap: "10px" }}>
+                  <h3 id="availability-tour-heading" className="section-title" style={{ display: "flex", alignItems: "center", gap: "10px" }}>
                     <Clock size={22} className="gold" />
                     <span>Campus Free Time &amp; Match Schedule (Sun – Thu)</span>
                   </h3>
@@ -2909,7 +3012,7 @@ const deriveAuthorityRoleFromClubRoles = (roles) => {
 
               {/* QUICK ADD PRESETS & SLOT CREATION (For Profile Owner) */}
               {isOwnProfile && (
-                <div className="glass-panel" style={{ padding: "20px", borderRadius: "14px", marginBottom: "24px", border: "1px solid rgba(243, 193, 68, 0.25)" }}>
+                <div id="availability-tour-add-form" className="glass-panel" style={{ padding: "20px", borderRadius: "14px", marginBottom: "24px", border: "1px solid rgba(243, 193, 68, 0.25)" }}>
                   <h4 style={{ margin: "0 0 8px", color: "#f3c144", fontSize: "1.05rem", display: "flex", alignItems: "center", gap: "8px" }}>
                     <Plus size={18} /> Add New Free Time Window
                   </h4>
@@ -3015,7 +3118,7 @@ const deriveAuthorityRoleFromClubRoles = (roles) => {
               )}
 
               {/* CURRENT WEEKLY SCHEDULE BY DAY */}
-              <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(280px, 1fr))", gap: "16px" }}>
+              <div id="availability-tour-schedule" style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(280px, 1fr))", gap: "16px" }}>
                 {DAYS_LIST.map((day) => {
                   const daySlots = availability.filter(s => s && s.day === day);
                   return (

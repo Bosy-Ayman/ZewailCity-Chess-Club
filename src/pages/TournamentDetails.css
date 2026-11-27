@@ -1139,42 +1139,82 @@ textarea:focus-visible {
 }
 
 .tournament-feedback-notice {
-  position: sticky;
-  top: 12px;
-  z-index: 20;
   display: flex;
   align-items: center;
-  justify-content: space-between;
   gap: 12px;
-  width: min(100%, 760px);
-  margin: 0 auto 16px;
-  padding: 11px 14px;
+  width: min(100%, 680px);
+  margin: 0 auto 18px;
+  padding: 13px 15px;
   box-sizing: border-box;
   border: 1px solid rgba(243, 193, 68, 0.35);
-  border-radius: 10px;
-  background: rgba(35, 30, 22, 0.96);
-  color: #f3d477;
-  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.25);
+  border-radius: 14px;
+  background: linear-gradient(120deg, rgba(55, 45, 25, 0.9), rgba(24, 24, 22, 0.98));
+  color: #f8e7b0;
+  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.28);
+  animation: tournament-notice-enter 220ms ease-out;
 }
 
-.tournament-feedback-success {
-  border-color: rgba(72, 187, 120, 0.45);
+.tournament-feedback-notice.tournament-feedback-success {
+  border-color: rgba(72, 187, 120, 0.38);
+  background: linear-gradient(120deg, rgba(31, 77, 48, 0.68), rgba(24, 27, 24, 0.96));
+  color: #e4f8e9;
+}
+
+.tournament-feedback-notice.tournament-feedback-error {
+  border-color: rgba(231, 76, 60, 0.45);
+  background: linear-gradient(120deg, rgba(103, 39, 35, 0.68), rgba(29, 24, 24, 0.96));
+  color: #ffe8e5;
+}
+
+.tournament-notice-icon {
+  display: grid;
+  flex: 0 0 34px;
+  width: 34px;
+  height: 34px;
+  place-items: center;
+  border-radius: 50%;
+  background: rgba(243, 193, 68, 0.16);
+  color: #f3d477;
+  font-size: 1.1rem;
+  font-weight: 900;
+}
+
+.tournament-notice-icon-success {
+  background: rgba(72, 187, 120, 0.18);
   color: #9ae6b4;
 }
 
-.tournament-feedback-error {
-  border-color: rgba(231, 76, 60, 0.5);
+.tournament-notice-icon-error {
+  background: rgba(231, 76, 60, 0.18);
   color: #feb2b2;
 }
 
 .tournament-feedback-notice button {
   flex: 0 0 auto;
   border: 0;
+  border-radius: 8px;
+  padding: 3px 8px;
   background: transparent;
-  color: currentColor;
-  font-size: 1.25rem;
+  color: #c9d8cd;
+  font-size: 1.4rem;
   line-height: 1;
   cursor: pointer;
+}
+
+.tournament-feedback-notice button:hover {
+  background: rgba(255, 255, 255, 0.08);
+  color: #fff;
+}
+
+@keyframes tournament-notice-enter {
+  from {
+    opacity: 0;
+    transform: translateY(-6px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
 }
 
 .details-error-icon {
@@ -1314,7 +1354,6 @@ textarea:focus-visible {
   }
 
   .tournament-feedback-notice {
-    top: 6px;
     margin-bottom: 12px;
     padding: 10px 12px;
     font-size: 0.82rem;

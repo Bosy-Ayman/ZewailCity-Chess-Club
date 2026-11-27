@@ -242,11 +242,6 @@ const HomePage = () => {
   const isAdmin = userRole === "admin" || (loggedInEmail && loggedInEmail.toLowerCase() === "chesszc@zewailcity.edu.eg");
   const [followingState, setFollowingState] = useState({});
   const [copiedEmail, setCopiedEmail] = useState(null);
-  const [communityPosts, setCommunityPosts] = useState([]);
-  const [postDraft, setPostDraft] = useState("");
-  const [postError, setPostError] = useState("");
-  const [xpPoints, setXpPoints] = useState(0);
-  const [postBusy, setPostBusy] = useState(false);
 
 
   const API_BASE = process.env.REACT_APP_API_URL || (process.env.NODE_ENV === "production" ? "" : window.location.origin);
@@ -383,61 +378,12 @@ const HomePage = () => {
           }
         }
 
-        const postsRes = await fetch(`${API_BASE}/api/community/posts?viewerEmail=${encodeURIComponent(loggedInEmail)}`);
-        if (postsRes.ok) {
-          const postsData = await postsRes.json();
-          if (Array.isArray(postsData)) setCommunityPosts(postsData);
-        } else setPostError("Posts are unavailable while the club database is offline.");
-        if (cleanLoggedIn) {
-          const ownProfile = await fetch(`${API_BASE}/api/profile?email=${encodeURIComponent(cleanLoggedIn)}&viewerEmail=${encodeURIComponent(cleanLoggedIn)}`);
-          if (ownProfile.ok) {
-            const ownData = await ownProfile.json();
-            setXpPoints(Number(ownData.xpPoints) || 0);
-          }
-        }
       } catch (err) {
         console.log("Could not fetch live tournament / avatars / registered users / activity:", err);
       }
     };
     fetchLiveAndAvatars();
   }, [API_BASE, loggedInEmail]);
-
-  const publishCommunityPost = async (event) => {
-    event.preventDefault();
-    if (!loggedInEmail) { setPostError("Sign in to share with the club."); return; }
-    const content = postDraft.trim();
-    if (!content || postBusy) return;
-    setPostBusy(true);
-    setPostError("");
-    try {
-      const response = await fetch(`${API_BASE}/api/community/posts`, {
-        method: "POST", headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ authorEmail: loggedInEmail, content })
-      });
-      const data = await response.json();
-      if (!response.ok) throw new Error(data.error || "Could not publish your post.");
-      setCommunityPosts(current => [data, ...current].slice(0, 20));
-      setPostDraft("");
-      setXpPoints(Number(data.xpPoints) || xpPoints + 5);
-    } catch (error) { setPostError(error.message); }
-    finally { setPostBusy(false); }
-  };
-
-  const togglePostLike = async (post) => {
-    if (!loggedInEmail) { setPostError("Sign in to react to posts."); return; }
-    try {
-      const response = await fetch(`${API_BASE}/api/community/posts/${post._id}/like`, {
-        method: "POST", headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ email: loggedInEmail })
-      });
-      const data = await response.json();
-      if (!response.ok) throw new Error(data.error || "Could not update reaction.");
-      setCommunityPosts(current => current.map(item => item._id === post._id
-        ? { ...item, likedByViewer: data.liked, likes: data.liked ? [...(item.likes || []), loggedInEmail] : (item.likes || []).filter(email => email.toLowerCase() !== loggedInEmail.toLowerCase()) }
-        : item).sort((a, b) => (b.likes?.length || 0) - (a.likes?.length || 0)));
-      setXpPoints(Number(data.xpPoints) || xpPoints);
-    } catch (error) { setPostError(error.message); }
-  };
 
   const handleCopyEmail = (email, e) => {
     if (e) e.stopPropagation();
@@ -467,7 +413,6 @@ const HomePage = () => {
       });
       if (res.ok) {
         const data = await res.json();
-        if (data.isFollowing && typeof data.xpPoints === "number") setXpPoints(data.xpPoints);
         if (typeof data.isFollowing === "boolean") {
           setFollowingState(prev => ({ ...prev, [cleanTarget]: data.isFollowing }));
           setRegisteredUsers(prev => prev.map(u => {
@@ -1035,24 +980,6 @@ const HomePage = () => {
             })
           ) : <div className="empty-tacticians-notice glass-panel" style={{ gridColumn: "1 / -1", textAlign: "center", padding: "40px 20px", color: "#94a3b8" }}><p style={{ fontSize: "1.1rem", marginBottom: "8px", color: "#f8fafc" }}>No registered tacticians in this category.</p><p style={{ fontSize: "0.9rem" }}>Players will automatically appear here once they create their website account!</p></div>}
         </div>
-
-        <section className="community-engagement-card" aria-label="Popular community posts">
-          <div className="community-engagement-heading">
-            <div><span className="community-eyebrow">Community</span><h3>Popular posts</h3></div>
-            {loggedInEmail && <span className="community-level-pill">Level {Math.floor(Math.sqrt(xpPoints / 100)) + 1} · {xpPoints} XP</span>}
-          </div>
-          {loggedInEmail && <form className="community-post-composer" onSubmit={publishCommunityPost}>
-            <label className="sr-only" htmlFor="community-post-draft">Share with the club</label>
-            <textarea id="community-post-draft" value={postDraft} onChange={event => setPostDraft(event.target.value.slice(0, 500))} maxLength={500} rows={2} placeholder="Share a chess moment, question, or club update…" />
-            <div className="community-composer-footer"><span>{postDraft.length}/500 · +5 XP for sharing</span><button type="submit" disabled={!postDraft.trim() || postBusy}>{postBusy ? "Posting…" : "Post"}</button></div>
-          </form>}
-          {postError && <p className="community-post-error" role="status">{postError}</p>}
-          {communityPosts.length ? <div className="community-post-list">{communityPosts.slice(0, 2).map(post => <article className="community-post-card" key={post._id}>
-            <div className="community-post-author">{post.authorAvatar ? <img src={post.authorAvatar} alt="" /> : <span>{(post.authorName || "C").slice(0, 1).toUpperCase()}</span>}<div><strong>{post.authorName}</strong><small>{new Date(post.createdAt).toLocaleDateString()}</small></div></div>
-            <p>{post.content}</p>
-            <button type="button" className={`community-post-like ${post.likedByViewer ? "liked" : ""}`} onClick={() => togglePostLike(post)} aria-label={`${post.likedByViewer ? "Unlike" : "Like"} post, ${post.likes?.length || 0} likes`}><Heart size={16} fill={post.likedByViewer ? "currentColor" : "none"} /> {post.likes?.length || 0} · {post.likedByViewer ? "Liked" : "Like"}</button>
-          </article>)}</div> : <p className="community-post-empty">No posts yet. Share the first club update.</p>}
-        </section>
 
       </section>
 
