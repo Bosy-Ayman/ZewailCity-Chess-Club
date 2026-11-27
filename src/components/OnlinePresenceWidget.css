@@ -657,3 +657,18 @@
     padding: 8px 10px;
   }
 }
+
+@media (max-width: 768px) {
+  .online-presence-backdrop {
+    z-index: 1052;
+  }
+
+  .online-presence-dock {
+    bottom: calc(72px + env(safe-area-inset-bottom, 0px));
+    z-index: 1051;
+  }
+
+  .online-presence-drawer {
+    z-index: 1053;
+  }
+}
