@@ -1300,7 +1300,10 @@ export default function PuzzleChallenge() {
                           )}
                           <div className="info-item">
                             <span>⏱️</span>
-                            <span><strong>Time Limit:</strong> {t.timeLimit || 60}s / puzzle</span>
+                            <span>
+                              <strong>Time Limit:</strong> {t.timeLimit || 60}s / puzzle
+                              {t.puzzles?.some((p) => Number(p.timeLimit) > 0) ? " (custom times available)" : ""}
+                            </span>
                           </div>
                           <div className="info-item">
                             <span>🧩</span>
@@ -2288,7 +2291,7 @@ export default function PuzzleChallenge() {
                                   {(p.correctMoves || []).length} ply
                                 </span>
                                 <span style={{ fontSize: "0.75rem", color: "#f3c144" }}>
-                                  ⏱️ {p.timeLimit || liveTournament.timeLimit || 60}s
+                                  ⏱️ {p.timeLimit ? `${p.timeLimit}s (custom)` : `${liveTournament.timeLimit || 60}s`}
                                 </span>
                                 <span className="arrow-icon">{isActive ? "▶" : "›"}</span>
                               </div>
