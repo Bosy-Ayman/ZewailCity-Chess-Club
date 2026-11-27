@@ -20,16 +20,15 @@ export default function TournamentDetails() {
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState(null);
   const [viewMode, setViewMode] = useState("bracket"); // "bracket" or "table"
-  const [activeSection, setActiveSectionState] = useState("");
+  const [activeSection, setActiveSectionState] = useState(() => {
+    const sectionHash = window.location.hash;
+    if (sectionHash === "#tournament-participants") return "tournament-participants";
+    if (sectionHash === "#tournament-bracket") return "tournament-bracket";
+    return "tournament-rules";
+  });
   const [activeTournamentTab, setActiveTournamentTab] = useState("tournament-rules");
   const [activePairingRound, setActivePairingRound] = useState(null);
   const [tournamentMenuOpen, setTournamentMenuOpen] = useState(false);
-  const updateActiveSection = (sectionId) => {
-    setActiveSectionState(sectionId);
-    if (isSwissFormat) {
-      setActiveTournamentTab(sectionId === "tournament-pairings" ? "tournament-pairings" : sectionId === "tournament-rules" ? "tournament-rules" : sectionId === "tournament-participants" ? "tournament-participants" : "tournament-standings");
-    }
-  };
   const [certActionLoading, setCertActionLoading] = useState(false);
   const [certStatusMsg, setCertStatusMsg] = useState("");
   const [celebrationModalOpen, setCelebrationModalOpen] = useState(false);
@@ -1780,6 +1779,20 @@ const formatSwissResult = (result) => {
   const isTournamentUpcoming = tournament?.status?.toLowerCase() === "upcoming";
   const isTournamentOngoing = tournament?.status?.toLowerCase() === "ongoing";
   const certificatesAvailable = tournament?.status?.toLowerCase() === "completed";
+  const tournamentSectionItems = isSwissFormat
+    ? [
+      ["tournament-rules", "📖", "Rules"],
+      ["tournament-participants", "👥", "Registered"],
+      ["tournament-standings", "🏆", "Standings"],
+      ["tournament-pairings", "🗓️", "Pairings"]
+    ]
+    : [
+      ["tournament-rules", "📖", "Format"],
+      ["tournament-bracket", "⚔️", "Bracket"],
+      ["tournament-participants", "👥", "Registered"]
+    ];
+  const activeSectionId = isSwissFormat ? activeTournamentTab : (activeSection || "tournament-rules");
+  const activeSectionItem = tournamentSectionItems.find(([id]) => id === activeSectionId) || tournamentSectionItems[0];
   const currentUserIsRegistered = Boolean(
     (loggedInUserEmail && tournament?.registrations?.some(
       (registration) => registration.email?.trim().toLowerCase() === loggedInUserEmail
@@ -1889,16 +1902,20 @@ const formatSwissResult = (result) => {
   };
 
   const navigateToSection = (sectionId) => {
-    setActiveTournamentTab(sectionId === "tournament-pairings" || sectionId.startsWith("tournament-round-")
-      ? "tournament-pairings"
-      : sectionId === "tournament-rules"
-        ? "tournament-rules"
-      : sectionId === "tournament-participants"
-        ? "tournament-participants"
-        : "tournament-standings");
+    if (isSwissFormat) {
+      setActiveTournamentTab(sectionId === "tournament-pairings" || sectionId.startsWith("tournament-round-")
+        ? "tournament-pairings"
+        : sectionId === "tournament-rules"
+          ? "tournament-rules"
+          : sectionId === "tournament-participants"
+            ? "tournament-participants"
+            : "tournament-standings");
+    } else {
+      setActiveSectionState(sectionId);
+    }
     setTournamentMenuOpen(false);
     window.history.replaceState(null, "", `#${sectionId}`);
-    if (isSwissFormat && !sectionId.startsWith("tournament-round-")) {
+    if (!sectionId.startsWith("tournament-round-")) {
       window.scrollTo({ top: 0, behavior: "auto" });
       return;
     }
@@ -1913,33 +1930,6 @@ const formatSwissResult = (result) => {
     window.requestAnimationFrame(scrollToCurrentSection);
     window.setTimeout(scrollToCurrentSection, 250);
   };
-
-  useEffect(() => {
-    if (isSwissFormat) return undefined;
-    const sectionIds = isSwissFormat
-      ? ["tournament-rules", "tournament-participants", "tournament-standings", "tournament-pairings"]
-      : ["tournament-bracket", "tournament-participants"];
-    const sections = sectionIds
-      .map((id) => document.getElementById(id))
-      .filter(Boolean);
-
-    if (!sections.length) return undefined;
-
-    const observer = new IntersectionObserver(
-      (entries) => {
-        const visible = entries
-          .filter((entry) => entry.isIntersecting)
-          .sort((a, b) => a.boundingClientRect.top - b.boundingClientRect.top);
-        if (visible[0]) updateActiveSection(visible[0].target.id);
-      },
-      { rootMargin: "-96px 0px -55% 0px", threshold: 0 }
-    );
-
-    sections.forEach((section) => observer.observe(section));
-    return () => observer.disconnect();
-  // The observer intentionally tracks rendered section IDs rather than the callback identity.
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [isSwissFormat, tournament]);
 
   useEffect(() => {
     if (!isSwissFormat) return;
@@ -2429,144 +2419,62 @@ const formatSwissResult = (result) => {
               <nav className="dashboard-tabs tournament-desktop-tabs tournament-quick-nav" aria-label="Tournament sections">
                 <span className="quick-nav-label">Tournament sections</span>
                 <div className="quick-nav-links">
-                  {isSwissFormat && (
+                  {tournamentSectionItems.map(([id, , label]) => (
                     <a
-                      className={activeTournamentTab === "tournament-rules" ? "active" : ""}
-                      href="#tournament-rules"
+                      key={id}
+                      className={activeSectionId === id ? "active" : ""}
+                      href={`#${id}`}
                       onClick={(event) => {
                         event.preventDefault();
-                        navigateToSection("tournament-rules");
+                        navigateToSection(id);
                       }}
                     >
-                      Rules
+                      {label}
                     </a>
-                  )}
-                  {isSwissFormat && (
-                    <a
-                      className={activeTournamentTab === "tournament-participants" ? "active" : ""}
-                      href="#tournament-participants"
-                      onClick={(event) => {
-                        event.preventDefault();
-                        navigateToSection("tournament-participants");
-                      }}
-                    >
-                      Registered
-                    </a>
-                  )}
-                  {isSwissFormat && (
-                  <a
-                    className={activeTournamentTab === "tournament-standings" ? "active" : ""}
-                    href="#tournament-standings"
-                    onClick={(event) => {
-                      event.preventDefault();
-                      navigateToSection("tournament-standings");
-                    }}
-                  >
-                    Standings
-                  </a>
-                  )}
-                  {(!isSwissFormat || !isTournamentUpcoming) && <a
-                    className={isSwissFormat
-                      ? (activeTournamentTab === "tournament-pairings" ? "active" : "")
-                      : (activeSection === "tournament-participants" ? "active" : "")}
-                    href={isSwissFormat ? "#tournament-pairings" : "#tournament-participants"}
-                    onClick={(event) => {
-                      event.preventDefault();
-                      navigateToSection(isSwissFormat ? "tournament-pairings" : "tournament-participants");
-                    }}
-                  >
-                    {isSwissFormat ? "Pairings" : "Players"}
-                  </a>}
-                  {isSwissFormat && isTournamentUpcoming && (
-                    <a
-                      className={activeTournamentTab === "tournament-pairings" ? "active" : ""}
-                      href="#tournament-pairings"
-                      onClick={(event) => {
-                        event.preventDefault();
-                        navigateToSection("tournament-pairings");
-                      }}
-                    >
-                      Pairings
-                    </a>
-                  )}
-                  {!isSwissFormat && (
-                    <a
-                      className={activeSection === "tournament-bracket" ? "active" : ""}
-                      href="#tournament-bracket"
-                      onClick={(event) => {
-                        event.preventDefault();
-                        navigateToSection("tournament-bracket");
-                      }}
-                    >
-                      Bracket
-                    </a>
-                  )}
-                  {!isSwissFormat && (
-                    <a
-                      className={activeSection === "tournament-bracket" ? "active" : ""}
-                      href="#tournament-bracket"
-                      onClick={(event) => {
-                        event.preventDefault();
-                        navigateToSection("tournament-bracket");
-                      }}
-                    >
-                      Matches
-                    </a>
-                  )}
+                  ))}
                 </div>
               </nav>
 
-              {isSwissFormat && (
-                <div className="tournament-mobile-nav-wrapper">
-                  <button
-                    type="button"
-                    className="tournament-mobile-nav-trigger"
-                    onClick={() => setTournamentMenuOpen(true)}
-                    aria-label="Open tournament sections menu"
-                    aria-expanded={tournamentMenuOpen}
-                  >
-                    <div className="tournament-mobile-nav-left">
-                      <span className="tournament-mobile-nav-menu-icon">☰</span>
-                      <span className="tournament-mobile-nav-active-icon">
-                        {activeTournamentTab === "tournament-pairings" ? "🗓️" : activeTournamentTab === "tournament-participants" ? "👥" : "🏆"}
-                      </span>
-                      <div className="tournament-mobile-nav-text">
-                        <span className="tournament-mobile-nav-section-label">Active Section</span>
-                        <span className="tournament-mobile-nav-active-title">
-                          {activeTournamentTab === "tournament-rules" ? "Rules" : activeTournamentTab === "tournament-pairings" ? "Round Pairings" : activeTournamentTab === "tournament-participants" ? "Registered Players" : "Standings"}
-                        </span>
-                      </div>
+              <div className="tournament-mobile-nav-wrapper">
+                <button
+                  type="button"
+                  className="tournament-mobile-nav-trigger"
+                  onClick={() => setTournamentMenuOpen(true)}
+                  aria-label="Open tournament sections menu"
+                  aria-expanded={tournamentMenuOpen}
+                >
+                  <div className="tournament-mobile-nav-left">
+                    <span className="tournament-mobile-nav-menu-icon">☰</span>
+                    <span className="tournament-mobile-nav-active-icon">{activeSectionItem[1]}</span>
+                    <div className="tournament-mobile-nav-text">
+                      <span className="tournament-mobile-nav-section-label">Active Section</span>
+                      <span className="tournament-mobile-nav-active-title">{activeSectionItem[2]}</span>
                     </div>
-                    <div className="tournament-mobile-nav-right">
-                      <span className="tournament-mobile-nav-switch-hint">Switch</span>
-                      <span className="tournament-mobile-nav-arrow">›</span>
-                    </div>
-                  </button>
-                </div>
-              )}
+                  </div>
+                  <div className="tournament-mobile-nav-right">
+                    <span className="tournament-mobile-nav-switch-hint">Switch</span>
+                    <span className="tournament-mobile-nav-arrow">›</span>
+                  </div>
+                </button>
+              </div>
 
-              {isSwissFormat && tournamentMenuOpen && (
+              {tournamentMenuOpen && (
                 <div className="tournament-mobile-menu-overlay" onClick={() => setTournamentMenuOpen(false)}>
                   <div className="tournament-mobile-menu-drawer" role="dialog" aria-modal="true" aria-label="Tournament sections menu" onClick={(event) => event.stopPropagation()}>
                     <div className="tournament-mobile-menu-header">
                       <h3>☰ Tournament Sections</h3>
                       <button type="button" onClick={() => setTournamentMenuOpen(false)} aria-label="Close tournament sections menu">✕</button>
                     </div>
-                    {[
-                      ["tournament-rules", "📖", "Rules"],
-                      ["tournament-participants", "👥", "Registered Players"],
-                      ["tournament-standings", "🏆", "Standings"],
-                      ["tournament-pairings", "🗓️", "Round Pairings"]
-                    ].map(([id, icon, label]) => (
+                    {tournamentSectionItems.map(([id, icon, label]) => (
                       <button
                         type="button"
                         key={id}
-                        className={`tournament-mobile-menu-item${activeTournamentTab === id ? " active" : ""}`}
+                        className={`tournament-mobile-menu-item${activeSectionId === id ? " active" : ""}`}
                         onClick={() => navigateToSection(id)}
                       >
                         <span>{icon}</span>
                         <span>{label}</span>
-                        {activeTournamentTab === id && <span className="tournament-mobile-menu-check">✓</span>}
+                        {activeSectionId === id && <span className="tournament-mobile-menu-check">✓</span>}
                       </button>
                     ))}
                   </div>
@@ -3371,9 +3279,15 @@ const formatSwissResult = (result) => {
                 </>
               ) : (
                 /* KNOCKOUT FORMAT SPECIFIC DISPLAY (Challonge Tree + Table View) */
-                <>
+                <div className="tournament-knockout-tab-panels">
                   {/* Knockout & Double Knockout 2-Game & Armageddon Guide Card */}
-                  <div className="format-rules-guide-card rules-open">
+                  <div
+                    id="tournament-rules-panel"
+                    className="tournament-knockout-tab-panel"
+                    role="tabpanel"
+                    hidden={activeSectionId !== "tournament-rules"}
+                  >
+                    <div id="tournament-rules" className="format-rules-guide-card tournament-section-anchor rules-open">
                     <div className="format-rules-header">
                       <div className="format-rules-title-group">
                         <span className="format-rules-icon">{isDoubleElimination ? "⚡" : "⚔️"}</span>
@@ -3396,21 +3310,6 @@ const formatSwissResult = (result) => {
                         target="_blank"
                         rel="noopener noreferrer"
                         className="armageddon-video-link-btn"
-                        style={{
-                          display: "inline-flex",
-                          alignItems: "center",
-                          gap: "8px",
-                          background: "linear-gradient(135deg, #e74c3c, #c0392b)",
-                          color: "#ffffff",
-                          padding: "10px 20px",
-                          borderRadius: "10px",
-                          fontSize: "0.85rem",
-                          fontWeight: "800",
-                          textDecoration: "none",
-                          boxShadow: "0 4px 15px rgba(231, 76, 60, 0.35)",
-                          transition: "all 0.2s ease",
-                          whiteSpace: "nowrap"
-                        }}
                       >
                         <span>▶</span>
                         <span>Watch Armageddon Video Guide</span>
@@ -3473,42 +3372,33 @@ const formatSwissResult = (result) => {
                         </div>
                       )}
                     </div>
+                    </div>
                   </div>
 
-                  <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", margin: "30px 0 15px" }}>
-                    <h2 id="tournament-bracket" className="section-title tournament-section-anchor" style={{ margin: 0 }}>Knockout Matches & Bracket</h2>
+                  <div
+                    id="tournament-bracket-panel"
+                    className="tournament-knockout-tab-panel"
+                    role="tabpanel"
+                    hidden={activeSectionId !== "tournament-bracket"}
+                  >
+                  <div className="knockout-section-heading">
+                    <h2 id="tournament-bracket" className="section-title tournament-section-anchor">Knockout Matches &amp; Bracket</h2>
 
                     {/* View Mode Toggle Buttons */}
-                    <div style={{ display: "flex", gap: "8px", background: "#15120c", padding: "4px", borderRadius: "8px", border: "1px solid #36332b" }}>
+                    <div className="knockout-view-toggle" role="group" aria-label="Choose match display">
                       <button
+                        type="button"
+                        aria-pressed={viewMode === "bracket"}
                         onClick={() => setViewMode("bracket")}
-                        style={{
-                          background: viewMode === "bracket" ? "#f3c144" : "transparent",
-                          color: viewMode === "bracket" ? "#15120c" : "#b5afa1",
-                          border: "none",
-                          padding: "6px 14px",
-                          borderRadius: "6px",
-                          fontWeight: "700",
-                          fontSize: "0.82rem",
-                          cursor: "pointer",
-                          transition: "all 0.2s ease"
-                        }}
+                        className={`knockout-view-toggle-btn${viewMode === "bracket" ? " active" : ""}`}
                       >
                         ⚡ Challonge Bracket Tree
                       </button>
                       <button
+                        type="button"
+                        aria-pressed={viewMode === "table"}
                         onClick={() => setViewMode("table")}
-                        style={{
-                          background: viewMode === "table" ? "#f3c144" : "transparent",
-                          color: viewMode === "table" ? "#15120c" : "#b5afa1",
-                          border: "none",
-                          padding: "6px 14px",
-                          borderRadius: "6px",
-                          fontWeight: "700",
-                          fontSize: "0.82rem",
-                          cursor: "pointer",
-                          transition: "all 0.2s ease"
-                        }}
+                        className={`knockout-view-toggle-btn${viewMode === "table" ? " active" : ""}`}
                       >
                         📋 Table View
                       </button>
@@ -3534,94 +3424,6 @@ const formatSwissResult = (result) => {
                         onScheduleMatch={(matchId, matchTime, white, black) => handleSetMatchSchedule(matchId, matchTime, white, black)}
                       />
 
-                      {!isSwissFormat && (!tournament.matches || tournament.matches.length === 0) && (
-                        <div style={{ marginTop: "40px" }}>
-                          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "14px", flexWrap: "wrap", gap: "10px" }}>
-                            <h2 id="tournament-participants" className="section-title tournament-section-anchor" style={{ margin: 0 }}>👥 Registered Participants ({tournament.playersList?.length || 0})</h2>
-                            {isStaff && tournament.status !== "Completed" && (
-                              <button className="add-btn" onClick={() => setPlayerModalOpen(true)}>+ Add Participant</button>
-                            )}
-                          </div>
-                          {(!tournament.playersList || tournament.playersList.length === 0) ? (
-                            <p style={{ color: "#888", fontStyle: "italic" }}>No participants registered yet.</p>
-                          ) : (
-                            <>
-                              {/* Desktop Table View */}
-                              <div className="application-table-wrapper tournaments-desktop-table">
-                            <table className="application-table registered-players-table">
-                              <thead>
-                                <tr>
-                                  <th>Name</th>
-                                  <th>Rating</th>
-                                  <th>Major</th>
-                                  {isStaff && <th>Actions</th>}
-                                </tr>
-                              </thead>
-                              <tbody>
-                                {tournament.playersList.map((p, idx) => (
-                                  <tr key={idx}>
-                                    <td style={{ fontWeight: "600", color: "#fff" }}>{p.name}</td>
-                                    <td>{p.rating}</td>
-                                    <td>{p.major}</td>
-                                    {isStaff && (
-                                      <td>
-                                        <button
-                                          onClick={() => handleRemovePlayer(p.name)}
-                                          style={{
-                                            background: "rgba(217, 83, 79, 0.15)",
-                                            color: "#d9534f",
-                                            border: "1px solid #d9534f",
-                                            padding: "3px 8px",
-                                            borderRadius: "4px",
-                                            fontSize: "0.75rem",
-                                            fontWeight: "bold",
-                                            cursor: "pointer"
-                                          }}
-                                        >
-                                          Remove
-                                        </button>
-                                      </td>
-                                    )}
-                                  </tr>
-                                ))}
-                              </tbody>
-                            </table>
-                          </div>
-
-                          {/* Mobile Participants View */}
-                          <div className="tournaments-mobile-cards">
-                            {tournament.playersList.map((p, idx) => (
-                              <div key={idx} className="mobile-tournament-card" style={{ padding: "14px" }}>
-                                <div className="mobile-card-header">
-                                  <h3 className="mobile-card-title">{p.name}</h3>
-                                  <span className="type-badge">{p.major}</span>
-                                </div>
-                                <div style={{ fontSize: "0.85rem", color: "#bab19c", marginTop: "4px" }}>
-                                  Rating: <strong style={{ color: "#f3c144" }}>{p.rating}</strong>
-                                </div>
-                                {isStaff && (
-                                  <button
-                                    onClick={() => handleRemovePlayer(p.name)}
-                                    className="mobile-full-btn"
-                                    style={{
-                                      marginTop: "8px",
-                                      background: "rgba(217, 83, 79, 0.15)",
-                                      color: "#d9534f",
-                                      border: "1px solid #d9534f",
-                                      borderRadius: "6px",
-                                      fontWeight: "bold"
-                                    }}
-                                  >
-                                    Remove Participant
-                                  </button>
-                                )}
-                              </div>
-                            ))}
-                          </div>
-                        </>
-                      )}
-                    </div>
-                  )}
                     </>
                   ) : (!tournament.matches || tournament.matches.length === 0) ? (
                     <p style={{ color: "#888", fontStyle: "italic", margin: "10px 0" }}>No match results recorded yet.</p>
@@ -4075,7 +3877,137 @@ const formatSwissResult = (result) => {
                       </div>
                     );
                   })()}
-                </>
+                  </div>
+                  <div
+                    id="tournament-participants-panel"
+                    className="tournament-knockout-tab-panel"
+                    role="tabpanel"
+                    hidden={activeSectionId !== "tournament-participants"}
+                  >
+                    <div
+                      id="tournament-participants"
+                      className="tournament-section-anchor"
+                      style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "14px", flexWrap: "wrap", gap: "10px" }}
+                    >
+                      <div>
+                        <h2 className="section-title" style={{ margin: 0 }}>👥 Registered Players</h2>
+                        <p style={{ margin: "2px 0 0", color: "#a89f91", fontSize: "0.8rem" }}>
+                          {tournament?.playersList?.length || 0} participants — click a name to view their profile card.
+                        </p>
+                      </div>
+                      {isStaff && tournament?.status !== "Completed" && (
+                        <button className="add-btn" onClick={() => setPlayerModalOpen(true)}>+ Add Participant</button>
+                      )}
+                    </div>
+
+                    <div className="application-table-wrapper tournaments-desktop-table" style={{ marginBottom: "40px" }}>
+                      <table className="application-table registered-players-table">
+                        <thead>
+                          <tr>
+                            <th style={{ width: "48px" }}>#</th>
+                            <th>Player Name</th>
+                            <th>Rating</th>
+                            <th>Major</th>
+                            {isStaff && <th>Actions</th>}
+                          </tr>
+                        </thead>
+                        <tbody>
+                          {(tournament?.playersList || []).map((p, idx) => {
+                            const isMe = Boolean(p.name && loggedInUserName && p.name.trim().toLowerCase() === loggedInUserName.toLowerCase());
+                            const profile = tournament?.playerProfiles?.[p.name] || {};
+                            const displayRating = profile?.effectiveRating || profile?.chessComRating || profile?.fideRating || profile?.lichessRating || p.rating || null;
+                            return (
+                              <tr key={idx} style={{ background: isMe ? "rgba(243,193,68,0.06)" : "transparent" }}>
+                                <td style={{ color: "#8e8677", fontWeight: "700", fontSize: "0.9rem" }}>{idx + 1}</td>
+                                <td style={{ fontWeight: "600", color: "#fff" }}>
+                                  <div
+                                    className="tournament-player-cell"
+                                    onClick={() => openPlayerPreview(p.name, p)}
+                                    title={`Click to view ${p.name}'s profile`}
+                                    style={{ cursor: "pointer" }}
+                                  >
+                                    <div className="player-avatar-ring">
+                                      <img
+                                        src={getPlayerAvatarUrl(p.name, tournament?.playerAvatars)}
+                                        alt={p.name}
+                                        className="player-avatar-mini"
+                                        onError={(e) => { e.target.onerror = null; e.target.src = "/Icons/unknown.png"; }}
+                                      />
+                                    </div>
+                                    <span className="player-name-text">{p.name}</span>
+                                    {isMe && (
+                                      <span style={{ marginLeft: "6px", fontSize: "0.7rem", padding: "1px 6px", borderRadius: "4px", background: "linear-gradient(135deg, #f7ce68, #f3c144)", color: "#12100d", fontWeight: "900" }}>YOU</span>
+                                    )}
+                                  </div>
+                                </td>
+                                <td>{(!displayRating || displayRating === 0 || displayRating === 1500) ? <span style={{ color: "#8e8677", fontStyle: "italic" }}>Unrated</span> : displayRating}</td>
+                                <td style={{ color: "#bab19c" }}>{p.major || profile?.major || "—"}</td>
+                                {isStaff && (
+                                  <td>
+                                    <button
+                                      onClick={() => handleRemovePlayer(p.name)}
+                                      style={{ background: "rgba(217,83,79,0.15)", color: "#d9534f", border: "1px solid #d9534f", padding: "3px 8px", borderRadius: "4px", fontSize: "0.75rem", fontWeight: "bold", cursor: "pointer" }}
+                                    >
+                                      Remove
+                                    </button>
+                                  </td>
+                                )}
+                              </tr>
+                            );
+                          })}
+                        </tbody>
+                      </table>
+                    </div>
+
+                    <div className="tournaments-mobile-cards" style={{ marginBottom: "40px" }}>
+                      {(tournament?.playersList || []).map((p, idx) => {
+                        const isMe = Boolean(p.name && loggedInUserName && p.name.trim().toLowerCase() === loggedInUserName.toLowerCase());
+                        const profile = tournament?.playerProfiles?.[p.name] || {};
+                        const displayRating = profile?.effectiveRating || profile?.chessComRating || profile?.fideRating || profile?.lichessRating || p.rating || null;
+                        return (
+                          <div key={idx} className="mobile-tournament-card" style={{ borderColor: isMe ? "rgba(243,193,68,0.5)" : "rgba(57,52,40,0.6)" }}>
+                            <div className="mobile-card-header">
+                              <span style={{ color: "#8e8677", fontWeight: "700", fontSize: "0.85rem" }}>#{idx + 1}</span>
+                            </div>
+                            <div
+                              className="mobile-player-cell"
+                              onClick={() => openPlayerPreview(p.name, p)}
+                              title={`Click to view ${p.name}'s profile`}
+                            >
+                              <img
+                                src={getPlayerAvatarUrl(p.name, tournament?.playerAvatars)}
+                                alt={p.name}
+                                className="player-avatar-mini"
+                                onError={(e) => { e.target.onerror = null; e.target.src = "/Icons/unknown.png"; }}
+                              />
+                              <h3 className="mobile-card-title" style={{ margin: 0 }}>{p.name}</h3>
+                              {isMe && <span style={{ marginLeft: "6px", fontSize: "0.7rem", padding: "1px 6px", borderRadius: "4px", background: "linear-gradient(135deg,#f7ce68,#f3c144)", color: "#12100d", fontWeight: "900" }}>YOU</span>}
+                            </div>
+                            <div className="mobile-card-details">
+                              <div className="detail-item">
+                                <span className="detail-label">Rating</span>
+                                <span className="detail-val">{(!displayRating || displayRating === 0 || displayRating === 1500) ? "Unrated" : displayRating}</span>
+                              </div>
+                              <div className="detail-item">
+                                <span className="detail-label">Major</span>
+                                <span className="detail-val">{p.major || profile?.major || "—"}</span>
+                              </div>
+                            </div>
+                            {isStaff && (
+                              <button
+                                onClick={() => handleRemovePlayer(p.name)}
+                                className="mobile-full-btn"
+                                style={{ marginTop: "10px", background: "rgba(217,83,79,0.15)", color: "#d9534f", border: "1px solid #d9534f", borderRadius: "8px", fontWeight: "bold" }}
+                              >
+                                Remove Participant
+                              </button>
+                            )}
+                          </div>
+                        );
+                      })}
+                    </div>
+                  </div>
+                </div>
               )}
             </>
           )}
