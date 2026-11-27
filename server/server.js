@@ -5893,6 +5893,12 @@ app.post('/api/admin/broadcast-notification', express.json(), async (req, res) =
       return res.status(400).json({ error: 'Title and message body are required.' });
     }
 
+    const shouldSendInApp = sendInAppNotification !== false;
+    const shouldSendEmail = sendEmailNotification !== false;
+    if (!shouldSendInApp && !shouldSendEmail) {
+      return res.status(400).json({ error: 'Please select at least one delivery channel (In-App Notification or Real Email).' });
+    }
+
     let recipients = [];
     if (recipientType === 'all') {
       const allUsers = await User.find({}, 'name email profileImage');
@@ -5937,7 +5943,7 @@ app.post('/api/admin/broadcast-notification', express.json(), async (req, res) =
     let emailSuccessCount = 0;
 
     // 1. In-App Notifications
-    if (sendInAppNotification !== false) {
+    if (shouldSendInApp) {
       const notifDocs = recipients.map(r => ({
         recipientEmail: r.email.toLowerCase(),
         type: 'broadcast',
@@ -5956,7 +5962,7 @@ app.post('/api/admin/broadcast-notification', express.json(), async (req, res) =
     }
 
     // 2. Email Notifications
-    if (sendEmailNotification !== false) {
+    if (shouldSendEmail) {
       const appBaseUrl = getAppBaseUrl();
       for (const r of recipients) {
         const html = generateClubEmailHtml({
@@ -5993,8 +5999,8 @@ app.post('/api/admin/broadcast-notification', express.json(), async (req, res) =
         message,
         link: link || '/',
         channels: {
-          inApp: sendInAppNotification !== false,
-          email: sendEmailNotification !== false
+          inApp: shouldSendInApp,
+          email: shouldSendEmail
         },
         inAppCount,
         emailCount: emailSuccessCount,
@@ -6002,6 +6008,15 @@ app.post('/api/admin/broadcast-notification', express.json(), async (req, res) =
       });
     } catch (logErr) {
       console.warn('Could not save BroadcastLog:', logErr.message);
+    }
+
+    if (inAppCount === 0 && emailSuccessCount === 0) {
+      return res.status(502).json({
+        error: 'No notifications were delivered. Check email delivery configuration and retry.',
+        inAppCount,
+        emailSuccessCount,
+        totalRecipients: recipients.length
+      });
     }
 
     res.json({
