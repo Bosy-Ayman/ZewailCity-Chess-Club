@@ -1,7 +1,8 @@
-import React, { useState, useEffect } from "react";
+import React, { useState, useEffect, useRef } from "react";
 import Header from "../components/Header";
 import Footer from "../components/Footer";
 import { safeFetchJson } from "../utils/api";
+import { createKnockoutAvailabilityWalkthroughUrl } from "../utils/availabilityGuidance";
 import "./Tournaments.css";
 
 const API_BASE = process.env.REACT_APP_API_URL || (process.env.NODE_ENV === "production" ? "" : "http://localhost:5000");
@@ -15,12 +16,29 @@ export default function Tournaments() {
   const [loadError, setLoadError] = useState("");
   const [activeFilter, setActiveFilter] = useState("all");
   const [searchQuery, setSearchQuery] = useState("");
-  const [notice, setNotice] = useState("");
+  const [notice, setNotice] = useState(null);
+  const noticeTimerRef = useRef(null);
   const [expandedRow, setExpandedRow] = useState(null);
   const [avatarMap, setAvatarMap] = useState({});
 
   const userEmail = localStorage.getItem("adminEmail") || localStorage.getItem("userEmail");
   const isLoggedIn = !!localStorage.getItem("adminToken") || !!userEmail;
+
+  const showNotice = (message, tone) => {
+    if (noticeTimerRef.current) clearTimeout(noticeTimerRef.current);
+    setNotice({ message, tone });
+    noticeTimerRef.current = setTimeout(() => setNotice(null), 4500);
+  };
+
+  const dismissNotice = () => {
+    if (noticeTimerRef.current) clearTimeout(noticeTimerRef.current);
+    noticeTimerRef.current = null;
+    setNotice(null);
+  };
+
+  useEffect(() => () => {
+    if (noticeTimerRef.current) clearTimeout(noticeTimerRef.current);
+  }, []);
 
   // Fetch player avatars once
   useEffect(() => {
@@ -70,12 +88,9 @@ export default function Tournaments() {
       );
 
       if (isKnockout && (!Array.isArray(userData.availability) || userData.availability.length === 0)) {
-        const confirmGo = window.confirm(
-          "🕒 Campus Free Time Required:\n\nKnockout tournaments require players to register their weekly free hours (Sunday–Thursday) in their Profile before joining, so opponents can coordinate match times.\n\nWould you like to visit your Profile now to set your free hours?"
+        window.location.href = createKnockoutAvailabilityWalkthroughUrl(
+          window.location.pathname + window.location.search + window.location.hash
         );
-        if (confirmGo) {
-          window.location.href = "/profile";
-        }
         return;
       }
 
@@ -88,23 +103,18 @@ export default function Tournaments() {
       const data = await res.json();
       if (!res.ok) {
         if (data.requiresAvailability) {
-          const confirmGo = window.confirm(
-            "🕒 Campus Free Time Required:\n\n" + data.error + "\n\nWould you like to visit your Profile now to set your free hours?"
+          window.location.href = createKnockoutAvailabilityWalkthroughUrl(
+            window.location.pathname + window.location.search + window.location.hash
           );
-          if (confirmGo) {
-            window.location.href = "/profile";
-          }
           return;
         }
         throw new Error(data.error || "Failed to register for tournament");
       }
 
-      setNotice("🎉 Successfully registered for " + (data.data?.title || "the tournament") + "!");
-      setTimeout(() => setNotice(""), 4500);
+      showNotice("Successfully registered for " + (data.data?.title || "the tournament") + ".", "success");
       fetchTournaments();
     } catch (err) {
-      setNotice(`⚠️ ${err.message}`);
-      setTimeout(() => setNotice(""), 5000);
+      showNotice(err.message, "error");
     }
   };
 
@@ -182,7 +192,13 @@ export default function Tournaments() {
                 </p>
               </div>
 
-              {notice && <div className="tournaments-notice" role="status">{notice}</div>}
+              {notice && (
+                <div className={`tournaments-notice tournaments-notice-${notice.tone}`} role="status" aria-live="polite">
+                  <span className="tournaments-notice-icon" aria-hidden="true">{notice.tone === "success" ? "✓" : "!"}</span>
+                  <span className="tournaments-notice-message">{notice.message}</span>
+                  <button type="button" onClick={dismissNotice} aria-label="Dismiss notification">×</button>
+                </div>
+              )}
 
               <div className="tournaments-controls" aria-label="Tournament filters">
                 <div className="tournament-filter-tabs" role="tablist" aria-label="Tournament status">

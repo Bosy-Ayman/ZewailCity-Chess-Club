@@ -4938,3 +4938,91 @@
   }
 }
 
+.driver-popover.knockout-availability-tour {
+  max-width: min(360px, calc(100vw - 32px));
+  padding: 16px;
+  border: 1px solid rgba(243, 193, 68, 0.45);
+  border-radius: 14px;
+  background-color: #17140c;
+  color: #f3efe5;
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.45);
+  font-family: inherit;
+}
+
+.driver-popover.knockout-availability-tour .driver-popover-title {
+  padding-right: 22px;
+  color: #f3c144;
+  font-size: 1.05rem;
+  line-height: 1.4;
+}
+
+.driver-popover.knockout-availability-tour .driver-popover-description {
+  color: #e0d8c8;
+  font-size: 0.88rem;
+  line-height: 1.55;
+}
+
+.driver-popover.knockout-availability-tour .driver-popover-instruction {
+  border-radius: 8px;
+  background: rgba(243, 193, 68, 0.12);
+  color: #f3e5b9;
+}
+
+.driver-popover.knockout-availability-tour .driver-popover-instruction-indicator {
+  background-color: #f3c144;
+}
+
+.driver-popover.knockout-availability-tour .driver-popover-progress-text {
+  color: #c9bea6;
+}
+
+.driver-popover.knockout-availability-tour .driver-popover-footer-btn {
+  border: 1px solid rgba(243, 193, 68, 0.4);
+  border-radius: 8px;
+  background: rgba(255, 255, 255, 0.06);
+  color: #f3efe5;
+  font-size: 0.82rem;
+  font-weight: 700;
+}
+
+.driver-popover.knockout-availability-tour .driver-popover-next-btn {
+  border-color: #f3c144;
+  background: linear-gradient(135deg, #f7ce68, #f3c144);
+  color: #15120c;
+}
+
+.driver-popover.knockout-availability-tour .driver-popover-footer-btn:hover,
+.driver-popover.knockout-availability-tour .driver-popover-footer-btn:focus-visible {
+  background-color: rgba(243, 193, 68, 0.18);
+}
+
+.driver-popover.knockout-availability-tour .driver-popover-next-btn:hover,
+.driver-popover.knockout-availability-tour .driver-popover-next-btn:focus-visible {
+  background: #f7ce68;
+}
+
+.driver-popover.knockout-availability-tour .driver-popover-close-btn {
+  color: #bab19c;
+}
+
+.driver-popover.knockout-availability-tour .driver-popover-close-btn:hover,
+.driver-popover.knockout-availability-tour .driver-popover-close-btn:focus-visible {
+  color: #fff;
+}
+
+.driver-popover.knockout-availability-tour .driver-popover-arrow-side-left {
+  border-left-color: #17140c;
+}
+
+.driver-popover.knockout-availability-tour .driver-popover-arrow-side-right {
+  border-right-color: #17140c;
+}
+
+.driver-popover.knockout-availability-tour .driver-popover-arrow-side-top {
+  border-top-color: #17140c;
+}
+
+.driver-popover.knockout-availability-tour .driver-popover-arrow-side-bottom {
+  border-bottom-color: #17140c;
+}
+

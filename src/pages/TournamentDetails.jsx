@@ -8,6 +8,7 @@ import ChallongeBracket, { extractDateForPicker, extractTimeForPicker, formatPic
 import WinnerCelebrationModal from "../components/WinnerCelebrationModal";
 import { getPlayerAvatarUrl, compressImage } from "../utils/api";
 import { findCommonFreeSlots, findNearOverlapSlots, UNIVERSAL_CAMPUS_SLOTS } from "../utils/availabilityMatcher";
+import { createKnockoutAvailabilityWalkthroughUrl } from "../utils/availabilityGuidance";
 import { generateWinnerCertificate } from "../utils/certificateGenerator";
 import './TournamentDetails.css';
 
@@ -437,12 +438,9 @@ const formatSwissResult = (result) => {
       );
 
       if (isKnockout && (!Array.isArray(userData.availability) || userData.availability.length === 0)) {
-        const confirmGo = window.confirm(
-          "🕒 Campus Free Time Required:\n\nKnockout tournaments require players to register their weekly free hours (Sunday–Thursday) in their Profile before joining, so opponents can coordinate mutual match times.\n\nWould you like to visit your Profile now to set your free hours?"
+        window.location.href = createKnockoutAvailabilityWalkthroughUrl(
+          window.location.pathname + window.location.search + window.location.hash
         );
-        if (confirmGo) {
-          window.location.href = "/profile";
-        }
         return;
       }
 
@@ -455,18 +453,15 @@ const formatSwissResult = (result) => {
       const data = await res.json();
       if (!res.ok) {
         if (data.requiresAvailability) {
-          const confirmGo = window.confirm(
-            "🕒 Campus Free Time Required:\n\n" + data.error + "\n\nWould you like to visit your Profile now to set your free hours?"
+          window.location.href = createKnockoutAvailabilityWalkthroughUrl(
+            window.location.pathname + window.location.search + window.location.hash
           );
-          if (confirmGo) {
-            window.location.href = "/profile";
-          }
           return;
         }
         throw new Error(data.error || "Failed to register for tournament");
       }
 
-      notify("🎉 Successfully registered for " + (tournament.title || "the tournament") + "!", "success");
+      notify("Successfully registered for " + (tournament.title || "the tournament") + ".", "success");
       fetchTournamentDetails();
     } catch (err) {
       notify(err.message, "error");
@@ -2136,6 +2131,9 @@ const formatSwissResult = (result) => {
               role="status"
               aria-live="polite"
             >
+              <span className={`tournament-notice-icon tournament-notice-icon-${feedbackNotice.tone}`} aria-hidden="true">
+                {feedbackNotice.tone === "success" ? "✓" : feedbackNotice.tone === "error" ? "!" : "i"}
+              </span>
               <span>{feedbackNotice.message}</span>
               <button type="button" onClick={() => setFeedbackNotice(null)} aria-label="Dismiss notification">×</button>
             </div>

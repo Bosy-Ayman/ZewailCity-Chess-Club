@@ -1,12 +1,11 @@
-import React, { useState, useEffect } from "react";
+import React, { useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import Header from "../components/Header";
 import Footer from "../components/Footer";
 import ChallongeBracket from "../components/ChallongeBracket";
 import { FALL_2025_TOURNAMENT } from "../utils/knockoutHistoricalData";
+import TournamentDetails from "./TournamentDetails";
 import "./TournamentDetailsKnockout.css";
-
-const API_BASE = process.env.REACT_APP_API_URL || (process.env.NODE_ENV === "production" ? "" : "http://localhost:5000");
 
 export default function TournamentDetailsKnockout() {
   const [searchParams] = useSearchParams();
@@ -14,29 +13,11 @@ export default function TournamentDetailsKnockout() {
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const toggleSidebar = () => setSidebarOpen(!sidebarOpen);
 
-  const [dbTournament, setDbTournament] = useState(null);
-  const [loading, setLoading] = useState(false);
+  if (queryTournamentId) {
+    return <TournamentDetails />;
+  }
 
-  useEffect(() => {
-    if (queryTournamentId) {
-      setLoading(true);
-      fetch(`${API_BASE}/api/tournaments/${queryTournamentId}`)
-        .then((res) => {
-          if (!res.ok) throw new Error("Failed to load tournament");
-          return res.json();
-        })
-        .then((data) => {
-          setDbTournament(data);
-        })
-        .catch((err) => {
-          console.warn("Could not fetch query tournament, falling back to showcase:", err);
-          setDbTournament(null);
-        })
-        .finally(() => setLoading(false));
-    }
-  }, [queryTournamentId]);
-
-  const activeTournament = dbTournament || FALL_2025_TOURNAMENT;
+  const activeTournament = FALL_2025_TOURNAMENT;
 
   return (
     <div className="tournament-knockout">
@@ -83,20 +64,16 @@ export default function TournamentDetailsKnockout() {
           </div>
 
           {/* Challonge Interactive Visual Bracket Component */}
-          {loading ? (
-            <div style={{ textAlign: "center", padding: "60px", color: "#f3c144" }}>Loading tournament bracket...</div>
-          ) : (
-            <ChallongeBracket 
-              tournamentId={queryTournamentId}
-              tournamentType={activeTournament.type}
-              tournamentWinner={activeTournament.winner}
-              tournamentStatus={activeTournament.status}
-              matchesData={activeTournament.matches}
-              playersData={activeTournament.playersList}
-              playerAvatars={activeTournament.playerAvatars}
-              tournamentTitle={activeTournament.title}
-            />
-          )}
+          <ChallongeBracket
+            tournamentId={queryTournamentId}
+            tournamentType={activeTournament.type}
+            tournamentWinner={activeTournament.winner}
+            tournamentStatus={activeTournament.status}
+            matchesData={activeTournament.matches}
+            playersData={activeTournament.playersList}
+            playerAvatars={activeTournament.playerAvatars}
+            tournamentTitle={activeTournament.title}
+          />
         </div>
 
         <Footer />
