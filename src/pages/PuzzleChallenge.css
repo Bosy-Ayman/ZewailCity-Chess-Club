@@ -497,6 +497,11 @@
   text-align: center;
 }
 
+.opening-countdown {
+  color: #f3c144;
+  font-variant-numeric: tabular-nums;
+}
+
 /* ========== LEADERBOARD PREVIEW ========== */
 .card-leaderboard-preview {
   background: rgba(0, 0, 0, 0.2);

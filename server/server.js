@@ -5,6 +5,11 @@ const mongoose = require('mongoose');
 const cors = require('cors');
 const path = require('path');
 const dns = require('dns');
+const {
+  buildPuzzleAccuracyHistory,
+  getUtcWeekStart,
+  isWithinPuzzleReminderWindow
+} = require('./puzzleProgress');
 
 // DNS override removed because it breaks Serverless functions on AWS Lambda (Vercel)
 require('dotenv').config({ path: path.join(__dirname, '.env') });
@@ -391,6 +396,14 @@ const UserSchema = new mongoose.Schema({
   chessComUsername: { type: String, default: "" },
   lichessRating: { type: Number, default: 0 },
   lichessUsername: { type: String, default: "" },
+  ratingHistory: [{
+    recordedAt: { type: Date, default: Date.now },
+    weekStart: { type: String, default: '' },
+    fideRating: { type: Number, default: 0 },
+    chessComRating: { type: Number, default: 0 },
+    lichessRating: { type: Number, default: 0 },
+    source: { type: String, default: 'rating_update' }
+  }],
   chessTitle: { type: String, default: "" },
   favOpening: { type: String, default: "" },
   bio: { type: String, default: "" },
@@ -427,6 +440,80 @@ const UserSchema = new mongoose.Schema({
 });
 
 const User = mongoose.model('User', UserSchema, 'users');
+
+const TrainingAssessmentSchema = new mongoose.Schema({
+  traineeEmail: { type: String, required: true, lowercase: true, trim: true },
+  traineeName: { type: String, default: '' },
+  trainerEmail: { type: String, required: true, lowercase: true, trim: true },
+  trainerName: { type: String, default: '' },
+  weekStart: { type: String, required: true },
+  skillTier: { type: String, required: true, enum: ['new', 'beginner', 'intermediate', 'advanced'] },
+  notes: { type: String, default: '', maxlength: 500 },
+  updatedAt: { type: Date, default: Date.now }
+});
+TrainingAssessmentSchema.index({ traineeEmail: 1, weekStart: 1 }, { unique: true });
+const TrainingAssessment = mongoose.model('TrainingAssessment', TrainingAssessmentSchema, 'training_assessments');
+
+const hasTrainingStaffRole = (user) => {
+  const staffRoles = ['trainer', 'vice_head_trainer', 'member_trainer'];
+  return staffRoles.includes(String(user?.role || '').toLowerCase()) ||
+    (user?.clubRoles || []).some((clubRole) =>
+      String(clubRole.department || '').toLowerCase().includes('training') &&
+      ['head', 'vice head', 'member'].includes(String(clubRole.position || '').toLowerCase())
+    );
+};
+
+const appendRatingSnapshotIfChanged = (user, updateFields, source) => {
+  const ratingFields = ['fideRating', 'chessComRating', 'lichessRating'];
+  const hasChanged = ratingFields.some((field) =>
+    updateFields[field] !== undefined &&
+    (Number(updateFields[field]) || 0) !== (Number(user?.[field]) || 0)
+  );
+  if (!hasChanged) return;
+
+  const snapshot = {
+    recordedAt: new Date(),
+    weekStart: getUtcWeekStart(),
+    fideRating: updateFields.fideRating !== undefined ? Number(updateFields.fideRating) || 0 : Number(user?.fideRating) || 0,
+    chessComRating: updateFields.chessComRating !== undefined ? Number(updateFields.chessComRating) || 0 : Number(user?.chessComRating) || 0,
+    lichessRating: updateFields.lichessRating !== undefined ? Number(updateFields.lichessRating) || 0 : Number(user?.lichessRating) || 0,
+    source
+  };
+  updateFields.ratingHistory = [...(user?.ratingHistory || []), snapshot];
+};
+
+let capturedRatingSnapshotWeek = '';
+const captureWeeklyRatingSnapshots = async () => {
+  const weekStart = getUtcWeekStart();
+  if (!weekStart || capturedRatingSnapshotWeek === weekStart) return;
+
+  const users = await User.find({
+    $or: [
+      { fideRating: { $gt: 0 } },
+      { chessComRating: { $gt: 0 } },
+      { lichessRating: { $gt: 0 } }
+    ]
+  }).select('fideRating chessComRating lichessRating');
+
+  for (const user of users) {
+    await User.updateOne(
+      { _id: user._id, 'ratingHistory.weekStart': { $ne: weekStart } },
+      {
+        $push: {
+          ratingHistory: {
+            recordedAt: new Date(),
+            weekStart,
+            fideRating: Number(user.fideRating) || 0,
+            chessComRating: Number(user.chessComRating) || 0,
+            lichessRating: Number(user.lichessRating) || 0,
+            source: 'weekly_snapshot'
+          }
+        }
+      }
+    );
+  }
+  capturedRatingSnapshotWeek = weekStart;
+};
 
 const CommunityPostSchema = new mongoose.Schema({
   authorEmail: { type: String, required: true, index: true },
@@ -1310,6 +1397,7 @@ async function send15MinuteMatchReminder(tournament, match, boardIndex = 1) {
 // Background 15-minute match reminder worker (Runs every 60 seconds)
 async function checkAndDispatch15MinuteReminders() {
   try {
+    await captureWeeklyRatingSnapshots();
     const now = Date.now();
     const tournaments = await Tournament.find({
       status: { $in: ['Ongoing', 'Upcoming', 'Active'] }
@@ -1359,6 +1447,24 @@ if (!process.env.VERCEL) {
   setTimeout(checkAndDispatch15MinuteReminders, 3000);
 }
 
+app.get('/api/cron/puzzle-notifications', async (req, res) => {
+  const cronSecret = process.env.CRON_SECRET;
+  if (!cronSecret) {
+    return res.status(503).json({ error: 'CRON_SECRET is not configured' });
+  }
+  if (req.headers.authorization !== `Bearer ${cronSecret}`) {
+    return res.status(401).json({ error: 'Unauthorized cron request' });
+  }
+
+  try {
+    await captureWeeklyRatingSnapshots();
+    await checkAndAutoBroadcastPuzzleTournaments(true);
+    res.json({ success: true, checkedAt: new Date().toISOString() });
+  } catch (error) {
+    res.status(500).json({ error: 'Failed to dispatch puzzle notifications', details: error.message });
+  }
+});
+
 // --- Puzzle Tournament Schema & Model ---
 const PuzzleSchema = new mongoose.Schema({
   initialFen: { type: String, required: true },
@@ -1391,6 +1497,8 @@ const PuzzleTournamentSchema = new mongoose.Schema({
     completed: { type: Boolean, default: true }
   }],
   startBroadcasted: { type: Boolean, default: false },
+  deadlineReminderSent: { type: Boolean, default: false },
+  recapNotificationSent: { type: Boolean, default: false },
   winnersBroadcasted: { type: Boolean, default: false },
   createdAt: { type: Date, default: Date.now }
 });
@@ -1455,8 +1563,48 @@ async function broadcastPuzzleStartNotification(tournament) {
   }
 }
 
+async function notifyPuzzleParticipantsOnce(tournament, marker, type, message) {
+  const claimed = await PuzzleTournament.findOneAndUpdate(
+    { _id: tournament._id, [marker]: { $ne: true } },
+    { $set: { [marker]: true } },
+    { new: true }
+  );
+  if (!claimed) return;
+
+  const recipients = new Map();
+  [...(claimed.participants || []), ...(claimed.leaderboard || [])].forEach((entry) => {
+    const email = String(entry.email || '').trim().toLowerCase();
+    if (email && !recipients.has(email)) {
+      recipients.set(email, String(entry.name || email.split('@')[0]));
+    }
+  });
+
+  try {
+    if (recipients.size > 0) {
+      const createdAt = new Date();
+      await Notification.insertMany([...recipients.entries()].map(([recipientEmail]) => ({
+        recipientEmail,
+        type,
+        actorName: 'ZC Chess Club Tactics Arena',
+        actorEmail: process.env.SMTP_USER || 'chesszc@zewailcity.edu.eg',
+        message,
+        link: '/puzzlechallenge',
+        metadata: { tournamentId: String(claimed._id) },
+        read: false,
+        createdAt
+      })));
+    }
+  } catch (error) {
+    await PuzzleTournament.updateOne(
+      { _id: claimed._id, [marker]: true },
+      { $set: { [marker]: false } }
+    );
+    throw error;
+  }
+}
+
 // Helper: Automatically check puzzle arenas for start and closed announcements
-async function checkAndAutoBroadcastPuzzleTournaments() {
+async function checkAndAutoBroadcastPuzzleTournaments(surfaceErrors = false) {
   try {
     const now = new Date();
 
@@ -1479,6 +1627,41 @@ async function checkAndAutoBroadcastPuzzleTournaments() {
       await broadcastPuzzleStartNotification(t);
       t.startBroadcasted = true;
       await t.save();
+    }
+
+    // Remind registered players once during the 24 hours before the deadline.
+    const reminderCandidates = await PuzzleTournament.find({
+      deadlineReminderSent: { $ne: true },
+      endDate: { $ne: '' }
+    });
+    for (const t of reminderCandidates) {
+      const endAt = parseTournamentDateTime(t.endDate, t.endTime, true);
+      if (!endAt || isNaN(endAt.getTime())) continue;
+      if (!isWithinPuzzleReminderWindow(endAt, now)) continue;
+
+      await notifyPuzzleParticipantsOnce(
+        t,
+        'deadlineReminderSent',
+        'puzzle_deadline',
+        `⏳ "${t.title}" closes within 24 hours. Finish your weekly puzzle challenge before the deadline!`
+      );
+    }
+
+    // Tell participants when the solutions become available after the deadline.
+    const recapCandidates = await PuzzleTournament.find({
+      recapNotificationSent: { $ne: true },
+      endDate: { $ne: '' }
+    });
+    for (const t of recapCandidates) {
+      const endAt = parseTournamentDateTime(t.endDate, t.endTime, true);
+      if (!endAt || isNaN(endAt.getTime()) || now < endAt) continue;
+
+      await notifyPuzzleParticipantsOnce(
+        t,
+        'recapNotificationSent',
+        'puzzle_recap',
+        `♟️ The solution recap for "${t.title}" is available. Review the tactics and replay each solution.`
+      );
     }
 
     // 2. Check closed arenas that need a "Champions / Podium" announcement
@@ -1515,6 +1698,7 @@ async function checkAndAutoBroadcastPuzzleTournaments() {
     }
   } catch (err) {
     console.warn('[Auto-Broadcast Error]:', err.message);
+    if (surfaceErrors) throw err;
   }
 }
 
@@ -2693,6 +2877,7 @@ app.put('/api/admin/manage-user', express.json(), async (req, res) => {
     if (profileImage !== undefined) updateFields.profileImage = profileImage;
 
     const existingUser = await User.findOne({ email: new RegExp(`^${targetEmail.trim()}$`, 'i') });
+    appendRatingSnapshotIfChanged(existingUser, updateFields, 'admin_update');
 
     const roleLabels = {
       president: '👑 President / Club Leader',
@@ -2902,6 +3087,11 @@ const updateProfileHandler = async (req, res) => {
     }
 
     const emailRegex = new RegExp(`^${cleanEmail.replace(/[-[\]{}()*+?.,\\^$|#\s]/g, '\\$&')}$`, 'i');
+    const existingUser = await User.findOne({ email: emailRegex });
+    if (!existingUser) {
+      return res.status(404).json({ error: 'User account not found. Please register first.' });
+    }
+    appendRatingSnapshotIfChanged(existingUser, updateFields, 'profile_update');
 
     const user = await User.findOneAndUpdate(
       { email: emailRegex },
@@ -3224,7 +3414,7 @@ app.get('/api/users', async (req, res) => {
     }
 
     // Phone is private: only returned to authenticated admins
-    const projection = isAdmin ? '-password' : '-password -phone';
+    const projection = isAdmin ? '-password -ratingHistory' : '-password -phone -ratingHistory';
     const users = await User.find().select(projection);
     const completedTournaments = await Tournament.find({ status: 'Completed' });
     
@@ -6168,6 +6358,133 @@ app.delete('/api/contact/:id', async (req, res) => {
 });
 
 // --- Puzzle Tournament Routes ---
+
+// GET: Return a player's puzzle, rating, and coach-assessment history
+app.get('/api/profile/progress', async (req, res) => {
+  try {
+    const targetEmail = String(req.query.email || '').trim();
+    if (!targetEmail) return res.status(400).json({ error: 'Email query parameter is required' });
+
+    const emailRegex = new RegExp(`^${targetEmail.replace(/[-[\]{}()*+?.,\\^$|#\s]/g, '\\$&')}$`, 'i');
+    const user = await User.findOne({ email: emailRegex });
+    if (!user) return res.status(404).json({ error: 'User account not found' });
+
+    const viewerEmail = String(req.query.viewerEmail || '').trim().toLowerCase();
+    const isOwner = viewerEmail === user.email.toLowerCase();
+    let viewer = null;
+    if (viewerEmail && !isOwner) {
+      viewer = await User.findOne({
+        email: new RegExp(`^${viewerEmail.replace(/[-[\]{}()*+?.,\\^$|#\s]/g, '\\$&')}$`, 'i')
+      });
+    }
+    const viewerIsAdmin = isAdminEmail(viewerEmail) ||
+      ['admin', 'president', 'vice_president'].includes(String(viewer?.role || '').toLowerCase());
+    const canViewProgress = isOwner || viewerIsAdmin || hasTrainingStaffRole(viewer);
+    if (!canViewProgress) {
+      return res.status(403).json({ error: 'Progress history is available to the player and training staff' });
+    }
+
+    const currentRatings = {
+      fideRating: Number(user.fideRating) || 0,
+      chessComRating: Number(user.chessComRating) || 0,
+      lichessRating: Number(user.lichessRating) || 0
+    };
+    if (
+      (!user.ratingHistory || user.ratingHistory.length === 0) &&
+      Object.values(currentRatings).some((rating) => rating > 0)
+    ) {
+      user.ratingHistory = [{
+        ...currentRatings,
+        recordedAt: new Date(),
+        weekStart: getUtcWeekStart(),
+        source: 'baseline'
+      }];
+      await user.save();
+    }
+
+    const [tournaments, assessments] = await Promise.all([
+      PuzzleTournament.find({
+        leaderboard: { $elemMatch: { email: emailRegex } }
+      }).select('title startDate puzzles leaderboard').lean(),
+      TrainingAssessment.find({ traineeEmail: user.email.toLowerCase() }).sort({ weekStart: 1 }).lean()
+    ]);
+
+    const puzzleAccuracy = buildPuzzleAccuracyHistory(tournaments, user.email);
+
+    res.json({
+      currentRatings,
+      ratingHistory: (user.ratingHistory || []).map((snapshot) => ({
+        recordedAt: snapshot.recordedAt,
+        weekStart: snapshot.weekStart,
+        fideRating: snapshot.fideRating || 0,
+        chessComRating: snapshot.chessComRating || 0,
+        lichessRating: snapshot.lichessRating || 0,
+        source: snapshot.source || 'rating_update'
+      })),
+      puzzleAccuracy,
+      assessments: assessments.map((assessment) => ({
+        weekStart: assessment.weekStart,
+        skillTier: assessment.skillTier,
+        trainerName: assessment.trainerName,
+        notes: assessment.notes,
+        updatedAt: assessment.updatedAt
+      }))
+    });
+  } catch (error) {
+    res.status(500).json({ error: 'Failed to fetch player progress', details: error.message });
+  }
+});
+
+// POST: Save the training team's weekly skill assessment for a player
+app.post('/api/training-assessments', async (req, res) => {
+  try {
+    const trainerEmail = String(req.body.trainerEmail || '').trim().toLowerCase();
+    const traineeEmail = String(req.body.traineeEmail || '').trim().toLowerCase();
+    const skillTier = String(req.body.skillTier || '').trim().toLowerCase();
+    const allowedTiers = ['new', 'beginner', 'intermediate', 'advanced'];
+    if (!trainerEmail || !traineeEmail || !allowedTiers.includes(skillTier)) {
+      return res.status(400).json({ error: 'Trainer, trainee, and a valid skill tier are required' });
+    }
+    if (trainerEmail === traineeEmail) {
+      return res.status(400).json({ error: 'Trainers cannot assess their own account' });
+    }
+
+    const trainerRegex = new RegExp(`^${trainerEmail.replace(/[-[\]{}()*+?.,\\^$|#\s]/g, '\\$&')}$`, 'i');
+    const traineeRegex = new RegExp(`^${traineeEmail.replace(/[-[\]{}()*+?.,\\^$|#\s]/g, '\\$&')}$`, 'i');
+    const trainer = await User.findOne({ email: trainerRegex });
+    const trainerIsAdmin = isAdminEmail(trainerEmail) ||
+      ['admin', 'president', 'vice_president'].includes(String(trainer?.role || '').toLowerCase());
+    if (!trainer || (!trainerIsAdmin && !hasTrainingStaffRole(trainer))) {
+      return res.status(403).json({ error: 'Training staff access is required to record assessments' });
+    }
+
+    const trainee = await User.findOne({ email: traineeRegex });
+    if (!trainee) return res.status(404).json({ error: 'Trainee account not found' });
+
+    const weekStart = getUtcWeekStart();
+    if (!weekStart) throw new Error('Could not determine the current assessment week');
+    const assessment = await TrainingAssessment.findOneAndUpdate(
+      { traineeEmail: trainee.email.toLowerCase(), weekStart },
+      {
+        $set: {
+          traineeEmail: trainee.email.toLowerCase(),
+          traineeName: trainee.name || trainee.email,
+          trainerEmail: trainer.email.toLowerCase(),
+          trainerName: trainer.name || trainer.email,
+          weekStart,
+          skillTier,
+          notes: String(req.body.notes || '').trim().slice(0, 500),
+          updatedAt: new Date()
+        }
+      },
+      { new: true, upsert: true, runValidators: true, setDefaultsOnInsert: true }
+    );
+
+    res.json({ assessment });
+  } catch (error) {
+    res.status(500).json({ error: 'Failed to save training assessment', details: error.message });
+  }
+});
 
 // POST: create a new puzzle tournament
 app.post('/api/puzzle-tournaments', async (req, res) => {

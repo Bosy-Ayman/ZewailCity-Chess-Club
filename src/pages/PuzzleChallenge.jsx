@@ -684,6 +684,23 @@ export default function PuzzleChallenge() {
     return "open";
   };
 
+  const getOpeningCountdown = (tournament) => {
+    if (!tournament?.startDate) return "";
+    const startAt = new Date(`${tournament.startDate}T${tournament.startTime || "00:00"}:00`).getTime();
+    if (!Number.isFinite(startAt)) return "";
+
+    const minutesRemaining = Math.max(0, Math.ceil((startAt - currentTime) / 60000));
+    if (minutesRemaining === 0) return "Opening now";
+    const days = Math.floor(minutesRemaining / 1440);
+    const hours = Math.floor((minutesRemaining % 1440) / 60);
+    const minutes = minutesRemaining % 60;
+    return [
+      days > 0 ? `${days}d` : null,
+      hours > 0 ? `${hours}h` : null,
+      minutes > 0 ? `${minutes}m` : null
+    ].filter(Boolean).join(" ");
+  };
+
   const getTournamentPhase = (tournament) => {
     const state = getTournamentState(tournament);
     return state === "upcoming" ? "registration" : state === "closed" || state === "completed" ? "results" : "live";
@@ -1402,6 +1419,12 @@ export default function PuzzleChallenge() {
                             <div className="info-item">
                               <span>🏁</span>
                               <span><strong>Ends:</strong> {t.endDate} {t.endTime ? `at ${t.endTime}` : ""}</span>
+                            </div>
+                          )}
+                          {getTournamentState(t) === "upcoming" && (
+                            <div className="info-item opening-countdown">
+                              <span>⌛</span>
+                              <span><strong>Opens in:</strong> {getOpeningCountdown(t)}</span>
                             </div>
                           )}
                           <div className="info-item">

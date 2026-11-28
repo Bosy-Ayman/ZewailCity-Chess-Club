@@ -26,6 +26,7 @@ This is the Zewail City Chess Club's all-in-one platform: members sign up, build
 - Email/password sign-up and login (`bcryptjs` password hashing + JWT sessions)
 - Google Sign-In (`google-auth-library`)
 - Editable chess profile: FIDE / Chess.com / Lichess ratings & usernames, chess title, favorite opening, bio, playstyle, profile photo upload
+- Player progress history for weekly puzzle accuracy, rating changes, and coach-assessed training levels
 - Admin-managed user roles and account verification, including Vice Heads for OC, HR, PR, Multimedia, and Training, plus Trainer Members
 - Trainer Members can view Club Data & Training Analytics and create or edit puzzle challenges; deleting challenges and removing participants remain limited to existing managers
 
@@ -43,6 +44,7 @@ This is the Zewail City Chess Club's all-in-one platform: members sign up, build
 - Timed puzzle challenges with a configurable time limit per puzzle
 - Optional one-use-per-puzzle hints with a small points penalty, plus live score and puzzle-progress updates
 - Interactive move-by-move solution recaps unlock after each challenge deadline
+- Opening countdowns, participant deadline reminders, and recap-available notifications
 - Participant registration, live leaderboard, and tournament standings
 
 ### 🌐 Community / Social
@@ -132,6 +134,8 @@ JWT_SECRET=your_jwt_secret
 GOOGLE_CLIENT_ID=your_google_oauth_client_id
 PORT=5000
 ```
+
+For Vercel deployments, also set `CRON_SECRET` in the project environment variables. The daily Vercel cron uses it to securely dispatch puzzle deadline and recap notifications; local development uses the server's existing scheduler.
 
 ### Running Locally
 
