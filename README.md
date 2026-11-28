@@ -27,6 +27,7 @@ This is the Zewail City Chess Club's all-in-one platform: members sign up, build
 - Google Sign-In (`google-auth-library`)
 - Editable chess profile: FIDE / Chess.com / Lichess ratings & usernames, chess title, favorite opening, bio, playstyle, profile photo upload
 - Admin-managed user roles and account verification, including Vice Heads for OC, HR, PR, Multimedia, and Training, plus Trainer Members
+- Trainer Members can view Club Data & Training Analytics and create or edit puzzle challenges; deleting challenges and removing participants remain limited to existing managers
 
 ### 🏆 Tournaments
 - Admin-created tournaments with title, dates, time, location, description, and cover image

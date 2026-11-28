@@ -8,7 +8,7 @@ import { Search, Users, Send, Mail, Bell, CheckCircle2, Sparkles, X } from "luci
 import "./Admin.css";
 import { safeFetchJson, compressImage } from "../utils/api";
 import TrainingTracksGraph, { inferTraineeSkillAssessment } from "../components/TrainingTracksGraph";
-import { canViewTrainingAnalytics, getAccessibleAdminTabs } from "../utils/adminAccess";
+import { canEditPuzzleContent, canManagePuzzleChallenges, canViewTrainingAnalytics, getAccessibleAdminTabs } from "../utils/adminAccess";
 
 // API Base URL - works for both local and production
 const API_BASE = process.env.REACT_APP_API_URL || (process.env.NODE_ENV === "production" ? "" : "http://localhost:5000");
@@ -154,7 +154,8 @@ const ADMIN_PORTAL_TITLES = {
   media: "🎨 Multimedia Portal",
   vice_head_media: "🎨 Multimedia Vice Head Portal",
   trainer: "🎓 Training Portal",
-  vice_head_trainer: "🎓 Training Vice Head Portal"
+  vice_head_trainer: "🎓 Training Vice Head Portal",
+  member_trainer: "🎓 Trainer Member Portal"
 };
 
 const getSelectedRoleKeysFromClubRoles = (clubRoles) => {
@@ -394,6 +395,8 @@ export default function AdminDashboard() {
   };
 
   const userRole = localStorage.getItem("userRole") || "member";
+  const userCanEditPuzzleContent = canEditPuzzleContent(userRole);
+  const userCanManagePuzzleChallenges = canManagePuzzleChallenges(userRole);
 
   useEffect(() => {
     const token = localStorage.getItem("adminToken");
@@ -406,7 +409,7 @@ export default function AdminDashboard() {
       "admin", "president", "vice_president",
       "oc", "vice_head_oc", "hr", "vice_head_hr", "pr", "vice_head_pr",
       "media", "vice_head_media", "trainer", "vice_head_trainer",
-      "member_oc", "member_pr"
+      "member_oc", "member_pr", "member_trainer"
     ];
     if (!allowedAdminRoles.includes(userRole)) {
       navigate("/");
@@ -425,7 +428,7 @@ export default function AdminDashboard() {
     let defaultTab = "add-tournament";
     if (userRole === "hr" || userRole === "vice_head_hr") defaultTab = "applications";
     else if (["pr", "vice_head_pr", "member_pr", "media", "vice_head_media"].includes(userRole)) defaultTab = "broadcast";
-    else if (["trainer", "vice_head_trainer"].includes(userRole)) defaultTab = "training-tracks";
+    else if (["trainer", "vice_head_trainer", "member_trainer"].includes(userRole)) defaultTab = "training-tracks";
     if (!accessibleTabs.includes(defaultTab)) {
       defaultTab = accessibleTabs[0];
     }
@@ -1609,7 +1612,7 @@ const PrettyRoleData = ({ data }) => {
           const isHeadOC = ['oc', 'vice_head_oc'].includes(userRole) || (Array.isArray(userClubRoles) && userClubRoles.some(r => r.department === 'Tournament Organizing Committee' && ['Head', 'Vice Head', 'President', 'Vice President'].includes(r.position)));
           const isHeadPR = ['pr', 'vice_head_pr'].includes(userRole) || (Array.isArray(userClubRoles) && userClubRoles.some(r => r.department === 'Public Relations' && ['Head', 'Vice Head', 'President', 'Vice President'].includes(r.position)));
           const isHeadMedia = ['media', 'vice_head_media'].includes(userRole) || (Array.isArray(userClubRoles) && userClubRoles.some(r => r.department === 'Multimedia & Design' && ['Head', 'Vice Head', 'President', 'Vice President'].includes(r.position)));
-          const isHeadTrainer = ['trainer', 'vice_head_trainer'].includes(userRole) || (Array.isArray(userClubRoles) && userClubRoles.some(r => r.department === 'Training & Masterclasses' && ['Head', 'Vice Head', 'President', 'Vice President'].includes(r.position)));
+          const isTrainer = ['trainer', 'vice_head_trainer', 'member_trainer'].includes(userRole) || (Array.isArray(userClubRoles) && userClubRoles.some(r => r.department === 'Training & Masterclasses' && ['Head', 'Vice Head', 'Member', 'President', 'Vice President'].includes(r.position)));
 
           const isOCMember = userRole === 'member_oc' || (Array.isArray(userClubRoles) && userClubRoles.some(r => r.department === 'Tournament Organizing Committee'));
           const isPRMember = userRole === 'member_pr' || (Array.isArray(userClubRoles) && userClubRoles.some(r => r.department === 'Public Relations'));
@@ -1622,7 +1625,7 @@ const PrettyRoleData = ({ data }) => {
             if (item.id === "inquiries" && (isHeadHR || isHeadOC || isOCMember || isHeadPR || isPRMember || isHeadMedia)) return true;
             if (item.id === "add-tournament" && (isHeadOC || isOCMember)) return true;
             if (item.id === "tournaments-list" && (isHeadOC || isOCMember)) return true;
-            if (item.id === "manage-puzzles" && (isHeadOC || isOCMember || isHeadTrainer)) return true;
+            if (item.id === "manage-puzzles" && (isHeadOC || isOCMember || isTrainer)) return true;
             if (item.id === "tournament-feedback" && (isHeadOC || isOCMember)) return true;
             if (item.id === "training-tracks" && canViewTrainingAnalytics(userRole, userClubRoles)) return true;
             return false;
@@ -3228,22 +3231,30 @@ const PrettyRoleData = ({ data }) => {
                   <div>
                     <h2>Active & Upcoming Puzzle Challenges ({puzzleTournaments.length})</h2>
                     <p style={{ color: "#caba91", margin: "4px 0 0" }}>
-                      View, edit dates/times, add or delete puzzles, or remove entire puzzle arenas.
+                      {userCanManagePuzzleChallenges
+                        ? "View, edit dates/times, add or delete puzzles, or remove entire puzzle arenas."
+                        : userCanEditPuzzleContent
+                          ? "Create challenges or add/edit puzzles. Challenge deletion and participant management are restricted."
+                          : "Review challenge schedules, puzzle counts, and participant progress."}
                     </p>
                   </div>
-                  <button
-                    type="button"
-                    className="view-btn"
-                    style={{ background: "#f3c144", color: "#181611", fontWeight: "bold" }}
-                    onClick={handleResetPuzzleForm}
-                  >
-                    ➕ Create New Challenge
-                  </button>
+                  {userCanEditPuzzleContent && (
+                    <button
+                      type="button"
+                      className="view-btn"
+                      style={{ background: "#f3c144", color: "#181611", fontWeight: "bold" }}
+                      onClick={handleResetPuzzleForm}
+                    >
+                      ➕ Create New Challenge
+                    </button>
+                  )}
                 </div>
 
                 {puzzleTournaments.length === 0 ? (
                   <p style={{ color: "#888", fontStyle: "italic", textAlign: "center", padding: "20px 0" }}>
-                    No puzzle challenge tournaments found. Use the form below to create one!
+                    {userCanEditPuzzleContent
+                      ? "No puzzle challenge tournaments found. Use the form below to create one!"
+                      : "No puzzle challenge tournaments found."}
                   </p>
                 ) : (
                   <>
@@ -3258,7 +3269,7 @@ const PrettyRoleData = ({ data }) => {
                             <th>Time Limit</th>
                             <th>Puzzles</th>
                             <th>Players</th>
-                            <th>Actions</th>
+                            {userCanEditPuzzleContent && <th>Actions</th>}
                           </tr>
                         </thead>
                         <tbody>
@@ -3283,14 +3294,16 @@ const PrettyRoleData = ({ data }) => {
                                     {t.participants.map((participant) => (
                                       <div className="admin-puzzle-participant" key={participant.email}>
                                         <span title={participant.email}>{participant.name}</span>
-                                        <button
-                                          type="button"
-                                          className="admin-remove-participant-btn"
-                                          onClick={() => handleRemovePuzzleParticipant(t, participant)}
-                                          title={`Remove ${participant.name}`}
-                                        >
-                                          ×
-                                        </button>
+                                        {userCanManagePuzzleChallenges && (
+                                          <button
+                                            type="button"
+                                            className="admin-remove-participant-btn"
+                                            onClick={() => handleRemovePuzzleParticipant(t, participant)}
+                                            title={`Remove ${participant.name}`}
+                                          >
+                                            ×
+                                          </button>
+                                        )}
                                       </div>
                                     ))}
                                   </div>
@@ -3301,22 +3314,24 @@ const PrettyRoleData = ({ data }) => {
                                     {t.leaderboard.map((entry) => (
                                       <div className="admin-puzzle-participant" key={`score-${entry.email}`}>
                                         <span title={entry.email}>{entry.name} · {entry.score} pts</span>
-                                        <button
-                                          type="button"
-                                          className="admin-remove-participant-btn"
-                                          onClick={() => handleRemovePuzzleParticipant(t, entry)}
-                                          title={`Remove ${entry.name}`}
-                                        >
-                                          ×
-                                        </button>
+                                        {userCanManagePuzzleChallenges && (
+                                          <button
+                                            type="button"
+                                            className="admin-remove-participant-btn"
+                                            onClick={() => handleRemovePuzzleParticipant(t, entry)}
+                                            title={`Remove ${entry.name}`}
+                                          >
+                                            ×
+                                          </button>
+                                        )}
                                       </div>
                                     ))}
                                   </div>
                                 )}
                               </td>
-                                <td>
+                                {userCanEditPuzzleContent && <td>
                                   <div style={{ display: "flex", gap: "8px", flexWrap: "wrap" }}>
-                                    {t.leaderboard && t.leaderboard.length > 0 && (
+                                    {userCanManagePuzzleChallenges && t.leaderboard && t.leaderboard.length > 0 && (
                                       isPuzzleChallengeFinished(t) ? (
                                         <button
                                           type="button"
@@ -3371,15 +3386,17 @@ const PrettyRoleData = ({ data }) => {
                                     >
                                       ✏️ Edit
                                     </button>
-                                    <button
-                                      className="delete-btn"
-                                      style={{ padding: "6px 12px" }}
-                                      onClick={() => handleDeletePuzzleTournament(t._id, t.title)}
-                                    >
-                                      🗑️ Delete
-                                    </button>
+                                    {userCanManagePuzzleChallenges && (
+                                      <button
+                                        className="delete-btn"
+                                        style={{ padding: "6px 12px" }}
+                                        onClick={() => handleDeletePuzzleTournament(t._id, t.title)}
+                                      >
+                                        🗑️ Delete
+                                      </button>
+                                    )}
                                   </div>
-                                </td>
+                                </td>}
                             </tr>
                           ))}
                         </tbody>
@@ -3408,99 +3425,107 @@ const PrettyRoleData = ({ data }) => {
                                 {t.participants.map((participant) => (
                                   <div className="admin-puzzle-participant" key={participant.email}>
                                     <span title={participant.email}>{participant.name}</span>
-                                    <button
-                                      type="button"
-                                      className="admin-remove-participant-btn"
-                                      onClick={() => handleRemovePuzzleParticipant(t, participant)}
-                                      title={`Remove ${participant.name}`}
-                                    >
-                                      Remove
-                                    </button>
+                                    {userCanManagePuzzleChallenges && (
+                                      <button
+                                        type="button"
+                                        className="admin-remove-participant-btn"
+                                        onClick={() => handleRemovePuzzleParticipant(t, participant)}
+                                        title={`Remove ${participant.name}`}
+                                      >
+                                        Remove
+                                      </button>
+                                    )}
                                   </div>
                                 ))}
                               </div>
                             )}
-                            {t.leaderboard && t.leaderboard.length > 0 && (
+                            {userCanManagePuzzleChallenges && t.leaderboard && t.leaderboard.length > 0 && (
                               <div className="admin-puzzle-participants mobile-participant-list admin-puzzle-results">
                                 <span className="admin-puzzle-list-label">{t.leaderboard.length} completed</span>
                                 {t.leaderboard.map((entry) => (
                                   <div className="admin-puzzle-participant" key={`score-${entry.email}`}>
                                     <span title={entry.email}>{entry.name} · {entry.score} pts</span>
-                                    <button
-                                      type="button"
-                                      className="admin-remove-participant-btn"
-                                      onClick={() => handleRemovePuzzleParticipant(t, entry)}
-                                      title={`Remove ${entry.name} from this tournament`}
-                                    >
-                                      Remove
-                                    </button>
+                                    {userCanManagePuzzleChallenges && (
+                                      <button
+                                        type="button"
+                                        className="admin-remove-participant-btn"
+                                        onClick={() => handleRemovePuzzleParticipant(t, entry)}
+                                        title={`Remove ${entry.name} from this tournament`}
+                                      >
+                                        Remove
+                                      </button>
+                                    )}
                                   </div>
                                 ))}
                               </div>
                             )}
                           </div>
-                          <div style={{ display: "flex", gap: "10px", marginTop: "10px", flexWrap: "wrap" }}>
-                            {t.leaderboard && t.leaderboard.length > 0 && (
-                              isPuzzleChallengeFinished(t) ? (
-                                <div style={{ display: "flex", gap: "8px", alignItems: "center", width: "100%", flexWrap: "wrap" }}>
-                                  {t.winnersBroadcasted ? (
-                                    <span style={{ fontSize: "0.8rem", color: "#2ecc71", background: "rgba(46, 204, 113, 0.15)", border: "1px solid rgba(46, 204, 113, 0.3)", padding: "6px 12px", borderRadius: "6px", fontWeight: "bold" }}>
-                                      ✅ Podium Auto-Broadcasted
-                                    </span>
-                                  ) : null}
-                                  <button
-                                    type="button"
-                                    className="btn-status mobile-full-btn"
+                          {userCanEditPuzzleContent && (
+                            <div style={{ display: "flex", gap: "10px", marginTop: "10px", flexWrap: "wrap" }}>
+                              {t.leaderboard && t.leaderboard.length > 0 && (
+                                isPuzzleChallengeFinished(t) ? (
+                                  <div style={{ display: "flex", gap: "8px", alignItems: "center", width: "100%", flexWrap: "wrap" }}>
+                                    {t.winnersBroadcasted && (
+                                      <span style={{ fontSize: "0.8rem", color: "#2ecc71", background: "rgba(46, 204, 113, 0.15)", border: "1px solid rgba(46, 204, 113, 0.3)", padding: "6px 12px", borderRadius: "6px", fontWeight: "bold" }}>
+                                        ✅ Podium Auto-Broadcasted
+                                      </span>
+                                    )}
+                                    <button
+                                      type="button"
+                                      className="btn-status mobile-full-btn"
+                                      style={{
+                                        background: "linear-gradient(135deg, #f7ce68 0%, #f3c144 60%, #c99522 100%)",
+                                        color: "#12100d",
+                                        border: "none",
+                                        fontWeight: "800"
+                                      }}
+                                      onClick={() => handleBroadcastPuzzleWinners(t)}
+                                    >
+                                      {t.winnersBroadcasted ? "📢 Re-Broadcast Announcement" : "🏆 Announce Podium & Email"}
+                                    </button>
+                                  </div>
+                                ) : (
+                                  <div
                                     style={{
-                                      background: "linear-gradient(135deg, #f7ce68 0%, #f3c144 60%, #c99522 100%)",
-                                      color: "#12100d",
-                                      border: "none",
-                                      fontWeight: "800"
+                                      width: "100%",
+                                      textAlign: "center",
+                                      fontSize: "0.8rem",
+                                      color: "#f3c144",
+                                      background: "rgba(243, 193, 68, 0.1)",
+                                      padding: "6px 10px",
+                                      borderRadius: "6px",
+                                      border: "1px dashed rgba(243, 193, 68, 0.35)",
+                                      fontWeight: "600"
                                     }}
-                                    onClick={() => handleBroadcastPuzzleWinners(t)}
                                   >
-                                    {t.winnersBroadcasted ? "📢 Re-Broadcast Announcement" : "🏆 Announce Podium & Email"}
-                                  </button>
-                                </div>
-                              ) : (
-                                <div
-                                  style={{
-                                    width: "100%",
-                                    textAlign: "center",
-                                    fontSize: "0.8rem",
-                                    color: "#f3c144",
-                                    background: "rgba(243, 193, 68, 0.1)",
-                                    padding: "6px 10px",
-                                    borderRadius: "6px",
-                                    border: "1px dashed rgba(243, 193, 68, 0.35)",
-                                    fontWeight: "600"
-                                  }}
+                                    ⏳ In Progress (Results broadcast unlocks after deadline)
+                                  </div>
+                                )
+                              )}
+                              <button
+                                type="button"
+                                className="view-btn mobile-full-btn"
+                                style={{ background: "#f3c144", color: "#111", fontWeight: "700" }}
+                                onClick={() => handleQuickAddPuzzle(t)}
+                              >
+                                ➕ Add Puzzle
+                              </button>
+                              <button
+                                className="edit-btn mobile-full-btn"
+                                onClick={() => handleEditPuzzleTournament(t)}
+                              >
+                                ✏️ Edit Tournament & Puzzles
+                              </button>
+                              {userCanManagePuzzleChallenges && (
+                                <button
+                                  className="delete-btn mobile-full-btn"
+                                  onClick={() => handleDeletePuzzleTournament(t._id, t.title)}
                                 >
-                                  ⏳ In Progress (Results broadcast unlocks after deadline)
-                                </div>
-                              )
-                            )}
-                            <button
-                              type="button"
-                              className="view-btn mobile-full-btn"
-                              style={{ background: "#f3c144", color: "#111", fontWeight: "700" }}
-                              onClick={() => handleQuickAddPuzzle(t)}
-                            >
-                              ➕ Add Puzzle
-                            </button>
-                            <button
-                              className="edit-btn mobile-full-btn"
-                              onClick={() => handleEditPuzzleTournament(t)}
-                            >
-                              ✏️ Edit Tournament & Puzzles
-                            </button>
-                            <button
-                              className="delete-btn mobile-full-btn"
-                              onClick={() => handleDeletePuzzleTournament(t._id, t.title)}
-                            >
-                              🗑️ Delete
-                            </button>
-                          </div>
+                                  🗑️ Delete
+                                </button>
+                              )}
+                            </div>
+                          )}
                         </div>
                       ))}
                     </div>
@@ -3509,7 +3534,7 @@ const PrettyRoleData = ({ data }) => {
               </div>
 
               {/* Card 2: Create / Edit Form */}
-              <div className="table-card" id="puzzle-form-section">
+              {userCanEditPuzzleContent && <div className="table-card" id="puzzle-form-section">
                 <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: "10px" }}>
                   <div>
                     <h2>{editingPuzzleTournamentId ? "✏️ Edit Puzzle Challenge Arena" : "➕ Create Puzzle Challenge Tournament"}</h2>
@@ -4010,7 +4035,7 @@ const PrettyRoleData = ({ data }) => {
                     {editingPuzzleTournamentId ? "💾 Save & Update Challenge Dates / Settings" : "🚀 Publish Puzzle Tournament"}
                   </button>
                 </form>
-              </div>
+              </div>}
             </div>
           )}
 

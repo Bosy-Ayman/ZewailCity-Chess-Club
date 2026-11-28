@@ -857,12 +857,12 @@ const Header = ({ sidebarOpen: externalSidebarOpen, toggleSidebar: externalToggl
                 const isHeadOC = ['oc', 'vice_head_oc'].includes(userRole) || (Array.isArray(userClubRoles) && userClubRoles.some(r => r.department === 'Tournament Organizing Committee' && ['Head', 'Vice Head', 'President', 'Vice President'].includes(r.position)));
                 const isHeadPR = ['pr', 'vice_head_pr'].includes(userRole) || (Array.isArray(userClubRoles) && userClubRoles.some(r => r.department === 'Public Relations' && ['Head', 'Vice Head', 'President', 'Vice President'].includes(r.position)));
                 const isHeadMedia = ['media', 'vice_head_media'].includes(userRole) || (Array.isArray(userClubRoles) && userClubRoles.some(r => r.department === 'Multimedia & Design' && ['Head', 'Vice Head', 'President', 'Vice President'].includes(r.position)));
-                const isHeadTrainer = ['trainer', 'vice_head_trainer'].includes(userRole) || (Array.isArray(userClubRoles) && userClubRoles.some(r => r.department === 'Training & Masterclasses' && ['Head', 'Vice Head', 'President', 'Vice President'].includes(r.position)));
+                const isTrainer = ['trainer', 'vice_head_trainer', 'member_trainer'].includes(userRole) || (Array.isArray(userClubRoles) && userClubRoles.some(r => r.department === 'Training & Masterclasses' && ['Head', 'Vice Head', 'Member', 'President', 'Vice President'].includes(r.position)));
 
                 const isOCMember = userRole === 'member_oc' || (Array.isArray(userClubRoles) && userClubRoles.some(r => r.department === 'Tournament Organizing Committee'));
                 const isPRMember = userRole === 'member_pr' || (Array.isArray(userClubRoles) && userClubRoles.some(r => r.department === 'Public Relations'));
 
-                const hasManagementAccess = isExec || isHeadHR || isHeadOC || isHeadPR || isHeadMedia || isHeadTrainer || isOCMember || isPRMember;
+                const hasManagementAccess = isExec || isHeadHR || isHeadOC || isHeadPR || isHeadMedia || isTrainer || isOCMember || isPRMember;
                 if (!hasManagementAccess) return null;
 
                 return (
@@ -951,10 +951,17 @@ const Header = ({ sidebarOpen: externalSidebarOpen, toggleSidebar: externalToggl
                       </>
                     )}
 
-                    {isHeadTrainer && !isExec && !isHeadOC && !isOCMember && (
-                      <Link to="/admin?tab=manage-puzzles" className="drawer-link drawer-link--sub" onClick={closeUserDrawer}>
-                        <span className="drawer-link-icon">🧩</span> Manage Puzzles
-                      </Link>
+                    {isTrainer && !isExec && (
+                      <>
+                        {!isHeadOC && !isOCMember && (
+                          <Link to="/admin?tab=manage-puzzles" className="drawer-link drawer-link--sub" onClick={closeUserDrawer}>
+                            <span className="drawer-link-icon">🧩</span> Manage Puzzles
+                          </Link>
+                        )}
+                        <Link to="/admin?tab=training-tracks" className="drawer-link drawer-link--sub" onClick={closeUserDrawer}>
+                          <span className="drawer-link-icon">🎓</span> Club Data &amp; Training Analytics
+                        </Link>
+                      </>
                     )}
                   </>
                 );

@@ -1,4 +1,6 @@
 import {
+  canEditPuzzleContent,
+  canManagePuzzleChallenges,
   canViewTrainingAnalytics,
   getAccessibleAdminTabs
 } from "../utils/adminAccess";
@@ -45,12 +47,23 @@ describe("training analytics permissions", () => {
     expect(getAccessibleAdminTabs("member")).toContain(tab);
   });
 
-  test("trainer members do not receive training-head permissions", () => {
+  test("trainer members can view analytics and edit puzzles without destructive controls", () => {
     const trainerMember = [{ department: "Training & Masterclasses", position: "Member" }];
-    expect(canViewTrainingAnalytics("member_trainer", trainerMember)).toBe(false);
-    expect(getAccessibleAdminTabs("member_trainer")).not.toContain("training-tracks");
+    expect(canViewTrainingAnalytics("member_trainer", trainerMember)).toBe(true);
+    expect(getAccessibleAdminTabs("member_trainer")).toEqual(["manage-puzzles", "training-tracks"]);
+    expect(canEditPuzzleContent("member_trainer", trainerMember)).toBe(true);
+    expect(canManagePuzzleChallenges("member_trainer", trainerMember)).toBe(false);
     localStorage.setItem("userClubRoles", JSON.stringify(trainerMember));
-    expect(getAccessibleAdminTabs("member")).not.toContain("training-tracks");
+    expect(getAccessibleAdminTabs("member")).toEqual(["manage-puzzles", "training-tracks"]);
+    expect(canEditPuzzleContent("member", trainerMember)).toBe(true);
+    expect(canManagePuzzleChallenges("member", trainerMember)).toBe(false);
+  });
+
+  test("puzzle management remains available to OC and head trainers only", () => {
+    expect(canManagePuzzleChallenges("member_oc", [])).toBe(true);
+    expect(canManagePuzzleChallenges("trainer", [])).toBe(true);
+    expect(canManagePuzzleChallenges("vice_head_trainer", [])).toBe(true);
+    expect(canManagePuzzleChallenges("member_trainer", [])).toBe(false);
   });
 
   test("does not grant access for unrelated club roles or malformed role data", () => {
@@ -58,5 +71,6 @@ describe("training analytics permissions", () => {
       { department: "Tournament Organizing Committee", position: "Head" }
     ])).toBe(false);
     expect(canViewTrainingAnalytics("member_oc", {})).toBe(false);
+    expect(canManagePuzzleChallenges("member", [null])).toBe(false);
   });
 });
