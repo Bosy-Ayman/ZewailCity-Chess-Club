@@ -41,11 +41,19 @@ import {
   Search,
   Users,
   Plus,
-  Trash2
+  Trash2,
+  BarChart3,
+  TrendingUp
 } from "lucide-react";
 import "./Profile.css";
 
 const API_BASE = process.env.REACT_APP_API_URL || (process.env.NODE_ENV === "production" ? "" : "http://localhost:5000");
+const TRAINING_SKILL_LABELS = {
+  new: "Brand New",
+  beginner: "Beginner",
+  intermediate: "Intermediate",
+  advanced: "Advanced"
+};
 
 export const FIDE_TITLE_NAMES = {
   GM: "Grandmaster (GM)",
@@ -123,10 +131,16 @@ export default function Profile() {
   
   const targetEmail = queryEmail || (queryName ? null : loggedInEmail);
   const isOwnProfile = (!queryEmail && !queryName) || (queryEmail && loggedInEmail && queryEmail.toLowerCase() === loggedInEmail.toLowerCase());
+  const isTrainingStaff = ['trainer', 'vice_head_trainer', 'member_trainer'].includes(loggedInRole);
+  const canViewProgress = isOwnProfile || isTrainingStaff || isAdmin;
 
   const [activeTab, setActiveTab] = useState(() => (
-    queryParams.get("tab") === "availability" ? "availability" : "overview"
-  )); // 'overview' | 'tournaments' | 'challenges' | 'settings' | 'admin'
+    queryParams.get("tab") === "availability"
+      ? "availability"
+      : queryParams.get("tab") === "progress" && canViewProgress
+        ? "progress"
+        : "overview"
+  )); // 'overview' | 'progress' | 'tournaments' | 'challenges' | 'settings' | 'admin'
   const availabilityWalkthroughRef = useRef(null);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
 
@@ -146,6 +160,14 @@ export default function Profile() {
   });
 
   const [tournaments, setTournaments] = useState([]);
+  const [progressHistory, setProgressHistory] = useState(null);
+  const [progressLoading, setProgressLoading] = useState(false);
+  const [progressError, setProgressError] = useState("");
+  const [assessmentTier, setAssessmentTier] = useState("beginner");
+  const [assessmentNotes, setAssessmentNotes] = useState("");
+  const [assessmentSaving, setAssessmentSaving] = useState(false);
+  const [assessmentError, setAssessmentError] = useState("");
+  const [assessmentSuccess, setAssessmentSuccess] = useState("");
   const [isLoading, setIsLoading] = useState(!profile);
   const [error, setError] = useState("");
   const [copiedField, setCopiedField] = useState(null);
@@ -575,6 +597,62 @@ const deriveAuthorityRoleFromClubRoles = (roles) => {
       }
     } finally {
       setIsLoading(false);
+    }
+  };
+
+  useEffect(() => {
+    if (activeTab !== "progress" || !profile?.email || profile.isUnregistered) return undefined;
+    let isMounted = true;
+    setProgressLoading(true);
+    setProgressError("");
+    setProgressHistory(null);
+
+    safeFetchJson(
+      `${API_BASE}/api/profile/progress?email=${encodeURIComponent(profile.email)}&viewerEmail=${encodeURIComponent(loggedInEmail)}`
+    )
+      .then((data) => {
+        if (isMounted) setProgressHistory(data);
+      })
+      .catch((fetchError) => {
+        if (isMounted) setProgressError(fetchError.message || "Could not load player progress.");
+      })
+      .finally(() => {
+        if (isMounted) setProgressLoading(false);
+      });
+
+    return () => { isMounted = false; };
+  }, [activeTab, profile?.email, profile?.isUnregistered, loggedInEmail]);
+
+  const handleSubmitAssessment = async (event) => {
+    event.preventDefault();
+    setAssessmentSaving(true);
+    setAssessmentError("");
+    setAssessmentSuccess("");
+    try {
+      const result = await safeFetchJson(`${API_BASE}/api/training-assessments`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          trainerEmail: loggedInEmail,
+          traineeEmail: profile?.email,
+          skillTier: assessmentTier,
+          notes: assessmentNotes
+        })
+      });
+      if (!result?.assessment) throw new Error("The assessment could not be saved.");
+      setProgressHistory((previous) => {
+        const assessments = (previous?.assessments || [])
+          .filter((assessment) => assessment.weekStart !== result.assessment.weekStart);
+        assessments.push(result.assessment);
+        assessments.sort((a, b) => String(a.weekStart).localeCompare(String(b.weekStart)));
+        return { ...previous, assessments };
+      });
+      setAssessmentNotes("");
+      setAssessmentSuccess("This week's training assessment was saved.");
+    } catch (saveError) {
+      setAssessmentError(saveError.message || "Could not save this assessment.");
+    } finally {
+      setAssessmentSaving(false);
     }
   };
 
@@ -1712,6 +1790,13 @@ const deriveAuthorityRoleFromClubRoles = (roles) => {
               desc: "Performance metrics, rating progression, tactical achievements",
               badge: null
             },
+            ...(canViewProgress ? [{
+              id: "progress",
+              label: "Progress Over Time",
+              icon: <TrendingUp size={18} />,
+              desc: "Weekly puzzle accuracy, ratings, and coach assessments",
+              badge: null
+            }] : []),
             {
               id: "tournaments",
               label: "Championships",
@@ -1857,6 +1942,17 @@ const deriveAuthorityRoleFromClubRoles = (roles) => {
                   <User size={16} />
                   <span>Overview & Dossier</span>
                 </button>
+
+                {canViewProgress && (
+                  <button
+                    type="button"
+                    className={`dashboard-tab-btn ${activeTab === 'progress' ? 'active' : ''}`}
+                    onClick={() => setActiveTab('progress')}
+                  >
+                    <TrendingUp size={16} />
+                    <span>Progress</span>
+                  </button>
+                )}
                 
                 <button 
                   type="button"
@@ -2110,6 +2206,139 @@ const deriveAuthorityRoleFromClubRoles = (roles) => {
               </div>
 
             </div>
+          </div>
+        )}
+
+        {activeTab === 'progress' && canViewProgress && (
+          <div className="profile-tab-pane profile-fade-in">
+            <div className="progress-pane-header">
+              <div>
+                <span className="my-chess-eyebrow">WEEKLY DEVELOPMENT</span>
+                <h2><BarChart3 size={22} /> Progress over time</h2>
+                <p>Puzzle results, rating changes, and coach-assessed training levels.</p>
+              </div>
+              <a href="/puzzlechallenge" className="btn-browse-tournaments">Practice weekly puzzles</a>
+            </div>
+
+            {progressLoading && <div className="empty-state-card glass-panel">Loading progress history…</div>}
+            {progressError && <div className="progress-error" role="alert">{progressError}</div>}
+
+            {!progressLoading && !progressError && progressHistory && (
+              <div className="progress-history-grid">
+                <section className="progress-history-card glass-panel">
+                  <div className="progress-history-card-heading">
+                    <Target size={18} />
+                    <div>
+                      <h3>Puzzle accuracy</h3>
+                      <p>Correctly solved puzzles per weekly challenge</p>
+                    </div>
+                  </div>
+                  {(progressHistory.puzzleAccuracy || []).length > 0 ? (
+                    <div className="progress-chart-scroll">
+                      {progressHistory.puzzleAccuracy.slice(-10).map((week) => (
+                        <div className="progress-chart-column" key={week.tournamentId}>
+                          <strong>{week.accuracy}%</strong>
+                          <div className="progress-chart-track">
+                            <div
+                              className="progress-chart-fill"
+                              style={{ height: `${Math.max(4, week.accuracy)}%` }}
+                            />
+                          </div>
+                          <span title={week.title}>{week.title}</span>
+                          <small>{week.solved}/{week.attempted} solved</small>
+                          <small>{week.week || "Date unavailable"}</small>
+                        </div>
+                      ))}
+                    </div>
+                  ) : (
+                    <p className="progress-empty-message">Complete a weekly puzzle challenge to start your accuracy history.</p>
+                  )}
+                </section>
+
+                <section className="progress-history-card glass-panel">
+                  <div className="progress-history-card-heading">
+                    <TrendingUp size={18} />
+                    <div>
+                      <h3>Rating history</h3>
+                      <p>Weekly FIDE, Chess.com, and Lichess snapshots</p>
+                    </div>
+                  </div>
+                  {(progressHistory.ratingHistory || []).length > 0 ? (
+                    <>
+                      <div className="rating-history-list">
+                        {progressHistory.ratingHistory.slice(-10).reverse().map((snapshot, index) => (
+                          <div className="rating-history-row" key={`${snapshot.recordedAt}-${index}`}>
+                            <time>{snapshot.weekStart ? `Week of ${snapshot.weekStart}` : snapshot.recordedAt ? new Date(snapshot.recordedAt).toLocaleDateString() : "Date unavailable"}</time>
+                            <span>FIDE <strong>{snapshot.fideRating || "—"}</strong></span>
+                            <span>Chess.com <strong>{snapshot.chessComRating || "—"}</strong></span>
+                            <span>Lichess <strong>{snapshot.lichessRating || "—"}</strong></span>
+                            {snapshot.source === "baseline" && <small>Starting snapshot</small>}
+                          </div>
+                        ))}
+                      </div>
+                      <p className="progress-history-note">Rating history starts from the first recorded snapshot; earlier changes are not available.</p>
+                    </>
+                  ) : (
+                    <p className="progress-empty-message">Add or update a rating in your profile settings to begin tracking it.</p>
+                  )}
+                </section>
+
+                <section className="progress-history-card glass-panel training-progress-card">
+                  <div className="progress-history-card-heading">
+                    <Users size={18} />
+                    <div>
+                      <h3>Training progress</h3>
+                      <p>Weekly skill level reviewed by the training team</p>
+                    </div>
+                  </div>
+
+                  {(isTrainingStaff || isAdmin) && profile?.email?.toLowerCase() !== loggedInEmail.toLowerCase() && (
+                    <form className="assessment-form" onSubmit={handleSubmitAssessment}>
+                      <label>
+                        This week’s skill level
+                        <select value={assessmentTier} onChange={(event) => setAssessmentTier(event.target.value)}>
+                          {Object.entries(TRAINING_SKILL_LABELS).map(([value, label]) => (
+                            <option key={value} value={value}>{label}</option>
+                          ))}
+                        </select>
+                      </label>
+                      <label>
+                        Coach notes (optional)
+                        <textarea
+                          value={assessmentNotes}
+                          onChange={(event) => setAssessmentNotes(event.target.value)}
+                          maxLength={500}
+                          rows={3}
+                          placeholder="Add a short note for the player"
+                        />
+                      </label>
+                      {assessmentError && <p className="progress-error" role="alert">{assessmentError}</p>}
+                      {assessmentSuccess && <p className="progress-success" role="status">{assessmentSuccess}</p>}
+                      <button type="submit" className="btn-primary-action" disabled={assessmentSaving}>
+                        {assessmentSaving ? "Saving…" : "Save this week’s assessment"}
+                      </button>
+                    </form>
+                  )}
+
+                  {(progressHistory.assessments || []).length > 0 ? (
+                    <div className="assessment-history-list">
+                      {[...progressHistory.assessments].reverse().map((assessment) => (
+                        <article className="assessment-history-row" key={assessment.weekStart}>
+                          <div>
+                            <strong>{TRAINING_SKILL_LABELS[assessment.skillTier] || assessment.skillTier}</strong>
+                            <span>Week of {assessment.weekStart}</span>
+                          </div>
+                          <small>Coach: {assessment.trainerName || "Training team"}</small>
+                          {assessment.notes && <p>{assessment.notes}</p>}
+                        </article>
+                      ))}
+                    </div>
+                  ) : (
+                    <p className="progress-empty-message">No weekly coach assessments have been recorded yet.</p>
+                  )}
+                </section>
+              </div>
+            )}
           </div>
         )}
 
