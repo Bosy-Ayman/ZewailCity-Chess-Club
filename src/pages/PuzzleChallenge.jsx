@@ -11,12 +11,14 @@ import { generateWinnerCertificate } from "../utils/certificateGenerator";
 import "./PuzzleChallenge.css";
 
 const API_BASE = process.env.REACT_APP_API_URL || (process.env.NODE_ENV === "production" ? "" : "http://localhost:5000");
+const HINT_POINT_PENALTY = 25;
 
 export default function PuzzleChallenge() {
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const toggleSidebar = () => setSidebarOpen(!sidebarOpen);
 
   const [tournaments, setTournaments] = useState([]);
+  const [currentTime, setCurrentTime] = useState(() => Date.now());
   const [activeTournament, setActiveTournament] = useState(null);
   const [isLoading, setIsLoading] = useState(true);
   const [customAvatars, setCustomAvatars] = useState({});
@@ -130,6 +132,8 @@ export default function PuzzleChallenge() {
   const [gameFeedback, setGameFeedback] = useState("");
   const [feedbackType, setFeedbackType] = useState(""); // 'success' | 'error' | 'info'
   const [isFinished, setIsFinished] = useState(false);
+  const [hintUsed, setHintUsed] = useState(false);
+  const [hintedSquare, setHintedSquare] = useState(null);
   
   // Chess Instance State
   const [chessGame, setChessGame] = useState(new Chess());
@@ -151,6 +155,7 @@ export default function PuzzleChallenge() {
   // Synchronous refs for accurate score tracking across async states
   const scoreRef = useRef(0);
   const solvedCountRef = useRef(0);
+  const puzzlesAttemptedRef = useRef(0);
 
   // Dynamic Board Width calculation with vertical & horizontal viewport limits
   const boardContainerRef = useRef(null);
@@ -404,20 +409,16 @@ export default function PuzzleChallenge() {
     }
   };
 
-  const isPlayingRef = useRef(false);
-  useEffect(() => {
-    isPlayingRef.current = isPlaying;
-  }, [isPlaying]);
-
   // Fetch puzzle tournaments and player avatars on load
   useEffect(() => {
     fetchTournaments(true);
     fetchAvatars();
     const refreshTimer = setInterval(() => {
-      if (!isPlayingRef.current && !document.hidden) {
+      setCurrentTime(Date.now());
+      if (!document.hidden) {
         fetchTournaments(false);
       }
-    }, 45000);
+    }, 15000);
     return () => clearInterval(refreshTimer);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
@@ -481,6 +482,13 @@ export default function PuzzleChallenge() {
         setTournaments((prev) => {
           if (JSON.stringify(prev) === JSON.stringify(data)) return prev;
           return data;
+        });
+        setActiveTournament((current) => {
+          if (!current?._id) return current;
+          const latest = data.find((item) => item._id === current._id);
+          return latest
+            ? { ...current, leaderboard: latest.leaderboard, participants: latest.participants }
+            : current;
         });
         return;
       }
@@ -596,24 +604,35 @@ export default function PuzzleChallenge() {
       localStorage.setItem(`puzzle_attempted_${tournament._id}_${norm}`, "true");
     } catch (e) {}
 
+    setSubmitScoreError(null);
     if (tournament._id && !tournament._id.startsWith("default-")) {
-      try {
-        safeFetchJson(`${API_BASE}/api/puzzle-tournaments/${tournament._id}/start-attempt`, {
+      safeFetchJson(`${API_BASE}/api/puzzle-tournaments/${tournament._id}/start-attempt`, {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({ name: localStorage.getItem("userName") || userName, email: userEmail })
-        }).catch(() => {});
-      } catch (e) {}
+        }).then((response) => {
+          if (!response?.data) throw new Error("The server did not confirm the attempt.");
+          setTournaments((prev) => prev.map((item) => item._id === response.data._id ? response.data : item));
+          setActiveTournament((current) => current?._id === response.data._id
+            ? { ...current, leaderboard: response.data.leaderboard, participants: response.data.participants }
+            : current);
+        }).catch((error) => {
+          console.error("Failed to sync puzzle attempt:", error);
+          setSubmitScoreError("Your attempt is underway, but its live leaderboard entry could not be saved.");
+        });
     }
     
     scoreRef.current = 0;
     solvedCountRef.current = 0;
+    puzzlesAttemptedRef.current = 0;
     setActiveTournament(tournament);
     setIsPlaying(true);
     setCurrentPuzzleIdx(0);
     setScore(0);
     setSolvedCount(0);
     setIsFinished(false);
+    setHintUsed(false);
+    setHintedSquare(null);
     loadPuzzle(tournament.puzzles[0], tournament.timeLimit);
   };
 
@@ -639,7 +658,7 @@ export default function PuzzleChallenge() {
 
   const isTournamentClosed = (tournament) => {
     if (!tournament) return false;
-    const now = new Date();
+    const now = new Date(currentTime);
     const endAt = tournament.endDate
       ? new Date(`${tournament.endDate}T${tournament.endTime || "23:59"}:59`)
       : null;
@@ -648,7 +667,7 @@ export default function PuzzleChallenge() {
 
   const getTournamentState = (tournament) => {
     if (!tournament) return "upcoming";
-    const now = new Date();
+    const now = new Date(currentTime);
     const startAt = tournament.startDate
       ? new Date(`${tournament.startDate}T${tournament.startTime || "00:00"}:00`)
       : null;
@@ -657,6 +676,10 @@ export default function PuzzleChallenge() {
       : null;
     if (startAt && now < startAt) return "upcoming";
     if (endAt && now > endAt) return "closed";
+    const currentEntry = (tournament.leaderboard || []).find(
+      (entry) => entry.email && entry.email.trim().toLowerCase() === userEmail
+    );
+    if (currentEntry?.completed === false) return "in-progress";
     if (hasUserCompleted(tournament)) return "completed";
     return "open";
   };
@@ -666,10 +689,7 @@ export default function PuzzleChallenge() {
     return state === "upcoming" ? "registration" : state === "closed" || state === "completed" ? "results" : "live";
   };
 
-  // Helper: Get standings dynamically based on tournament lifecycle
-  // When ongoing/live: show all players in the leaderboard (start-attempt no longer inserts 0-score placeholders,
-  //   so any leaderboard entry means the player actually completed the challenge)
-  // When closed: include all participants (even those who scored 0 or didn't attempt)
+  // Keep in-progress leaderboard entries visible, and add non-attempting participants after the deadline.
   const getTournamentStandings = (tournament) => {
     if (!tournament) return [];
     const closed = isTournamentClosed(tournament);
@@ -692,14 +712,26 @@ export default function PuzzleChallenge() {
         }));
 
       return [...rawLeaderboard, ...unattemptedParticipants].sort(
-        (a, b) => (b.score || 0) - (a.score || 0)
+        (a, b) => (b.score || 0) - (a.score || 0) || (b.progress || 0) - (a.progress || 0)
       );
     }
 
-    // Live arena: show all leaderboard entries (even 0-score), sorted descending.
-    // Since start-attempt no longer inserts 0-score placeholders, every leaderboard
-    // entry represents a completed submission.
-    return [...rawLeaderboard].sort((a, b) => (b.score || 0) - (a.score || 0));
+    // Include both completed scores and attempts that are still in progress.
+    return [...rawLeaderboard].sort(
+      (a, b) => (b.score || 0) - (a.score || 0) || (b.progress || 0) - (a.progress || 0)
+    );
+  };
+
+  const getEntryProgress = (entry, tournament) => {
+    const total = tournament?.puzzles?.length || 0;
+    if (entry?.unattempted) return 0;
+    const savedProgress = Number(entry?.progress);
+    if (entry?.progress !== null && entry?.progress !== undefined && Number.isFinite(savedProgress) && savedProgress >= 0) {
+      return Math.min(savedProgress, total);
+    }
+    return entry?.completed === false
+      ? Math.min(Number(entry?.solvedCount) || 0, total)
+      : total;
   };
 
   const getRosterAvatar = (player) => (
@@ -747,6 +779,8 @@ export default function PuzzleChallenge() {
     setCorrectMovesList(puzzle?.correctMoves || []);
     setCurrentMoveIdx(0);
     setTrials(3);
+    setHintUsed(false);
+    setHintedSquare(null);
     const customLimit = (puzzle && puzzle.timeLimit && Number(puzzle.timeLimit) > 0)
       ? Number(puzzle.timeLimit)
       : (defaultTimeLimit || 60);
@@ -759,6 +793,32 @@ export default function PuzzleChallenge() {
     // Automatically orient board to the player's side to move
     const sideToMove = freshChess.turn() === "b" ? "black" : "white";
     setBoardOrientation(sideToMove);
+  };
+
+  const revealHint = () => {
+    if (hintUsed || isFinished || boardLocked.current) return;
+
+    const targetMove = correctMovesList[currentMoveIdx];
+    if (!targetMove) return;
+
+    const normalizeMove = (value) => String(value || "").trim().toLowerCase().replace(/[+#]/g, "");
+    const normalizedTarget = normalizeMove(targetMove);
+    const legalMoves = chessGame.moves({ verbose: true });
+    const matchingMove = legalMoves.find((move) => (
+      (move.lan || `${move.from}${move.to}`).toLowerCase() === normalizedTarget ||
+      normalizeMove(move.san) === normalizedTarget
+    ));
+
+    if (!matchingMove) {
+      setGameFeedback("A hint isn't available for this position.");
+      setFeedbackType("error");
+      return;
+    }
+
+    setHintUsed(true);
+    setHintedSquare(matchingMove.from);
+    setGameFeedback(`Hint: focus on the piece on ${matchingMove.from.toUpperCase()}. If you solve it, ${HINT_POINT_PENALTY} points are deducted.`);
+    setFeedbackType("info");
   };
 
   // Helper to compute Lichess-style legal move dot overlay styles
@@ -920,6 +980,7 @@ export default function PuzzleChallenge() {
         // ✅ Correct move — update board state immutably
         setChessGame(newChess);
         setBoardFen(newChess.fen());
+        setHintedSquare(null);
 
         const nextMoveIdx = currentMoveIdx + 1;
 
@@ -976,10 +1037,14 @@ export default function PuzzleChallenge() {
 
           const baseScore = 100;
           const timeBonus = Math.floor(timeRemaining * 1.5);
-          const earnedPoints = baseScore + timeBonus;
+          const earnedPoints = Math.max(
+            0,
+            baseScore + timeBonus - (hintUsed ? HINT_POINT_PENALTY : 0)
+          );
 
           scoreRef.current += earnedPoints;
           solvedCountRef.current += 1;
+          puzzlesAttemptedRef.current = Math.max(puzzlesAttemptedRef.current, currentPuzzleIdx + 1);
 
           setScore(scoreRef.current);
           setSolvedCount(solvedCountRef.current);
@@ -1025,7 +1090,18 @@ export default function PuzzleChallenge() {
 
   const advanceNextPuzzle = (wasSolved) => {
     const nextIdx = currentPuzzleIdx + 1;
+    puzzlesAttemptedRef.current = Math.max(puzzlesAttemptedRef.current, nextIdx);
     if (nextIdx < activeTournament.puzzles.length) {
+      if (activeTournament?._id && !activeTournament._id.startsWith("default-") && userEmail) {
+        queueScoreSubmission(activeTournament, {
+          name: userName,
+          email: userEmail,
+          score: scoreRef.current,
+          solvedCount: solvedCountRef.current,
+          progress: puzzlesAttemptedRef.current,
+          completed: false
+        });
+      }
       setCurrentPuzzleIdx(nextIdx);
       loadPuzzle(activeTournament.puzzles[nextIdx], activeTournament.timeLimit);
     } else {
@@ -1052,9 +1128,13 @@ export default function PuzzleChallenge() {
         });
         if (data && data.data) {
           setActiveTournament(data.data);
-          setCelebrationTournament(data.data);
+          if (payload.completed !== false) {
+            setCelebrationTournament(data.data);
+          }
           setTournaments((prev) => prev.map((item) => (item._id === data.data._id ? data.data : item)));
-          fetchTournaments();
+          if (payload.completed !== false) {
+            fetchTournaments();
+          }
         }
       } catch (err) {
         if (attemptsLeft > 1) {
@@ -1063,7 +1143,9 @@ export default function PuzzleChallenge() {
           return attempt(attemptsLeft - 1);
         }
         console.error("Score submit failed after 3 attempts:", err.message);
-        setSubmitScoreError("⚠️ Your score could not be saved to the server. Tap Retry or refresh the page.");
+        setSubmitScoreError(payload.completed === false
+          ? "Live progress could not sync. It will retry with your next puzzle update."
+          : "⚠️ Your score could not be saved to the server. Tap Retry or refresh the page.");
       }
     };
 
@@ -1074,9 +1156,22 @@ export default function PuzzleChallenge() {
     }
   };
 
+  const scoreSyncQueueRef = useRef(Promise.resolve());
+
+  const queueScoreSubmission = (tournament, payload) => {
+    const queuedSubmission = scoreSyncQueueRef.current
+      .then(() => submitScoreToServer(tournament, payload));
+    scoreSyncQueueRef.current = queuedSubmission;
+    return queuedSubmission;
+  };
+
   const finishChallenge = async () => {
     setIsFinished(true);
     clearInterval(timerRef.current);
+    puzzlesAttemptedRef.current = Math.max(
+      puzzlesAttemptedRef.current,
+      Math.min(currentPuzzleIdx + 1, activeTournament?.puzzles?.length || 0)
+    );
     
     const finalScore = scoreRef.current;
     const finalSolved = solvedCountRef.current;
@@ -1117,14 +1212,18 @@ export default function PuzzleChallenge() {
           ...currentBoard[existingIdx],
           name: targetName,
           score: Math.max(currentBoard[existingIdx].score || 0, finalScore),
-          solvedCount: Math.max(currentBoard[existingIdx].solvedCount || 0, finalSolved)
+          solvedCount: Math.max(currentBoard[existingIdx].solvedCount || 0, finalSolved),
+          progress: puzzlesAttemptedRef.current,
+          completed: true
         };
       } else {
         currentBoard.push({
           name: targetName,
           email: targetEmail,
           score: finalScore,
-          solvedCount: finalSolved
+          solvedCount: finalSolved,
+          progress: puzzlesAttemptedRef.current,
+          completed: true
         });
       }
       currentBoard.sort((a, b) => (b.score || 0) - (a.score || 0));
@@ -1138,10 +1237,17 @@ export default function PuzzleChallenge() {
     }
 
     // Save payload in ref so retry button can reuse it without re-running this function
-    const submitPayload = { name: targetName, email: targetEmail, score: finalScore, solvedCount: finalSolved };
+    const submitPayload = {
+      name: targetName,
+      email: targetEmail,
+      score: finalScore,
+      solvedCount: finalSolved,
+      progress: puzzlesAttemptedRef.current,
+      completed: true
+    };
     lastSubmitPayloadRef.current = { tournament: activeTournament, payload: submitPayload };
 
-    await submitScoreToServer(activeTournament, submitPayload);
+    await queueScoreSubmission(activeTournament, submitPayload);
   };
 
   // Compute user statistics from tournaments leaderboard data
@@ -1284,7 +1390,7 @@ export default function PuzzleChallenge() {
                     {tournaments.map((t) => (
                       <div key={t._id} className={`tournament-card tournament-${getTournamentState(t)}`}>
                         <div className="card-top">
-                          <span className="card-badge"><span className="card-badge-dot"></span>{getTournamentState(t) === "upcoming" ? "UPCOMING" : getTournamentState(t) === "closed" ? "CLOSED" : getTournamentState(t) === "completed" ? "COMPLETED" : "LIVE ARENA"}</span>
+                          <span className="card-badge"><span className="card-badge-dot"></span>{getTournamentState(t) === "upcoming" ? "UPCOMING" : getTournamentState(t) === "closed" ? "CLOSED" : getTournamentState(t) === "in-progress" ? "ATTEMPT IN PROGRESS" : getTournamentState(t) === "completed" ? "COMPLETED" : "LIVE ARENA"}</span>
                           <h3>{t.title}</h3>
                         </div>
                         <div className="card-info">
@@ -1333,20 +1439,27 @@ export default function PuzzleChallenge() {
                                       const avatarUrl = customAvatars[entry.name] || customAvatars[entry.email] || getPlayerAvatarUrl(entry.name, customAvatars);
                                       return (
                                         <div key={idx} className={`leaderboard-preview-row ${entry.email === userEmail ? "highlight-user-row-preview" : ""}`}>
-                                          <div className="preview-player-info">
-                                            <span className="preview-rank">{idx === 0 ? "🥇" : idx === 1 ? "🥈" : idx === 2 ? "🥉" : `${idx + 1}.`}</span>
-                                            <img 
-                                              src={avatarUrl} 
-                                              alt={entry.name} 
-                                              className="preview-avatar"
-                                              onError={(e) => { e.currentTarget.src = "/Icons/unknown.png"; }}
-                                            />
-                                            <span className="preview-name" title={getPlayerDisplayName(entry)}>{getPlayerDisplayName(entry)}</span>
+                                          <div className="preview-row-main">
+                                            <div className="preview-player-info">
+                                              <span className="preview-rank">{idx === 0 ? "🥇" : idx === 1 ? "🥈" : idx === 2 ? "🥉" : `${idx + 1}.`}</span>
+                                              <img
+                                                src={avatarUrl}
+                                                alt={entry.name}
+                                                className="preview-avatar"
+                                                onError={(e) => { e.currentTarget.src = "/Icons/unknown.png"; }}
+                                              />
+                                              <span className="preview-name" title={getPlayerDisplayName(entry)}>{getPlayerDisplayName(entry)}</span>
+                                            </div>
+                                            <div className="preview-stats-col">
+                                              <span className="preview-solved">{entry.solvedCount || 0} 🧩</span>
+                                              <strong className="preview-score">{entry.score || 0} pts</strong>
+                                            </div>
                                           </div>
-                                          <div className="preview-stats-col">
-                                            <span className="preview-solved">{entry.solvedCount || 0} 🧩</span>
-                                            <strong className="preview-score">{entry.score || 0} pts</strong>
-                                          </div>
+                                          {entry.completed === false && (
+                                            <span className="preview-progress-label">
+                                              Progress {getEntryProgress(entry, t)}/{t.puzzles?.length || 0} attempted
+                                            </span>
+                                          )}
                                         </div>
                                       );
                                     })}
@@ -1437,15 +1550,17 @@ export default function PuzzleChallenge() {
                             </>
                           )}
 
-                          {/* STATE 3: COMPLETED CHALLENGE (USER FINISHED BUT ARENA STILL LIVE BEFORE DEADLINE) */}
-                          {getTournamentState(t) === "completed" && (
+                          {/* STATE 3: USER HAS STARTED OR COMPLETED THEIR ATTEMPT */}
+                          {(getTournamentState(t) === "in-progress" || getTournamentState(t) === "completed") && (
                             <>
                               <button
                                 type="button"
                                 className="card-action-btn enter-btn completed-btn"
                                 onClick={() => handleOpenSolutionsModal(t, "standings")}
                               >
-                                ✅ 1 Attempt Used · View Standings
+                                {getTournamentState(t) === "in-progress"
+                                  ? "⏳ Attempt in Progress · View Standings"
+                                  : "✅ 1 Attempt Used · View Standings"}
                               </button>
                             </>
                           )}
@@ -1470,7 +1585,7 @@ export default function PuzzleChallenge() {
                                 onClick={() => handleOpenSolutionsModal(t, "solutions")}
                               >
                                 <span>🧩</span>
-                                <span>Solutions & Standings ({getTournamentStandings(t).length})</span>
+                                <span>Weekly Solution Recap & Standings ({getTournamentStandings(t).length})</span>
                               </button>
                             </>
                           )}
@@ -1696,12 +1811,17 @@ export default function PuzzleChallenge() {
             <div className="gameplay-grid">
               {/* Gameplay Left: Chessboard Panel */}
               <div className="gameplay-board-panel">
+                {submitScoreError && !isFinished && (
+                  <div className="score-sync-notice" role="status">
+                    {submitScoreError}
+                  </div>
+                )}
                 <div className="game-feedback-banner" data-type={feedbackType}>
                   {gameFeedback || "Make your move to begin solving..."}
                 </div>
 
                 <div className="puzzle-progress-bar-container">
-                  <span className="progress-text">Progress: {currentPuzzleIdx} / {activeTournament.puzzles.length} Cleared</span>
+                  <span className="progress-text">Progress: {currentPuzzleIdx} / {activeTournament.puzzles.length} attempted</span>
                   <div className="progress-bar-track">
                     <div 
                       className="progress-bar-fill" 
@@ -1740,7 +1860,15 @@ export default function PuzzleChallenge() {
                     onSquareClick={handleSquareClick}
                     onPieceDragBegin={onPieceDragBegin}
                     onPieceDragEnd={onPieceDragEnd}
-                    customSquareStyles={optionSquares}
+                    customSquareStyles={{
+                      ...(hintedSquare ? {
+                        [hintedSquare]: {
+                          backgroundColor: "rgba(243, 193, 68, 0.48)",
+                          boxShadow: "inset 0 0 0 3px #f3c144"
+                        }
+                      } : {}),
+                      ...optionSquares
+                    }}
                     boardWidth={boardWidth}
                     arePiecesDraggable={!isFinished && !boardLocked.current}
                     customDarkSquareStyle={{ backgroundColor: "#b58863" }}
@@ -1780,7 +1908,7 @@ export default function PuzzleChallenge() {
                     </strong>
                   </div>
                   <div className="stat-row">
-                    <span>Hint:</span>
+                    <span>Clue:</span>
                     <span style={{ fontSize: "0.85rem", color: "#caba91", maxWidth: "160px", textAlign: "right" }}>
                       {activeTournament.puzzles[currentPuzzleIdx].description || "Calculate best moves"}
                     </span>
@@ -1795,6 +1923,21 @@ export default function PuzzleChallenge() {
                       ))}
                     </span>
                   </div>
+                  <div className="hint-action-row">
+                    <button
+                      type="button"
+                      className="hint-action-btn"
+                      onClick={revealHint}
+                      disabled={hintUsed || isFinished || boardLocked.current}
+                    >
+                      {hintUsed
+                        ? `Hint used · -${HINT_POINT_PENALTY} pts`
+                        : `Reveal source square · -${HINT_POINT_PENALTY} pts if solved`}
+                    </button>
+                    <span className="hint-action-caption">
+                      {hintUsed ? "Penalty applies to this puzzle's score." : "One hint per puzzle; the penalty applies only if solved."}
+                    </span>
+                  </div>
                   <div className="stat-row">
                     <span>Current Score:</span>
                     <strong style={{ color: "#f3c144" }}>{score} pts</strong>
@@ -1802,26 +1945,43 @@ export default function PuzzleChallenge() {
                 </div>
 
                 <div className="stats-card mini-leaderboard-card">
-                  <h4>Live Leaderboard</h4>
+                  <h4>
+                    Live Leaderboard
+                    <span className="leaderboard-refresh-note">Updates every 15 seconds</span>
+                  </h4>
                   <div className="mini-leaderboard">
                     {activeTournament.leaderboard && activeTournament.leaderboard.length > 0 ? (
-                      activeTournament.leaderboard.map((entry, idx) => {
+                      [...activeTournament.leaderboard]
+                        .sort((a, b) => (b.score || 0) - (a.score || 0) || (b.progress || 0) - (a.progress || 0))
+                        .map((entry, idx) => {
                         const avatarUrl = customAvatars[entry.name] || customAvatars[entry.email] || getPlayerAvatarUrl(entry.name, customAvatars);
+                        const totalPuzzles = activeTournament.puzzles?.length || 0;
+                        const progress = getEntryProgress(entry, activeTournament);
+                        const progressPercent = totalPuzzles ? Math.round((progress / totalPuzzles) * 100) : 0;
                         return (
                           <div key={idx} className={`mini-leaderboard-row ${entry.email === userEmail ? 'highlight' : ''}`}>
-                            <div className="mini-player-info">
-                              <span className="mini-rank">{idx + 1}.</span>
-                              <img 
-                                src={avatarUrl} 
-                                alt={entry.name} 
-                                className="mini-avatar"
-                                onError={(e) => { e.currentTarget.src = "/Icons/unknown.png"; }}
-                              />
-                              <span className="mini-name">{getPlayerDisplayName(entry)}</span>
+                            <div className="mini-leaderboard-row-top">
+                              <div className="mini-player-info">
+                                <span className="mini-rank">{idx + 1}.</span>
+                                <img
+                                  src={avatarUrl}
+                                  alt={entry.name}
+                                  className="mini-avatar"
+                                  onError={(e) => { e.currentTarget.src = "/Icons/unknown.png"; }}
+                                />
+                                <span className="mini-name">{getPlayerDisplayName(entry)}</span>
+                              </div>
+                              <div className="mini-stats">
+                                <span className="mini-solved">{entry.solvedCount || 0} solved</span>
+                                <strong className="mini-score">{entry.score || 0} pts</strong>
+                              </div>
                             </div>
-                            <div className="mini-stats">
-                              <span className="mini-solved">{entry.solvedCount} 🧩</span>
-                              <strong className="mini-score">{entry.score} pts</strong>
+                            <div className="mini-progress">
+                              <span>{progress}/{totalPuzzles} attempted</span>
+                              <div className="mini-progress-track" aria-hidden="true">
+                                <span style={{ width: `${progressPercent}%` }} />
+                              </div>
+                              <strong>{entry.completed === false ? "In progress" : "Complete"}</strong>
                             </div>
                           </div>
                         );
@@ -1869,8 +2029,8 @@ export default function PuzzleChallenge() {
               </div>
               <h2>{liveTournament.title}</h2>
               <p className="solutions-modal-subtitle">
-                {getTournamentState(liveTournament) === "closed" || getTournamentState(liveTournament) === "completed"
-                  ? "Explore step-by-step puzzle solutions, grand overall scores across all puzzles, and the official 3 champions."
+                {isTournamentClosed(liveTournament)
+                  ? "The weekly challenge is over. Replay every puzzle move by move, review its clue, and compare the final standings."
                   : "Review challenge puzzles, current standings, and registered tacticians."}
               </p>
             </div>

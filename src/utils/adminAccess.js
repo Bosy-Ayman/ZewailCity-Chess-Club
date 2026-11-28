@@ -8,11 +8,11 @@ const getStoredUserClubRoles = () => {
 };
 
 export const canViewTrainingAnalytics = (userRole, userClubRoles = getStoredUserClubRoles()) => (
-  ['admin', 'president', 'vice_president', 'trainer', 'hr'].includes(userRole) ||
+  ['admin', 'president', 'vice_president', 'trainer', 'vice_head_trainer', 'hr', 'vice_head_hr'].includes(userRole) ||
   (Array.isArray(userClubRoles) && userClubRoles.some(role =>
     role &&
     ['Training & Masterclasses', 'Human Resources'].includes(role.department) &&
-    ['Head', 'President', 'Vice President'].includes(role.position)
+    ['Head', 'Vice Head', 'President', 'Vice President'].includes(role.position)
   ))
 );
 
@@ -20,25 +20,25 @@ export const getAccessibleAdminTabs = (userRole) => {
   const userClubRoles = getStoredUserClubRoles();
 
   const isExec = ['admin', 'president', 'vice_president'].includes(userRole);
-  const isHeadHR = userRole === 'hr' || userClubRoles.some(role =>
+  const isHeadHR = ['hr', 'vice_head_hr'].includes(userRole) || userClubRoles.some(role =>
     role.department === 'Human Resources' &&
-    ['Head', 'President', 'Vice President'].includes(role.position)
+    ['Head', 'Vice Head', 'President', 'Vice President'].includes(role.position)
   );
-  const isHeadOC = userRole === 'oc' || userClubRoles.some(role =>
+  const isHeadOC = ['oc', 'vice_head_oc'].includes(userRole) || userClubRoles.some(role =>
     role.department === 'Tournament Organizing Committee' &&
-    ['Head', 'President', 'Vice President'].includes(role.position)
+    ['Head', 'Vice Head', 'President', 'Vice President'].includes(role.position)
   );
-  const isHeadPR = userRole === 'pr' || userClubRoles.some(role =>
+  const isHeadPR = ['pr', 'vice_head_pr'].includes(userRole) || userClubRoles.some(role =>
     role.department === 'Public Relations' &&
-    ['Head', 'President', 'Vice President'].includes(role.position)
+    ['Head', 'Vice Head', 'President', 'Vice President'].includes(role.position)
   );
-  const isHeadMedia = userRole === 'media' || userClubRoles.some(role =>
+  const isHeadMedia = ['media', 'vice_head_media'].includes(userRole) || userClubRoles.some(role =>
     role.department === 'Multimedia & Design' &&
-    ['Head', 'President', 'Vice President'].includes(role.position)
+    ['Head', 'Vice Head', 'President', 'Vice President'].includes(role.position)
   );
-  const isHeadTrainer = userRole === 'trainer' || userClubRoles.some(role =>
+  const isHeadTrainer = ['trainer', 'vice_head_trainer'].includes(userRole) || userClubRoles.some(role =>
     role.department === 'Training & Masterclasses' &&
-    ['Head', 'President', 'Vice President'].includes(role.position)
+    ['Head', 'Vice Head', 'President', 'Vice President'].includes(role.position)
   );
   const isOCMember = userRole === 'member_oc' || userClubRoles.some(role =>
     role.department === 'Tournament Organizing Committee'

@@ -19,12 +19,17 @@ const deriveAuthorityRoleFromClubRoles = (clubRoles, fallbackRole = 'member') =>
     if (clubRoles.some(r => r.department === 'Public Relations' && r.position === 'Head')) return 'pr';
     if (clubRoles.some(r => r.department === 'Multimedia & Design' && r.position === 'Head')) return 'media';
     if (clubRoles.some(r => r.department === 'Training & Masterclasses' && r.position === 'Head')) return 'trainer';
+    if (clubRoles.some(r => r.department === 'Tournament Organizing Committee' && r.position === 'Vice Head')) return 'vice_head_oc';
+    if (clubRoles.some(r => r.department === 'Human Resources' && r.position === 'Vice Head')) return 'vice_head_hr';
+    if (clubRoles.some(r => r.department === 'Public Relations' && r.position === 'Vice Head')) return 'vice_head_pr';
+    if (clubRoles.some(r => r.department === 'Multimedia & Design' && r.position === 'Vice Head')) return 'vice_head_media';
+    if (clubRoles.some(r => r.department === 'Training & Masterclasses' && r.position === 'Vice Head')) return 'vice_head_trainer';
+    if (clubRoles.some(r => r.department === 'Tournament Organizing Committee' && r.position === 'Member')) return 'member_oc';
+    if (clubRoles.some(r => r.department === 'Human Resources' && r.position === 'Member')) return 'member_hr';
+    if (clubRoles.some(r => r.department === 'Public Relations' && r.position === 'Member')) return 'member_pr';
+    if (clubRoles.some(r => r.department === 'Multimedia & Design' && r.position === 'Member')) return 'member_media';
+    if (clubRoles.some(r => r.department === 'Training & Masterclasses' && r.position === 'Member')) return 'member_trainer';
     if (clubRoles.some(r => r.department === 'Executive High Board')) return 'president';
-    if (clubRoles.some(r => r.department === 'Tournament Organizing Committee')) return 'oc';
-    if (clubRoles.some(r => r.department === 'Human Resources')) return 'hr';
-    if (clubRoles.some(r => r.department === 'Public Relations')) return 'pr';
-    if (clubRoles.some(r => r.department === 'Multimedia & Design')) return 'media';
-    if (clubRoles.some(r => r.department === 'Training & Masterclasses')) return 'trainer';
     if (clubRoles.some(r => r.department === 'Trainee Development Pathway')) return 'trainee';
   }
   if (fallbackRole === 'admin') return 'president';
@@ -583,7 +588,14 @@ const Header = ({ sidebarOpen: externalSidebarOpen, toggleSidebar: externalToggl
               ) : (userRole === 'admin' || userEmail?.toLowerCase() === 'chesszc@zewailcity.edu.eg') ? (
                 <span className="user-role-badge admin">👑 Admin</span>
               ) : (
-                userRole && <span className="user-role-badge">{userRole}</span>
+                userRole && <span className="user-role-badge">{({
+                  vice_head_oc: "Vice Head of OC",
+                  vice_head_hr: "Vice Head of HR",
+                  vice_head_pr: "Vice Head of PR",
+                  vice_head_media: "Vice Head of Multimedia",
+                  vice_head_trainer: "Vice Head of Training",
+                  member_trainer: "Trainer Member"
+                })[userRole] || userRole}</span>
               )}
             </button>
           </div>
@@ -759,7 +771,7 @@ const Header = ({ sidebarOpen: externalSidebarOpen, toggleSidebar: externalToggl
                             .replace('Training & Masterclasses', 'Training')
                             .replace('Executive High Board', 'High Board')
                             .replace('Trainee Development Pathway', 'Trainee');
-                          labels.push(`✨ ${cr.position === 'Member' ? deptShort + ' Member' : cr.position === 'Head' ? deptShort + ' Head' : cr.position} `);
+                          labels.push(`✨ ${cr.position === 'Member' ? deptShort + ' Member' : cr.position === 'Head' || cr.position === 'Vice Head' ? deptShort + ' ' + cr.position : cr.position} `);
                         }
                       });
                     }
@@ -768,14 +780,20 @@ const Header = ({ sidebarOpen: externalSidebarOpen, toggleSidebar: externalToggl
                         president: '👑 President',
                         vice_president: '⭐ Vice President',
                         oc: '⚡ Head of OC',
+                        vice_head_oc: '⚡ Vice Head of OC',
                         member_oc: '✨ Member of OC',
                         hr: '👥 Head of HR',
+                        vice_head_hr: '👥 Vice Head of HR',
                         member_hr: '👥 Member of HR',
                         pr: '📢 Head of PR',
+                        vice_head_pr: '📢 Vice Head of PR',
                         member_pr: '📢 Member of PR',
                         media: '🎨 Head of Multimedia',
+                        vice_head_media: '🎨 Vice Head of Multimedia',
                         member_media: '🎨 Member of Multimedia',
                         trainer: '🎓 Head of Training',
+                        vice_head_trainer: '🎓 Vice Head of Training',
+                        member_trainer: '🎓 Trainer Member',
                         trainee: '♟️ Trainee'
                       };
                       labels.push(roleMap[userRole] || userRole);
@@ -835,11 +853,11 @@ const Header = ({ sidebarOpen: externalSidebarOpen, toggleSidebar: externalToggl
               {/* Management section according to strict RBAC rules */}
               {(() => {
                 const isExec = ['admin', 'president', 'vice_president'].includes(userRole);
-                const isHeadHR = userRole === 'hr' || (Array.isArray(userClubRoles) && userClubRoles.some(r => r.department === 'Human Resources' && (r.position === 'Head' || r.position === 'President' || r.position === 'Vice President')));
-                const isHeadOC = userRole === 'oc' || (Array.isArray(userClubRoles) && userClubRoles.some(r => r.department === 'Tournament Organizing Committee' && (r.position === 'Head' || r.position === 'President' || r.position === 'Vice President')));
-                const isHeadPR = userRole === 'pr' || (Array.isArray(userClubRoles) && userClubRoles.some(r => r.department === 'Public Relations' && (r.position === 'Head' || r.position === 'President' || r.position === 'Vice President')));
-                const isHeadMedia = userRole === 'media' || (Array.isArray(userClubRoles) && userClubRoles.some(r => r.department === 'Multimedia & Design' && (r.position === 'Head' || r.position === 'President' || r.position === 'Vice President')));
-                const isHeadTrainer = userRole === 'trainer' || (Array.isArray(userClubRoles) && userClubRoles.some(r => r.department === 'Training & Masterclasses' && (r.position === 'Head' || r.position === 'President' || r.position === 'Vice President')));
+                const isHeadHR = ['hr', 'vice_head_hr'].includes(userRole) || (Array.isArray(userClubRoles) && userClubRoles.some(r => r.department === 'Human Resources' && ['Head', 'Vice Head', 'President', 'Vice President'].includes(r.position)));
+                const isHeadOC = ['oc', 'vice_head_oc'].includes(userRole) || (Array.isArray(userClubRoles) && userClubRoles.some(r => r.department === 'Tournament Organizing Committee' && ['Head', 'Vice Head', 'President', 'Vice President'].includes(r.position)));
+                const isHeadPR = ['pr', 'vice_head_pr'].includes(userRole) || (Array.isArray(userClubRoles) && userClubRoles.some(r => r.department === 'Public Relations' && ['Head', 'Vice Head', 'President', 'Vice President'].includes(r.position)));
+                const isHeadMedia = ['media', 'vice_head_media'].includes(userRole) || (Array.isArray(userClubRoles) && userClubRoles.some(r => r.department === 'Multimedia & Design' && ['Head', 'Vice Head', 'President', 'Vice President'].includes(r.position)));
+                const isHeadTrainer = ['trainer', 'vice_head_trainer'].includes(userRole) || (Array.isArray(userClubRoles) && userClubRoles.some(r => r.department === 'Training & Masterclasses' && ['Head', 'Vice Head', 'President', 'Vice President'].includes(r.position)));
 
                 const isOCMember = userRole === 'member_oc' || (Array.isArray(userClubRoles) && userClubRoles.some(r => r.department === 'Tournament Organizing Committee'));
                 const isPRMember = userRole === 'member_pr' || (Array.isArray(userClubRoles) && userClubRoles.some(r => r.department === 'Public Relations'));

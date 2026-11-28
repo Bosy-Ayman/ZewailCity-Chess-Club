@@ -229,6 +229,17 @@
   font-weight: 700;
 }
 
+.leaderboard-refresh-note {
+  display: block;
+  margin-top: 3px;
+  color: #a89f91;
+  font-family: var(--font-body);
+  font-size: 0.65rem;
+  font-weight: 500;
+  letter-spacing: 0;
+  text-transform: none;
+}
+
 .stats-indicator-grid {
   display: grid;
   grid-template-columns: 1fr 1fr;
@@ -363,6 +374,14 @@
   font-size: 0.8rem;
   font-weight: 700;
   transition: all 0.25s ease;
+}
+
+.mini-leaderboard-row-top {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
 }
 
 .admin-manage-link:hover {
@@ -533,9 +552,8 @@
 
 .leaderboard-preview-row {
   display: flex;
-  justify-content: space-between;
-  align-items: center;
-  gap: 10px;
+  flex-direction: column;
+  gap: 4px;
   font-size: 0.82rem;
   color: var(--foreground);
   padding: 7px 10px;
@@ -543,6 +561,14 @@
   transition: all 0.2s ease;
   background: rgba(255, 255, 255, 0.02);
   border: 1px solid rgba(255, 255, 255, 0.04);
+}
+
+.preview-row-main {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
 }
 
 .leaderboard-preview-row:hover {
@@ -597,11 +623,11 @@
 }
 
 .preview-name {
+  flex: 1;
+  min-width: 0;
   color: #eee;
   font-weight: 600;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
+  overflow-wrap: anywhere;
   font-size: 0.82rem;
 }
 
@@ -624,6 +650,13 @@
   font-size: 0.84rem;
   min-width: 50px;
   text-align: right;
+}
+
+.preview-progress-label {
+  align-self: flex-end;
+  color: #a89f91;
+  font-size: 0.68rem;
+  white-space: nowrap;
 }
 
 .view-all-players-btn {
@@ -2094,6 +2127,19 @@
 }
 
 /* ========== FEEDBACK BANNER ========== */
+.score-sync-notice {
+  width: 100%;
+  max-width: 440px;
+  padding: 8px 12px;
+  box-sizing: border-box;
+  border: 1px solid rgba(231, 76, 60, 0.35);
+  border-radius: 8px;
+  background: rgba(231, 76, 60, 0.08);
+  color: #ff9a8f;
+  font-size: 0.76rem;
+  text-align: center;
+}
+
 .game-feedback-banner {
   width: 100%;
   max-width: 440px;
@@ -2178,6 +2224,44 @@
   font-size: 0.84rem;
 }
 
+.hint-action-row {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  padding: 9px 0;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.03);
+}
+
+.hint-action-btn {
+  width: 100%;
+  padding: 9px 12px;
+  border: 1px solid rgba(243, 193, 68, 0.35);
+  border-radius: 8px;
+  background: rgba(243, 193, 68, 0.1);
+  color: var(--accent-gold);
+  font: inherit;
+  font-size: 0.78rem;
+  font-weight: 700;
+  cursor: pointer;
+  transition: background 0.2s ease, border-color 0.2s ease;
+}
+
+.hint-action-btn:hover:not(:disabled) {
+  background: rgba(243, 193, 68, 0.18);
+  border-color: var(--accent-gold);
+}
+
+.hint-action-btn:disabled {
+  cursor: not-allowed;
+  opacity: 0.65;
+}
+
+.hint-action-caption {
+  color: #a89f91;
+  font-size: 0.7rem;
+  line-height: 1.35;
+}
+
 .stat-row:last-child {
   border-bottom: none;
 }
@@ -2231,8 +2315,8 @@
 
 .mini-leaderboard-row {
   display: flex;
-  justify-content: space-between;
-  align-items: center;
+  flex-direction: column;
+  gap: 8px;
   padding: 10px 14px;
   background: rgba(255, 255, 255, 0.02);
   border-radius: 10px;
@@ -2301,6 +2385,38 @@
   color: var(--accent-gold);
   font-weight: 700;
   font-size: 0.84rem;
+}
+
+.mini-progress {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: #a89f91;
+  font-size: 0.68rem;
+}
+
+.mini-progress-track {
+  flex: 1;
+  min-width: 24px;
+  height: 5px;
+  overflow: hidden;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.08);
+}
+
+.mini-progress-track span {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: var(--accent-gold);
+  transition: width 0.35s ease;
+}
+
+.mini-progress strong {
+  color: #ded5c5;
+  font-size: 0.66rem;
+  font-weight: 600;
+  white-space: nowrap;
 }
 
 /* ========== END GAME CARD ========== */

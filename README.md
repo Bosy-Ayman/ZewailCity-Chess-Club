@@ -26,7 +26,7 @@ This is the Zewail City Chess Club's all-in-one platform: members sign up, build
 - Email/password sign-up and login (`bcryptjs` password hashing + JWT sessions)
 - Google Sign-In (`google-auth-library`)
 - Editable chess profile: FIDE / Chess.com / Lichess ratings & usernames, chess title, favorite opening, bio, playstyle, profile photo upload
-- Admin-managed user roles and account verification
+- Admin-managed user roles and account verification, including Vice Heads for OC, HR, PR, Multimedia, and Training, plus Trainer Members
 
 ### 🏆 Tournaments
 - Admin-created tournaments with title, dates, time, location, description, and cover image
@@ -40,7 +40,9 @@ This is the Zewail City Chess Club's all-in-one platform: members sign up, build
 ### 🧩 Puzzle Tournaments
 - Admin-built puzzle sets: custom board setup (FEN), mate-in-1/2/3, solution moves, per-puzzle description
 - Timed puzzle challenges with a configurable time limit per puzzle
-- Participant registration, live score submission, and a tournament leaderboard
+- Optional one-use-per-puzzle hints with a small points penalty, plus live score and puzzle-progress updates
+- Interactive move-by-move solution recaps unlock after each challenge deadline
+- Participant registration, live leaderboard, and tournament standings
 
 ### 🌐 Community / Social
 - Follow / unfollow other members, with a personal network view

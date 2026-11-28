@@ -743,21 +743,41 @@ const Community = () => {
                           <span className="member-badge-oc" title="Organizing Committee Head">
                             🏆 OC Head
                           </span>
+                        ) : member.role === "vice_head_oc" ? (
+                          <span className="member-badge-oc" title="Organizing Committee Vice Head">
+                            ⭐ OC Vice Head
+                          </span>
                         ) : member.role === "hr" ? (
                           <span className="member-badge-hr" title="Human Resources Head">
                             🤝 HR Head
+                          </span>
+                        ) : member.role === "vice_head_hr" ? (
+                          <span className="member-badge-hr" title="Human Resources Vice Head">
+                            ⭐ HR Vice Head
                           </span>
                         ) : member.role === "pr" ? (
                           <span className="member-badge-pr" title="Public Relations Head">
                             📢 PR Head
                           </span>
+                        ) : member.role === "vice_head_pr" ? (
+                          <span className="member-badge-pr" title="Public Relations Vice Head">
+                            ⭐ PR Vice Head
+                          </span>
                         ) : member.role === "media" ? (
                           <span className="member-badge-media" title="Multimedia & Design Head">
                             🎨 Media Head
                           </span>
+                        ) : member.role === "vice_head_media" ? (
+                          <span className="member-badge-media" title="Multimedia & Design Vice Head">
+                            ⭐ Media Vice Head
+                          </span>
                         ) : member.role === "trainer" ? (
                           <span className="member-badge-trainer" title="Head Trainer">
                             ♟️ Trainer
+                          </span>
+                        ) : member.role === "vice_head_trainer" || member.role === "member_trainer" ? (
+                          <span className="member-badge-trainer" title={member.role === "vice_head_trainer" ? "Training & Masterclasses Vice Head" : "Trainer Member"}>
+                            🎓 {member.role === "vice_head_trainer" ? "Training Vice Head" : "Trainer Member"}
                           </span>
                         ) : member.role === "trainee" ? (
                           <span className="member-badge-trainee" title="Dedicated Trainee">
@@ -827,7 +847,7 @@ const Community = () => {
                         <div className="member-club-roles-row">
                           {member.clubRoles.map((cr, cIdx) => (
                             <span key={cIdx} className="member-club-role-chip" title={`${cr.position} of ${cr.department}`}>
-                              {cr.position === "President" || cr.position === "Head" ? "👑" : "✨"} {cr.position} ({cr.department.replace("Executive High Board", "High Board").replace("Tournament Organizing Committee", "OC").replace("Human Resources", "HR").replace("Public Relations", "PR").replace("Multimedia & Design", "Media").replace("Training & Masterclasses", "Trainer").replace("Trainee Development Pathway", "Trainee")})
+                              {cr.position === "President" || cr.position === "Head" ? "👑" : cr.position === "Vice Head" || cr.position === "Vice President" ? "⭐" : "✨"} {cr.position} ({cr.department.replace("Executive High Board", "High Board").replace("Tournament Organizing Committee", "OC").replace("Human Resources", "HR").replace("Public Relations", "PR").replace("Multimedia & Design", "Media").replace("Training & Masterclasses", "Trainer").replace("Trainee Development Pathway", "Trainee")})
                             </span>
                           ))}
                         </div>
@@ -1061,7 +1081,7 @@ const Community = () => {
                   </div>
                   <div className="tactician-modal-hero-info">
                     <div className="tactician-modal-badge">
-                      {m.role === 'president' ? '👑 Club President' : m.role === 'vice_president' ? '⭐ Vice President' : m.role === 'admin' ? '👑 High Board Executive' : m.chessTitle ? `${m.chessTitle} Titled` : (m.role === 'oc' ? '🏆 OC Head' : m.role === 'hr' ? '🤝 HR Head' : m.role === 'pr' ? '📢 PR Head' : m.role === 'media' ? '🎨 Media Head' : m.role === 'trainer' ? '🎓 Head of Training' : (Array.isArray(m.clubRoles) && m.clubRoles.length > 0 ? `✨ ${m.clubRoles[0].position}` : '🎓 ZC Student'))}
+                      {m.role === 'president' ? '👑 Club President' : m.role === 'vice_president' ? '⭐ Vice President' : m.role === 'admin' ? '👑 High Board Executive' : m.chessTitle ? `${m.chessTitle} Titled` : (m.role === 'oc' ? '🏆 OC Head' : m.role === 'vice_head_oc' ? '⭐ OC Vice Head' : m.role === 'hr' ? '🤝 HR Head' : m.role === 'vice_head_hr' ? '⭐ HR Vice Head' : m.role === 'pr' ? '📢 PR Head' : m.role === 'vice_head_pr' ? '⭐ PR Vice Head' : m.role === 'media' ? '🎨 Media Head' : m.role === 'vice_head_media' ? '⭐ Media Vice Head' : m.role === 'trainer' ? '🎓 Head of Training' : m.role === 'vice_head_trainer' ? '⭐ Training Vice Head' : m.role === 'member_trainer' ? '🎓 Trainer Member' : (Array.isArray(m.clubRoles) && m.clubRoles.length > 0 ? `✨ ${m.clubRoles[0].position}` : '🎓 ZC Student'))}
                     </div>
                     <h2 className="tactician-modal-name">{m.name || m.email?.split('@')[0]}</h2>
                     <p className="tactician-modal-title">
