@@ -8,7 +8,7 @@ describe("training analytics permissions", () => {
     localStorage.clear();
   });
 
-  test.each(["admin", "president", "vice_president", "hr", "trainer"])(
+  test.each(["admin", "president", "vice_president", "hr", "vice_head_hr", "trainer", "vice_head_trainer"])(
     "allows %s to view the training analytics tab",
     role => {
       expect(canViewTrainingAnalytics(role, [])).toBe(true);
@@ -31,6 +31,26 @@ describe("training analytics permissions", () => {
     expect(canViewTrainingAnalytics("member_pr", [
       { department: "Human Resources", position: "Head" }
     ])).toBe(true);
+  });
+
+  test.each([
+    ["vice_head_oc", "Tournament Organizing Committee", "add-tournament"],
+    ["vice_head_hr", "Human Resources", "applications"],
+    ["vice_head_pr", "Public Relations", "broadcast"],
+    ["vice_head_media", "Multimedia & Design", "broadcast"],
+    ["vice_head_trainer", "Training & Masterclasses", "manage-puzzles"]
+  ])("grants %s the corresponding department access", (role, department, tab) => {
+    expect(getAccessibleAdminTabs(role)).toContain(tab);
+    localStorage.setItem("userClubRoles", JSON.stringify([{ department, position: "Vice Head" }]));
+    expect(getAccessibleAdminTabs("member")).toContain(tab);
+  });
+
+  test("trainer members do not receive training-head permissions", () => {
+    const trainerMember = [{ department: "Training & Masterclasses", position: "Member" }];
+    expect(canViewTrainingAnalytics("member_trainer", trainerMember)).toBe(false);
+    expect(getAccessibleAdminTabs("member_trainer")).not.toContain("training-tracks");
+    localStorage.setItem("userClubRoles", JSON.stringify(trainerMember));
+    expect(getAccessibleAdminTabs("member")).not.toContain("training-tracks");
   });
 
   test("does not grant access for unrelated club roles or malformed role data", () => {

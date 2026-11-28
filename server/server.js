@@ -1386,7 +1386,9 @@ const PuzzleTournamentSchema = new mongoose.Schema({
     email: { type: String, required: true },
     name: { type: String, required: true },
     score: { type: Number, required: true },
-    solvedCount: { type: Number, required: true }
+    solvedCount: { type: Number, required: true },
+    progress: { type: Number, default: null },
+    completed: { type: Boolean, default: true }
   }],
   startBroadcasted: { type: Boolean, default: false },
   winnersBroadcasted: { type: Boolean, default: false },
@@ -2697,10 +2699,20 @@ app.put('/api/admin/manage-user', express.json(), async (req, res) => {
       vice_president: '⭐ Vice President / Deputy Club Leader',
       admin: '👑 High Board Executive / Administrator',
       oc: '⚡ Head of Tournament Organizing Committee (OC)',
+      vice_head_oc: '⚡ Vice Head of Tournament Organizing Committee (OC)',
+      member_oc: '✨ Member of Tournament Organizing Committee (OC)',
       hr: '👥 Head of Human Resources (HR)',
+      vice_head_hr: '👥 Vice Head of Human Resources (HR)',
+      member_hr: '✨ Member of Human Resources (HR)',
       pr: '📢 Head of Public Relations (PR)',
+      vice_head_pr: '📢 Vice Head of Public Relations (PR)',
+      member_pr: '✨ Member of Public Relations (PR)',
       media: '🎨 Head of Multimedia & Design',
+      vice_head_media: '🎨 Vice Head of Multimedia & Design',
+      member_media: '✨ Member of Multimedia & Design',
       trainer: '🎓 Head of Training & Masterclasses',
+      vice_head_trainer: '🎓 Vice Head of Training & Masterclasses',
+      member_trainer: '🎓 Trainer Member',
       trainee: '♟️ Dedicated Club Trainee',
       member: '♟️ Official Club Member'
     };
@@ -2713,10 +2725,20 @@ app.put('/api/admin/manage-user', express.json(), async (req, res) => {
         vice_president: [{ department: 'Executive High Board', position: 'Vice President', assignedAt: new Date().toISOString() }],
         admin: [{ department: 'Executive High Board', position: 'President', assignedAt: new Date().toISOString() }],
         oc: [{ department: 'Tournament Organizing Committee', position: 'Head', assignedAt: new Date().toISOString() }],
+        vice_head_oc: [{ department: 'Tournament Organizing Committee', position: 'Vice Head', assignedAt: new Date().toISOString() }],
+        member_oc: [{ department: 'Tournament Organizing Committee', position: 'Member', assignedAt: new Date().toISOString() }],
         hr: [{ department: 'Human Resources', position: 'Head', assignedAt: new Date().toISOString() }],
+        vice_head_hr: [{ department: 'Human Resources', position: 'Vice Head', assignedAt: new Date().toISOString() }],
+        member_hr: [{ department: 'Human Resources', position: 'Member', assignedAt: new Date().toISOString() }],
         pr: [{ department: 'Public Relations', position: 'Head', assignedAt: new Date().toISOString() }],
+        vice_head_pr: [{ department: 'Public Relations', position: 'Vice Head', assignedAt: new Date().toISOString() }],
+        member_pr: [{ department: 'Public Relations', position: 'Member', assignedAt: new Date().toISOString() }],
         media: [{ department: 'Multimedia & Design', position: 'Head', assignedAt: new Date().toISOString() }],
+        vice_head_media: [{ department: 'Multimedia & Design', position: 'Vice Head', assignedAt: new Date().toISOString() }],
+        member_media: [{ department: 'Multimedia & Design', position: 'Member', assignedAt: new Date().toISOString() }],
         trainer: [{ department: 'Training & Masterclasses', position: 'Head', assignedAt: new Date().toISOString() }],
+        vice_head_trainer: [{ department: 'Training & Masterclasses', position: 'Vice Head', assignedAt: new Date().toISOString() }],
+        member_trainer: [{ department: 'Training & Masterclasses', position: 'Member', assignedAt: new Date().toISOString() }],
         trainee: [{ department: 'Trainee Development Pathway', position: 'Trainee', assignedAt: new Date().toISOString() }],
         member: []
       };
@@ -2735,12 +2757,17 @@ app.put('/api/admin/manage-user', express.json(), async (req, res) => {
       else if (clubRoles.some(r => r.department === 'Public Relations' && r.position === 'Head')) derivedRole = 'pr';
       else if (clubRoles.some(r => r.department === 'Multimedia & Design' && r.position === 'Head')) derivedRole = 'media';
       else if (clubRoles.some(r => r.department === 'Training & Masterclasses' && r.position === 'Head')) derivedRole = 'trainer';
+      else if (clubRoles.some(r => r.department === 'Tournament Organizing Committee' && r.position === 'Vice Head')) derivedRole = 'vice_head_oc';
+      else if (clubRoles.some(r => r.department === 'Human Resources' && r.position === 'Vice Head')) derivedRole = 'vice_head_hr';
+      else if (clubRoles.some(r => r.department === 'Public Relations' && r.position === 'Vice Head')) derivedRole = 'vice_head_pr';
+      else if (clubRoles.some(r => r.department === 'Multimedia & Design' && r.position === 'Vice Head')) derivedRole = 'vice_head_media';
+      else if (clubRoles.some(r => r.department === 'Training & Masterclasses' && r.position === 'Vice Head')) derivedRole = 'vice_head_trainer';
+      else if (clubRoles.some(r => r.department === 'Tournament Organizing Committee' && r.position === 'Member')) derivedRole = 'member_oc';
+      else if (clubRoles.some(r => r.department === 'Human Resources' && r.position === 'Member')) derivedRole = 'member_hr';
+      else if (clubRoles.some(r => r.department === 'Public Relations' && r.position === 'Member')) derivedRole = 'member_pr';
+      else if (clubRoles.some(r => r.department === 'Multimedia & Design' && r.position === 'Member')) derivedRole = 'member_media';
+      else if (clubRoles.some(r => r.department === 'Training & Masterclasses' && r.position === 'Member')) derivedRole = 'member_trainer';
       else if (clubRoles.some(r => r.department === 'Executive High Board')) derivedRole = 'president';
-      else if (clubRoles.some(r => r.department === 'Tournament Organizing Committee')) derivedRole = 'oc';
-      else if (clubRoles.some(r => r.department === 'Human Resources')) derivedRole = 'hr';
-      else if (clubRoles.some(r => r.department === 'Public Relations')) derivedRole = 'pr';
-      else if (clubRoles.some(r => r.department === 'Multimedia & Design')) derivedRole = 'media';
-      else if (clubRoles.some(r => r.department === 'Training & Masterclasses')) derivedRole = 'trainer';
       else if (clubRoles.some(r => r.department === 'Trainee Development Pathway')) derivedRole = 'trainee';
       else if (role && role !== 'member') derivedRole = role;
 
@@ -2772,7 +2799,7 @@ app.put('/api/admin/manage-user', express.json(), async (req, res) => {
         ? updatedUser.clubRoles.map(r => `• ${r.department} — ${r.position}`).join('\n')
         : '';
 
-      let appointmentDetails = `Dear ${updatedUser.name || 'Tactician'},\n\nYou have been officially appointed and granted executive club privileges directly by the Zewail City Chess Club Leadership.\n\n• Assigned Executive Authority: ${appointedRoleTitle}\n`;
+      let appointmentDetails = `Dear ${updatedUser.name || 'Tactician'},\n\nYour club role has been updated by the Zewail City Chess Club Leadership.\n\n• Assigned Club Role: ${appointedRoleTitle}\n`;
       
       if (departmentList) {
         appointmentDetails += `• Department & Position Assignments:\n${departmentList}\n`;
@@ -2783,7 +2810,7 @@ app.put('/api/admin/manage-user', express.json(), async (req, res) => {
       if (updatedUser.batch) {
         appointmentDetails += `• Academic Batch: ${updatedUser.batch}\n`;
       }
-      appointmentDetails += `• Appointed By: ${admin.name || adminEmail} (Executive High Board)\n• Effective Status: Active & Operational ✅\n\nYour account has been granted full executive privileges corresponding to your new role. You can now access administrative controls, organize campus championships, manage committee operations, and lead club initiatives.\n\nCongratulations on your appointment, and may your leadership inspire our club!`;
+      appointmentDetails += `• Assigned By: ${admin.name || adminEmail} (Executive High Board)\n• Effective Status: Active ✅\n\nYour account access reflects your assigned club role and department. You can sign in to view the tools available to you.\n\nCongratulations on your appointment, and thank you for supporting the club!`;
 
       // 1. Direct In-App Notification
       await createNotification({
@@ -2791,13 +2818,13 @@ app.put('/api/admin/manage-user', express.json(), async (req, res) => {
         type: 'general',
         actorName: admin.name || 'Executive High Board',
         actorEmail: adminEmail,
-        message: `👑 Executive Appointment: You have been directly assigned as ${appointedRoleTitle} with updated departmental privileges by ${admin.name || 'Club Leadership'}!`,
+        message: `✨ Club Role Update: You have been assigned ${appointedRoleTitle} by ${admin.name || 'Club Leadership'}.`,
         link: updatedUser.role === 'admin' ? '/admin' : '/profile'
       });
 
       // 2. Direct Branded HTML Email
       const emailHtml = generateClubEmailHtml({
-        title: `👑 Official Appointment: Executive Privileges & Role Assigned!`,
+        title: `✨ Official Club Role Assigned`,
         recipientName: updatedUser.name || 'Club Leader',
         message: appointmentDetails,
         actionLabel: updatedUser.role === 'admin' ? 'Open Executive Dashboard →' : 'View Your Member Profile →',
@@ -2807,7 +2834,7 @@ app.put('/api/admin/manage-user', express.json(), async (req, res) => {
 
       sendEmail({
         to: updatedUser.email,
-        subject: `[ZC Chess Club] 👑 Official Appointment: Executive Privileges & Department Role Assigned`,
+        subject: `[ZC Chess Club] ✨ Official Club Role Assigned`,
         html: emailHtml,
         text: appointmentDetails
       }).catch(err => console.warn('Direct role appointment email error:', err.message));
@@ -3481,7 +3508,7 @@ app.get('/api/admin/tournament-feedback', async (req, res) => {
     const user = await User.findOne({ email }).select('role clubRoles');
     const role = String(user?.role || auth.role || '').toLowerCase();
     const hasOcRole = (user?.clubRoles || []).some(r => r.department === 'Tournament Organizing Committee');
-    if (!(isAdminEmail(email) || ['admin', 'president', 'vice_president', 'oc', 'member_oc'].includes(role) || hasOcRole)) {
+    if (!(isAdminEmail(email) || ['admin', 'president', 'vice_president', 'oc', 'vice_head_oc', 'member_oc'].includes(role) || hasOcRole)) {
       return res.status(403).json({ error: 'Tournament staff access required.' });
     }
     const feedback = await TournamentFeedback.find().sort({ submittedAt: -1 }).lean();
@@ -4708,7 +4735,8 @@ app.put('/api/applications/:id/status', async (req, res) => {
         else if (appDept.includes('Trainee')) appDept = 'Trainee Development Pathway';
 
         const titleLower = (appPos || '').toLowerCase();
-        if (titleLower.includes('head')) appPos = 'Head';
+        if (titleLower.includes('vice head')) appPos = 'Vice Head';
+        else if (titleLower.includes('head')) appPos = 'Head';
         else if (titleLower.includes('president') && !titleLower.includes('vice')) appPos = 'President';
         else if (titleLower.includes('vice')) appPos = 'Vice President';
         else appPos = 'Member';
@@ -4725,14 +4753,20 @@ app.put('/api/applications/:id/status', async (req, res) => {
         if (existingRoles.some(r => r.department === 'Executive High Board' && r.position === 'President')) derivedRole = 'president';
         else if (existingRoles.some(r => r.department === 'Executive High Board' && r.position === 'Vice President')) derivedRole = 'vice_president';
         else if (existingRoles.some(r => r.department === 'Tournament Organizing Committee' && r.position === 'Head')) derivedRole = 'oc';
-        else if (existingRoles.some(r => r.department === 'Tournament Organizing Committee' && r.position === 'Member')) derivedRole = 'member_oc';
         else if (existingRoles.some(r => r.department === 'Human Resources' && r.position === 'Head')) derivedRole = 'hr';
-        else if (existingRoles.some(r => r.department === 'Human Resources' && r.position === 'Member')) derivedRole = 'member_hr';
         else if (existingRoles.some(r => r.department === 'Public Relations' && r.position === 'Head')) derivedRole = 'pr';
-        else if (existingRoles.some(r => r.department === 'Public Relations' && r.position === 'Member')) derivedRole = 'member_pr';
         else if (existingRoles.some(r => r.department === 'Multimedia & Design' && r.position === 'Head')) derivedRole = 'media';
-        else if (existingRoles.some(r => r.department === 'Multimedia & Design' && r.position === 'Member')) derivedRole = 'member_media';
         else if (existingRoles.some(r => r.department === 'Training & Masterclasses' && r.position === 'Head')) derivedRole = 'trainer';
+        else if (existingRoles.some(r => r.department === 'Tournament Organizing Committee' && r.position === 'Vice Head')) derivedRole = 'vice_head_oc';
+        else if (existingRoles.some(r => r.department === 'Human Resources' && r.position === 'Vice Head')) derivedRole = 'vice_head_hr';
+        else if (existingRoles.some(r => r.department === 'Public Relations' && r.position === 'Vice Head')) derivedRole = 'vice_head_pr';
+        else if (existingRoles.some(r => r.department === 'Multimedia & Design' && r.position === 'Vice Head')) derivedRole = 'vice_head_media';
+        else if (existingRoles.some(r => r.department === 'Training & Masterclasses' && r.position === 'Vice Head')) derivedRole = 'vice_head_trainer';
+        else if (existingRoles.some(r => r.department === 'Tournament Organizing Committee' && r.position === 'Member')) derivedRole = 'member_oc';
+        else if (existingRoles.some(r => r.department === 'Human Resources' && r.position === 'Member')) derivedRole = 'member_hr';
+        else if (existingRoles.some(r => r.department === 'Public Relations' && r.position === 'Member')) derivedRole = 'member_pr';
+        else if (existingRoles.some(r => r.department === 'Multimedia & Design' && r.position === 'Member')) derivedRole = 'member_media';
+        else if (existingRoles.some(r => r.department === 'Training & Masterclasses' && r.position === 'Member')) derivedRole = 'member_trainer';
         else if (existingRoles.some(r => r.department === 'Trainee Development Pathway')) derivedRole = 'trainee';
 
         await User.updateOne(
@@ -5880,7 +5914,7 @@ app.post('/api/admin/broadcast-notification', express.json(), async (req, res) =
     if (!isAuthorized && adminEmail) {
       const staffUser = await User.findOne({ 
         email: new RegExp(`^${adminEmail.trim()}$`, 'i'),
-        role: { $in: ['admin', 'president', 'vice_president', 'oc', 'hr', 'pr', 'media'] }
+        role: { $in: ['admin', 'president', 'vice_president', 'oc', 'hr', 'vice_head_hr', 'pr', 'vice_head_pr', 'media', 'vice_head_media'] }
       });
       if (staffUser) isAuthorized = true;
     }
@@ -6078,7 +6112,7 @@ app.post('/api/contact', express.json(), async (req, res) => {
 
     // Notify admins / staff
     try {
-      const admins = await User.find({ role: { $in: ['admin', 'president', 'vice_president', 'oc', 'hr', 'pr', 'media'] } });
+      const admins = await User.find({ role: { $in: ['admin', 'president', 'vice_president', 'oc', 'vice_head_oc', 'hr', 'vice_head_hr', 'pr', 'vice_head_pr', 'media', 'vice_head_media'] } });
       for (const admin of admins) {
         await createNotification({
           recipientEmail: admin.email,
@@ -6238,6 +6272,18 @@ app.post('/api/puzzle-tournaments/:id/start-attempt', async (req, res) => {
       tournament.participants.push({ name: displayName, email: normalizedEmail, registeredAt: new Date() });
     }
 
+    tournament.leaderboard = tournament.leaderboard || [];
+    if (!tournament.leaderboard.some(entry => entry.email && entry.email.trim().toLowerCase() === normalizedEmail)) {
+      tournament.leaderboard.push({
+        name: displayName,
+        email: normalizedEmail,
+        score: 0,
+        solvedCount: 0,
+        progress: 0,
+        completed: false
+      });
+    }
+
     const saved = await tournament.save();
     res.json({ message: 'Attempt logged.', data: saved });
   } catch (error) {
@@ -6365,7 +6411,7 @@ app.delete('/api/puzzle-tournaments/:id/puzzles/:puzzleIdOrIndex', async (req, r
 // POST: submit a score and update the leaderboard
 app.post('/api/puzzle-tournaments/:id/submit-score', async (req, res) => {
   try {
-    let { name, email, score, solvedCount } = req.body;
+    let { name, email, score, solvedCount, progress, completed } = req.body;
     if (!email && req.headers['x-user-email']) email = req.headers['x-user-email'];
     if (!email && req.headers['x-admin-email']) email = req.headers['x-admin-email'];
 
@@ -6398,6 +6444,11 @@ app.post('/api/puzzle-tournaments/:id/submit-score', async (req, res) => {
 
     tournament.leaderboard = tournament.leaderboard || [];
     tournament.participants = tournament.participants || [];
+    const isCompleted = completed !== false;
+    const requestedProgress = Number(progress);
+    const progressValue = Number.isFinite(requestedProgress)
+      ? Math.max(0, Math.min(tournament.puzzles.length, Math.floor(requestedProgress)))
+      : (isCompleted ? tournament.puzzles.length : Math.min(Number(solvedCount) || 0, tournament.puzzles.length));
 
     // Ensure player is also listed in participants roster
     if (!tournament.participants.some(p => p.email && p.email.trim().toLowerCase() === normalizedEmail)) {
@@ -6406,15 +6457,22 @@ app.post('/api/puzzle-tournaments/:id/submit-score', async (req, res) => {
 
     const existingIndex = tournament.leaderboard.findIndex(entry => entry.email && entry.email.trim().toLowerCase() === normalizedEmail);
     if (existingIndex !== -1) {
-      tournament.leaderboard[existingIndex].name = displayName;
-      tournament.leaderboard[existingIndex].score = Number(score) || 0;
-      tournament.leaderboard[existingIndex].solvedCount = Number(solvedCount) || 0;
+      const existingEntry = tournament.leaderboard[existingIndex];
+      if (!(existingEntry.completed !== false && !isCompleted)) {
+        existingEntry.name = displayName;
+        existingEntry.score = Math.max(0, Number(score) || 0);
+        existingEntry.solvedCount = Math.max(0, Number(solvedCount) || 0);
+        existingEntry.progress = Math.max(Number(existingEntry.progress) || 0, progressValue);
+        existingEntry.completed = existingEntry.completed !== false || isCompleted;
+      }
     } else {
       tournament.leaderboard.push({
         name: displayName,
         email: normalizedEmail,
-        score: Number(score) || 0,
-        solvedCount: Number(solvedCount) || 0
+        score: Math.max(0, Number(score) || 0),
+        solvedCount: Math.max(0, Number(solvedCount) || 0),
+        progress: progressValue,
+        completed: isCompleted
       });
     }
 
