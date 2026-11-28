@@ -614,8 +614,11 @@ const HomePage = () => {
     };
   });
 
-  // Keep the homepage preview short; the full directory has the member filters.
-  const displayedTacticians = campusTacticians.slice(0, 4);
+  // Show follow recommendations, not the current user's own profile card.
+  const loggedInEmailKey = (loggedInEmail || "").trim().toLowerCase();
+  const displayedTacticians = campusTacticians
+    .filter(player => !loggedInEmailKey || (player.email || "").trim().toLowerCase() !== loggedInEmailKey)
+    .slice(0, 3);
 
   const featuredAnnouncement = featuredLiveEvent
     ? {

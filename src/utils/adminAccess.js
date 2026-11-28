@@ -8,11 +8,13 @@ const getStoredUserClubRoles = () => {
 };
 
 export const canViewTrainingAnalytics = (userRole, userClubRoles = getStoredUserClubRoles()) => (
-  ['admin', 'president', 'vice_president', 'trainer', 'vice_head_trainer', 'hr', 'vice_head_hr'].includes(userRole) ||
+  ['admin', 'president', 'vice_president', 'trainer', 'vice_head_trainer', 'member_trainer', 'hr', 'vice_head_hr'].includes(userRole) ||
   (Array.isArray(userClubRoles) && userClubRoles.some(role =>
     role &&
-    ['Training & Masterclasses', 'Human Resources'].includes(role.department) &&
-    ['Head', 'Vice Head', 'President', 'Vice President'].includes(role.position)
+    (
+      (role.department === 'Training & Masterclasses' && ['Head', 'Vice Head', 'Member'].includes(role.position)) ||
+      (role.department === 'Human Resources' && ['Head', 'Vice Head', 'President', 'Vice President'].includes(role.position))
+    )
   ))
 );
 
@@ -40,6 +42,10 @@ export const getAccessibleAdminTabs = (userRole) => {
     role.department === 'Training & Masterclasses' &&
     ['Head', 'Vice Head', 'President', 'Vice President'].includes(role.position)
   );
+  const isTrainer = userRole === 'member_trainer' || userClubRoles.some(role =>
+    role.department === 'Training & Masterclasses' &&
+    role.position === 'Member'
+  );
   const isOCMember = userRole === 'member_oc' || userClubRoles.some(role =>
     role.department === 'Tournament Organizing Committee'
   );
@@ -57,8 +63,30 @@ export const getAccessibleAdminTabs = (userRole) => {
   else if (isOCMember) tabIds.push("add-tournament", "tournaments-list", "manage-puzzles", "tournament-feedback");
   if (isHeadPR || isPRMember) tabIds.push("broadcast", "inquiries");
   if (isHeadMedia) tabIds.push("broadcast", "inquiries");
-  if (isHeadTrainer) tabIds.push("manage-puzzles");
+  if (isHeadTrainer || isTrainer) tabIds.push("manage-puzzles");
   if (canViewTrainingAnalytics(userRole, userClubRoles)) tabIds.push("training-tracks");
 
   return Array.from(new Set(tabIds));
 };
+
+export const canManagePuzzleChallenges = (userRole, userClubRoles = getStoredUserClubRoles()) => (
+  ['admin', 'president', 'vice_president', 'oc', 'vice_head_oc', 'member_oc', 'trainer', 'vice_head_trainer'].includes(userRole) ||
+  (Array.isArray(userClubRoles) && (
+    userClubRoles.some(role => role && role.department === 'Tournament Organizing Committee') ||
+    userClubRoles.some(role =>
+      role &&
+      role.department === 'Training & Masterclasses' &&
+      ['Head', 'Vice Head', 'President', 'Vice President'].includes(role.position)
+    )
+  ))
+);
+
+export const canEditPuzzleContent = (userRole, userClubRoles = getStoredUserClubRoles()) => (
+  canManagePuzzleChallenges(userRole, userClubRoles) ||
+  userRole === 'member_trainer' ||
+  (Array.isArray(userClubRoles) && userClubRoles.some(role =>
+    role &&
+    role.department === 'Training & Masterclasses' &&
+    role.position === 'Member'
+  ))
+);
