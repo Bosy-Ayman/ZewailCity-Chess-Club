@@ -26,6 +26,7 @@ export default function TournamentDetails() {
     const sectionHash = window.location.hash;
     if (sectionHash === "#tournament-participants") return "tournament-participants";
     if (sectionHash === "#tournament-bracket") return "tournament-bracket";
+    if (sectionHash === "#tournament-predictions") return "tournament-predictions";
     return "tournament-rules";
   });
   const [activeTournamentTab, setActiveTournamentTab] = useState("tournament-rules");
@@ -292,6 +293,10 @@ const isOpenPredictionMatch = (match) => {
       const data = await response.json();
       if (!response.ok) throw new Error(data.error || "Could not update prediction settings.");
       setTournament((current) => current ? { ...current, predictionsEnabled: data.predictionsEnabled } : current);
+      if (!data.predictionsEnabled) {
+        setActiveTournamentTab((current) => current === "tournament-predictions" ? "tournament-rules" : current);
+        setActiveSectionState((current) => current === "tournament-predictions" ? "tournament-rules" : current);
+      }
       notify(
         enabled
           ? "Match predictions are on. Participants will be emailed when pairings are ready."
@@ -1927,12 +1932,14 @@ const isOpenPredictionMatch = (match) => {
       ["tournament-rules", "📖", "Rules"],
       ["tournament-participants", "👥", "Registered"],
       ["tournament-standings", "🏆", "Standings"],
-      ["tournament-pairings", "🗓️", "Pairings"]
+      ["tournament-pairings", "🗓️", "Pairings"],
+      ...(tournament?.predictionsEnabled ? [["tournament-predictions", "♟️", "Predictions"]] : [])
     ]
     : [
       ["tournament-rules", "📖", "Format"],
       ["tournament-bracket", "⚔️", "Bracket"],
-      ["tournament-participants", "👥", "Registered"]
+      ["tournament-participants", "👥", "Registered"],
+      ...(tournament?.predictionsEnabled ? [["tournament-predictions", "♟️", "Predictions"]] : [])
     ];
   const activeSectionId = isSwissFormat ? activeTournamentTab : (activeSection || "tournament-rules");
   const activeSectionItem = tournamentSectionItems.find(([id]) => id === activeSectionId) || tournamentSectionItems[0];
@@ -2050,9 +2057,11 @@ const isOpenPredictionMatch = (match) => {
         ? "tournament-pairings"
         : sectionId === "tournament-rules"
           ? "tournament-rules"
-          : sectionId === "tournament-participants"
-            ? "tournament-participants"
-            : "tournament-standings");
+          : sectionId === "tournament-predictions"
+            ? "tournament-predictions"
+            : sectionId === "tournament-participants"
+              ? "tournament-participants"
+              : "tournament-standings");
     } else {
       setActiveSectionState(sectionId);
     }
@@ -2076,11 +2085,15 @@ const isOpenPredictionMatch = (match) => {
 
   useEffect(() => {
     if (!isSwissFormat) return;
+    const hash = window.location.hash.replace("#", "");
+    if (hash === "tournament-predictions") {
+      setActiveTournamentTab("tournament-predictions");
+      return;
+    }
     if (isTournamentUpcoming) {
       setActiveTournamentTab("tournament-rules");
       return;
     }
-    const hash = window.location.hash.replace("#", "");
     if (hash === "tournament-pairings" || hash.startsWith("tournament-round-")) {
       setActiveTournamentTab("tournament-pairings");
     } else if (hash === "tournament-participants") {
@@ -2791,7 +2804,11 @@ const isOpenPredictionMatch = (match) => {
               )}
 
               {tournament?.predictionsEnabled && (
-                <section id="tournament-predictions" className="tournament-predictions-panel tournament-section-anchor">
+                <section
+                  id="tournament-predictions"
+                  className="tournament-predictions-panel tournament-section-anchor"
+                  hidden={activeSectionId !== "tournament-predictions"}
+                >
                   <div className="tournament-predictions-header">
                     <div>
                       <h2>♟️ Predict the Round Winners</h2>
@@ -2810,7 +2827,17 @@ const isOpenPredictionMatch = (match) => {
                     predictionRoundGroups.map(([round, matches]) => (
                       <div className="prediction-round-group" key={round}>
                         <h3>Round {round}</h3>
-                        <div className="prediction-match-grid">
+                        <div className="prediction-table-wrapper">
+                          <table className="prediction-table">
+                            <thead>
+                              <tr>
+                                <th scope="col">Match</th>
+                                <th scope="col">White · Vote share</th>
+                                <th scope="col">Black · Vote share</th>
+                                <th scope="col">Total votes</th>
+                              </tr>
+                            </thead>
+                            <tbody>
                           {matches.map((match, index) => {
                             const summary = tournamentPredictions[String(match._id)] || {};
                             const whitePercent = Number(summary.whitePercent) || 0;
@@ -2819,46 +2846,57 @@ const isOpenPredictionMatch = (match) => {
                             const hasVoteToken = Boolean(localStorage.getItem("adminToken"));
                             const isSaving = predictionSavingMatchId === String(match._id);
                             return (
-                              <article className="prediction-match-card" key={match._id}>
-                                <span className="prediction-match-label">{match.matchCode || `Match ${index + 1}`}</span>
-                                <div className="prediction-match-choices">
-                                  <button
-                                    type="button"
-                                    className={`prediction-choice white-choice${myVote === String(match.white).toLowerCase() ? " selected" : ""}`}
-                                    aria-pressed={myVote === String(match.white).toLowerCase()}
-                                    aria-label={`Predict ${match.white} to win`}
-                                    disabled={!hasVoteToken || isSaving}
-                                    onClick={() => handleCastMatchPrediction(String(match._id), match.white)}
-                                  >
-                                    <span>⚪ {match.white}</span>
-                                    <strong>{whitePercent}%</strong>
-                                  </button>
-                                  <button
-                                    type="button"
-                                    className={`prediction-choice black-choice${myVote === String(match.black).toLowerCase() ? " selected" : ""}`}
-                                    aria-pressed={myVote === String(match.black).toLowerCase()}
-                                    aria-label={`Predict ${match.black} to win`}
-                                    disabled={!hasVoteToken || isSaving}
-                                    onClick={() => handleCastMatchPrediction(String(match._id), match.black)}
-                                  >
-                                    <span>⚫ {match.black}</span>
-                                    <strong>{blackPercent}%</strong>
-                                  </button>
-                                </div>
-                                <div
-                                  className="prediction-percent-track"
-                                  role="img"
-                                  aria-label={`Votes: ${whitePercent}% for ${match.white}, ${blackPercent}% for ${match.black}`}
-                                >
-                                  <span style={{ width: `${whitePercent}%` }} />
-                                </div>
-                                <span className="prediction-vote-count">
-                                  {summary.totalVotes || 0} {(summary.totalVotes || 0) === 1 ? "vote" : "votes"}
-                                  {isSaving ? " · Saving…" : ""}
-                                </span>
-                              </article>
+                              <React.Fragment key={match._id}>
+                                <tr>
+                                  <th scope="row">{match.matchCode || `Match ${index + 1}`}</th>
+                                  <td>
+                                    <button
+                                      type="button"
+                                      className={`prediction-choice white-choice${myVote === String(match.white).toLowerCase() ? " selected" : ""}`}
+                                      aria-pressed={myVote === String(match.white).toLowerCase()}
+                                      aria-label={`Predict ${match.white} to win`}
+                                      disabled={!hasVoteToken || isSaving}
+                                      onClick={() => handleCastMatchPrediction(String(match._id), match.white)}
+                                    >
+                                      <span className="prediction-choice-name">⚪ {match.white}</span>
+                                      <strong>{whitePercent}%</strong>
+                                    </button>
+                                  </td>
+                                  <td>
+                                    <button
+                                      type="button"
+                                      className={`prediction-choice black-choice${myVote === String(match.black).toLowerCase() ? " selected" : ""}`}
+                                      aria-pressed={myVote === String(match.black).toLowerCase()}
+                                      aria-label={`Predict ${match.black} to win`}
+                                      disabled={!hasVoteToken || isSaving}
+                                      onClick={() => handleCastMatchPrediction(String(match._id), match.black)}
+                                    >
+                                      <span className="prediction-choice-name">⚫ {match.black}</span>
+                                      <strong>{blackPercent}%</strong>
+                                    </button>
+                                  </td>
+                                  <td className="prediction-table-total">
+                                    {summary.totalVotes || 0} {(summary.totalVotes || 0) === 1 ? "vote" : "votes"}
+                                    {isSaving ? " · Saving…" : ""}
+                                  </td>
+                                </tr>
+                                <tr className="prediction-progress-row">
+                                  <td colSpan="4">
+                                    <div
+                                      className="prediction-percent-track"
+                                      role="img"
+                                      aria-label={`Votes: ${whitePercent}% for ${match.white}, ${blackPercent}% for ${match.black}`}
+                                    >
+                                      <span style={{ width: `${whitePercent}%` }} />
+                                      <span className="black-vote-share" style={{ width: `${blackPercent}%` }} />
+                                    </div>
+                                  </td>
+                                </tr>
+                              </React.Fragment>
                             );
                           })}
+                            </tbody>
+                          </table>
                         </div>
                       </div>
                     ))

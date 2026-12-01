@@ -1187,42 +1187,70 @@ html {
   font-size: 0.96rem;
 }
 
-.prediction-match-grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
-  gap: 10px;
-}
-
-.prediction-match-card {
-  min-width: 0;
-  padding: 13px;
+.prediction-table-wrapper {
+  overflow-x: auto;
   background: rgba(10, 9, 7, 0.5);
   border: 1px solid rgba(255, 255, 255, 0.1);
   border-radius: 11px;
 }
 
-.prediction-match-label {
-  display: block;
-  margin-bottom: 8px;
-  color: #928a7a;
+.prediction-table {
+  width: 100%;
+  min-width: 680px;
+  border-collapse: collapse;
+  text-align: left;
+}
+
+.prediction-table thead {
+  background: rgba(243, 193, 68, 0.08);
+}
+
+.prediction-table th,
+.prediction-table td {
+  padding: 10px 12px;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+}
+
+.prediction-table thead th {
+  color: #b7af9f;
   font-size: 0.7rem;
   font-weight: 750;
+  letter-spacing: 0.04em;
   text-transform: uppercase;
 }
 
-.prediction-match-choices {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-  gap: 8px;
+.prediction-table tbody th {
+  width: 1%;
+  color: #e8e2d6;
+  font-size: 0.78rem;
+  white-space: nowrap;
+}
+
+.prediction-table-total {
+  color: #b7af9f;
+  font-size: 0.75rem;
+  text-align: right;
+  white-space: nowrap;
+}
+
+.prediction-progress-row td {
+  padding: 0 12px 10px;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+}
+
+.prediction-progress-row:last-child td {
+  border-bottom: 0;
 }
 
 .prediction-choice {
   display: flex;
-  min-width: 0;
+  width: 100%;
+  min-width: 190px;
+  min-height: 42px;
   align-items: center;
   justify-content: space-between;
-  gap: 5px;
-  padding: 9px 10px;
+  gap: 10px;
+  padding: 9px 12px;
   color: #e8e2d6;
   background: #201d17;
   border: 1px solid #494336;
@@ -1232,10 +1260,10 @@ html {
   cursor: pointer;
 }
 
-.prediction-choice > span {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+.prediction-choice-name {
+  min-width: 0;
+  overflow-wrap: anywhere;
+  text-align: left;
 }
 
 .prediction-choice strong {
@@ -1261,6 +1289,7 @@ html {
 }
 
 .prediction-percent-track {
+  display: flex;
   height: 5px;
   margin-top: 10px;
   overflow: hidden;
@@ -1270,18 +1299,15 @@ html {
 
 .prediction-percent-track > span {
   display: block;
+  flex: 0 0 auto;
   height: 100%;
   background: linear-gradient(90deg, #f3c144, #ffe08a);
   border-radius: inherit;
   transition: width 0.35s ease;
 }
 
-.prediction-vote-count {
-  display: block;
-  margin-top: 6px;
-  color: #918a7d;
-  font-size: 0.68rem;
-  text-align: right;
+.prediction-percent-track > .black-vote-share {
+  background: #94a3b8;
 }
 
 .prediction-error {
