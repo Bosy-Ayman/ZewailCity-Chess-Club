@@ -48,6 +48,62 @@ const getPredictionMatches = (matches) =>
 const getOpenPredictionMatches = (matches) =>
   (Array.isArray(matches) ? matches : []).filter(isOpenPredictionMatch);
 
+const getPredictionMatchWinner = (match) => {
+  const result = String(match?.result || '').trim().toLowerCase();
+  if (!result || result === 'pending') return null;
+  if (result.includes('armageddon: white') || result.includes('white wins') || result.includes('white won')) {
+    return normalizePlayerName(match.white);
+  }
+  if (result.includes('armageddon: black') || result.includes('black wins') || result.includes('black won')) {
+    return normalizePlayerName(match.black);
+  }
+
+  const score = result.match(/^(\d+(?:\.\d+)?)\s*-\s*(\d+(?:\.\d+)?)/);
+  if (!score) return null;
+
+  const whiteScore = Number(score[1]);
+  const blackScore = Number(score[2]);
+  if (whiteScore > blackScore) return normalizePlayerName(match.white);
+  if (blackScore > whiteScore) return normalizePlayerName(match.black);
+  return null;
+};
+
+const buildPredictionLeaderboard = (matches, predictions, userNames = new Map()) => {
+  const winnersByMatchId = new Map(
+    getPredictionMatches(matches)
+      .map((match) => [String(match._id), getPredictionMatchWinner(match)])
+      .filter(([, winner]) => winner)
+  );
+  const scoresByEmail = new Map();
+  const countedPredictions = new Set();
+
+  (Array.isArray(predictions) ? predictions : []).forEach((prediction) => {
+    const matchId = String(prediction.matchId || '');
+    const email = String(prediction.voterEmail || '').trim().toLowerCase();
+    const actualWinner = winnersByMatchId.get(matchId);
+    const predictionKey = `${email}:${matchId}`;
+    if (
+      !email ||
+      !actualWinner ||
+      countedPredictions.has(predictionKey) ||
+      String(prediction.winnerName || '').trim().toLowerCase() !== actualWinner.toLowerCase()
+    ) return;
+
+    countedPredictions.add(predictionKey);
+    scoresByEmail.set(email, (scoresByEmail.get(email) || 0) + 1);
+  });
+
+  if (scoresByEmail.size === 0) return [];
+  const leaderboard = Array.from(scoresByEmail, ([email, correctPredictions]) => ({
+    name: String(userNames.get(email) || 'Club member').trim() || 'Club member',
+    correctPredictions
+  }));
+  const topScore = Math.max(...leaderboard.map((entry) => entry.correctPredictions));
+  return leaderboard
+    .filter((entry) => entry.correctPredictions === topScore)
+    .sort((left, right) => left.name.localeCompare(right.name));
+};
+
 const isPredictionRoundReady = (matches) => {
   if (!Array.isArray(matches) || matches.length === 0) return false;
 
@@ -103,7 +159,9 @@ const buildPredictionSummaries = (matches, votes, voterEmail) => {
 
 module.exports = {
   buildPredictionSummaries,
+  buildPredictionLeaderboard,
   getOpenPredictionMatches,
+  getPredictionMatchWinner,
   getPredictionMatches,
   isPredictionAnnouncementDue,
   isPredictionBeforeCutoff,
