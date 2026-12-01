@@ -38,6 +38,7 @@ function App() {
       <Routes>
         <Route path="/" element={<HomePage />} />
         <Route path="/community" element={<Community />} />
+        <Route path="/trainingsessions" element={<Navigate to="/admin?tab=training-tracks" replace />} />
         <Route path="/signup" element={<Signup />} />
         <Route path="/contact" element={<ContactUs />} />
         <Route path="/about" element={<AboutUs />} />

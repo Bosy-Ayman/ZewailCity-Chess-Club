@@ -454,6 +454,17 @@ const TrainingAssessmentSchema = new mongoose.Schema({
 TrainingAssessmentSchema.index({ traineeEmail: 1, weekStart: 1 }, { unique: true });
 const TrainingAssessment = mongoose.model('TrainingAssessment', TrainingAssessmentSchema, 'training_assessments');
 
+const TrainingAttendanceSchema = new mongoose.Schema({
+  traineeEmail: { type: String, required: true, lowercase: true, trim: true },
+  traineeName: { type: String, required: true },
+  sessionDate: { type: String, required: true },
+  present: { type: Boolean, required: true },
+  trainerEmail: { type: String, required: true, lowercase: true, trim: true },
+  updatedAt: { type: Date, default: Date.now }
+});
+TrainingAttendanceSchema.index({ traineeEmail: 1, sessionDate: 1 }, { unique: true });
+const TrainingAttendance = mongoose.model('TrainingAttendance', TrainingAttendanceSchema, 'training_attendance');
+
 const hasTrainingStaffRole = (user) => {
   const staffRoles = ['trainer', 'vice_head_trainer', 'member_trainer'];
   return staffRoles.includes(String(user?.role || '').toLowerCase()) ||
@@ -461,6 +472,19 @@ const hasTrainingStaffRole = (user) => {
       String(clubRole.department || '').toLowerCase().includes('training') &&
       ['head', 'vice head', 'member'].includes(String(clubRole.position || '').toLowerCase())
     );
+};
+
+const getAuthenticatedTrainingUser = async (req) => {
+  const authorization = req.headers.authorization || '';
+  if (!authorization.startsWith('Bearer ')) return null;
+  try {
+    const decoded = jwt.verify(authorization.slice(7), JWT_SECRET);
+    if (!decoded.userId) return null;
+    return await User.findById(decoded.userId);
+  } catch (error) {
+    if (error.name === 'JsonWebTokenError' || error.name === 'TokenExpiredError') return null;
+    throw error;
+  }
 };
 
 const appendRatingSnapshotIfChanged = (user, updateFields, source) => {
@@ -1504,6 +1528,163 @@ const PuzzleTournamentSchema = new mongoose.Schema({
 });
 
 const PuzzleTournament = mongoose.model('PuzzleTournament', PuzzleTournamentSchema, 'puzzle_tournaments');
+
+const isTrainingAttendanceAdmin = (user) =>
+  isAdminEmail(user?.email) ||
+  ['admin', 'president', 'vice_president'].includes(String(user?.role || '').toLowerCase());
+
+const canMarkTrainingAttendance = (user) =>
+  hasTrainingStaffRole(user) || isTrainingAttendanceAdmin(user);
+
+const canViewTrainingAttendance = (user) =>
+  canMarkTrainingAttendance(user) ||
+  ['hr', 'vice_head_hr'].includes(String(user?.role || '').toLowerCase()) ||
+  (user?.clubRoles || []).some((clubRole) =>
+    String(clubRole.department || '').toLowerCase() === 'human resources' &&
+    ['head', 'vice head', 'president', 'vice president'].includes(String(clubRole.position || '').toLowerCase())
+  );
+
+const isValidTrainingDate = (dateValue) => {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(dateValue)) return false;
+  const date = new Date(dateValue + 'T00:00:00.000Z');
+  return !Number.isNaN(date.getTime()) &&
+    date.toISOString().slice(0, 10) === dateValue;
+};
+
+const getTraineeRoster = async () => {
+  const [users, acceptedApplications] = await Promise.all([
+    User.find({
+      $or: [
+        { role: 'trainee' },
+        { 'clubRoles.department': 'Trainee Development Pathway' }
+      ]
+    }).select('email name').lean(),
+    Application.find({
+      status: 'Accepted',
+      $or: [
+        { roleTitle: /trainee/i },
+        { department: /trainee/i }
+      ]
+    }).select('email name').lean()
+  ]);
+  const uniqueTrainees = new Map();
+  acceptedApplications.forEach((application) => {
+    const email = String(application.email || '').trim().toLowerCase();
+    if (!email) return;
+    uniqueTrainees.set(email, {
+      email,
+      name: application.name || email.split('@')[0]
+    });
+  });
+  users.forEach((user) => {
+    const email = String(user.email || '').trim().toLowerCase();
+    if (!email) return;
+    uniqueTrainees.set(email, {
+      email,
+      name: user.name || email.split('@')[0]
+    });
+  });
+  return [...uniqueTrainees.values()].sort((first, second) => first.name.localeCompare(second.name));
+};
+
+app.get('/api/training/attendance', async (req, res) => {
+  try {
+    const viewer = await getAuthenticatedTrainingUser(req);
+    if (!viewer) return res.status(401).json({ error: 'Sign in to view trainee attendance' });
+    if (!canViewTrainingAttendance(viewer)) {
+      return res.status(403).json({ error: 'Training staff access is required to view attendance' });
+    }
+    const sessionDate = String(req.query.date || '');
+    if (!isValidTrainingDate(sessionDate)) {
+      return res.status(400).json({ error: 'Choose a valid training session date' });
+    }
+
+    const trainees = await getTraineeRoster();
+    const traineeEmails = trainees.map((trainee) => trainee.email);
+    const attendance = traineeEmails.length
+      ? await TrainingAttendance.find({ sessionDate, traineeEmail: { $in: traineeEmails } })
+          .select('traineeEmail present')
+          .lean()
+      : [];
+    res.json({
+      sessionDate,
+      trainees,
+      attendance,
+      canMarkAttendance: canMarkTrainingAttendance(viewer)
+    });
+  } catch (error) {
+    res.status(500).json({ error: 'Failed to load trainee attendance', details: error.message });
+  }
+});
+
+app.put('/api/training/attendance', async (req, res) => {
+  try {
+    const trainer = await getAuthenticatedTrainingUser(req);
+    if (!trainer) return res.status(401).json({ error: 'Sign in to update trainee attendance' });
+    if (!canMarkTrainingAttendance(trainer)) {
+      return res.status(403).json({ error: 'Training staff access is required to update attendance' });
+    }
+
+    const sessionDate = String(req.body.sessionDate || '');
+    const attendanceEntries = req.body.attendance;
+    if (!isValidTrainingDate(sessionDate)) {
+      return res.status(400).json({ error: 'Choose a valid training session date' });
+    }
+    if (!Array.isArray(attendanceEntries) || attendanceEntries.length > 500) {
+      return res.status(400).json({ error: 'Attendance must contain up to 500 trainee records' });
+    }
+
+    const trainees = await getTraineeRoster();
+    const traineeByEmail = new Map(trainees.map((trainee) => [trainee.email, trainee]));
+    const seenEmails = new Set();
+    const normalizedEntries = [];
+    for (const entry of attendanceEntries) {
+      if (!entry || typeof entry !== 'object' || Array.isArray(entry)) {
+        return res.status(400).json({ error: 'Each attendance record must describe a trainee' });
+      }
+      const email = String(entry?.email || '').trim().toLowerCase();
+      if (!email || !traineeByEmail.has(email)) {
+        return res.status(400).json({ error: 'Attendance includes an account outside the trainee group' });
+      }
+      if (seenEmails.has(email)) {
+        return res.status(400).json({ error: 'Attendance includes a trainee more than once' });
+      }
+      if (entry.present !== null && typeof entry.present !== 'boolean') {
+        return res.status(400).json({ error: 'Attendance status must be present, absent, or unmarked' });
+      }
+      seenEmails.add(email);
+      normalizedEntries.push({ email, present: entry.present, trainee: traineeByEmail.get(email) });
+    }
+
+    if (normalizedEntries.length === 0) {
+      return res.json({ sessionDate, updatedCount: 0 });
+    }
+    const now = new Date();
+    const operations = normalizedEntries.map(({ email, present, trainee }) => present === null
+      ? { deleteOne: { filter: { traineeEmail: email, sessionDate } } }
+      : {
+          updateOne: {
+            filter: { traineeEmail: email, sessionDate },
+            update: {
+              $set: {
+                traineeEmail: email,
+                traineeName: trainee.name,
+                sessionDate,
+                present,
+                trainerEmail: trainer.email.toLowerCase(),
+                updatedAt: now
+              }
+            },
+            upsert: true
+          }
+        }
+    );
+    await TrainingAttendance.bulkWrite(operations);
+    res.json({ sessionDate });
+  } catch (error) {
+    res.status(500).json({ error: 'Failed to save trainee attendance', details: error.message });
+  }
+});
 
 // Helper: Broadcast live announcement when a puzzle challenge starts
 async function broadcastPuzzleStartNotification(tournament) {
@@ -3929,6 +4110,10 @@ app.put('/api/tournaments/:id/matches/:matchId', async (req, res) => {
     const match = tournament.matches.id ? tournament.matches.id(req.params.matchId) : tournament.matches.find(m => String(m._id) === String(req.params.matchId));
     if (!match) return res.status(404).json({ error: "Match not found" });
 
+    if ([match.white, match.black].some(player => String(player || '').trim().toUpperCase() === 'BYE')) {
+      return res.status(400).json({ error: "BYE matches advance automatically and cannot be edited" });
+    }
+
     if (result !== undefined) match.result = result;
     if (white !== undefined) match.white = white;
     if (black !== undefined) match.black = black;
@@ -5907,6 +6092,10 @@ app.post('/api/tournaments/:id/register', async (req, res) => {
 
     const emailRegex = new RegExp(`^${email.trim().replace(/[-[\]{}()*+?.,\\^$|#\s]/g, '\\$&')}$`, 'i');
     const joiningUser = await User.findOne({ email: emailRegex });
+    const isKnockout = tournament.type && (
+      tournament.type.toLowerCase().includes('knockout') ||
+      tournament.type.toLowerCase().includes('elimination')
+    );
 
     // Repair older records where registration succeeded but the player row
     // was not persisted, so standings and participant tables stay in sync.
@@ -5935,14 +6124,7 @@ app.post('/api/tournaments/:id/register', async (req, res) => {
       return res.status(400).json({ error: 'Already registered for this tournament' });
     }
 
-    // Enforce weekly free time / availability for Knockout tournaments
-    const isKnockout = tournament.type && (
-      tournament.type.toLowerCase().includes('knockout') || 
-      tournament.type.toLowerCase().includes('elimination') ||
-      tournament.type === 'Single Elimination' ||
-      tournament.type === 'Double Elimination'
-    );
-
+    // Require profile availability for Knockout tournaments.
     if (isKnockout) {
       if (!joiningUser || !Array.isArray(joiningUser.availability) || joiningUser.availability.length === 0) {
         return res.status(400).json({
@@ -5957,11 +6139,17 @@ app.post('/api/tournaments/:id/register', async (req, res) => {
     
     // Check if user is already in playersList (just in case)
     if (!tournament.playersList.some(p => p.name === name)) {
-      const userRating = (joiningUser?.chessComRating > 0 && joiningUser.chessComRating) ||
-                         (joiningUser?.fideRating > 0 && joiningUser.fideRating) ||
-                         (joiningUser?.lichessRating > 0 && joiningUser.lichessRating) ||
-                         (joiningUser?.rating > 0 && joiningUser.rating) ||
-                         0;
+      const userRating = isKnockout
+        ? (joiningUser?.chessComRating > 0 && joiningUser.chessComRating) ||
+          (joiningUser?.lichessRating > 0 && joiningUser.lichessRating) ||
+          (joiningUser?.fideRating > 0 && joiningUser.fideRating) ||
+          (joiningUser?.rating > 0 && joiningUser.rating) ||
+          0
+        : (joiningUser?.chessComRating > 0 && joiningUser.chessComRating) ||
+          (joiningUser?.fideRating > 0 && joiningUser.fideRating) ||
+          (joiningUser?.lichessRating > 0 && joiningUser.lichessRating) ||
+          (joiningUser?.rating > 0 && joiningUser.rating) ||
+          0;
       tournament.playersList.push({ 
         name, 
         rating: userRating, 

@@ -808,7 +808,7 @@ export default function ChallongeBracket({
                         }}
                         onClick={() => {
                           if (isByeMatch) {
-                            alert("⚡ This matchup was advanced automatically by BYE.");
+                            alert("⚡ BYE matches advance automatically and cannot be edited.");
                             return;
                           }
                           if (match.id && String(match.id).startsWith("projected-")) {
