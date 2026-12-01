@@ -1261,9 +1261,25 @@ html {
 }
 
 .prediction-choice-name {
+  display: flex;
+  align-items: center;
+  gap: 8px;
   min-width: 0;
-  overflow-wrap: anywhere;
   text-align: left;
+}
+
+.prediction-choice-name > img {
+  width: 34px;
+  height: 34px;
+  flex: 0 0 34px;
+  object-fit: cover;
+  background: #15120c;
+  border: 2px solid rgba(243, 193, 68, 0.55);
+  border-radius: 50%;
+}
+
+.prediction-choice-name > span {
+  overflow-wrap: anywhere;
 }
 
 .prediction-choice strong {
