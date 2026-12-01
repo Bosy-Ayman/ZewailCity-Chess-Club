@@ -718,6 +718,76 @@ export default function ChallongeBracket({
   const rawMatch = selectedMatchModal 
     ? dbMatches.find(m => m._id === selectedMatchModal.id) 
     : null;
+  const isByePlayer = (playerName) => String(playerName || "").trim().toUpperCase() === "BYE";
+  const getByeSide = (match) => isByePlayer(match?.white) ? "white" : isByePlayer(match?.black) ? "black" : null;
+  const canReplaceByeMatch = (displayMatch) => {
+    if (!isStaff || !displayMatch?.id || String(displayMatch.id).startsWith("projected-") || String(dbStatus || "").toLowerCase() === "completed") {
+      return false;
+    }
+
+    const match = dbMatches.find(existingMatch => String(existingMatch._id) === String(displayMatch.id));
+    if (!match) return false;
+    const byeSide = getByeSide(match);
+    if (!byeSide) return false;
+
+    const expectedResult = byeSide === "black" ? "1-0" : "0-1";
+    if (String(match.result || "").replace(/\s/g, "") !== expectedResult) return false;
+
+    if (typeStr.includes("swiss")) {
+      const maxRound = dbMatches.reduce((max, existingMatch) => Math.max(max, Number(existingMatch.round) || 1), 0);
+      return byeSide === "black" && Number(match.round) === maxRound;
+    }
+
+    const advancedPlayer = String(byeSide === "white" ? match.black : match.white || "").trim().toLowerCase();
+    return !dbMatches.some(existingMatch =>
+      Number(existingMatch.round) > Number(match.round) &&
+      [existingMatch.white, existingMatch.black].some(player => String(player || "").trim().toLowerCase() === advancedPlayer) &&
+      String(existingMatch.result || "Pending").toLowerCase() !== "pending"
+    );
+  };
+  const byeReplacementSlot = getByeSide(rawMatch);
+  const isByeReplacementMode = Boolean(byeReplacementSlot && canReplaceByeMatch(selectedMatchModal));
+  const byeReplacementCandidates = isByeReplacementMode ? (() => {
+    const byeOpponent = String(byeReplacementSlot === "white" ? rawMatch.black : rawMatch.white || "").trim().toLowerCase();
+    const otherMatches = dbMatches.filter(match => String(match._id) !== String(rawMatch._id));
+    const pairedThisRound = new Set(
+      otherMatches
+        .filter(match => Number(match.round) === Number(rawMatch.round))
+        .flatMap(match => [match.white, match.black])
+        .map(player => String(player || "").trim().toLowerCase())
+    );
+    const usedInKnockout = new Set(
+      otherMatches
+        .flatMap(match => [match.white, match.black])
+        .map(player => String(player || "").trim().toLowerCase())
+    );
+    const priorByeOpponents = new Set(
+      otherMatches
+        .filter(match => Number(match.round) < Number(rawMatch.round))
+        .flatMap(match => {
+          const whiteName = String(match.white || "").trim().toLowerCase();
+          const blackName = String(match.black || "").trim().toLowerCase();
+          const byePlayer = String(byeReplacementSlot === "white" ? rawMatch.black : rawMatch.white || "").trim().toLowerCase();
+          if (whiteName === byePlayer) return [blackName];
+          if (blackName === byePlayer) return [whiteName];
+          return [];
+        })
+    );
+
+    return dbPlayers.filter(player => {
+      const name = String(player.name || "").trim();
+      const normalizedName = name.toLowerCase();
+      return name &&
+        normalizedName !== "bye" &&
+        normalizedName !== "tbd" &&
+        normalizedName !== byeOpponent &&
+        !pairedThisRound.has(normalizedName) &&
+        (typeStr.includes("swiss")
+          ? !priorByeOpponents.has(normalizedName)
+          : !usedInKnockout.has(normalizedName));
+    });
+  })() : [];
+  const canEditPendingMatch = isStaff && (rawMatch ? (!rawMatch.result || rawMatch.result === "Pending") : true);
 
   // ── CANVAS-RELATIVE SVG CONNECTOR PATHS ──
   const renderBracketLines = () => {
@@ -1016,8 +1086,10 @@ export default function ChallongeBracket({
                         }}
                         onClick={() => {
                           if (isByeMatch) {
-                            alert("⚡ BYE matches advance automatically and cannot be edited.");
-                            return;
+                            if (!canReplaceByeMatch(match)) {
+                              alert("⚡ This BYE advance can no longer be replaced.");
+                              return;
+                            }
                           }
                           if (match.id && String(match.id).startsWith("projected-")) {
                             if (isFeederP1 || isFeederP2) {
@@ -1225,7 +1297,9 @@ export default function ChallongeBracket({
                   onError={(e) => { e.target.onerror = null; e.target.src = "/Icons/unknown.png"; }}
                 />
                 <span className="modal-seed">Seed #{selectedMatchModal.p1.seed}</span>
-                {isStaff && (rawMatch ? (!rawMatch.result || rawMatch.result === "Pending") : true) ? (
+                {isByeReplacementMode && byeReplacementSlot !== "white" ? (
+                  <h4 className="modal-player-name">{selectedMatchModal.p1.name}</h4>
+                ) : canEditPendingMatch || isByeReplacementMode ? (
                   <select
                     value={tempWhite}
                     onClick={(e) => e.stopPropagation()}
@@ -1233,7 +1307,8 @@ export default function ChallongeBracket({
                     onChange={(e) => setTempWhite(e.target.value)}
                     style={{ background: "#15120c", color: "#fff", border: "1px solid #36332b", padding: "6px", borderRadius: "6px", width: "100%", marginTop: "8px", fontWeight: "600", fontSize: "0.85rem", outline: "none", cursor: "pointer" }}
                   >
-                    {dbPlayers.map(p => (
+                    {isByeReplacementMode && <option value="BYE">BYE (No Opponent)</option>}
+                    {(isByeReplacementMode ? byeReplacementCandidates : dbPlayers).map(p => (
                       <option key={p.name} value={p.name}>{p.name}</option>
                     ))}
                   </select>
@@ -1273,7 +1348,9 @@ export default function ChallongeBracket({
                   onError={(e) => { e.target.onerror = null; e.target.src = "/Icons/unknown.png"; }}
                 />
                 <span className="modal-seed">Seed #{selectedMatchModal.p2.seed}</span>
-                {isStaff && (rawMatch ? (!rawMatch.result || rawMatch.result === "Pending") : true) ? (
+                {isByeReplacementMode && byeReplacementSlot !== "black" ? (
+                  <h4 className="modal-player-name">{selectedMatchModal.p2.name}</h4>
+                ) : canEditPendingMatch || isByeReplacementMode ? (
                   <select
                     value={tempBlack}
                     onClick={(e) => e.stopPropagation()}
@@ -1281,8 +1358,8 @@ export default function ChallongeBracket({
                     onChange={(e) => setTempBlack(e.target.value)}
                     style={{ background: "#15120c", color: "#fff", border: "1px solid #36332b", padding: "6px", borderRadius: "6px", width: "100%", marginTop: "8px", fontWeight: "600", fontSize: "0.85rem", outline: "none", cursor: "pointer" }}
                   >
-                    <option value="BYE">BYE</option>
-                    {dbPlayers.map(p => (
+                    <option value="BYE">{isByeReplacementMode ? "BYE (No Opponent)" : "BYE"}</option>
+                    {(isByeReplacementMode ? byeReplacementCandidates : dbPlayers).map(p => (
                       <option key={p.name} value={p.name}>{p.name}</option>
                     ))}
                   </select>
@@ -1304,12 +1381,23 @@ export default function ChallongeBracket({
               </div>
             </div>
 
-            {isStaff && (rawMatch ? (!rawMatch.result || rawMatch.result === "Pending") : true) && (tempWhite !== selectedMatchModal.p1.name || tempBlack !== selectedMatchModal.p2.name) && (
+            {isByeReplacementMode && (
+              <p style={{ margin: "10px 0 0", color: "#bab19c", fontSize: "0.85rem" }}>
+                {byeReplacementCandidates.length
+                  ? `Choose a registered player who is eligible for this ${typeStr.toLowerCase().includes("swiss") ? "Swiss round" : "knockout bracket"}. The match will return to Pending.`
+                  : "No eligible registered players are available for this BYE."}
+              </p>
+            )}
+
+            {isStaff && (isByeReplacementMode || canEditPendingMatch) && (tempWhite !== selectedMatchModal.p1.name || tempBlack !== selectedMatchModal.p2.name) && (
               <button
                 onClick={async () => {
                   try {
-                    await onUpdateMatch(selectedMatchModal.id, { white: tempWhite, black: tempBlack });
-                    setSelectedMatchModal(null);
+                    const update = isByeReplacementMode
+                      ? byeReplacementSlot === "white" ? { white: tempWhite } : { black: tempBlack }
+                      : { white: tempWhite, black: tempBlack };
+                    const updated = await onUpdateMatch(selectedMatchModal.id, update);
+                    if (updated !== false) setSelectedMatchModal(null);
                   } catch (err) {
                     alert("Error: " + err.message);
                   }
@@ -1502,7 +1590,7 @@ export default function ChallongeBracket({
             })()}
 
             {/* Staff Match Schedule Action */}
-            {isStaff && onUpdateMatch && (
+            {isStaff && onUpdateMatch && !isByeReplacementMode && (
               <div style={{ marginTop: "14px", border: "1px dashed rgba(243, 193, 68, 0.4)", borderRadius: "10px", padding: "12px", background: "rgba(243, 193, 68, 0.05)" }}>
                 <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: "8px" }}>
                   <span style={{ fontSize: "0.82rem", fontWeight: "700", color: "#f3c144" }}>🕒 Set Match Schedule:</span>
@@ -1545,7 +1633,7 @@ export default function ChallongeBracket({
             )}
 
             {/* Staff Score Submission Action */}
-            {isStaff && onUpdateMatch && (
+            {isStaff && onUpdateMatch && !isByeReplacementMode && (
               <div className="match-modal-actions" style={{ marginTop: "20px", borderTop: "1px solid #36332b", paddingTop: "15px", display: "flex", alignItems: "center", justifyContent: "space-between" }}>
                 <span style={{ color: "#bab19c", fontSize: "0.88rem", fontWeight: "600" }}>Record Winner:</span>
                 <select

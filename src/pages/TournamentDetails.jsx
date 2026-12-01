@@ -1598,20 +1598,40 @@ const formatSwissResult = (result) => {
 
       let remaining = [...group];
       let consumed = 0;
+      const directScoreWithinGroup = (player, opponents) => opponents.reduce((sum, opponent) => (
+        opponent.name === player.name ? sum : sum + (directScores[player.name]?.[opponent.name] || 0)
+      ), 0);
+      const possibleExtraWithinGroup = (player, opponents) => opponents.reduce((count, opponent) => (
+        opponent.name !== player.name && !hasEncounter(player, opponent) ? count + 1 : count
+      ), 0);
       while (remaining.length > 1) {
-        const directScore = player => remaining.reduce((sum, opponent) => (
-          opponent.name === player.name ? sum : sum + (directScores[player.name]?.[opponent.name] || 0)
-        ), 0);
-        const possibleExtra = player => remaining.reduce((count, opponent) => (
-          opponent.name !== player.name && !hasEncounter(player, opponent) ? count + 1 : count
-        ), 0);
-        const guaranteedLeaders = remaining.filter(candidate => remaining.every(opponent => (
-          opponent.name === candidate.name || directScore(candidate) > directScore(opponent) + possibleExtra(opponent)
-        )));
-        if (guaranteedLeaders.length !== 1) break;
-        directRankByName.set(guaranteedLeaders[0].name, startingRank + consumed);
+        let guaranteedLeader = null;
+        let guaranteedLeaderCount = 0;
+        for (const candidate of remaining) {
+          const candidateScore = directScoreWithinGroup(candidate, remaining);
+          let isGuaranteedLeader = true;
+          for (const opponent of remaining) {
+            if (opponent.name === candidate.name) continue;
+            const opponentBestPossibleScore = directScoreWithinGroup(opponent, remaining) +
+              possibleExtraWithinGroup(opponent, remaining);
+            if (candidateScore <= opponentBestPossibleScore) {
+              isGuaranteedLeader = false;
+              break;
+            }
+          }
+          if (isGuaranteedLeader) {
+            guaranteedLeader = candidate;
+            guaranteedLeaderCount += 1;
+          }
+        }
+        if (guaranteedLeaderCount !== 1) break;
+        directRankByName.set(guaranteedLeader.name, startingRank + consumed);
         consumed += 1;
-        remaining = remaining.filter(player => player.name !== guaranteedLeaders[0].name);
+        const nextRemaining = [];
+        for (const player of remaining) {
+          if (player.name !== guaranteedLeader.name) nextRemaining.push(player);
+        }
+        remaining = nextRemaining;
       }
       remaining.forEach(player => directRankByName.set(player.name, startingRank + consumed));
       return consumed + remaining.length;

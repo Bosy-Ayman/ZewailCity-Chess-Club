@@ -728,20 +728,81 @@
   }
 
   .cal-match-scoreboard {
-    grid-template-columns: minmax(0, 1fr);
-    gap: 6px;
+    grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+    grid-template-rows: auto auto;
+    column-gap: 4px;
+    row-gap: 4px;
   }
 
-  .cal-player-box {
-    grid-column: 1;
-    width: 100%;
-  }
-
+  .cal-player-box,
   .cal-vs-divider {
+    display: contents;
+  }
+
+  .cal-player-box.white-side .cal-player-meta {
     grid-column: 1;
-    flex-direction: row;
-    justify-content: center;
-    gap: 8px;
+    grid-row: 1;
+    justify-content: flex-start;
+  }
+
+  .cal-player-box.white-side .cal-score-digit {
+    grid-column: 1;
+    grid-row: 2;
+  }
+
+  .cal-vs-text {
+    grid-column: 2;
+    grid-row: 1;
+  }
+
+  .cal-final-badge,
+  .cal-pending-badge {
+    grid-column: 2;
+    grid-row: 2;
+  }
+
+  .cal-player-box.black-side .cal-score-digit {
+    grid-column: 3;
+    grid-row: 2;
+  }
+
+  .cal-player-box.black-side .cal-player-meta {
+    grid-column: 3;
+    grid-row: 1;
+    justify-content: flex-end;
+  }
+
+  .cal-player-name {
+    font-size: 0.7rem;
+  }
+
+  .cal-player-meta {
+    gap: 3px;
+  }
+
+  .cal-piece-icon,
+  .cal-crown {
+    display: none;
+  }
+
+  .cal-vs-text {
+    font-size: 0.62rem;
+    letter-spacing: 0.2px;
+  }
+
+  .cal-final-badge,
+  .cal-pending-badge {
+    max-width: 34px;
+    padding: 1px 3px;
+    font-size: 0.55rem;
+    letter-spacing: 0.2px;
+  }
+
+  .cal-score-digit {
+    justify-self: center;
+    min-width: 26px;
+    height: 26px;
+    font-size: 0.9rem;
   }
 
   .view-bracket-link {
@@ -774,7 +835,8 @@
   }
 
   .cal-player-name {
-    font-size: 0.82rem;
+    font-size: 0.65rem;
+    letter-spacing: -0.2px;
   }
 
   .cal-score-digit {
@@ -816,6 +878,6 @@
   }
 
   .cal-player-name {
-    font-size: 0.78rem;
+    font-size: 0.62rem;
   }
 }
