@@ -1,5 +1,8 @@
 const normalizePlayerName = (name) => String(name || '').trim();
 
+const toPlainPredictionMatch = (match) =>
+  typeof match?.toObject === 'function' ? match.toObject() : match;
+
 const isRealTournamentPlayer = (name) => {
   const normalizedName = normalizePlayerName(name);
   return Boolean(
@@ -160,6 +163,7 @@ const buildPredictionSummaries = (matches, votes, voterEmail) => {
 module.exports = {
   buildPredictionSummaries,
   buildPredictionLeaderboard,
+  toPlainPredictionMatch,
   getOpenPredictionMatches,
   getPredictionMatchWinner,
   getPredictionMatches,
