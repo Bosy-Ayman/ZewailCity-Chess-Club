@@ -13,6 +13,7 @@ const {
 } = require('./puzzleProgress');
 const {
   buildPredictionLeaderboard,
+  buildPredictionVoterAudit,
   buildPredictionSummaries,
   toPlainPredictionMatch,
   getOpenPredictionMatches,
@@ -20,7 +21,8 @@ const {
   isPredictionAnnouncementDue,
   isPredictionBeforeCutoff,
   getPredictionMatchWinner,
-  isPredictionRoundReady
+  isPredictionRoundReady,
+  isPredictionAdminRole
 } = require('./tournamentPredictions');
 const {
   getTomorrowPairings,
@@ -4146,6 +4148,29 @@ async function getTournamentPredictionLeaderboard(tournamentId, matches) {
   return buildPredictionLeaderboard(decidedMatches, predictions, userNames);
 }
 
+async function getTournamentPredictionVoterAudit(tournamentId, matches) {
+  const matchIds = matches.map(match => String(match._id));
+  if (matchIds.length === 0) return [];
+
+  const predictions = await TournamentPrediction.find({
+    tournamentId,
+    matchId: { $in: matchIds }
+  }).select('matchId voterEmail winnerName createdAt updatedAt').lean();
+  const voterEmails = Array.from(new Set(
+    predictions.map(prediction => String(prediction.voterEmail || '').trim().toLowerCase()).filter(Boolean)
+  ));
+  if (voterEmails.length === 0) return [];
+
+  const users = await User.find({
+    $expr: { $in: [{ $toLower: '$email' }, voterEmails] }
+  }).select('email name').lean();
+  const userNames = new Map(users.map(user => [
+    String(user.email || '').trim().toLowerCase(),
+    user.name
+  ]));
+  return buildPredictionVoterAudit(matches, predictions, userNames);
+}
+
 app.get('/api/tournaments/:id/pairings/tomorrow.png', async (req, res) => {
   try {
     const tournament = isMockId(req.params.id)
@@ -4186,21 +4211,38 @@ app.get('/api/tournaments/:id/predictions', async (req, res) => {
       : await Tournament.findById(req.params.id);
     if (!tournament) return res.status(404).json({ error: 'Tournament not found.' });
     if (!tournament.predictionsEnabled || tournament.isMock) {
-      return res.json({ enabled: false, matches: [], leaderboard: [], status: tournament.status });
+      return res
+        .set('Cache-Control', 'private, no-store')
+        .json({ enabled: false, matches: [], leaderboard: [], status: tournament.status });
     }
 
     const auth = getFeedbackAuth(req);
+    const authEmail = String(auth?.email || '').trim().toLowerCase();
+    const viewer = authEmail
+      ? await User.findOne({
+        $expr: { $eq: [{ $toLower: '$email' }, authEmail] }
+      }).select('role').lean()
+      : null;
+    const canViewAdminVotes = Boolean(
+      authEmail && (isAdminEmail(authEmail) || isPredictionAdminRole(viewer?.role))
+    );
     const predictionMatches = getTournamentPredictionMatches(tournament);
-    const [matches, leaderboard] = await Promise.all([
+    const [matches, leaderboard, adminVotes] = await Promise.all([
       getTournamentPredictionSummaries(tournament._id, predictionMatches, auth?.email),
-      getTournamentPredictionLeaderboard(tournament._id, predictionMatches)
+      getTournamentPredictionLeaderboard(tournament._id, predictionMatches),
+      canViewAdminVotes
+        ? getTournamentPredictionVoterAudit(tournament._id, predictionMatches)
+        : Promise.resolve(null)
     ]);
-    res.json({
-      enabled: true,
-      matches,
-      leaderboard,
-      status: tournament.status
-    });
+    res
+      .set('Cache-Control', 'private, no-store')
+      .json({
+        enabled: true,
+        matches,
+        leaderboard,
+        status: tournament.status,
+        ...(canViewAdminVotes ? { adminVotes } : {})
+      });
   } catch (error) {
     res.status(500).json({ error: 'Failed to load tournament predictions.', details: error.message });
   }
