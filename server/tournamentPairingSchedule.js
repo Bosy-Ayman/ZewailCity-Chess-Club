@@ -123,20 +123,31 @@ const formatScheduleTime = (matchTime) => {
   return `${hour}:${String(time.minute).padStart(2, '0')} ${period}`;
 };
 
+const isKnockoutTournament = (tournament) => {
+  const type = String(tournament?.type || '').toLowerCase();
+  return !type.includes('swiss') && (
+    type.includes('knockout') ||
+    type.includes('elimination') ||
+    type.includes('single') ||
+    type.includes('double')
+  );
+};
+
 const getTomorrowPairings = (tournament, now = new Date()) => {
+  const isKnockout = isKnockoutTournament(tournament);
   const dateKey = getTomorrowCairoDateKey(now);
-  if (!dateKey) return { dateKey: null, dateLabel: '', matches: [] };
+  if (!dateKey) return { dateKey: null, dateLabel: '', matches: [], isKnockout };
 
   const boardNumbers = new Map();
   const matches = getOpenPredictionMatches(tournament?.matches || [])
     .map((match, index) => {
       const round = Number(match.round) || 1;
-      const board = (boardNumbers.get(round) || 0) + 1;
-      boardNumbers.set(round, board);
+      const board = isKnockout ? null : (boardNumbers.get(round) || 0) + 1;
+      if (!isKnockout) boardNumbers.set(round, board);
       return {
         matchId: String(match._id),
         round,
-        board,
+        ...(isKnockout ? {} : { board }),
         white: String(match.white || '').trim(),
         black: String(match.black || '').trim(),
         matchTime: formatScheduleTime(match.matchTime),
@@ -151,12 +162,12 @@ const getTomorrowPairings = (tournament, now = new Date()) => {
       const rightMinutes = right.timeSort ? right.timeSort.hour * 60 + right.timeSort.minute : Number.MAX_SAFE_INTEGER;
       return leftMinutes - rightMinutes ||
         left.round - right.round ||
-        left.board - right.board ||
+        (left.board || 0) - (right.board || 0) ||
         left.originalIndex - right.originalIndex;
     })
     .map(({ timeSort, originalIndex, dateKey: _dateKey, ...match }) => match);
 
-  return { dateKey, dateLabel: formatScheduleDate(dateKey), matches };
+  return { dateKey, dateLabel: formatScheduleDate(dateKey), matches, isKnockout };
 };
 
 const escapeXml = (value) => String(value || '')
@@ -167,38 +178,59 @@ const escapeXml = (value) => String(value || '')
   .replace(/'/g, '&apos;');
 
 const fitText = (value, x, y, maxWidth) => {
-  const text = escapeXml(value);
-  const fit = String(value || '').length > 24
+  const rawText = String(value || '');
+  const text = escapeXml(rawText);
+  const estimatedWidth = Array.from(rawText).reduce(
+    (width, character) => width + (/\s/.test(character) ? 4.5 : 9),
+    0
+  );
+  const fit = estimatedWidth > maxWidth
     ? ` textLength="${maxWidth}" lengthAdjust="spacingAndGlyphs"`
     : '';
-  return `<text x="${x}" y="${y}" fill="#f5f0e6" font-family="Noto Sans Arabic, sans-serif"${fit}>${text}</text>`;
+  return `<text x="${x}" y="${y}" fill="#fff8e8" font-family="Noto Sans Arabic, sans-serif" font-size="17" font-weight="600"${fit}>${text}</text>`;
 };
 
-const buildPairingScheduleSvg = ({ tournamentTitle, dateLabel, matches }) => {
+const buildPairingScheduleSvg = ({ tournamentTitle, dateLabel, matches, isKnockout = false }) => {
   const width = 1400;
   const top = 330;
   const rowHeight = 88;
   const height = top + matches.length * rowHeight + 110;
   const rows = matches.map((match, index) => {
     const y = top + index * rowHeight;
-    const fill = index % 2 === 0 ? '#191711' : '#211e16';
-    const roundBoard = `Round ${match.round}  |  Board ${match.board}`;
+    const fill = index % 2 === 0 ? '#24221b' : '#2d2a21';
+    const roundLabel = isKnockout ? `Round ${match.round}` : `Round ${match.round}  |  Board ${match.board}`;
+    const matchup = [match.white, match.black]
+      .map((name) => String(name || '').trim())
+      .sort((left, right) => left.localeCompare(right, undefined, { sensitivity: 'base' }))
+      .join('  vs  ');
+    const playerColumns = isKnockout
+      ? `${fitText(matchup, 330, y + 51, 760)}`
+      : `${fitText(match.white, 330, y + 51, 340)}${fitText(match.black, 735, y + 51, 340)}`;
     return `
       <rect x="64" y="${y}" width="1272" height="${rowHeight}" rx="8" fill="${fill}" />
-      ${fitText(roundBoard, 92, y + 51, 185)}
-      ${fitText(match.white, 330, y + 51, 340)}
-      ${fitText(match.black, 735, y + 51, 340)}
+      ${fitText(roundLabel, 92, y + 51, 185)}
+      ${playerColumns}
       ${fitText(match.matchTime, 1165, y + 51, 145)}
-      <path d="M 88 ${y + rowHeight - 1} H 1312" stroke="#39352b" />
+      <path d="M 88 ${y + rowHeight - 1} H 1312" stroke="#4a4436" />
     `;
   }).join('');
+  const headers = isKnockout
+    ? `
+      <text x="92" y="319" fill="#f3c144" font-family="Noto Sans Arabic, sans-serif" font-size="15" font-weight="700">ROUND</text>
+      <text x="330" y="319" fill="#f3c144" font-family="Noto Sans Arabic, sans-serif" font-size="15" font-weight="700">MATCHUP</text>
+      <text x="1165" y="319" fill="#f3c144" font-family="Noto Sans Arabic, sans-serif" font-size="15" font-weight="700">TIME</text>`
+    : `
+      <text x="92" y="319" fill="#f3c144" font-family="Noto Sans Arabic, sans-serif" font-size="15" font-weight="700">ROUND / BOARD</text>
+      <text x="330" y="319" fill="#f3c144" font-family="Noto Sans Arabic, sans-serif" font-size="15" font-weight="700">WHITE</text>
+      <text x="735" y="319" fill="#f3c144" font-family="Noto Sans Arabic, sans-serif" font-size="15" font-weight="700">BLACK</text>
+      <text x="1165" y="319" fill="#f3c144" font-family="Noto Sans Arabic, sans-serif" font-size="15" font-weight="700">TIME</text>`;
 
   return `
     <svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}">
       <defs>
         <linearGradient id="background" x1="0" y1="0" x2="1" y2="1">
-          <stop offset="0" stop-color="#15120c" />
-          <stop offset="1" stop-color="#0d0c09" />
+          <stop offset="0" stop-color="#1b1913" />
+          <stop offset="1" stop-color="#12110d" />
         </linearGradient>
         <linearGradient id="accent" x1="0" y1="0" x2="1" y2="0">
           <stop offset="0" stop-color="#f7ce68" />
@@ -214,12 +246,9 @@ const buildPairingScheduleSvg = ({ tournamentTitle, dateLabel, matches }) => {
       <text x="100" y="258" fill="#f3c144" font-family="Noto Sans Arabic, sans-serif" font-size="22" font-weight="700">${escapeXml(dateLabel)}</text>
       <text x="1298" y="258" fill="#b7af9f" font-family="Noto Sans Arabic, sans-serif" font-size="15" text-anchor="end">ALL TIMES CAIRO LOCAL TIME</text>
       <rect x="64" y="294" width="1272" height="36" rx="7" fill="url(#accent)" opacity="0.18" />
-      <text x="92" y="319" fill="#f3c144" font-family="Noto Sans Arabic, sans-serif" font-size="15" font-weight="700">ROUND / BOARD</text>
-      <text x="330" y="319" fill="#f3c144" font-family="Noto Sans Arabic, sans-serif" font-size="15" font-weight="700">WHITE</text>
-      <text x="735" y="319" fill="#f3c144" font-family="Noto Sans Arabic, sans-serif" font-size="15" font-weight="700">BLACK</text>
-      <text x="1165" y="319" fill="#f3c144" font-family="Noto Sans Arabic, sans-serif" font-size="15" font-weight="700">TIME</text>
+      ${headers}
       ${rows}
-      <text x="76" y="${height - 64}" fill="#958d7e" font-family="Noto Sans Arabic, sans-serif" font-size="15">Pairings and match times are subject to tournament updates.</text>
+      <text x="76" y="${height - 64}" fill="#b6ad9c" font-family="Noto Sans Arabic, sans-serif" font-size="15">Pairings and match times are subject to tournament updates.</text>
       <text x="1324" y="${height - 64}" fill="#f3c144" font-family="Noto Sans Arabic, sans-serif" font-size="15" text-anchor="end">zc-chess-club.vercel.app</text>
     </svg>
   `;

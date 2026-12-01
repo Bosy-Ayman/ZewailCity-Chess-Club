@@ -69,7 +69,53 @@ test('renders a safe schedule SVG with pairing names and times', () => {
   assert.match(svg, /Open &lt;Series&gt;/);
   assert.match(svg, /White &lt;Player&gt;/);
   assert.match(svg, /10:30 AM/);
-  assert.match(svg, /fill="#f5f0e6" font-family="Noto Sans Arabic, sans-serif"/);
+  assert.match(svg, /fill="#fff8e8" font-family="Noto Sans Arabic, sans-serif" font-size="17" font-weight="600"/);
+});
+
+test('keeps ordinary player names at natural width and fits only oversized names', () => {
+  const svg = buildPairingScheduleSvg({
+    tournamentTitle: 'Open Series',
+    dateLabel: 'Wednesday, December 2, 2026',
+    matches: [{
+      round: 1,
+      board: 1,
+      white: 'Youssef Mohamed 202505316',
+      black: 'Alexandria International Chess Championship Player',
+      matchTime: '10:30 AM'
+    }]
+  });
+  const ordinaryName = svg.match(/<text x="330"[^>]*>Youssef Mohamed 202505316<\/text>/)?.[0];
+  const oversizedName = svg.match(/<text x="735"[^>]*>Alexandria International Chess Championship Player<\/text>/)?.[0];
+
+  assert.ok(ordinaryName);
+  assert.doesNotMatch(ordinaryName, /textLength/);
+  assert.ok(oversizedName);
+  assert.match(oversizedName, /textLength="340" lengthAdjust="spacingAndGlyphs"/);
+});
+
+test('renders knockout schedules as neutral matchups without boards or color labels', () => {
+  const tournament = {
+    type: 'Double Elimination',
+    startDate: '2026-12-01',
+    matches: [
+      { _id: 'game-one', round: 1, white: 'Ziad Player', black: 'Ahmed Player', result: 'Pending', matchTime: 'Dec 2, 12:00 PM' },
+      { _id: 'game-two', round: 1, white: 'Ahmed Player', black: 'Ziad Player', result: 'Pending', matchTime: 'Dec 2, 1:00 PM' }
+    ]
+  };
+  const schedule = getTomorrowPairings(tournament, new Date('2026-12-01T18:00:00.000Z'));
+  const svg = buildPairingScheduleSvg({
+    tournamentTitle: tournament.title || 'Knockout',
+    dateLabel: schedule.dateLabel,
+    matches: schedule.matches,
+    isKnockout: schedule.isKnockout
+  });
+
+  assert.equal(schedule.isKnockout, true);
+  assert.equal(schedule.matches.every((match) => !('board' in match)), true);
+  assert.match(svg, />MATCHUP</);
+  assert.match(svg, /Ahmed Player  vs  Ziad Player/);
+  assert.equal((svg.match(/Ahmed Player  vs  Ziad Player/g) || []).length, 2);
+  assert.doesNotMatch(svg, /ROUND \/ BOARD|>WHITE<|>BLACK<|Board 1/);
 });
 
 test('renders a PNG with the bundled font for Latin and Arabic names', () => {

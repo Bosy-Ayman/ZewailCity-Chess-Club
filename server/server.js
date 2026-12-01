@@ -1532,7 +1532,8 @@ async function checkAndSendTomorrowPairingPngEmails(now = new Date()) {
       const png = renderPairingSchedulePng({
         tournamentTitle: tournament.title || 'Tournament',
         dateLabel: schedule.dateLabel,
-        matches: schedule.matches
+        matches: schedule.matches,
+        isKnockout: schedule.isKnockout
       });
 
       const noticeClaim = await Tournament.updateOne(
@@ -4160,7 +4161,8 @@ app.get('/api/tournaments/:id/pairings/tomorrow.png', async (req, res) => {
     const png = renderPairingSchedulePng({
       tournamentTitle: tournament.title || 'Tournament',
       dateLabel: schedule.dateLabel,
-      matches: schedule.matches
+      matches: schedule.matches,
+      isKnockout: schedule.isKnockout
     });
     const filenameTitle = String(tournament.title || 'Tournament')
       .replace(/[^\w-]+/g, '_')
