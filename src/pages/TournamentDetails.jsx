@@ -2849,7 +2849,7 @@ const isOpenPredictionMatch = (match) => {
                               <React.Fragment key={match._id}>
                                 <tr>
                                   <th scope="row">{match.matchCode || `Match ${index + 1}`}</th>
-                                  <td>
+                                  <td data-label="White">
                                     <button
                                       type="button"
                                       className={`prediction-choice white-choice${myVote === String(match.white).toLowerCase() ? " selected" : ""}`}
@@ -2873,7 +2873,7 @@ const isOpenPredictionMatch = (match) => {
                                       <strong>{whitePercent}%</strong>
                                     </button>
                                   </td>
-                                  <td>
+                                  <td data-label="Black">
                                     <button
                                       type="button"
                                       className={`prediction-choice black-choice${myVote === String(match.black).toLowerCase() ? " selected" : ""}`}
@@ -2897,7 +2897,7 @@ const isOpenPredictionMatch = (match) => {
                                       <strong>{blackPercent}%</strong>
                                     </button>
                                   </td>
-                                  <td className="prediction-table-total">
+                                  <td data-label="Total votes" className="prediction-table-total">
                                     {summary.totalVotes || 0} {(summary.totalVotes || 0) === 1 ? "vote" : "votes"}
                                     {isSaving ? " · Saving…" : ""}
                                   </td>

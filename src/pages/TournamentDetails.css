@@ -1336,6 +1336,116 @@ html {
   margin-top: 14px;
 }
 
+@media (max-width: 768px) {
+  .staff-actions .prediction-setting-control {
+    box-sizing: border-box;
+    width: 100%;
+    min-width: 0;
+    flex: 0 1 auto;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 14px;
+    text-align: left;
+  }
+
+  .prediction-setting-control > div {
+    min-width: 0;
+    text-align: left;
+  }
+
+  .prediction-table-wrapper {
+    overflow-x: visible;
+  }
+
+  .prediction-table {
+    display: block;
+    min-width: 0;
+  }
+
+  .prediction-table thead {
+    display: none;
+  }
+
+  .prediction-table tbody {
+    display: block;
+  }
+
+  .prediction-table tbody tr:not(.prediction-progress-row) {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
+    padding: 12px;
+    background: rgba(10, 9, 7, 0.5);
+  }
+
+  .prediction-table tbody th,
+  .prediction-table tbody td {
+    box-sizing: border-box;
+    width: auto;
+    min-width: 0;
+    padding: 0;
+    border: 0;
+    white-space: normal;
+  }
+
+  .prediction-table tbody th {
+    grid-column: 1 / -1;
+    font-size: 0.76rem;
+  }
+
+  .prediction-table tbody td::before {
+    display: block;
+    margin-bottom: 5px;
+    color: #aaa394;
+    font-size: 0.64rem;
+    font-weight: 750;
+    text-transform: uppercase;
+  }
+
+  .prediction-table tbody td[data-label]::before {
+    content: attr(data-label);
+  }
+
+  .prediction-table .prediction-table-total {
+    grid-column: 1 / -1;
+    text-align: right;
+  }
+
+  .prediction-choice {
+    box-sizing: border-box;
+    min-width: 0;
+    height: 100%;
+    gap: 6px;
+    padding: 8px;
+    font-size: 0.7rem;
+  }
+
+  .prediction-choice-name {
+    gap: 6px;
+  }
+
+  .prediction-choice-name > img {
+    width: 28px;
+    height: 28px;
+    flex-basis: 28px;
+  }
+
+  .prediction-progress-row {
+    display: block;
+    padding: 0 12px 10px;
+    background: rgba(10, 9, 7, 0.5);
+  }
+
+  .prediction-progress-row td {
+    display: block;
+    padding: 0;
+  }
+
+  .prediction-progress-row .prediction-percent-track {
+    margin-top: 0;
+  }
+}
+
 .add-btn {
   background-color: rgba(244, 198, 83, 0.15);
   border: 1px solid #f4c653;
