@@ -1276,6 +1276,71 @@ html {
   font-size: 0.74rem;
 }
 
+.prediction-leader > .prediction-leader-rank {
+  color: #f3c144;
+  font-weight: 900;
+}
+
+.prediction-voter-audit {
+  margin-bottom: 18px;
+  padding: 12px 15px;
+  background: rgba(0, 0, 0, 0.18);
+  border: 1px solid rgba(243, 193, 68, 0.2);
+  border-radius: 10px;
+}
+
+.prediction-voter-audit > summary {
+  color: #f3c144;
+  cursor: pointer;
+  font-size: 0.84rem;
+  font-weight: 700;
+}
+
+.prediction-voter-audit-list {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  max-height: 360px;
+  margin-top: 12px;
+  overflow-y: auto;
+}
+
+.prediction-voter-audit-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 8px 16px;
+  padding: 9px 10px;
+  background: rgba(255, 255, 255, 0.035);
+  border: 1px solid rgba(255, 255, 255, 0.07);
+  border-radius: 7px;
+  color: #d7d0c3;
+  font-size: 0.76rem;
+}
+
+.prediction-voter-audit-row > div {
+  display: flex;
+  flex: 1 1 160px;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.prediction-voter-audit-row strong {
+  color: #f5f0e4;
+}
+
+.prediction-voter-audit-row small {
+  color: #a9a092;
+  overflow-wrap: anywhere;
+}
+
+.prediction-voter-audit > p {
+  margin: 12px 0 0;
+  color: #b7af9f;
+  font-size: 0.78rem;
+}
+
 .prediction-live-badge {
   display: inline-flex;
   flex: 0 0 auto;

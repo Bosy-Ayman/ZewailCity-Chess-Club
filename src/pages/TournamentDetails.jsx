@@ -59,6 +59,7 @@ export default function TournamentDetails() {
   const [predictionExporting, setPredictionExporting] = useState(false);
   const [tomorrowPairingsExporting, setTomorrowPairingsExporting] = useState(false);
   const [predictionLeaderboard, setPredictionLeaderboard] = useState([]);
+  const [adminPredictionVotes, setAdminPredictionVotes] = useState(null);
 
   // Interactive Player Preview Modal State
   const [selectedPlayerModal, setSelectedPlayerModal] = useState(null);
@@ -211,6 +212,7 @@ const isPredictionMatch = (match) => {
     if (!tournamentId) return undefined;
     let active = true;
     setPredictionsLoaded(false);
+    setAdminPredictionVotes(null);
     const fetchPredictions = async () => {
       try {
         const token = localStorage.getItem("adminToken");
@@ -234,10 +236,14 @@ const isPredictionMatch = (match) => {
           return byMatchId;
         }, {}));
         setPredictionLeaderboard(Array.isArray(data.leaderboard) ? data.leaderboard : []);
+        setAdminPredictionVotes(Array.isArray(data.adminVotes) ? data.adminVotes : null);
         setPredictionsLoaded(true);
         setPredictionError("");
       } catch (requestError) {
-        if (active) setPredictionError(requestError.message);
+        if (active) {
+          setAdminPredictionVotes(null);
+          setPredictionError(requestError.message);
+        }
       }
     };
 
@@ -3098,7 +3104,7 @@ const isPredictionMatch = (match) => {
                   {predictionsLoaded && (
                     <div className="prediction-leaderboard" aria-live="polite">
                       <div className="prediction-leaderboard-heading">
-                        <strong>{isTournamentEnded ? "🏆 Final top predictor" : "🏆 Top predictor"}</strong>
+                        <strong>{isTournamentEnded ? "🏆 Final top 3 predictors" : "🏆 Top 3 predictors"}</strong>
                         <span className={isTournamentEnded ? "final" : "live"}>
                           {isTournamentEnded ? "FINAL" : "LIVE"}
                         </span>
@@ -3106,7 +3112,8 @@ const isPredictionMatch = (match) => {
                       {predictionLeaderboard.length > 0 ? (
                         <div className="prediction-leader-list">
                           {predictionLeaderboard.map((leader, index) => (
-                            <div className="prediction-leader" key={`${leader.name}-${index}`}>
+                            <div className="prediction-leader" key={`${leader.name}-${leader.rank}-${index}`}>
+                              <span className="prediction-leader-rank">#{leader.rank}</span>
                               <strong>{leader.name}</strong>
                               <span>
                                 {leader.correctPredictions} correct {leader.correctPredictions === 1 ? "pick" : "picks"}
@@ -3118,6 +3125,31 @@ const isPredictionMatch = (match) => {
                         <p>No correct winner predictions yet. The leaderboard updates as match results are recorded.</p>
                       )}
                     </div>
+                  )}
+                  {Array.isArray(adminPredictionVotes) && (
+                    <details className="prediction-voter-audit">
+                      <summary>Admin-only voter audit ({adminPredictionVotes.length})</summary>
+                      {adminPredictionVotes.length > 0 ? (
+                        <div className="prediction-voter-audit-list">
+                          {adminPredictionVotes.map((vote) => (
+                            <div className="prediction-voter-audit-row" key={`${vote.matchId}:${vote.voterEmail}`}>
+                              <div>
+                                <strong>{vote.voterName}</strong>
+                                <small>{vote.voterEmail}</small>
+                              </div>
+                              <span>
+                                Round {vote.round}: {vote.white} vs {vote.black}
+                              </span>
+                              <span>
+                                Voted for <strong>{vote.winnerName}</strong>
+                              </span>
+                            </div>
+                          ))}
+                        </div>
+                      ) : (
+                        <p>No predictions have been submitted yet.</p>
+                      )}
+                    </details>
                   )}
                   {predictionError && <p className="prediction-error" role="alert">{predictionError}</p>}
                   {!predictionsLoaded && !predictionError && (
