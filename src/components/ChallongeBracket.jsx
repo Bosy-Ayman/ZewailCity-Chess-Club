@@ -745,6 +745,28 @@ export default function ChallongeBracket({
       String(existingMatch.result || "Pending").toLowerCase() !== "pending"
     );
   };
+  const getByeFeederSlot = (match) => {
+    if (!match || typeStr.includes("swiss") || isDoubleElimination || !match.round) return null;
+
+    const roundMatches = dbMatches.filter(existingMatch =>
+      (!existingMatch.bracket || existingMatch.bracket === "upper") &&
+      Number(existingMatch.round) === Number(match.round)
+    );
+    const matchIndex = roundMatches.findIndex(existingMatch => String(existingMatch._id) === String(match._id));
+    if (matchIndex === -1) return null;
+
+    const nextRoundMatches = dbMatches.filter(existingMatch =>
+      (!existingMatch.bracket || existingMatch.bracket === "upper") &&
+      Number(existingMatch.round) === Number(match.round) + 1
+    );
+    const feederMatch = nextRoundMatches[Math.floor(matchIndex / 2)];
+    if (!feederMatch || String(feederMatch.result || "Pending").toLowerCase() !== "pending") return null;
+
+    return {
+      matchId: String(feederMatch._id),
+      side: matchIndex % 2 === 0 ? "white" : "black"
+    };
+  };
   const byeReplacementSlot = getByeSide(rawMatch);
   const isByeReplacementMode = Boolean(byeReplacementSlot && canReplaceByeMatch(selectedMatchModal));
   const byeReplacementCandidates = isByeReplacementMode ? (() => {
@@ -756,11 +778,14 @@ export default function ChallongeBracket({
         .flatMap(match => [match.white, match.black])
         .map(player => String(player || "").trim().toLowerCase())
     );
-    const usedInKnockout = new Set(
-      otherMatches
-        .flatMap(match => [match.white, match.black])
-        .map(player => String(player || "").trim().toLowerCase())
-    );
+    const feederSlot = getByeFeederSlot(rawMatch);
+    const usedInKnockout = new Set();
+    otherMatches.forEach(match => {
+      ["white", "black"].forEach(side => {
+        if (feederSlot && String(match._id) === feederSlot.matchId && side === feederSlot.side) return;
+        usedInKnockout.add(String(match[side] || "").trim().toLowerCase());
+      });
+    });
     const priorByeOpponents = new Set(
       otherMatches
         .filter(match => Number(match.round) < Number(rawMatch.round))

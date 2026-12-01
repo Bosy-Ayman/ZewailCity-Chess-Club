@@ -4182,7 +4182,36 @@ app.put('/api/tournaments/:id/matches/:matchId', async (req, res) => {
           return res.status(400).json({ error: "Those players have already played each other" });
         }
       } else {
-        const replacementAlreadyInBracket = otherMatches.some(isPlayerInMatch);
+        let feederSlot = null;
+        if (tournament.type !== "Double Elimination" && match.round) {
+          const currentRoundMatches = (tournament.matches || []).filter(existingMatch =>
+            (!existingMatch.bracket || existingMatch.bracket === "upper") &&
+            Number(existingMatch.round) === Number(match.round)
+          );
+          const matchIndex = currentRoundMatches.findIndex(existingMatch =>
+            String(existingMatch._id) === String(match._id)
+          );
+          if (matchIndex !== -1) {
+            const nextRoundMatches = (tournament.matches || []).filter(existingMatch =>
+              (!existingMatch.bracket || existingMatch.bracket === "upper") &&
+              Number(existingMatch.round) === Number(match.round) + 1
+            );
+            const targetMatch = nextRoundMatches[Math.floor(matchIndex / 2)];
+            if (targetMatch && String(targetMatch.result || 'Pending').toLowerCase() === 'pending') {
+              feederSlot = {
+                matchId: String(targetMatch._id),
+                side: matchIndex % 2 === 0 ? 'white' : 'black'
+              };
+            }
+          }
+        }
+
+        const replacementAlreadyInBracket = otherMatches.some(existingMatch =>
+          ['white', 'black'].some(side =>
+            String(existingMatch[side] || '').trim().toLowerCase() === normalizedReplacement &&
+            !(feederSlot && String(existingMatch._id) === feederSlot.matchId && side === feederSlot.side)
+          )
+        );
         if (replacementAlreadyInBracket) {
           return res.status(400).json({ error: "That player already has a match in this knockout tournament" });
         }
