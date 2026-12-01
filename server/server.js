@@ -5,6 +5,8 @@ const mongoose = require('mongoose');
 const cors = require('cors');
 const path = require('path');
 const dns = require('dns');
+const crypto = require('crypto');
+const sharp = require('sharp');
 const {
   buildPuzzleAccuracyHistory,
   getUtcWeekStart,
@@ -21,6 +23,10 @@ const {
   getPredictionMatchWinner,
   isPredictionRoundReady
 } = require('./tournamentPredictions');
+const {
+  buildPairingScheduleSvg,
+  getTomorrowPairings
+} = require('./tournamentPairingSchedule');
 
 // DNS override removed because it breaks Serverless functions on AWS Lambda (Vercel)
 require('dotenv').config({ path: path.join(__dirname, '.env') });
@@ -183,6 +189,7 @@ const TournamentSchema = new mongoose.Schema({
   }],
   predictionsEnabled: { type: Boolean, default: false },
   predictionEmailNoticeKeys: { type: [String], default: [] },
+  dailyPairingPngNoticeKeys: { type: [String], default: [] },
   rounds: { type: Number, default: 0 }, // Total planned rounds
   tieBreakOrder: { type: [String], default: ['DE', 'BH-C1', 'SB'] },
   winner: { type: String, default: '' },
@@ -243,6 +250,7 @@ class MockTournamentDoc {
     this.rounds = data.rounds || 0;
     this.predictionsEnabled = Boolean(data.predictionsEnabled);
     this.predictionEmailNoticeKeys = Array.isArray(data.predictionEmailNoticeKeys) ? [...data.predictionEmailNoticeKeys] : [];
+    this.dailyPairingPngNoticeKeys = Array.isArray(data.dailyPairingPngNoticeKeys) ? [...data.dailyPairingPngNoticeKeys] : [];
     this.tieBreakOrder = Array.isArray(data.tieBreakOrder) ? [...data.tieBreakOrder] : ['DE', 'BH-C1', 'SB'];
     this.winner = data.winner || '';
     this.podium = data.podium || [];
@@ -299,6 +307,7 @@ class MockTournamentDoc {
       rounds: this.rounds,
       predictionsEnabled: this.predictionsEnabled,
       predictionEmailNoticeKeys: this.predictionEmailNoticeKeys,
+      dailyPairingPngNoticeKeys: this.dailyPairingPngNoticeKeys,
       tieBreakOrder: this.tieBreakOrder,
       winner: this.winner,
       podium: this.podium,
@@ -1020,7 +1029,7 @@ const generateClubEmailHtml = ({ title, recipientName, message, actionLabel, act
   `;
 };
 
-const sendEmail = async ({ to, subject, html, text, attachments }) => {
+const sendEmail = async ({ to, bcc, subject, html, text, attachments }) => {
   try {
     const transporter = getEmailTransporter();
     const fromAddress = process.env.SMTP_FROM || `"Zewail City Chess Club" <${process.env.SMTP_USER || 'chesszc@zewailcity.edu.eg'}>`;
@@ -1037,6 +1046,10 @@ const sendEmail = async ({ to, subject, html, text, attachments }) => {
       text: text || subject,
       html
     };
+
+    if (Array.isArray(bcc) && bcc.length > 0) {
+      mailOptions.bcc = bcc;
+    }
 
     if (attachments && Array.isArray(attachments) && attachments.length > 0) {
       mailOptions.attachments = attachments;
@@ -1094,6 +1107,20 @@ async function findPlayerContact(nameOrEmail, tournament) {
 
 const isValidEmail = (email) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test((email || '').trim());
 
+async function getAllValidUserEmailRecipients() {
+  const users = await User.find({ email: { $exists: true, $ne: '' } })
+    .select('name email')
+    .lean();
+  const recipients = new Map();
+  users.forEach(user => {
+    const email = String(user.email || '').trim().toLowerCase();
+    if (isValidEmail(email)) {
+      recipients.set(email, user.name || email.split('@')[0]);
+    }
+  });
+  return Array.from(recipients, ([email, name]) => ({ email, name }));
+}
+
 const isRealMatchPlayerName = (name) => {
   const normalizedName = String(name || '').trim();
   return Boolean(normalizedName &&
@@ -1139,17 +1166,8 @@ async function sendPredictionPairingEmails(
     `${String(match._id)}:${String(match.white || '').trim().toLowerCase()}:${String(match.black || '').trim().toLowerCase()}`
   ).sort().join('|')}`;
 
-  const recipients = new Map();
-  const users = await User.find({ email: { $exists: true, $ne: '' } })
-    .select('name email')
-    .lean();
-  users.forEach(user => {
-    const email = String(user.email || '').trim().toLowerCase();
-    if (isValidEmail(email)) {
-      recipients.set(email, user.name || email.split('@')[0]);
-    }
-  });
-  if (recipients.size === 0) return false;
+  const recipientsList = await getAllValidUserEmailRecipients();
+  if (recipientsList.length === 0) return false;
 
   const noticeClaim = await Tournament.updateOne(
     { _id: tournament._id, predictionEmailNoticeKeys: { $ne: noticeKey } },
@@ -1163,7 +1181,6 @@ async function sendPredictionPairingEmails(
   ).join('\n');
   const actionUrl = `/tournamentdetails?id=${tournament._id}#tournament-predictions`;
   const message = `Round ${roundNumber} predictions are open for ${tournament.title}.\n\n${pairingList}\n\nSign in with any ZC Chess Club account to choose who you think will win each matchup. Predictions close 15 minutes before each scheduled match. Percentages update live on the tournament page.`;
-  const recipientsList = Array.from(recipients, ([email, name]) => ({ email, name }));
   const emailResults = [];
   for (let index = 0; index < recipientsList.length; index += 20) {
     const batch = recipientsList.slice(index, index + 20);
@@ -1487,6 +1504,95 @@ async function checkAndDispatchPredictionAnnouncements(maxLeadTimeMs = 24 * 60 *
   }
 }
 
+async function checkAndSendTomorrowPairingPngEmails(now = new Date()) {
+  const recipients = await getAllValidUserEmailRecipients();
+  if (recipients.length === 0) return { tournamentsWithPairings: 0, emailBatchesSent: 0 };
+
+  const tournaments = await Tournament.find({});
+  let tournamentsWithPairings = 0;
+  let emailBatchesSent = 0;
+
+  for (const tournament of tournaments) {
+    if (tournament.isMock || String(tournament.status || '').toLowerCase() === 'completed') continue;
+
+    try {
+      const schedule = getTomorrowPairings(tournament, now);
+      if (schedule.matches.length === 0) continue;
+
+      const scheduleSignature = crypto.createHash('sha256')
+        .update(schedule.matches.map(match =>
+          `${match.matchId}:${match.round}:${match.white}:${match.black}:${match.matchTime}`
+        ).join('|'))
+        .digest('hex')
+        .slice(0, 16);
+      const noticeKey = `${schedule.dateKey}:${scheduleSignature}`;
+      const filenameTitle = String(tournament.title || 'Tournament')
+        .replace(/[^\w-]+/g, '_')
+        .replace(/^_+|_+$/g, '') || 'Tournament';
+      const filename = `${filenameTitle}_Pairings_${schedule.dateKey}.png`;
+      const png = await sharp(Buffer.from(buildPairingScheduleSvg({
+        tournamentTitle: tournament.title || 'Tournament',
+        dateLabel: schedule.dateLabel,
+        matches: schedule.matches
+      }))).png().toBuffer();
+
+      const noticeClaim = await Tournament.updateOne(
+        { _id: tournament._id, dailyPairingPngNoticeKeys: { $ne: noticeKey } },
+        { $addToSet: { dailyPairingPngNoticeKeys: noticeKey } }
+      );
+      const noticeClaimed = Number(noticeClaim.modifiedCount ?? noticeClaim.nModified) > 0;
+      if (!noticeClaimed) continue;
+
+      const escapedTitle = String(tournament.title || 'Tournament')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;');
+      const tournamentSection = String(tournament.type || '').toLowerCase().includes('swiss')
+        ? 'tournament-pairings'
+        : 'tournament-bracket';
+      const actionUrl = `${getAppBaseUrl()}/tournamentdetails?id=${encodeURIComponent(String(tournament._id))}#${tournamentSection}`;
+      const html = `
+        <div style="font-family:Arial,sans-serif;background:#15120c;color:#f5f0e6;padding:28px;border-radius:12px">
+          <h1 style="color:#f3c144">Tomorrow's match pairings</h1>
+          <p><strong>${escapedTitle}</strong> · ${schedule.dateLabel}</p>
+          <p>The PNG with pairings and scheduled times is attached. Times are shown in Cairo local time.</p>
+          <p><a href="${actionUrl}" style="color:#f3c144">Open tournament pairings</a></p>
+        </div>`;
+      const text = `Tomorrow's match pairings for ${tournament.title || 'Tournament'} (${schedule.dateLabel}) are attached as a PNG. Times are Cairo local time.\n\n${actionUrl}`;
+      const emailResults = [];
+
+      for (let index = 0; index < recipients.length; index += 50) {
+        const batch = recipients.slice(index, index + 50);
+        emailResults.push(...await Promise.allSettled([sendEmail({
+          to: 'undisclosed-recipients:;',
+          bcc: batch.map(recipient => recipient.email),
+          subject: `[ZC Chess Club] Tomorrow's pairings - ${tournament.title || 'Tournament'}`,
+          html,
+          text,
+          attachments: [{ filename, content: png, contentType: 'image/png' }]
+        })]));
+      }
+
+      const successfulBatches = emailResults.filter(result =>
+        result.status === 'fulfilled' && result.value?.success
+      ).length;
+      const failedBatches = emailResults.length - successfulBatches;
+      tournamentsWithPairings += 1;
+      emailBatchesSent += successfulBatches;
+      console.log(
+        `[Daily Pairing PNG] ${tournament.title}: ${schedule.matches.length} match(es), ` +
+        `${successfulBatches} email batch(es) sent, ${failedBatches} failed.`
+      );
+    } catch (error) {
+      console.warn(`[Daily Pairing PNG] Could not email ${tournament.title}:`, error.message);
+    }
+  }
+
+  return { tournamentsWithPairings, emailBatchesSent };
+}
+
 // Helper: Dispatch 15-Minute Countdown Reminder Email and In-App notification
 async function send15MinuteMatchReminder(tournament, match, boardIndex = 1) {
   if (!tournament || !match) return false;
@@ -1651,8 +1757,9 @@ app.get('/api/cron/puzzle-notifications', async (req, res) => {
   try {
     await captureWeeklyRatingSnapshots();
     await checkAndAutoBroadcastPuzzleTournaments(true);
+    const tomorrowPairingPngs = await checkAndSendTomorrowPairingPngEmails();
     await checkAndDispatchPredictionAnnouncements(30 * 60 * 60 * 1000);
-    res.json({ success: true, checkedAt: new Date().toISOString() });
+    res.json({ success: true, checkedAt: new Date().toISOString(), tomorrowPairingPngs });
   } catch (error) {
     res.status(500).json({ error: 'Failed to run scheduled notifications', details: error.message });
   }
@@ -4039,6 +4146,38 @@ async function getTournamentPredictionLeaderboard(tournamentId, matches) {
   return buildPredictionLeaderboard(decidedMatches, predictions, userNames);
 }
 
+app.get('/api/tournaments/:id/pairings/tomorrow.png', async (req, res) => {
+  try {
+    const tournament = isMockId(req.params.id)
+      ? getMockTournament(req.params.id)
+      : await Tournament.findById(req.params.id);
+    if (!tournament) return res.status(404).json({ error: 'Tournament not found.' });
+
+    const schedule = getTomorrowPairings(tournament);
+    if (schedule.matches.length === 0) {
+      return res.status(404).json({ error: 'No scheduled pairings were found for tomorrow.' });
+    }
+
+    const png = await sharp(Buffer.from(buildPairingScheduleSvg({
+      tournamentTitle: tournament.title || 'Tournament',
+      dateLabel: schedule.dateLabel,
+      matches: schedule.matches
+    }))).png().toBuffer();
+    const filenameTitle = String(tournament.title || 'Tournament')
+      .replace(/[^\w-]+/g, '_')
+      .replace(/^_+|_+$/g, '') || 'Tournament';
+    const filename = `${filenameTitle}_Pairings_${schedule.dateKey}.png`;
+
+    return res
+      .set('Content-Type', 'image/png')
+      .set('Content-Disposition', `attachment; filename="${filename}"`)
+      .set('Cache-Control', 'no-store')
+      .send(png);
+  } catch (error) {
+    return res.status(500).json({ error: "Failed to generate tomorrow's pairing PNG.", details: error.message });
+  }
+});
+
 app.get('/api/tournaments/:id/predictions', async (req, res) => {
   try {
     const tournament = isMockId(req.params.id)
@@ -4833,6 +4972,7 @@ app.delete('/api/tournaments/:id/matches', async (req, res) => {
     tournament.winner = null;
     tournament.status = "Upcoming";
     tournament.predictionEmailNoticeKeys = [];
+    tournament.dailyPairingPngNoticeKeys = [];
     await tournament.save();
     await TournamentPrediction.deleteMany({ tournamentId: tournament._id });
     res.json({ message: "Tournament matches reset successfully!", data: tournament });

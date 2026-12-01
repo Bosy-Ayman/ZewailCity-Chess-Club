@@ -566,6 +566,11 @@ html {
   font-family: inherit;
 }
 
+.export-tournament-btn:disabled {
+  cursor: wait;
+  opacity: 0.7;
+}
+
 .tournament-action-btn {
   min-width: 168px;
   justify-content: center;

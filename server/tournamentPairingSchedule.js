@@ -1,0 +1,232 @@
+const { getOpenPredictionMatches } = require('./tournamentPredictions');
+
+const CAIRO_TIME_ZONE = 'Africa/Cairo';
+const MONTHS = ['jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', 'oct', 'nov', 'dec'];
+
+const toDateKey = (year, month, day) =>
+  `${String(year).padStart(4, '0')}-${String(month).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
+
+const parseDateKey = (value) => {
+  const match = String(value || '').match(/^(\d{4})-(\d{2})-(\d{2})$/);
+  if (!match) return null;
+  const [, yearText, monthText, dayText] = match;
+  const date = new Date(Date.UTC(Number(yearText), Number(monthText) - 1, Number(dayText)));
+  if (
+    date.getUTCFullYear() !== Number(yearText) ||
+    date.getUTCMonth() !== Number(monthText) - 1 ||
+    date.getUTCDate() !== Number(dayText)
+  ) return null;
+  return { year: Number(yearText), month: Number(monthText), day: Number(dayText) };
+};
+
+const getCairoDateKey = (date = new Date()) => {
+  const value = date instanceof Date ? date : new Date(date);
+  if (!Number.isFinite(value.getTime())) return null;
+  const parts = new Intl.DateTimeFormat('en', {
+    timeZone: CAIRO_TIME_ZONE,
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit'
+  }).formatToParts(value);
+  const part = (type) => parts.find((entry) => entry.type === type)?.value;
+  return toDateKey(part('year'), part('month'), part('day'));
+};
+
+const getTomorrowCairoDateKey = (now = new Date()) => {
+  const today = parseDateKey(getCairoDateKey(now));
+  if (!today) return null;
+  const tomorrow = new Date(Date.UTC(today.year, today.month - 1, today.day + 1));
+  return toDateKey(tomorrow.getUTCFullYear(), tomorrow.getUTCMonth() + 1, tomorrow.getUTCDate());
+};
+
+const parseMatchDateKey = (matchTime, fallbackDate, now = new Date()) => {
+  const value = String(matchTime || '').trim();
+  if (!value || /^(tbd|pending)$/i.test(value)) return null;
+
+  const isoDate = value.match(/^(\d{4})-(\d{2})-(\d{2})/);
+  if (isoDate) {
+    if (/(?:[zZ]|[+-]\d{2}:?\d{2})$/.test(value)) {
+      return getCairoDateKey(new Date(value));
+    }
+    const dateKey = toDateKey(Number(isoDate[1]), Number(isoDate[2]), Number(isoDate[3]));
+    return parseDateKey(dateKey) ? dateKey : null;
+  }
+
+  const fallback = parseDateKey(fallbackDate);
+  const reference = fallback || parseDateKey(getCairoDateKey(now));
+  if (!reference) return null;
+
+  const monthDay = value.match(/^([A-Za-z]+)\s+(\d{1,2})(?:,?\s+.*)?$/);
+  if (monthDay) {
+    const month = MONTHS.findIndex((name) => name === monthDay[1].slice(0, 3).toLowerCase()) + 1;
+    const day = Number(monthDay[2]);
+    if (!month || day < 1 || day > 31) return null;
+    let year = reference.year;
+    if (month < reference.month || (month === reference.month && day < reference.day)) year += 1;
+    const dateKey = toDateKey(year, month, day);
+    return parseDateKey(dateKey) ? dateKey : null;
+  }
+
+  if (/^\d{1,2}:\d{2}\s*(?:AM|PM)?$/i.test(value) && fallbackDate) {
+    return fallback ? fallbackDate : null;
+  }
+  return null;
+};
+
+const formatScheduleDate = (dateKey) => {
+  const date = parseDateKey(dateKey);
+  if (!date) return '';
+  return new Intl.DateTimeFormat('en-US', {
+    timeZone: CAIRO_TIME_ZONE,
+    weekday: 'long',
+    month: 'long',
+    day: 'numeric',
+    year: 'numeric'
+  }).format(new Date(Date.UTC(date.year, date.month - 1, date.day, 12)));
+};
+
+const parseScheduleTime = (matchTime) => {
+  const value = String(matchTime || '');
+  if (/^\d{4}-\d{2}-\d{2}T.*(?:[zZ]|[+-]\d{2}:?\d{2})$/.test(value)) {
+    const date = new Date(value);
+    if (!Number.isFinite(date.getTime())) return null;
+    const parts = new Intl.DateTimeFormat('en', {
+      timeZone: CAIRO_TIME_ZONE,
+      hour: '2-digit',
+      minute: '2-digit',
+      hourCycle: 'h23'
+    }).formatToParts(date);
+    return {
+      hour: Number(parts.find((part) => part.type === 'hour')?.value),
+      minute: Number(parts.find((part) => part.type === 'minute')?.value)
+    };
+  }
+  const match = value.match(/(\d{1,2}):(\d{2})\s*(AM|PM)?/i);
+  if (!match) return null;
+  let hour = Number(match[1]);
+  const minute = Number(match[2]);
+  const period = String(match[3] || '').toUpperCase();
+  if (minute > 59 || hour > 23 || (period && (hour < 1 || hour > 12))) return null;
+  if (period === 'PM' && hour < 12) hour += 12;
+  if (period === 'AM' && hour === 12) hour = 0;
+  return { hour, minute };
+};
+
+const formatScheduleTime = (matchTime) => {
+  const time = parseScheduleTime(matchTime);
+  if (!time) return 'Time TBD';
+  const period = time.hour >= 12 ? 'PM' : 'AM';
+  const hour = time.hour % 12 || 12;
+  return `${hour}:${String(time.minute).padStart(2, '0')} ${period}`;
+};
+
+const getTomorrowPairings = (tournament, now = new Date()) => {
+  const dateKey = getTomorrowCairoDateKey(now);
+  if (!dateKey) return { dateKey: null, dateLabel: '', matches: [] };
+
+  const boardNumbers = new Map();
+  const matches = getOpenPredictionMatches(tournament?.matches || [])
+    .map((match, index) => {
+      const round = Number(match.round) || 1;
+      const board = (boardNumbers.get(round) || 0) + 1;
+      boardNumbers.set(round, board);
+      return {
+        matchId: String(match._id),
+        round,
+        board,
+        white: String(match.white || '').trim(),
+        black: String(match.black || '').trim(),
+        matchTime: formatScheduleTime(match.matchTime),
+        timeSort: parseScheduleTime(match.matchTime),
+        originalIndex: index,
+        dateKey: parseMatchDateKey(match.matchTime, tournament?.startDate, now)
+      };
+    })
+    .filter((match) => match.dateKey === dateKey)
+    .sort((left, right) => {
+      const leftMinutes = left.timeSort ? left.timeSort.hour * 60 + left.timeSort.minute : Number.MAX_SAFE_INTEGER;
+      const rightMinutes = right.timeSort ? right.timeSort.hour * 60 + right.timeSort.minute : Number.MAX_SAFE_INTEGER;
+      return leftMinutes - rightMinutes ||
+        left.round - right.round ||
+        left.board - right.board ||
+        left.originalIndex - right.originalIndex;
+    })
+    .map(({ timeSort, originalIndex, dateKey: _dateKey, ...match }) => match);
+
+  return { dateKey, dateLabel: formatScheduleDate(dateKey), matches };
+};
+
+const escapeXml = (value) => String(value || '')
+  .replace(/&/g, '&amp;')
+  .replace(/</g, '&lt;')
+  .replace(/>/g, '&gt;')
+  .replace(/"/g, '&quot;')
+  .replace(/'/g, '&apos;');
+
+const fitText = (value, x, y, maxWidth) => {
+  const text = escapeXml(value);
+  const fit = String(value || '').length > 24
+    ? ` textLength="${maxWidth}" lengthAdjust="spacingAndGlyphs"`
+    : '';
+  return `<text x="${x}" y="${y}"${fit}>${text}</text>`;
+};
+
+const buildPairingScheduleSvg = ({ tournamentTitle, dateLabel, matches }) => {
+  const width = 1400;
+  const top = 330;
+  const rowHeight = 88;
+  const height = top + matches.length * rowHeight + 110;
+  const rows = matches.map((match, index) => {
+    const y = top + index * rowHeight;
+    const fill = index % 2 === 0 ? '#191711' : '#211e16';
+    const roundBoard = `Round ${match.round}  |  Board ${match.board}`;
+    return `
+      <rect x="64" y="${y}" width="1272" height="${rowHeight}" rx="8" fill="${fill}" />
+      ${fitText(roundBoard, 92, y + 51, 185)}
+      ${fitText(match.white, 330, y + 51, 340)}
+      ${fitText(match.black, 735, y + 51, 340)}
+      ${fitText(match.matchTime, 1165, y + 51, 145)}
+      <path d="M 88 ${y + rowHeight - 1} H 1312" stroke="#39352b" />
+    `;
+  }).join('');
+
+  return `
+    <svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}">
+      <defs>
+        <linearGradient id="background" x1="0" y1="0" x2="1" y2="1">
+          <stop offset="0" stop-color="#15120c" />
+          <stop offset="1" stop-color="#0d0c09" />
+        </linearGradient>
+        <linearGradient id="accent" x1="0" y1="0" x2="1" y2="0">
+          <stop offset="0" stop-color="#f7ce68" />
+          <stop offset="1" stop-color="#c99522" />
+        </linearGradient>
+      </defs>
+      <rect width="${width}" height="${height}" fill="url(#background)" />
+      <rect x="24" y="24" width="${width - 48}" height="${height - 48}" rx="24" fill="none" stroke="#8f6e20" stroke-width="2" />
+      <text x="76" y="82" fill="#f3c144" font-family="Arial, sans-serif" font-size="18" font-weight="700" letter-spacing="2">ZEWAIL CITY CHESS CLUB</text>
+      <text x="76" y="143" fill="#ffffff" font-family="Arial, sans-serif" font-size="42" font-weight="700">Tomorrow's Match Pairings</text>
+      <text x="76" y="188" fill="#c5bca9" font-family="Arial, sans-serif" font-size="24">${escapeXml(tournamentTitle)}</text>
+      <rect x="76" y="218" width="1248" height="62" rx="12" fill="#242014" stroke="#80621d" />
+      <text x="100" y="258" fill="#f3c144" font-family="Arial, sans-serif" font-size="22" font-weight="700">${escapeXml(dateLabel)}</text>
+      <text x="1298" y="258" fill="#b7af9f" font-family="Arial, sans-serif" font-size="15" text-anchor="end">ALL TIMES CAIRO LOCAL TIME</text>
+      <rect x="64" y="294" width="1272" height="36" rx="7" fill="url(#accent)" opacity="0.18" />
+      <text x="92" y="319" fill="#f3c144" font-family="Arial, sans-serif" font-size="15" font-weight="700">ROUND / BOARD</text>
+      <text x="330" y="319" fill="#f3c144" font-family="Arial, sans-serif" font-size="15" font-weight="700">WHITE</text>
+      <text x="735" y="319" fill="#f3c144" font-family="Arial, sans-serif" font-size="15" font-weight="700">BLACK</text>
+      <text x="1165" y="319" fill="#f3c144" font-family="Arial, sans-serif" font-size="15" font-weight="700">TIME</text>
+      ${rows}
+      <text x="76" y="${height - 64}" fill="#958d7e" font-family="Arial, sans-serif" font-size="15">Pairings and match times are subject to tournament updates.</text>
+      <text x="1324" y="${height - 64}" fill="#f3c144" font-family="Arial, sans-serif" font-size="15" text-anchor="end">zc-chess-club.vercel.app</text>
+    </svg>
+  `;
+};
+
+module.exports = {
+  buildPairingScheduleSvg,
+  formatScheduleDate,
+  getCairoDateKey,
+  getTomorrowCairoDateKey,
+  getTomorrowPairings,
+  parseMatchDateKey
+};
