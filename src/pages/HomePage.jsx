@@ -11,6 +11,7 @@ import {
 import Confetti from "react-confetti";
 import { useWindowSize } from "react-use";
 import { getPlayerAvatarUrl } from "../utils/api";
+import { getLiveTournamentMatches } from "../utils/liveTournamentMatches";
 import { HISTORICAL_TOURNAMENT_COUNT } from "../utils/historicalTournamentCount";
 import "./HomePage.css";
 
@@ -181,6 +182,7 @@ const HomePage = () => {
   const [liveStats, setLiveStats] = useState({ members: null, matches: null, tournaments: null });
   const [featuredLiveEvent, setFeaturedLiveEvent] = useState(null);
   const [liveTournament, setLiveTournament] = useState(null);
+  const [clockNow, setClockNow] = useState(() => new Date());
   const [tournamentsList, setTournamentsList] = useState([]);
   const [puzzleTournamentsList, setPuzzleTournamentsList] = useState([]);
   const [registeredUsers, setRegisteredUsers] = useState([
@@ -245,6 +247,11 @@ const HomePage = () => {
 
 
   const API_BASE = process.env.REACT_APP_API_URL || (process.env.NODE_ENV === "production" ? "" : window.location.origin);
+
+  useEffect(() => {
+    const timerId = window.setInterval(() => setClockNow(new Date()), 30_000);
+    return () => window.clearInterval(timerId);
+  }, []);
 
   useEffect(() => {
     const fetchLiveAndAvatars = async () => {
@@ -638,9 +645,7 @@ const HomePage = () => {
   const historicalChampionships = HISTORICAL_TOURNAMENT_COUNT;
   const championshipCount = Math.max(liveStats.tournaments || 0, historicalChampionships);
 
-  const liveMatch = liveTournament && liveTournament.matches
-    ? (liveTournament.matches.find((m) => m.round === (liveTournament.currentRound || 3) && m.result === "Pending") || liveTournament.matches[0])
-    : { white: "Bosy Ayman", black: "Omar Ezz", round: 3 };
+  const liveSchedule = getLiveTournamentMatches(liveTournament, clockNow);
 
   return (
     <div className="homepage">
@@ -778,41 +783,70 @@ const HomePage = () => {
 
             <div className="live-tourney-center">
               <div className="live-board-preview-card">
-                <span className="live-board-header-tag">BOARD 1 • FEATURED CLASH</span>
-                <div className="live-board-players-row">
-                  <div className="live-player-cell live-player-white">
-                    <div className="live-avatar-frame">
-                      <img
-                        src={getPlayerAvatarUrl(liveMatch?.white || "Bosy Ayman", customAvatars)}
-                        alt={liveMatch?.white || "White"}
-                        className="live-avatar-img"
-                        onError={(e) => { e.target.src = "/Icons/unknown.png"; }}
-                      />
-                      <span className="live-color-indicator white-indicator" title="Playing White">⚪</span>
-                    </div>
-                    <span className="live-player-name">{liveMatch?.white || "Bosy Ayman"}</span>
-                    <span className="live-player-score">White • Round {liveTournament.currentRound || 3}</span>
+                <span className="live-board-header-tag">
+                  {liveSchedule.matches.length
+                    ? liveSchedule.phase === "live"
+                      ? `${liveSchedule.matches.length} MATCH${liveSchedule.matches.length === 1 ? "" : "ES"} IN PROGRESS`
+                      : `${liveSchedule.matches.length} MATCH${liveSchedule.matches.length === 1 ? "" : "ES"} UP NEXT`
+                    : "MATCH SCHEDULE"}
+                </span>
+                {liveSchedule.matches.length ? (
+                  <div className="live-board-match-list">
+                    {liveSchedule.matches.map(({ match, scheduledAt }, index) => {
+                      const scheduledLabel = new Intl.DateTimeFormat(undefined, {
+                        month: "short",
+                        day: "numeric",
+                        hour: "numeric",
+                        minute: "2-digit"
+                      }).format(scheduledAt);
+                      const roundNumber = match.round || liveTournament.currentRound || "—";
+                      return (
+                        <div className="live-board-match-item" key={match._id || `${match.matchCode || index}-${scheduledAt.toISOString()}`}>
+                          <div className="live-board-match-meta">
+                            <span>{match.matchCode || `Board ${index + 1}`}</span>
+                            <time dateTime={scheduledAt.toISOString()}>
+                              {liveSchedule.phase === "live" ? "LIVE" : "UP NEXT"} · {scheduledLabel}
+                            </time>
+                          </div>
+                          <div className="live-board-players-row">
+                            <div className="live-player-cell live-player-white">
+                              <div className="live-avatar-frame">
+                                <img
+                                  src={getPlayerAvatarUrl(match.white, customAvatars)}
+                                  alt={match.white}
+                                  className="live-avatar-img"
+                                  onError={(e) => { e.target.src = "/Icons/unknown.png"; }}
+                                />
+                                <span className="live-color-indicator white-indicator" title="Playing White">⚪</span>
+                              </div>
+                              <span className="live-player-name">{match.white}</span>
+                              <span className="live-player-score">White • Round {roundNumber}</span>
+                            </div>
+                            <div className="live-vs-divider">
+                              <span className="live-swords-icon">⚔️</span>
+                              <span className="live-vs-text">VS</span>
+                            </div>
+                            <div className="live-player-cell live-player-black">
+                              <div className="live-avatar-frame">
+                                <img
+                                  src={getPlayerAvatarUrl(match.black, customAvatars)}
+                                  alt={match.black}
+                                  className="live-avatar-img"
+                                  onError={(e) => { e.target.src = "/Icons/unknown.png"; }}
+                                />
+                                <span className="live-color-indicator black-indicator" title="Playing Black">⚫</span>
+                              </div>
+                              <span className="live-player-name">{match.black}</span>
+                              <span className="live-player-score">Black • Round {roundNumber}</span>
+                            </div>
+                          </div>
+                        </div>
+                      );
+                    })}
                   </div>
-
-                  <div className="live-vs-divider">
-                    <span className="live-swords-icon">⚔️</span>
-                    <span className="live-vs-text">VS</span>
-                  </div>
-
-                  <div className="live-player-cell live-player-black">
-                    <div className="live-avatar-frame">
-                      <img
-                        src={getPlayerAvatarUrl(liveMatch?.black || "Abdelrahman Mohamed", customAvatars)}
-                        alt={liveMatch?.black || "Black"}
-                        className="live-avatar-img"
-                        onError={(e) => { e.target.src = "/Icons/unknown.png"; }}
-                      />
-                      <span className="live-color-indicator black-indicator" title="Playing Black">⚫</span>
-                    </div>
-                    <span className="live-player-name">{liveMatch?.black || "Abdelrahman Mohamed"}</span>
-                    <span className="live-player-score">Black • Round {liveTournament.currentRound || 3}</span>
-                  </div>
-                </div>
+                ) : (
+                  <p className="live-board-empty">No live or upcoming match has a scheduled date and time.</p>
+                )}
               </div>
             </div>
 
