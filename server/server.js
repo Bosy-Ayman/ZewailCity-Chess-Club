@@ -4110,15 +4110,75 @@ app.put('/api/tournaments/:id/matches/:matchId', async (req, res) => {
     const match = tournament.matches.id ? tournament.matches.id(req.params.matchId) : tournament.matches.find(m => String(m._id) === String(req.params.matchId));
     if (!match) return res.status(404).json({ error: "Match not found" });
 
-    if ([match.white, match.black].some(player => String(player || '').trim().toUpperCase() === 'BYE')) {
-      return res.status(400).json({ error: "BYE matches advance automatically and cannot be edited" });
-    }
+    const isByeMatch = [match.white, match.black].some(player => String(player || '').trim().toUpperCase() === 'BYE');
+    if (isByeMatch) {
+      const isSwissTournament = String(tournament.type || '').toLowerCase().includes('swiss');
+      const hasOnlyByeReplacement = match.black === 'BYE' &&
+        black !== undefined &&
+        white === undefined &&
+        result === undefined &&
+        matchTime === undefined &&
+        location === undefined;
 
-    if (result !== undefined) match.result = result;
-    if (white !== undefined) match.white = white;
-    if (black !== undefined) match.black = black;
-    if (matchTime !== undefined) match.matchTime = matchTime;
-    if (location !== undefined) match.location = location;
+      if (!isSwissTournament || !hasOnlyByeReplacement) {
+        return res.status(400).json({ error: "BYE matches can only be replaced with a registered opponent in a Swiss tournament" });
+      }
+
+      const maxRound = (tournament.matches || []).reduce((max, existingMatch) => Math.max(max, Number(existingMatch.round) || 1), 0);
+      if (Number(match.round) !== maxRound || String(tournament.status || '').toLowerCase() === 'completed') {
+        return res.status(400).json({ error: "Only a bye in the current, unfinished round can be replaced" });
+      }
+
+      if (String(match.result || '').replace(/\s/g, '') !== '1-0') {
+        return res.status(400).json({ error: "Only an automatic Swiss bye can be replaced" });
+      }
+
+      const requestedName = String(black || '').trim();
+      const replacement = (tournament.playersList || []).find(player =>
+        String(player.name || '').trim().toLowerCase() === requestedName.toLowerCase()
+      );
+      if (!replacement || !requestedName || requestedName.toUpperCase() === 'BYE') {
+        return res.status(400).json({ error: "Choose a player registered in this tournament" });
+      }
+
+      const replacementName = String(replacement.name).trim();
+      const normalizedReplacement = replacementName.toLowerCase();
+      const normalizedByePlayer = String(match.white || '').trim().toLowerCase();
+      if (normalizedReplacement === normalizedByePlayer) {
+        return res.status(400).json({ error: "A player cannot be paired against themselves" });
+      }
+
+      const otherMatches = (tournament.matches || []).filter(existingMatch =>
+        String(existingMatch._id) !== String(match._id)
+      );
+      const isPlayerInMatch = existingMatch =>
+        [existingMatch.white, existingMatch.black].some(player =>
+          String(player || '').trim().toLowerCase() === normalizedReplacement
+        );
+      if (otherMatches.some(existingMatch => Number(existingMatch.round) === Number(match.round) && isPlayerInMatch(existingMatch))) {
+        return res.status(400).json({ error: "That player already has a pairing in this round" });
+      }
+
+      const hasPlayedBefore = otherMatches.some(existingMatch => {
+        if (Number(existingMatch.round) >= Number(match.round)) return false;
+        const existingWhite = String(existingMatch.white || '').trim().toLowerCase();
+        const existingBlack = String(existingMatch.black || '').trim().toLowerCase();
+        return (existingWhite === normalizedByePlayer && existingBlack === normalizedReplacement) ||
+          (existingBlack === normalizedByePlayer && existingWhite === normalizedReplacement);
+      });
+      if (hasPlayedBefore) {
+        return res.status(400).json({ error: "Those players have already played each other" });
+      }
+
+      match.black = replacementName;
+      match.result = "Pending";
+    } else {
+      if (result !== undefined) match.result = result;
+      if (white !== undefined) match.white = white;
+      if (black !== undefined) match.black = black;
+      if (matchTime !== undefined) match.matchTime = matchTime;
+      if (location !== undefined) match.location = location;
+    }
 
     // Automatically advance the winner to the next round in the knockout bracket tree
     const isDoubleElim = tournament.type === "Double Elimination";

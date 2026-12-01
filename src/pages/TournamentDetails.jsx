@@ -594,8 +594,17 @@ const formatSwissResult = (result) => {
       try { data = JSON.parse(text); } catch (e) { throw new Error("Invalid response from server"); }
       if (!res.ok) throw new Error(data.error || "Failed to update match");
       fetchTournamentDetails();
+      return true;
     } catch (err) {
       notify("Error updating match: " + err.message, "error");
+      return false;
+    }
+  };
+
+  const handleReplaceByeOpponent = async (match, opponentName) => {
+    const updated = await handleUpdateMatch(match._id, { black: opponentName });
+    if (updated) {
+      notify(`BYE for "${match.white}" replaced with ${opponentName}. The match is now pending.`, "success");
     }
   };
 
@@ -1953,6 +1962,45 @@ const formatSwissResult = (result) => {
   const maxCurrentRound = sortedRounds.length > 0 ? Math.max(...sortedRounds) : 0;
   const nextRoundNum = maxCurrentRound + 1;
   const activeRoundMatches = matchesByRound[activePairingRound] || [];
+  const getByeReplacementCandidates = (byeMatch) => {
+    if (
+      !isStaff ||
+      !isSwissFormat ||
+      !byeMatch?._id ||
+      Number(byeMatch.round) !== maxCurrentRound ||
+      String(tournament?.status || "").toLowerCase() === "completed"
+    ) return [];
+
+    const byePlayerName = String(byeMatch.white || "").trim().toLowerCase();
+    const alreadyPaired = new Set(
+      activeRoundMatches
+        .filter((match) => match !== byeMatch)
+        .flatMap((match) => [match.white, match.black])
+        .map((name) => String(name || "").trim().toLowerCase())
+    );
+    const earlierOpponentNames = new Set(
+      (tournament?.matches || [])
+        .filter((match) => Number(match.round) < Number(byeMatch.round))
+        .flatMap((match) => {
+          const whiteName = String(match.white || "").trim().toLowerCase();
+          const blackName = String(match.black || "").trim().toLowerCase();
+          if (whiteName === byePlayerName) return [blackName];
+          if (blackName === byePlayerName) return [whiteName];
+          return [];
+        })
+    );
+
+    return (tournament?.playersList || []).filter((player) => {
+      const name = String(player.name || "").trim();
+      const normalizedName = name.toLowerCase();
+      return name &&
+        normalizedName !== byePlayerName &&
+        normalizedName !== "bye" &&
+        normalizedName !== "tbd" &&
+        !alreadyPaired.has(normalizedName) &&
+        !earlierOpponentNames.has(normalizedName);
+    });
+  };
 
   useEffect(() => {
     if (sortedRounds.length > 0 && !sortedRounds.includes(activePairingRound)) {
@@ -3136,6 +3184,7 @@ const formatSwissResult = (result) => {
                             <tbody>
                               {activeRoundMatches.map((m, idx) => {
                                 const isByeRow = m.black === "BYE";
+                                const byeReplacementCandidates = isByeRow ? getByeReplacementCandidates(m) : [];
                                 return (
                                   <tr key={m._id || idx} style={{ background: isByeRow ? "rgba(243,193,68,0.05)" : "transparent", opacity: isByeRow ? 0.8 : 1 }}>
                                     <td style={{ color: "#888" }}>Board {idx + 1}</td>
@@ -3156,9 +3205,26 @@ const formatSwissResult = (result) => {
                                     </td>
                                     <td>
                                       {isByeRow ? (
-                                        <span style={{ color: "#f3c144", fontWeight: "bold", fontSize: "0.9rem", background: "rgba(243,193,68,0.12)", padding: "2px 8px", borderRadius: "4px" }}>
-                                          BYE (+1 pt)
-                                        </span>
+                                        <div style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: "8px" }}>
+                                          <span style={{ color: "#f3c144", fontWeight: "bold", fontSize: "0.9rem", background: "rgba(243,193,68,0.12)", padding: "2px 8px", borderRadius: "4px" }}>
+                                            BYE (+1 pt)
+                                          </span>
+                                          {byeReplacementCandidates.length > 0 && (
+                                            <select
+                                              value=""
+                                              aria-label={`Replace BYE for ${m.white} with a registered opponent`}
+                                              onChange={(e) => {
+                                                if (e.target.value) handleReplaceByeOpponent(m, e.target.value);
+                                              }}
+                                              style={{ maxWidth: "220px", background: "#15120c", color: "#f3c144", border: "1px solid #f3c144", padding: "5px 8px", borderRadius: "6px", fontSize: "0.78rem", cursor: "pointer" }}
+                                            >
+                                              <option value="">Play against a new member…</option>
+                                              {byeReplacementCandidates.map((player) => (
+                                                <option key={player.name} value={player.name}>{player.name}</option>
+                                              ))}
+                                            </select>
+                                          )}
+                                        </div>
                                       ) : isStaff && m._id ? (
                                         <select
                                           value={normalizeSwissResult(m.result)}
@@ -3201,6 +3267,7 @@ const formatSwissResult = (result) => {
                         <div className="tournaments-mobile-cards">
                           {activeRoundMatches.map((m, idx) => {
                             const isByeRow = m.black === "BYE";
+                            const byeReplacementCandidates = isByeRow ? getByeReplacementCandidates(m) : [];
                             return (
                               <div key={m._id || idx} className="mobile-tournament-card" style={{ padding: "14px" }}>
                                 <div className="mobile-card-header">
@@ -3251,6 +3318,22 @@ const formatSwissResult = (result) => {
                                     </span>
                                   </div>
                                 </div>
+
+                                {byeReplacementCandidates.length > 0 && (
+                                  <select
+                                    value=""
+                                    aria-label={`Replace BYE for ${m.white} with a registered opponent`}
+                                    onChange={(e) => {
+                                      if (e.target.value) handleReplaceByeOpponent(m, e.target.value);
+                                    }}
+                                    style={{ width: "100%", marginTop: "10px", background: "#15120c", color: "#f3c144", border: "1px solid #f3c144", padding: "8px 12px", borderRadius: "8px", fontWeight: "800", fontSize: "0.85rem", cursor: "pointer" }}
+                                  >
+                                    <option value="">Play against a new member…</option>
+                                    {byeReplacementCandidates.map((player) => (
+                                      <option key={player.name} value={player.name}>{player.name}</option>
+                                    ))}
+                                  </select>
+                                )}
 
                                 {isStaff && !isByeRow && m._id && (
                                   <select
