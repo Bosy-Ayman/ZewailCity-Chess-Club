@@ -262,6 +262,8 @@ const isPredictionMatch = (match) => {
       return;
     }
 
+    const currentVote = String(tournamentPredictions[matchId]?.myVote || "").trim().toLowerCase();
+    const removingVote = currentVote === String(winnerName || "").trim().toLowerCase();
     setPredictionSavingMatchId(matchId);
     setPredictionError("");
     let controller = null;
@@ -272,12 +274,12 @@ const isPredictionMatch = (match) => {
         timeoutId = window.setTimeout(() => controller.abort(), 15000);
       }
       const response = await fetch(`${API_BASE}/api/tournaments/${tournamentId}/predictions`, {
-        method: "POST",
+        method: removingVote ? "DELETE" : "POST",
         headers: {
           "Content-Type": "application/json",
           Authorization: `Bearer ${token}`
         },
-        body: JSON.stringify({ matchId, winnerName }),
+        body: JSON.stringify(removingVote ? { matchId } : { matchId, winnerName }),
         ...(controller ? { signal: controller.signal } : {})
       });
       const data = await response.json();
@@ -287,8 +289,25 @@ const isPredictionMatch = (match) => {
       const white = prediction.white || match?.white;
       const black = prediction.black || match?.black;
       if (!white || !black) {
-        throw new Error("The saved prediction could not be matched to this pairing. Refresh the page and try again.");
+        const action = removingVote ? "removed" : "saved";
+        throw new Error(`The ${action} prediction could not be matched to this pairing. Refresh the page and try again.`);
       }
+      if (removingVote) {
+        setTournamentPredictions((current) => ({
+          ...current,
+          [matchId]: {
+            ...(current[matchId] || {}),
+            ...prediction,
+            matchId,
+            white,
+            black,
+            myVote: null
+          }
+        }));
+        notify("Your prediction has been removed.", "success");
+        return;
+      }
+
       setTournamentPredictions((current) => {
         const previous = current[matchId] || {};
         let whiteVotes = Number(previous.whiteVotes) || 0;
@@ -324,7 +343,7 @@ const isPredictionMatch = (match) => {
           }
         };
       });
-      notify("Your prediction has been saved.", "success");
+      notify("Your prediction has been saved. Tap the selected player again to remove it.", "success");
     } catch (requestError) {
       const errorMessage = requestError?.name === "AbortError"
         ? "Saving timed out. Refresh the vote totals before trying again; your vote may still have been recorded."
@@ -3181,6 +3200,8 @@ const isPredictionMatch = (match) => {
                             const myVote = String(summary.myVote || "").trim().toLowerCase();
                             const hasVoteToken = Boolean(localStorage.getItem("adminToken"));
                             const isSaving = predictionSavingMatchId === String(match._id);
+                            const whiteVoteSelected = myVote === String(match.white).trim().toLowerCase();
+                            const blackVoteSelected = myVote === String(match.black).trim().toLowerCase();
                             return (
                               <React.Fragment key={match._id}>
                                 <tr>
@@ -3189,9 +3210,10 @@ const isPredictionMatch = (match) => {
                                     <div className="prediction-choice-pair">
                                       <button
                                         type="button"
-                                        className={`prediction-choice white-choice${myVote === String(match.white).toLowerCase() ? " selected" : ""}`}
-                                        aria-pressed={myVote === String(match.white).toLowerCase()}
-                                        aria-label={`Predict ${match.white} to win`}
+                                        className={`prediction-choice white-choice${whiteVoteSelected ? " selected" : ""}`}
+                                        aria-pressed={whiteVoteSelected}
+                                        aria-label={whiteVoteSelected ? `Remove your prediction for ${match.white}` : `Predict ${match.white} to win`}
+                                        title={whiteVoteSelected ? "Click again to remove your prediction" : undefined}
                                         disabled={!hasVoteToken || isSaving || !predictionsLoaded || summary.isOpen === false}
                                         onClick={() => handleCastMatchPrediction(String(match._id), match.white)}
                                       >
@@ -3211,9 +3233,10 @@ const isPredictionMatch = (match) => {
                                       </button>
                                       <button
                                         type="button"
-                                        className={`prediction-choice black-choice${myVote === String(match.black).toLowerCase() ? " selected" : ""}`}
-                                        aria-pressed={myVote === String(match.black).toLowerCase()}
-                                        aria-label={`Predict ${match.black} to win`}
+                                        className={`prediction-choice black-choice${blackVoteSelected ? " selected" : ""}`}
+                                        aria-pressed={blackVoteSelected}
+                                        aria-label={blackVoteSelected ? `Remove your prediction for ${match.black}` : `Predict ${match.black} to win`}
+                                        title={blackVoteSelected ? "Click again to remove your prediction" : undefined}
                                         disabled={!hasVoteToken || isSaving || !predictionsLoaded || summary.isOpen === false}
                                         onClick={() => handleCastMatchPrediction(String(match._id), match.black)}
                                       >
