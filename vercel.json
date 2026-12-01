@@ -14,7 +14,7 @@
   "crons": [
     {
       "path": "/api/cron/puzzle-notifications",
-      "schedule": "0 0 * * *"
+      "schedule": "0 20 * * *"
     }
   ]
 }

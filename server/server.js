@@ -13,6 +13,9 @@ const {
 const {
   buildPredictionSummaries,
   getOpenPredictionMatches,
+  getPredictionMatches,
+  isPredictionAnnouncementDue,
+  isPredictionBeforeCutoff,
   isPredictionRoundReady
 } = require('./tournamentPredictions');
 
@@ -1102,7 +1105,11 @@ const formatKnockoutSeriesDetails = (whiteName, blackName) => `\n\n⚔️ KNOCKO
 • Armageddon: players secretly bid a time for Black; the lower bidder gets Black and plays with that clock. Black has draw odds, so White must win.
 • 📺 Armageddon guide: https://www.youtube.com/watch?v=JAYrNhOG-OM`;
 
-async function sendPredictionPairingEmails(tournament, round) {
+async function sendPredictionPairingEmails(
+  tournament,
+  round,
+  maxLeadTimeMs = 24 * 60 * 60 * 1000
+) {
   const roundNumber = Number(round);
   if (
     !tournament ||
@@ -1114,39 +1121,30 @@ async function sendPredictionPairingEmails(tournament, round) {
   const roundMatches = (tournament.matches || []).filter(match => Number(match.round) === roundNumber);
   if (!isPredictionRoundReady(roundMatches)) return false;
 
-  const predictionMatches = getOpenPredictionMatches(roundMatches);
+  const predictionMatches = getOpenPredictionMatches(roundMatches)
+    .filter(match => isTournamentMatchPredictionOpen(tournament, match));
   if (predictionMatches.length === 0) return false;
-  const noticeKey = `${roundNumber}:${roundMatches.map(match =>
+  const scheduledStartTimes = predictionMatches
+    .map(match => parseMatchDateTime(match.matchTime, tournament.startDate))
+    .filter(Boolean)
+    .sort((left, right) => left.getTime() - right.getTime());
+  if (!isPredictionAnnouncementDue(scheduledStartTimes[0] || null, new Date(), maxLeadTimeMs)) {
+    return false;
+  }
+
+  const noticeKey = `all-users-v1:${roundNumber}:${roundMatches.map(match =>
     `${String(match._id)}:${String(match.white || '').trim().toLowerCase()}:${String(match.black || '').trim().toLowerCase()}`
   ).sort().join('|')}`;
 
   const recipients = new Map();
-  (tournament.registrations || []).forEach(registration => {
-    const email = String(registration.email || '').trim().toLowerCase();
-    if (isValidEmail(email) && String(registration.status || '').toLowerCase() !== 'rejected') {
-      recipients.set(email, registration.name || email.split('@')[0]);
-    }
-  });
-
-  const playerNames = new Set();
-  (tournament.playersList || []).forEach(player => {
-    if (player.name) playerNames.add(String(player.name).trim());
-    if (player.email) {
-      const email = String(player.email).trim().toLowerCase();
-      if (isValidEmail(email)) recipients.set(email, player.name || email.split('@')[0]);
-    }
-  });
-  predictionMatches.forEach(match => {
-    playerNames.add(match.white);
-    playerNames.add(match.black);
-  });
-
-  const users = playerNames.size
-    ? await User.find({ name: { $in: Array.from(playerNames) } }).select('name email')
-    : [];
+  const users = await User.find({ email: { $exists: true, $ne: '' } })
+    .select('name email')
+    .lean();
   users.forEach(user => {
     const email = String(user.email || '').trim().toLowerCase();
-    if (isValidEmail(email)) recipients.set(email, user.name || email.split('@')[0]);
+    if (isValidEmail(email)) {
+      recipients.set(email, user.name || email.split('@')[0]);
+    }
   });
   if (recipients.size === 0) return false;
 
@@ -1161,23 +1159,29 @@ async function sendPredictionPairingEmails(tournament, round) {
     `Board ${index + 1}: ${match.white} vs ${match.black}`
   ).join('\n');
   const actionUrl = `/tournamentdetails?id=${tournament._id}#tournament-predictions`;
-  const message = `Round ${roundNumber} pairings are ready for ${tournament.title}.\n\n${pairingList}\n\nSign in to choose who you think will win each matchup. Prediction percentages update live on the tournament page.`;
-  const emailResults = await Promise.allSettled(Array.from(recipients, ([email, name]) => {
-    const html = generateClubEmailHtml({
-      title: `♟️ Round ${roundNumber} Predictions Are Open`,
-      recipientName: name,
-      message,
-      actionLabel: 'Make Your Predictions →',
-      actionUrl,
-      senderName: 'ZC Chess Club'
-    });
-    return sendEmail({
-      to: email,
-      subject: `[ZC Chess Club] Predictions are open for Round ${roundNumber}`,
-      html,
-      text: message
-    });
-  }));
+  const message = `Round ${roundNumber} predictions are open for ${tournament.title}.\n\n${pairingList}\n\nSign in with any ZC Chess Club account to choose who you think will win each matchup. Predictions close 15 minutes before each scheduled match. Percentages update live on the tournament page.`;
+  const recipientsList = Array.from(recipients, ([email, name]) => ({ email, name }));
+  const emailResults = [];
+  for (let index = 0; index < recipientsList.length; index += 20) {
+    const batch = recipientsList.slice(index, index + 20);
+    const batchResults = await Promise.allSettled(batch.map(({ email, name }) => {
+      const html = generateClubEmailHtml({
+        title: `♟️ Round ${roundNumber} Predictions Are Open`,
+        recipientName: name,
+        message,
+        actionLabel: 'Make Your Predictions →',
+        actionUrl,
+        senderName: 'ZC Chess Club'
+      });
+      return sendEmail({
+        to: email,
+        subject: `[ZC Chess Club] Predictions are open for Round ${roundNumber}`,
+        html,
+        text: message
+      });
+    }));
+    emailResults.push(...batchResults);
+  }
   const failedEmails = emailResults.filter(result =>
     result.status === 'rejected' || (result.status === 'fulfilled' && !result.value?.success && !result.value?.simulated)
   ).length;
@@ -1395,8 +1399,6 @@ function parseMatchDateTime(matchTimeStr, fallbackDateStr = null) {
   const str = matchTimeStr.trim();
   if (!str || str === 'TBD' || str === 'Pending') return null;
 
-  const currentYear = new Date().getFullYear();
-
   // Pattern 1: ISO or standard YYYY-MM-DD HH:MM
   if (/^\d{4}-\d{2}-\d{2}/.test(str)) {
     const d = new Date(str.replace(' ', 'T'));
@@ -1410,6 +1412,13 @@ function parseMatchDateTime(matchTimeStr, fallbackDateStr = null) {
     const monthIdx = monthNames.indexOf(m[1].toLowerCase().slice(0, 3));
     if (monthIdx >= 0) {
       const day = parseInt(m[2], 10);
+      const fallbackDate = String(fallbackDateStr || '').match(/^(\d{4})-(\d{2})-(\d{2})$/);
+      let year = fallbackDate ? parseInt(fallbackDate[1], 10) : new Date().getFullYear();
+      if (fallbackDate) {
+        const fallbackMonth = parseInt(fallbackDate[2], 10) - 1;
+        const fallbackDay = parseInt(fallbackDate[3], 10);
+        if (monthIdx < fallbackMonth || (monthIdx === fallbackMonth && day < fallbackDay)) year += 1;
+      }
       let hour = 12;
       let minute = 0;
       if (m[3] && m[4]) {
@@ -1419,7 +1428,7 @@ function parseMatchDateTime(matchTimeStr, fallbackDateStr = null) {
         if (ampm === 'PM' && hour < 12) hour += 12;
         if (ampm === 'AM' && hour === 12) hour = 0;
       }
-      return new Date(currentYear, monthIdx, day, hour, minute, 0);
+      return new Date(year, monthIdx, day, hour, minute, 0);
     }
   }
 
@@ -1443,6 +1452,36 @@ function parseMatchDateTime(matchTimeStr, fallbackDateStr = null) {
   const directDate = new Date(str);
   if (!isNaN(directDate.getTime())) return directDate;
   return null;
+}
+
+const isTournamentMatchPredictionOpen = (tournament, match, now = new Date()) =>
+  getOpenPredictionMatches([match]).length > 0 &&
+  isPredictionBeforeCutoff(parseMatchDateTime(match?.matchTime, tournament?.startDate), now);
+
+const getTournamentPredictionMatches = (tournament, matches = tournament?.matches, now = new Date()) =>
+  getPredictionMatches(matches).map(match => ({
+    ...match,
+    isOpen: isTournamentMatchPredictionOpen(tournament, match, now)
+  }));
+
+async function checkAndDispatchPredictionAnnouncements(maxLeadTimeMs = 24 * 60 * 60 * 1000) {
+  const tournaments = await Tournament.find({ predictionsEnabled: true });
+
+  for (const tournament of tournaments) {
+    const rounds = Array.from(new Set(
+      (tournament.matches || [])
+        .map(match => Number(match.round))
+        .filter(Number.isInteger)
+    ));
+
+    for (const round of rounds) {
+      try {
+        await sendPredictionPairingEmails(tournament, round, maxLeadTimeMs);
+      } catch (error) {
+        console.warn(`[Tournament Predictions] Could not dispatch Round ${round} email for "${tournament.title}":`, error.message);
+      }
+    }
+  }
 }
 
 // Helper: Dispatch 15-Minute Countdown Reminder Email and In-App notification
@@ -1582,6 +1621,8 @@ async function checkAndDispatch15MinuteReminders() {
       }
     }
 
+    await checkAndDispatchPredictionAnnouncements();
+
     // Also auto-broadcast closed puzzle tournaments
     await checkAndAutoBroadcastPuzzleTournaments();
   } catch (err) {
@@ -1607,9 +1648,10 @@ app.get('/api/cron/puzzle-notifications', async (req, res) => {
   try {
     await captureWeeklyRatingSnapshots();
     await checkAndAutoBroadcastPuzzleTournaments(true);
+    await checkAndDispatchPredictionAnnouncements(30 * 60 * 60 * 1000);
     res.json({ success: true, checkedAt: new Date().toISOString() });
   } catch (error) {
-    res.status(500).json({ error: 'Failed to dispatch puzzle notifications', details: error.message });
+    res.status(500).json({ error: 'Failed to run scheduled notifications', details: error.message });
   }
 });
 
@@ -3984,7 +4026,7 @@ app.get('/api/tournaments/:id/predictions', async (req, res) => {
       enabled: true,
       matches: await getTournamentPredictionSummaries(
         tournament._id,
-        getOpenPredictionMatches(tournament.matches),
+        getTournamentPredictionMatches(tournament),
         auth?.email
       )
     });
@@ -4008,6 +4050,9 @@ app.post('/api/tournaments/:id/predictions', async (req, res) => {
     if (!match || getOpenPredictionMatches([match]).length === 0) {
       return res.status(409).json({ error: 'Predictions are only open for unresolved matchups with confirmed players.' });
     }
+    if (!isTournamentMatchPredictionOpen(tournament, match)) {
+      return res.status(409).json({ error: 'Predictions close 15 minutes before the scheduled match.' });
+    }
 
     const requestedWinner = String(req.body.winnerName || '').trim().toLowerCase();
     const winnerName = [match.white, match.black].find(player =>
@@ -4021,7 +4066,11 @@ app.post('/api/tournaments/:id/predictions', async (req, res) => {
       { upsert: true, new: true, runValidators: true, setDefaultsOnInsert: true }
     );
 
-    const [prediction] = await getTournamentPredictionSummaries(tournament._id, [match], voterEmail);
+    const [prediction] = buildPredictionSummaries(
+      getTournamentPredictionMatches(tournament, [match]),
+      [{ matchId, voterEmail, winnerName, count: 0 }],
+      voterEmail
+    );
     res.json({ ok: true, prediction });
   } catch (error) {
     if (error.code === 11000) {

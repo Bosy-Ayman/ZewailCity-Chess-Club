@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useRef } from "react";
 import { PDFDocument } from "pdf-lib";
 import { useNavigate } from "react-router-dom";
-import { X, Search, Users, UserPlus, Check } from "lucide-react";
+import { X, Search, Users, UserPlus, Check, Download } from "lucide-react";
 import Header from "../components/Header";
 import Footer from "../components/Footer";
 import ChallongeBracket, { extractDateForPicker, extractTimeForPicker, formatPickerToSchedule } from "../components/ChallongeBracket";
@@ -11,6 +11,10 @@ import { findCommonFreeSlots, findNearOverlapSlots, UNIVERSAL_CAMPUS_SLOTS } fro
 import { createKnockoutAvailabilityWalkthroughUrl } from "../utils/availabilityGuidance";
 import { isKnockoutTournament } from "../utils/tournamentRegistration";
 import { generateWinnerCertificate } from "../utils/certificateGenerator";
+import {
+  getCrowdPredictionComparison,
+  summarizeCrowdPredictionResults
+} from "../utils/tournamentPredictionResults";
 import './TournamentDetails.css';
 
 export default function TournamentDetails() {
@@ -52,6 +56,7 @@ export default function TournamentDetails() {
   const [predictionError, setPredictionError] = useState("");
   const [predictionSavingMatchId, setPredictionSavingMatchId] = useState("");
   const [predictionSettingsSaving, setPredictionSettingsSaving] = useState(false);
+  const [predictionExporting, setPredictionExporting] = useState(false);
 
   // Interactive Player Preview Modal State
   const [selectedPlayerModal, setSelectedPlayerModal] = useState(null);
@@ -159,19 +164,14 @@ const formatSwissResult = (result) => {
   return norm === "1/2-1/2" ? "½ - ½" : norm === "0-0" ? "0 - 0 (Double forfeit)" : norm;
 };
 
-const isOpenPredictionMatch = (match) => {
+const isPredictionMatch = (match) => {
   const isRealPlayer = (name) => {
     const normalizedName = String(name || "").trim();
     return normalizedName &&
       !["bye", "tbd"].includes(normalizedName.toLowerCase()) &&
       !/^winner of\b/i.test(normalizedName);
   };
-  return Boolean(
-    match?._id &&
-    isRealPlayer(match.white) &&
-    isRealPlayer(match.black) &&
-    (!match.result || String(match.result).trim().toLowerCase() === "pending")
-  );
+  return Boolean(match?._id && isRealPlayer(match.white) && isRealPlayer(match.black));
 };
 
   const fetchTournamentDetails = async () => {
@@ -249,6 +249,8 @@ const isOpenPredictionMatch = (match) => {
 
     setPredictionSavingMatchId(matchId);
     setPredictionError("");
+    const controller = new AbortController();
+    const timeoutId = window.setTimeout(() => controller.abort(), 15000);
     try {
       const response = await fetch(`${API_BASE}/api/tournaments/${tournamentId}/predictions`, {
         method: "POST",
@@ -256,18 +258,51 @@ const isOpenPredictionMatch = (match) => {
           "Content-Type": "application/json",
           Authorization: `Bearer ${token}`
         },
-        body: JSON.stringify({ matchId, winnerName })
+        body: JSON.stringify({ matchId, winnerName }),
+        signal: controller.signal
       });
       const data = await response.json();
       if (!response.ok) throw new Error(data.error || "Could not save your prediction.");
-      setTournamentPredictions((current) => ({
-        ...current,
-        [data.prediction.matchId]: data.prediction
-      }));
+      setTournamentPredictions((current) => {
+        const previous = current[data.prediction.matchId] || {};
+        let whiteVotes = Number(previous.whiteVotes) || 0;
+        let blackVotes = Number(previous.blackVotes) || 0;
+        const previousVote = String(previous.myVote || "").trim().toLowerCase();
+        const selectedVote = String(data.prediction.myVote || winnerName).trim().toLowerCase();
+        const whiteName = String(data.prediction.white || "").trim().toLowerCase();
+        const blackName = String(data.prediction.black || "").trim().toLowerCase();
+
+        if (previousVote !== selectedVote) {
+          if (previousVote === whiteName) whiteVotes = Math.max(0, whiteVotes - 1);
+          if (previousVote === blackName) blackVotes = Math.max(0, blackVotes - 1);
+          if (selectedVote === whiteName) whiteVotes += 1;
+          if (selectedVote === blackName) blackVotes += 1;
+        }
+
+        const totalVotes = whiteVotes + blackVotes;
+        const whitePercent = totalVotes ? Math.round((whiteVotes / totalVotes) * 100) : 0;
+        return {
+          ...current,
+          [data.prediction.matchId]: {
+            ...previous,
+            ...data.prediction,
+            whiteVotes,
+            blackVotes,
+            totalVotes,
+            whitePercent,
+            blackPercent: totalVotes ? 100 - whitePercent : 0
+          }
+        };
+      });
       notify("Your prediction has been saved.", "success");
     } catch (requestError) {
-      setPredictionError(requestError.message);
+      const errorMessage = requestError.name === "AbortError"
+        ? "Saving timed out. Refresh the vote totals before trying again; your vote may still have been recorded."
+        : requestError.message;
+      setPredictionError(errorMessage);
+      notify(errorMessage, "error");
     } finally {
+      window.clearTimeout(timeoutId);
       setPredictionSavingMatchId("");
     }
   };
@@ -1131,6 +1166,149 @@ const isOpenPredictionMatch = (match) => {
     document.body.appendChild(link);
     link.click();
     document.body.removeChild(link);
+  };
+
+  const handleExportPredictionResultsPNG = async () => {
+    if (!tournament || predictionResultRows.length === 0) return;
+    setPredictionExporting(true);
+    try {
+      const width = 1400;
+      const rowHeight = 68;
+      const roundHeaderHeight = 42;
+      const roundCount = new Set(predictionResultRows.map((row) => row.round)).size;
+      const height = 330 + predictionResultRows.length * rowHeight + roundCount * roundHeaderHeight + 70;
+      const canvas = document.createElement("canvas");
+      canvas.width = width;
+      canvas.height = height;
+      const ctx = canvas.getContext("2d");
+      if (!ctx) throw new Error("Could not prepare the prediction results image.");
+
+      ctx.fillStyle = "#100e0a";
+      ctx.fillRect(0, 0, width, height);
+      const glow = ctx.createRadialGradient(width / 2, 0, 10, width / 2, 0, 650);
+      glow.addColorStop(0, "rgba(243, 193, 68, 0.18)");
+      glow.addColorStop(1, "rgba(0, 0, 0, 0)");
+      ctx.fillStyle = glow;
+      ctx.fillRect(0, 0, width, 310);
+      ctx.strokeStyle = "rgba(243, 193, 68, 0.55)";
+      ctx.lineWidth = 2;
+      ctx.strokeRect(22, 22, width - 44, height - 44);
+
+      ctx.textAlign = "left";
+      ctx.fillStyle = "#f3c144";
+      ctx.font = "700 17px Arial, sans-serif";
+      ctx.fillText("ZEWAIL CITY CHESS CLUB", 62, 70);
+      ctx.fillStyle = "#ffffff";
+      ctx.font = "700 34px Arial, sans-serif";
+      ctx.fillText("Prediction Results", 62, 125);
+      ctx.fillStyle = "#b7af9f";
+      ctx.font = "18px Arial, sans-serif";
+      ctx.fillText(String(tournament.title || "Tournament").slice(0, 90), 62, 160);
+
+      const statY = 192;
+      ctx.fillStyle = "rgba(243, 193, 68, 0.1)";
+      ctx.beginPath();
+      ctx.roundRect(62, statY, 410, 76, 12);
+      ctx.fill();
+      ctx.strokeStyle = "rgba(243, 193, 68, 0.35)";
+      ctx.stroke();
+      ctx.fillStyle = "#f3c144";
+      ctx.font = "700 24px Arial, sans-serif";
+      ctx.fillText(
+        predictionResultStats.accuracy === null ? "—" : `${predictionResultStats.accuracy}%`,
+        84,
+        statY + 34
+      );
+      ctx.fillStyle = "#d5cebf";
+      ctx.font = "15px Arial, sans-serif";
+      ctx.fillText(
+        `${predictionResultStats.correct} correct of ${predictionResultStats.scored} decisive crowd picks`,
+        84,
+        statY + 59
+      );
+
+      const tableX = 62;
+      const tableWidth = width - 124;
+      let y = 300;
+      ctx.fillStyle = "rgba(243, 193, 68, 0.12)";
+      ctx.fillRect(tableX, y, tableWidth, 46);
+      ctx.fillStyle = "#d5cebf";
+      ctx.font = "700 14px Arial, sans-serif";
+      ctx.fillText("MATCHUP", 82, y + 29);
+      ctx.fillText("CROWD PICK", 535, y + 29);
+      ctx.fillText("OFFICIAL RESULT", 835, y + 29);
+      ctx.fillText("COMPARISON", 1110, y + 29);
+      y += 46;
+
+      let currentRound = null;
+      predictionResultRows.forEach((row, index) => {
+        if (row.round !== currentRound) {
+          currentRound = row.round;
+          ctx.fillStyle = "rgba(243, 193, 68, 0.08)";
+          ctx.fillRect(tableX, y, tableWidth, roundHeaderHeight);
+          ctx.fillStyle = "#f3c144";
+          ctx.font = "700 15px Arial, sans-serif";
+          ctx.fillText(`ROUND ${row.round}`, 82, y + 27);
+          y += roundHeaderHeight;
+        }
+
+        const rowColors = {
+          correct: "rgba(104, 211, 145, 0.08)",
+          incorrect: "rgba(252, 129, 129, 0.07)",
+          draw: "rgba(243, 193, 68, 0.06)"
+        };
+        ctx.fillStyle = rowColors[row.comparisonType] || (index % 2 ? "rgba(255,255,255,0.025)" : "rgba(255,255,255,0.045)");
+        ctx.fillRect(tableX, y, tableWidth, rowHeight);
+        ctx.fillStyle = "#f3f0e8";
+        ctx.font = "700 15px Arial, sans-serif";
+        ctx.fillText(String(row.matchCode).slice(0, 24), 82, y + 27);
+        ctx.fillStyle = "#b7af9f";
+        ctx.font = "14px Arial, sans-serif";
+        ctx.fillText(`${row.white} vs ${row.black}`.slice(0, 60), 82, y + 49, 420);
+        ctx.fillStyle = "#f3f0e8";
+        ctx.font = "15px Arial, sans-serif";
+        ctx.fillText(String(row.crowdPick).slice(0, 36), 535, y + 39, 270);
+        ctx.fillText(String(row.actualResult).slice(0, 36), 835, y + 39, 245);
+        const statusColors = {
+          correct: "#68d391",
+          incorrect: "#fc8181",
+          draw: "#f3c144",
+          pending: "#b7af9f"
+        };
+        ctx.fillStyle = statusColors[row.comparisonType] || "#b7af9f";
+        ctx.font = "700 14px Arial, sans-serif";
+        ctx.fillText(String(row.comparisonLabel).toUpperCase(), 1110, y + 39, 220);
+        ctx.strokeStyle = "rgba(255,255,255,0.08)";
+        ctx.beginPath();
+        ctx.moveTo(tableX, y + rowHeight);
+        ctx.lineTo(tableX + tableWidth, y + rowHeight);
+        ctx.stroke();
+        y += rowHeight;
+      });
+
+      ctx.fillStyle = "#8e8677";
+      ctx.font = "13px Arial, sans-serif";
+      ctx.fillText("Crowd accuracy counts only decisive results with a clear majority pick.", 62, height - 50);
+      const blob = await new Promise((resolve) => canvas.toBlob(resolve, "image/png"));
+      if (!blob) throw new Error("Could not generate the PNG file.");
+
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement("a");
+      const cleanTitle = String(tournament.title || "Tournament")
+        .replace(/[^\w\s-]/g, "")
+        .trim()
+        .replace(/\s+/g, "_") || "Tournament";
+      link.href = url;
+      link.download = `${cleanTitle}_Prediction_Results.png`;
+      document.body.appendChild(link);
+      link.click();
+      document.body.removeChild(link);
+      window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+    } catch (exportError) {
+      notify(`Could not export prediction results: ${exportError.message}`, "error");
+    } finally {
+      setPredictionExporting(false);
+    }
   };
 
 
@@ -2119,13 +2297,26 @@ const isOpenPredictionMatch = (match) => {
   const nextRoundNum = maxCurrentRound + 1;
   const activeRoundMatches = matchesByRound[activePairingRound] || [];
   const predictionMatchesByRound = {};
-  (tournament?.matches || []).filter(isOpenPredictionMatch).forEach((match) => {
+  (tournament?.matches || []).filter(isPredictionMatch).forEach((match) => {
     const round = Number(match.round) || 1;
     if (!predictionMatchesByRound[round]) predictionMatchesByRound[round] = [];
     predictionMatchesByRound[round].push(match);
   });
   const predictionRoundGroups = Object.entries(predictionMatchesByRound)
     .sort(([roundA], [roundB]) => Number(roundA) - Number(roundB));
+  const predictionResultRows = predictionRoundGroups.flatMap(([round, matches]) =>
+    matches.map((match, index) => {
+      const summary = tournamentPredictions[String(match._id)] || {};
+      return {
+        ...match,
+        round: Number(round),
+        matchCode: match.matchCode || `Match ${index + 1}`,
+        totalVotes: Number(summary.totalVotes) || 0,
+        ...getCrowdPredictionComparison(match, summary)
+      };
+    })
+  );
+  const predictionResultStats = summarizeCrowdPredictionResults(predictionResultRows);
   const getByeReplacementCandidates = (byeMatch) => {
     if (
       !isStaff ||
@@ -2812,11 +3003,34 @@ const isOpenPredictionMatch = (match) => {
                   <div className="tournament-predictions-header">
                     <div>
                       <h2>♟️ Predict the Round Winners</h2>
-                      <p>Choose a winner for each matchup. Percentages refresh live as votes come in.</p>
+                      <p>Choose a winner for each matchup, then compare the crowd favorite with the official result.</p>
                     </div>
-                    <span className="prediction-live-badge"><span /> LIVE</span>
+                    <div className="prediction-header-actions">
+                      <button
+                        type="button"
+                        className="prediction-export-button"
+                        onClick={handleExportPredictionResultsPNG}
+                        disabled={!predictionsLoaded || predictionResultRows.length === 0 || predictionExporting}
+                      >
+                        <Download size={15} aria-hidden="true" />
+                        {predictionExporting ? "Preparing PNG…" : "Download results PNG"}
+                      </button>
+                      <span className="prediction-live-badge"><span /> LIVE</span>
+                    </div>
                   </div>
 
+                  {predictionsLoaded && predictionResultRows.length > 0 && (
+                    <div className="prediction-accuracy-summary">
+                      <strong>
+                        {predictionResultStats.accuracy === null
+                          ? "Crowd accuracy: —"
+                          : `Crowd accuracy: ${predictionResultStats.accuracy}%`}
+                      </strong>
+                      <span>
+                        {predictionResultStats.correct} correct of {predictionResultStats.scored} decisive results with a clear majority pick
+                      </span>
+                    </div>
+                  )}
                   {predictionError && <p className="prediction-error" role="alert">{predictionError}</p>}
                   {!predictionsLoaded && !predictionError && (
                     <p className="prediction-empty-state">Loading the latest vote totals…</p>
@@ -2834,6 +3048,8 @@ const isOpenPredictionMatch = (match) => {
                                 <th scope="col">Match</th>
                                 <th scope="col">White · Vote share</th>
                                 <th scope="col">Black · Vote share</th>
+                                <th scope="col">Crowd prediction</th>
+                                <th scope="col">Official result</th>
                                 <th scope="col">Total votes</th>
                               </tr>
                             </thead>
@@ -2842,6 +3058,7 @@ const isOpenPredictionMatch = (match) => {
                             const summary = tournamentPredictions[String(match._id)] || {};
                             const whitePercent = Number(summary.whitePercent) || 0;
                             const blackPercent = Number(summary.blackPercent) || 0;
+                            const comparison = getCrowdPredictionComparison(match, summary);
                             const myVote = String(summary.myVote || "").trim().toLowerCase();
                             const hasVoteToken = Boolean(localStorage.getItem("adminToken"));
                             const isSaving = predictionSavingMatchId === String(match._id);
@@ -2855,7 +3072,7 @@ const isOpenPredictionMatch = (match) => {
                                       className={`prediction-choice white-choice${myVote === String(match.white).toLowerCase() ? " selected" : ""}`}
                                       aria-pressed={myVote === String(match.white).toLowerCase()}
                                       aria-label={`Predict ${match.white} to win`}
-                                      disabled={!hasVoteToken || isSaving}
+                                      disabled={!hasVoteToken || isSaving || !predictionsLoaded || summary.isOpen === false}
                                       onClick={() => handleCastMatchPrediction(String(match._id), match.white)}
                                     >
                                       <span className="prediction-choice-name">
@@ -2879,7 +3096,7 @@ const isOpenPredictionMatch = (match) => {
                                       className={`prediction-choice black-choice${myVote === String(match.black).toLowerCase() ? " selected" : ""}`}
                                       aria-pressed={myVote === String(match.black).toLowerCase()}
                                       aria-label={`Predict ${match.black} to win`}
-                                      disabled={!hasVoteToken || isSaving}
+                                      disabled={!hasVoteToken || isSaving || !predictionsLoaded || summary.isOpen === false}
                                       onClick={() => handleCastMatchPrediction(String(match._id), match.black)}
                                     >
                                       <span className="prediction-choice-name">
@@ -2897,13 +3114,25 @@ const isOpenPredictionMatch = (match) => {
                                       <strong>{blackPercent}%</strong>
                                     </button>
                                   </td>
+                                  <td data-label="Crowd prediction" className="prediction-result-cell">
+                                    {comparison.crowdPick}
+                                  </td>
+                                  <td data-label="Official result" className="prediction-result-cell">
+                                    <span>{comparison.actualResult}</span>
+                                    <span className={`prediction-result-status ${comparison.comparisonType}`}>
+                                      {comparison.comparisonLabel}
+                                    </span>
+                                  </td>
                                   <td data-label="Total votes" className="prediction-table-total">
+                                    {summary.isOpen === false && (
+                                      <span className="prediction-closed-label">Voting closed</span>
+                                    )}
                                     {summary.totalVotes || 0} {(summary.totalVotes || 0) === 1 ? "vote" : "votes"}
                                     {isSaving ? " · Saving…" : ""}
                                   </td>
                                 </tr>
                                 <tr className="prediction-progress-row">
-                                  <td colSpan="4">
+                                  <td colSpan="6">
                                     <div
                                       className="prediction-percent-track"
                                       role="img"

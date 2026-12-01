@@ -19,6 +19,32 @@ const isOpenPredictionMatch = (match) =>
     (!match.result || String(match.result).trim().toLowerCase() === 'pending')
   );
 
+const isPredictionBeforeCutoff = (matchStartTime, now = new Date()) => {
+  if (!matchStartTime) return true;
+
+  const startTime = new Date(matchStartTime).getTime();
+  const currentTime = new Date(now).getTime();
+  if (!Number.isFinite(startTime) || !Number.isFinite(currentTime)) return false;
+
+  return currentTime < startTime - 15 * 60 * 1000;
+};
+
+const isPredictionAnnouncementDue = (matchStartTime, now = new Date(), maxLeadTimeMs = 24 * 60 * 60 * 1000) => {
+  if (!matchStartTime) return true;
+
+  const startTime = new Date(matchStartTime).getTime();
+  const currentTime = new Date(now).getTime();
+  if (!Number.isFinite(startTime) || !Number.isFinite(currentTime)) return false;
+
+  const leadTime = startTime - currentTime;
+  return leadTime > 0 && leadTime <= maxLeadTimeMs;
+};
+
+const getPredictionMatches = (matches) =>
+  (Array.isArray(matches) ? matches : []).filter((match) =>
+    Boolean(match?._id && hasRealPlayers(match))
+  );
+
 const getOpenPredictionMatches = (matches) =>
   (Array.isArray(matches) ? matches : []).filter(isOpenPredictionMatch);
 
@@ -39,7 +65,7 @@ const isPredictionRoundReady = (matches) => {
 
 const buildPredictionSummaries = (matches, votes, voterEmail) => {
   const normalizedEmail = String(voterEmail || '').trim().toLowerCase();
-  return getOpenPredictionMatches(matches).map((match) => {
+  return getPredictionMatches(matches).map((match) => {
     const matchId = String(match._id);
     const matchVotes = (votes || []).filter((vote) => String(vote.matchId) === matchId);
     const whiteName = normalizePlayerName(match.white);
@@ -69,7 +95,8 @@ const buildPredictionSummaries = (matches, votes, voterEmail) => {
       blackVotes,
       whitePercent,
       blackPercent: totalVotes ? 100 - whitePercent : 0,
-      myVote
+      myVote,
+      isOpen: match.isOpen !== false
     };
   });
 };
@@ -77,5 +104,8 @@ const buildPredictionSummaries = (matches, votes, voterEmail) => {
 module.exports = {
   buildPredictionSummaries,
   getOpenPredictionMatches,
+  getPredictionMatches,
+  isPredictionAnnouncementDue,
+  isPredictionBeforeCutoff,
   isPredictionRoundReady
 };
