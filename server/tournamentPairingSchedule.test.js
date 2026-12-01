@@ -1,0 +1,71 @@
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const {
+  buildPairingScheduleSvg,
+  getTomorrowCairoDateKey,
+  getTomorrowPairings,
+  parseMatchDateKey
+} = require('./tournamentPairingSchedule');
+
+test('selects and orders unresolved pairings scheduled for tomorrow in Cairo time', () => {
+  const tournament = {
+    title: 'December Open',
+    startDate: '2026-12-01',
+    matches: [
+      { _id: 'later', round: 1, white: 'Later White', black: 'Later Black', result: 'Pending', matchTime: 'Dec 2, 1:00 PM' },
+      { _id: 'earlier', round: 1, white: 'Early White', black: 'Early Black', result: 'Pending', matchTime: 'Dec 2, 10:30 AM' },
+      { _id: 'next-day', round: 2, white: 'Next White', black: 'Next Black', result: 'Pending', matchTime: 'Dec 3, 10:30 AM' },
+      { _id: 'finished', round: 1, white: 'Done White', black: 'Done Black', result: '1-0', matchTime: 'Dec 2, 9:00 AM' },
+      { _id: 'tbd', round: 2, white: 'TBD White', black: 'TBD Black', result: 'Pending', matchTime: 'TBD' }
+    ]
+  };
+
+  const schedule = getTomorrowPairings(tournament, new Date('2026-12-01T18:00:00.000Z'));
+
+  assert.equal(schedule.dateKey, '2026-12-02');
+  assert.deepEqual(schedule.matches.map((match) => [match.matchId, match.matchTime]), [
+    ['earlier', '10:30 AM'],
+    ['later', '1:00 PM']
+  ]);
+});
+
+test('calculates tomorrow across Cairo midnight and year boundaries', () => {
+  assert.equal(
+    getTomorrowCairoDateKey(new Date('2026-12-31T20:00:00.000Z')),
+    '2027-01-01'
+  );
+  assert.equal(parseMatchDateKey('Jan 1, 10:00 AM', '2026-12-31', new Date('2026-12-31T20:00:00.000Z')), '2027-01-01');
+});
+
+test('converts explicitly zoned timestamps to Cairo date and time', () => {
+  const tournament = {
+    title: 'Winter Open',
+    startDate: '2026-12-01',
+    matches: [
+      { _id: 'utc-next-day', round: 1, white: 'White', black: 'Black', result: 'Pending', matchTime: '2026-12-02T22:30:00Z' }
+    ]
+  };
+
+  const schedule = getTomorrowPairings(tournament, new Date('2026-12-01T18:00:00.000Z'));
+
+  assert.equal(schedule.matches.length, 0);
+  assert.equal(parseMatchDateKey('2026-12-02T22:30:00Z', '2026-12-01'), '2026-12-03');
+});
+
+test('renders a safe schedule SVG with pairing names and times', () => {
+  const svg = buildPairingScheduleSvg({
+    tournamentTitle: 'Open <Series>',
+    dateLabel: 'Wednesday, December 2, 2026',
+    matches: [{
+      round: 1,
+      board: 1,
+      white: 'White <Player>',
+      black: 'Black Player',
+      matchTime: '10:30 AM'
+    }]
+  });
+
+  assert.match(svg, /Open &lt;Series&gt;/);
+  assert.match(svg, /White &lt;Player&gt;/);
+  assert.match(svg, /10:30 AM/);
+});

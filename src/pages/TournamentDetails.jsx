@@ -57,6 +57,7 @@ export default function TournamentDetails() {
   const [predictionSavingMatchId, setPredictionSavingMatchId] = useState("");
   const [predictionSettingsSaving, setPredictionSettingsSaving] = useState(false);
   const [predictionExporting, setPredictionExporting] = useState(false);
+  const [tomorrowPairingsExporting, setTomorrowPairingsExporting] = useState(false);
   const [predictionLeaderboard, setPredictionLeaderboard] = useState([]);
 
   // Interactive Player Preview Modal State
@@ -1331,6 +1332,36 @@ const isPredictionMatch = (match) => {
       notify(`Could not export prediction results: ${exportError.message}`, "error");
     } finally {
       setPredictionExporting(false);
+    }
+  };
+
+  const handleDownloadTomorrowPairingsPNG = async () => {
+    if (!tournament || !tournamentId) return;
+    setTomorrowPairingsExporting(true);
+    try {
+      const response = await fetch(`${API_BASE}/api/tournaments/${tournamentId}/pairings/tomorrow.png`);
+      if (!response.ok) {
+        const data = await response.json();
+        throw new Error(data.error || "Could not download tomorrow's pairings.");
+      }
+
+      const png = await response.blob();
+      if (png.type !== "image/png") throw new Error("The server did not return a PNG image.");
+      const url = URL.createObjectURL(png);
+      const link = document.createElement("a");
+      const disposition = response.headers.get("content-disposition") || "";
+      const filename = disposition.match(/filename="?([^";]+)"?/i)?.[1] || "Tomorrow_Pairings.png";
+      link.href = url;
+      link.download = filename;
+      document.body.appendChild(link);
+      link.click();
+      document.body.removeChild(link);
+      window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+      notify("Tomorrow's pairing PNG downloaded.", "success");
+    } catch (exportError) {
+      notify(`Could not download tomorrow's pairings PNG: ${exportError.message}`, "error");
+    } finally {
+      setTomorrowPairingsExporting(false);
     }
   };
 
@@ -2797,6 +2828,16 @@ const isPredictionMatch = (match) => {
                       <span>Manage / Edit Info</span>
                     </button>
                   )}
+                  <button
+                    type="button"
+                    onClick={handleDownloadTomorrowPairingsPNG}
+                    className="export-tournament-btn png-btn"
+                    disabled={tomorrowPairingsExporting}
+                    title="Download tomorrow's scheduled pairings and times as a PNG (Cairo local time)"
+                  >
+                    <Download size={15} aria-hidden="true" />
+                    <span>{tomorrowPairingsExporting ? "Preparing pairings PNG…" : "Tomorrow's Pairings PNG"}</span>
+                  </button>
                   {isAdminOrTournamentOC && tournament.status === "Completed" && (
                     <button
                       type="button"
