@@ -4293,6 +4293,37 @@ app.post('/api/tournaments/:id/predictions', async (req, res) => {
   }
 });
 
+app.delete('/api/tournaments/:id/predictions', async (req, res) => {
+  try {
+    const auth = getFeedbackAuth(req);
+    const voterEmail = auth?.email?.trim().toLowerCase();
+    if (!voterEmail) return res.status(401).json({ error: 'Please sign in to remove a prediction.' });
+
+    const tournament = await Tournament.findById(req.params.id);
+    if (!tournament) return res.status(404).json({ error: 'Tournament not found.' });
+    if (!tournament.predictionsEnabled) return res.status(403).json({ error: 'Predictions are currently disabled.' });
+
+    const matchId = String(req.body.matchId || '').trim();
+    const match = (tournament.matches || []).find(candidate => String(candidate._id) === matchId);
+    if (!match || getOpenPredictionMatches([match]).length === 0) {
+      return res.status(409).json({ error: 'Predictions are only open for unresolved matchups with confirmed players.' });
+    }
+    if (!isTournamentMatchPredictionOpen(tournament, match)) {
+      return res.status(409).json({ error: 'Predictions close 15 minutes before the scheduled match.' });
+    }
+
+    await TournamentPrediction.deleteOne({ tournamentId: tournament._id, matchId, voterEmail });
+    const [prediction] = await getTournamentPredictionSummaries(
+      tournament._id,
+      getTournamentPredictionMatches(tournament, [match]),
+      voterEmail
+    );
+    res.json({ ok: true, prediction });
+  } catch (error) {
+    res.status(500).json({ error: 'Failed to remove prediction.', details: error.message });
+  }
+});
+
 app.patch('/api/tournaments/:id/predictions/settings', async (req, res) => {
   try {
     const auth = getFeedbackAuth(req);
