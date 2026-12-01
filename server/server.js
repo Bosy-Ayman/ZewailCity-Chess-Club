@@ -10,6 +10,11 @@ const {
   getUtcWeekStart,
   isWithinPuzzleReminderWindow
 } = require('./puzzleProgress');
+const {
+  buildPredictionSummaries,
+  getOpenPredictionMatches,
+  isPredictionRoundReady
+} = require('./tournamentPredictions');
 
 // DNS override removed because it breaks Serverless functions on AWS Lambda (Vercel)
 require('dotenv').config({ path: path.join(__dirname, '.env') });
@@ -170,6 +175,8 @@ const TournamentSchema = new mongoose.Schema({
     location: { type: String, default: '' },
     reminderSent15Min: { type: Boolean, default: false }
   }],
+  predictionsEnabled: { type: Boolean, default: false },
+  predictionEmailNoticeKeys: { type: [String], default: [] },
   rounds: { type: Number, default: 0 }, // Total planned rounds
   tieBreakOrder: { type: [String], default: ['DE', 'BH-C1', 'SB'] },
   winner: { type: String, default: '' },
@@ -182,6 +189,16 @@ const TournamentSchema = new mongoose.Schema({
 });
 
 const Tournament = mongoose.model('Tournament', TournamentSchema, 'tournaments');
+
+const TournamentPredictionSchema = new mongoose.Schema({
+  tournamentId: { type: mongoose.Schema.Types.ObjectId, ref: 'Tournament', required: true },
+  matchId: { type: String, required: true },
+  round: { type: Number, required: true },
+  voterEmail: { type: String, required: true, lowercase: true, trim: true },
+  winnerName: { type: String, required: true, trim: true }
+}, { timestamps: true });
+TournamentPredictionSchema.index({ tournamentId: 1, matchId: 1, voterEmail: 1 }, { unique: true });
+const TournamentPrediction = mongoose.model('TournamentPrediction', TournamentPredictionSchema, 'tournament_predictions');
 
 const TournamentFeedbackSchema = new mongoose.Schema({
   tournamentId: { type: mongoose.Schema.Types.ObjectId, ref: 'Tournament', required: true },
@@ -218,6 +235,8 @@ class MockTournamentDoc {
     this.players = data.players || (data.playersList ? data.playersList.length : 0);
     this.detailsUrl = data.detailsUrl || '';
     this.rounds = data.rounds || 0;
+    this.predictionsEnabled = Boolean(data.predictionsEnabled);
+    this.predictionEmailNoticeKeys = Array.isArray(data.predictionEmailNoticeKeys) ? [...data.predictionEmailNoticeKeys] : [];
     this.tieBreakOrder = Array.isArray(data.tieBreakOrder) ? [...data.tieBreakOrder] : ['DE', 'BH-C1', 'SB'];
     this.winner = data.winner || '';
     this.podium = data.podium || [];
@@ -272,6 +291,8 @@ class MockTournamentDoc {
       players: this.players,
       detailsUrl: this.detailsUrl,
       rounds: this.rounds,
+      predictionsEnabled: this.predictionsEnabled,
+      predictionEmailNoticeKeys: this.predictionEmailNoticeKeys,
       tieBreakOrder: this.tieBreakOrder,
       winner: this.winner,
       podium: this.podium,
@@ -1065,6 +1086,107 @@ async function findPlayerContact(nameOrEmail, tournament) {
   return null;
 }
 
+const isValidEmail = (email) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test((email || '').trim());
+
+const isRealMatchPlayerName = (name) => {
+  const normalizedName = String(name || '').trim();
+  return Boolean(normalizedName &&
+    !['BYE', 'TBD'].includes(normalizedName.toUpperCase()) &&
+    !/^Winner of\b/i.test(normalizedName));
+};
+
+const formatKnockoutSeriesDetails = (whiteName, blackName) => `\n\n⚔️ KNOCKOUT SERIES — TWO GAMES:
+• Game 1: ${whiteName} plays White; ${blackName} plays Black.
+• Game 2: Colors switch — ${blackName} plays White and ${whiteName} plays Black.
+• Each game scores 1 point for a win and 0.5 for a draw. If the total is tied 1–1 after Game 2, play Armageddon.
+• Armageddon: players secretly bid a time for Black; the lower bidder gets Black and plays with that clock. Black has draw odds, so White must win.
+• 📺 Armageddon guide: https://www.youtube.com/watch?v=JAYrNhOG-OM`;
+
+async function sendPredictionPairingEmails(tournament, round) {
+  const roundNumber = Number(round);
+  if (
+    !tournament ||
+    tournament.isMock ||
+    !tournament.predictionsEnabled ||
+    !Number.isInteger(roundNumber)
+  ) return false;
+
+  const roundMatches = (tournament.matches || []).filter(match => Number(match.round) === roundNumber);
+  if (!isPredictionRoundReady(roundMatches)) return false;
+
+  const predictionMatches = getOpenPredictionMatches(roundMatches);
+  if (predictionMatches.length === 0) return false;
+  const noticeKey = `${roundNumber}:${roundMatches.map(match =>
+    `${String(match._id)}:${String(match.white || '').trim().toLowerCase()}:${String(match.black || '').trim().toLowerCase()}`
+  ).sort().join('|')}`;
+
+  const recipients = new Map();
+  (tournament.registrations || []).forEach(registration => {
+    const email = String(registration.email || '').trim().toLowerCase();
+    if (isValidEmail(email) && String(registration.status || '').toLowerCase() !== 'rejected') {
+      recipients.set(email, registration.name || email.split('@')[0]);
+    }
+  });
+
+  const playerNames = new Set();
+  (tournament.playersList || []).forEach(player => {
+    if (player.name) playerNames.add(String(player.name).trim());
+    if (player.email) {
+      const email = String(player.email).trim().toLowerCase();
+      if (isValidEmail(email)) recipients.set(email, player.name || email.split('@')[0]);
+    }
+  });
+  predictionMatches.forEach(match => {
+    playerNames.add(match.white);
+    playerNames.add(match.black);
+  });
+
+  const users = playerNames.size
+    ? await User.find({ name: { $in: Array.from(playerNames) } }).select('name email')
+    : [];
+  users.forEach(user => {
+    const email = String(user.email || '').trim().toLowerCase();
+    if (isValidEmail(email)) recipients.set(email, user.name || email.split('@')[0]);
+  });
+  if (recipients.size === 0) return false;
+
+  const noticeClaim = await Tournament.updateOne(
+    { _id: tournament._id, predictionEmailNoticeKeys: { $ne: noticeKey } },
+    { $addToSet: { predictionEmailNoticeKeys: noticeKey } }
+  );
+  const noticeClaimed = Number(noticeClaim.modifiedCount ?? noticeClaim.nModified) > 0;
+  if (!noticeClaimed) return false;
+
+  const pairingList = predictionMatches.map((match, index) =>
+    `Board ${index + 1}: ${match.white} vs ${match.black}`
+  ).join('\n');
+  const actionUrl = `/tournamentdetails?id=${tournament._id}#tournament-predictions`;
+  const message = `Round ${roundNumber} pairings are ready for ${tournament.title}.\n\n${pairingList}\n\nSign in to choose who you think will win each matchup. Prediction percentages update live on the tournament page.`;
+  const emailResults = await Promise.allSettled(Array.from(recipients, ([email, name]) => {
+    const html = generateClubEmailHtml({
+      title: `♟️ Round ${roundNumber} Predictions Are Open`,
+      recipientName: name,
+      message,
+      actionLabel: 'Make Your Predictions →',
+      actionUrl,
+      senderName: 'ZC Chess Club'
+    });
+    return sendEmail({
+      to: email,
+      subject: `[ZC Chess Club] Predictions are open for Round ${roundNumber}`,
+      html,
+      text: message
+    });
+  }));
+  const failedEmails = emailResults.filter(result =>
+    result.status === 'rejected' || (result.status === 'fulfilled' && !result.value?.success && !result.value?.simulated)
+  ).length;
+  if (failedEmails > 0) {
+    console.warn(`[Tournament Predictions] ${failedEmails} of ${recipients.size} Round ${roundNumber} emails failed for "${tournament.title}".`);
+  }
+  return true;
+}
+
 // Helper: Automatically dispatch in-app notifications and branded emails for match pairings
 async function notifyTournamentPairings(tournament, matchesList) {
   if (!tournament || !Array.isArray(matchesList) || matchesList.length === 0) return;
@@ -1081,21 +1203,12 @@ async function notifyTournamentPairings(tournament, matchesList) {
 
   let matchRuleNote = '';
   if (isDoubleKnockout) {
-    matchRuleNote = `\n\n⚡ DOUBLE KNOCKOUT MATCH FORMAT & RULES:
-• 🛡️ Two Lives: All players begin in the Winners Bracket. A loss drops you to the Losers Bracket. You are only eliminated after suffering a 2nd match loss.
-• ⚔️ 2-Game Mini-Match: Each knockout tie consists of 2 games. Game 1 is played with the assigned colors below, and Game 2 is played immediately with REVERSED colors (White becomes Black, Black becomes White).
-• First to 1.5 points (win + draw, or 2 wins) wins the match series.
-• ⚡ Armageddon Decider (1 - 1 Tiebreaker): If the match ends tied 1 - 1, Armageddon is played with the Secret Time Bidding System: Both players write down the time they want for Black. The player who bids LESS TIME gets Black and plays with that exact time on their clock! White gets the standard base time.
-• Draw Odds: White MUST WIN to advance. Black only needs a DRAW or WIN to win the match and advance!
-• 👑 Grand Finals & Reset: The Winners Bracket Champion faces the Losers Bracket Champion. If the Losers Champion wins Match 1, a deciding Bracket Reset match is played!
-• 📺 Video Guide on Armageddon Rules: https://www.youtube.com/watch?v=JAYrNhOG-OM`;
+    matchRuleNote = `\n\n⚡ DOUBLE KNOCKOUT RULES:
+• 🛡️ Two lives: a first match loss drops you to the Losers Bracket; a second match loss eliminates you.
+• 👑 Grand Finals reset: if the Losers Bracket Champion wins the first Grand Final, a deciding reset match is played.`;
   } else if (isKnockout) {
-    matchRuleNote = `\n\n⚔️ SINGLE KNOCKOUT MATCH FORMAT & RULES:
-• ⚔️ 2-Game Mini-Match: Each knockout tie consists of 2 games. Game 1 is played with the assigned colors below, and Game 2 is played immediately with REVERSED colors (White becomes Black, Black becomes White).
-• First to 1.5 points (win + draw, or 2 wins) advances to the next round.
-• ⚡ Armageddon Decider (1 - 1 Tiebreaker): If the match ends tied 1 - 1, Armageddon is played with the Secret Time Bidding System: Both players write down the time they want for Black. The player who bids LESS TIME gets Black and plays with that exact time on their clock! White gets the standard base time.
-• Draw Odds: White MUST WIN to advance. Black only needs a DRAW or WIN to win the match and advance!
-• 📺 Video Guide on Armageddon Rules: https://www.youtube.com/watch?v=JAYrNhOG-OM`;
+    matchRuleNote = `\n\n⚔️ SINGLE KNOCKOUT RULE:
+• The winner of the two-game series advances; the loser is eliminated.`;
   } else if (isSwiss) {
     matchRuleNote = `\n\n🏛️ OFFICIAL FIDE SWISS SYSTEM FORMAT & RULES:
 • ♾️ Non-Elimination: No player is eliminated. All players participate in all scheduled rounds.
@@ -1105,11 +1218,12 @@ async function notifyTournamentPairings(tournament, matchesList) {
 • 🏆 FIDE Tiebreaks: Direct Encounter • Buchholz Cut 1 • Sonneborn-Berger Score • Most Wins.`;
   }
 
-  // Basic RFC-5322 email format check to skip typo/invalid addresses without crashing the loop
-  const isValidEmail = (email) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test((email || '').trim());
-
   for (let i = 0; i < matchesList.length; i++) {
     const match = matchesList[i];
+    if (isKnockout && (!isRealMatchPlayerName(match.white) || !isRealMatchPlayerName(match.black))) {
+      continue;
+    }
+
     const boardNumber = i + 1;
     const roundNumber = match.round || 1;
     const matchTimeStr = match.matchTime ? ` at ${match.matchTime}` : '';
@@ -1120,6 +1234,9 @@ async function notifyTournamentPairings(tournament, matchesList) {
     let blackPlayer = null;
     try { whitePlayer = await findPlayerContact(match.white, tournament); } catch (e) { console.warn(`[Pairing] Could not resolve white player "${match.white}":`, e.message); }
     try { blackPlayer = await findPlayerContact(match.black, tournament); } catch (e) { console.warn(`[Pairing] Could not resolve black player "${match.black}":`, e.message); }
+    const seriesDetails = isKnockout
+      ? formatKnockoutSeriesDetails(whitePlayer?.name || match.white, blackPlayer?.name || match.black)
+      : '';
 
     // Notify White player
     if (whitePlayer && whitePlayer.email) {
@@ -1129,7 +1246,7 @@ async function notifyTournamentPairings(tournament, matchesList) {
         try {
           const oppText = blackPlayer ? blackPlayer.name : (match.black || 'TBD');
           const msg = isKnockout
-            ? `⚔️ Knockout Match Alert: Round ${roundNumber} in "${tournament.title}" — 2-Game Match (Game 1: White ⚪ vs ${oppText} on Board #${boardNumber}${matchTimeStr}, Game 2: Reverse colors). Tied 1-1 goes to Armageddon (Secret Time Bid, Black has draw odds)!`
+            ? `⚔️ Knockout Series Alert: Round ${roundNumber} in "${tournament.title}" — Game 1: you play White ⚪ vs ${oppText}; Game 2: you play Black ⚫. The colors switch, and a 1–1 tie after Game 2 goes to Armageddon. Board #${boardNumber}${matchTimeStr}.`
             : `⚔️ Match Alert: Round ${roundNumber} in "${tournament.title}" — You play White ⚪ vs ${oppText} on Board #${boardNumber}${matchTimeStr} (${locationStr})!`;
 
           await createNotification({
@@ -1144,7 +1261,7 @@ async function notifyTournamentPairings(tournament, matchesList) {
           const emailHtml = generateClubEmailHtml({
             title: `⚔️ Round ${roundNumber} Match Pairing: ${tournament.title}`,
             recipientName: whitePlayer.name,
-            message: `Your upcoming tournament match pairing has been scheduled:\n\n• Tournament: ${tournament.title}\n• Round: ${roundNumber}\n• Board: #${boardNumber}\n• Your Piece: White ⚪ (Game 1)\n• Opponent: ${oppText} ⚫\n• Location: ${locationStr}${match.matchTime ? `\n• Match Time: ${match.matchTime}` : ''}${matchRuleNote}\n\nPlease report to your designated board 5 minutes prior to the start time with your student ID.\n\nGood luck!`,
+            message: `Your upcoming tournament match pairing has been scheduled:\n\n• Tournament: ${tournament.title}\n• Round: ${roundNumber}\n• Board: #${boardNumber}\n• Your Piece: White ⚪ (Game 1)\n• Opponent: ${oppText} ⚫\n• Location: ${locationStr}${match.matchTime ? `\n• Match Time: ${match.matchTime}` : ''}${seriesDetails}${matchRuleNote}\n\nPlease report to your designated board 5 minutes prior to the start time with your student ID.\n\nGood luck!`,
             actionLabel: 'View Tournament Bracket & Schedule →',
             actionUrl: `/tournamentdetails?id=${tournament._id}`,
             senderName: 'Tournament Arbiters & ZC Chess Club'
@@ -1154,10 +1271,19 @@ async function notifyTournamentPairings(tournament, matchesList) {
             to: whitePlayer.email,
             subject: `[ZC Chess Club] ⚔️ Match Alert: Round ${roundNumber} Pairing in ${tournament.title}`,
             html: emailHtml,
-            text: `${msg}\n${matchRuleNote}`
+            text: `${msg}${seriesDetails}${matchRuleNote}`
           }).catch(e => console.warn(`[Pairing] Email to white "${whitePlayer.email}" failed:`, e.message));
         } catch (e) {
           console.warn(`[Pairing] Skipped white player "${whitePlayer.name}" (${whitePlayer.email}) due to error:`, e.message);
+        }
+      }
+
+      const predictionRounds = Array.from(new Set(matchesList.map(match => Number(match.round)).filter(Number.isInteger)));
+      for (const round of predictionRounds) {
+        try {
+          await sendPredictionPairingEmails(tournament, round);
+        } catch (error) {
+          console.warn(`[Tournament Predictions] Could not email Round ${round} pairings:`, error.message);
         }
       }
     }
@@ -1170,7 +1296,7 @@ async function notifyTournamentPairings(tournament, matchesList) {
         try {
           const oppText = whitePlayer ? whitePlayer.name : (match.white || 'TBD');
           const msg = isKnockout
-            ? `⚔️ Knockout Match Alert: Round ${roundNumber} in "${tournament.title}" — 2-Game Match (Game 1: Black ⚫ vs ${oppText} on Board #${boardNumber}${matchTimeStr}, Game 2: Reverse colors). Tied 1-1 goes to Armageddon (Secret Time Bid, Black has draw odds)!`
+            ? `⚔️ Knockout Series Alert: Round ${roundNumber} in "${tournament.title}" — Game 1: you play Black ⚫ vs ${oppText}; Game 2: you play White ⚪. The colors switch, and a 1–1 tie after Game 2 goes to Armageddon. Board #${boardNumber}${matchTimeStr}.`
             : `⚔️ Match Alert: Round ${roundNumber} in "${tournament.title}" — You play Black ⚫ vs ${oppText} on Board #${boardNumber}${matchTimeStr} (${locationStr})!`;
 
           await createNotification({
@@ -1185,7 +1311,7 @@ async function notifyTournamentPairings(tournament, matchesList) {
           const emailHtml = generateClubEmailHtml({
             title: `⚔️ Round ${roundNumber} Match Pairing: ${tournament.title}`,
             recipientName: blackPlayer.name,
-            message: `Your upcoming tournament match pairing has been scheduled:\n\n• Tournament: ${tournament.title}\n• Round: ${roundNumber}\n• Board: #${boardNumber}\n• Your Piece: Black ⚫ (Game 1)\n• Opponent: ${oppText} ⚪\n• Location: ${locationStr}${match.matchTime ? `\n• Match Time: ${match.matchTime}` : ''}${matchRuleNote}\n\nPlease report to your designated board 5 minutes prior to the start time with your student ID.\n\nGood luck!`,
+            message: `Your upcoming tournament match pairing has been scheduled:\n\n• Tournament: ${tournament.title}\n• Round: ${roundNumber}\n• Board: #${boardNumber}\n• Your Piece: Black ⚫ (Game 1)\n• Opponent: ${oppText} ⚪\n• Location: ${locationStr}${match.matchTime ? `\n• Match Time: ${match.matchTime}` : ''}${seriesDetails}${matchRuleNote}\n\nPlease report to your designated board 5 minutes prior to the start time with your student ID.\n\nGood luck!`,
             actionLabel: 'View Tournament Bracket & Schedule →',
             actionUrl: `/tournamentdetails?id=${tournament._id}`,
             senderName: 'Tournament Arbiters & ZC Chess Club'
@@ -1195,7 +1321,7 @@ async function notifyTournamentPairings(tournament, matchesList) {
             to: blackPlayer.email,
             subject: `[ZC Chess Club] ⚔️ Match Alert: Round ${roundNumber} Pairing in ${tournament.title}`,
             html: emailHtml,
-            text: `${msg}\n${matchRuleNote}`
+            text: `${msg}${seriesDetails}${matchRuleNote}`
           }).catch(e => console.warn(`[Pairing] Email to black "${blackPlayer.email}" failed:`, e.message));
         } catch (e) {
           console.warn(`[Pairing] Skipped black player "${blackPlayer.name}" (${blackPlayer.email}) due to error:`, e.message);
@@ -1322,7 +1448,7 @@ function parseMatchDateTime(matchTimeStr, fallbackDateStr = null) {
 // Helper: Dispatch 15-Minute Countdown Reminder Email and In-App notification
 async function send15MinuteMatchReminder(tournament, match, boardIndex = 1) {
   if (!tournament || !match) return false;
-  if (!match.white || !match.black || match.white === 'BYE' || match.black === 'BYE' || match.white === 'TBD' || match.black === 'TBD') return false;
+  if (!isRealMatchPlayerName(match.white) || !isRealMatchPlayerName(match.black)) return false;
 
   const typeStr = (tournament.type || '').toLowerCase();
   const isDoubleKnockout = typeStr.includes('double');
@@ -1330,6 +1456,9 @@ async function send15MinuteMatchReminder(tournament, match, boardIndex = 1) {
   
   const whitePlayer = await findPlayerContact(match.white, tournament);
   const blackPlayer = await findPlayerContact(match.black, tournament);
+  const seriesDetails = isKnockout
+    ? formatKnockoutSeriesDetails(whitePlayer?.name || match.white, blackPlayer?.name || match.black)
+    : '';
 
   const boardNumber = boardIndex;
   const roundNumber = match.round || 1;
@@ -1343,20 +1472,15 @@ async function send15MinuteMatchReminder(tournament, match, boardIndex = 1) {
 
   let rulesQuickSummary = '';
   if (isDoubleKnockout) {
-    rulesQuickSummary = `\n\n⚡ DOUBLE KNOCKOUT QUICK RULES:
-• 2-Game Mini-Match: Game 1 (assigned pieces), Game 2 (colors reversed). First to 1.5 pts advances.
-• ⚡ Armageddon (1-1 tie): Secret time bid for Black. Black gets draw odds (draw or win wins match). White must win.
-• 🛡️ Two Lives: Losing this match moves you to Lower Bracket. You are only eliminated on 2nd loss!`;
+    rulesQuickSummary = `\n\n⚡ DOUBLE KNOCKOUT: a first loss moves you to the Losers Bracket; a second loss eliminates you.`;
   } else if (isKnockout) {
-    rulesQuickSummary = `\n\n⚔️ KNOCKOUT QUICK RULES:
-• 2-Game Mini-Match: Game 1 (assigned pieces), Game 2 (colors reversed). First to 1.5 pts advances.
-• ⚡ Armageddon (1-1 tie): Secret time bid for Black + Draw odds (White must win).`;
+    rulesQuickSummary = `\n\n⚔️ SINGLE KNOCKOUT: the winner of the series advances; the loser is eliminated.`;
   }
 
   // Notify White player
   if (whitePlayer && whitePlayer.email) {
     const oppName = blackPlayer ? blackPlayer.name : (match.black || 'Opponent');
-    const msg = `⏰ 15-MINUTE MATCH ALERT: Your ${roundName} match in "${tournament.title}" starts in 15 minutes! You are White ⚪ vs ${oppName} ⚫ on Board #${boardNumber} at ${locationStr}. Please head to your board!`;
+    const msg = `⏰ 15-MINUTE ${isKnockout ? 'SERIES' : 'MATCH'} ALERT: Your ${roundName} ${isKnockout ? 'series' : 'match'} in "${tournament.title}" starts in 15 minutes! You are White ⚪ vs ${oppName} ⚫ on Board #${boardNumber} at ${locationStr}.${isKnockout ? `${seriesDetails}` : ''} Please head to your board!`;
 
     await createNotification({
       recipientEmail: whitePlayer.email,
@@ -1370,7 +1494,7 @@ async function send15MinuteMatchReminder(tournament, match, boardIndex = 1) {
     const emailHtml = generateClubEmailHtml({
       title: `⏰ 15-Minute Warning: Match Starting Soon!`,
       recipientName: whitePlayer.name,
-      message: `Your scheduled tournament match is starting in approximately 15 minutes:\n\n• Tournament: ${tournament.title}\n• Stage: ${roundName}\n• Board: #${boardNumber}\n• Your Starting Color: White ⚪ (Game 1)\n• Opponent: ${oppName} ⚫\n• Location: ${locationStr}\n• Scheduled Time: ${matchTimeStr}${rulesQuickSummary}\n\nPlease proceed to the match board and prepare your scoresheet and student ID. Clocks will start promptly!`,
+      message: `Your scheduled tournament ${isKnockout ? 'series' : 'match'} is starting in approximately 15 minutes:\n\n• Tournament: ${tournament.title}\n• Stage: ${roundName}\n• Board: #${boardNumber}\n• Your Starting Color: White ⚪ (Game 1)\n• Opponent: ${oppName} ⚫\n• Location: ${locationStr}\n• Scheduled Time: ${matchTimeStr}${seriesDetails}${rulesQuickSummary}\n\nPlease proceed to the match board and prepare your scoresheet and student ID. Clocks will start promptly!`,
       actionLabel: 'View Live Tournament Board →',
       actionUrl: `/tournamentdetails?id=${tournament._id}`,
       senderName: 'Tournament Arbiters & ZC Chess Club'
@@ -1387,7 +1511,7 @@ async function send15MinuteMatchReminder(tournament, match, boardIndex = 1) {
   // Notify Black player
   if (blackPlayer && blackPlayer.email) {
     const oppName = whitePlayer ? whitePlayer.name : (match.white || 'Opponent');
-    const msg = `⏰ 15-MINUTE MATCH ALERT: Your ${roundName} match in "${tournament.title}" starts in 15 minutes! You are Black ⚫ vs ${oppName} ⚪ on Board #${boardNumber} at ${locationStr}. Please head to your board!`;
+    const msg = `⏰ 15-MINUTE ${isKnockout ? 'SERIES' : 'MATCH'} ALERT: Your ${roundName} ${isKnockout ? 'series' : 'match'} in "${tournament.title}" starts in 15 minutes! You are Black ⚫ vs ${oppName} ⚪ on Board #${boardNumber} at ${locationStr}.${isKnockout ? `${seriesDetails}` : ''} Please head to your board!`;
 
     await createNotification({
       recipientEmail: blackPlayer.email,
@@ -1401,7 +1525,7 @@ async function send15MinuteMatchReminder(tournament, match, boardIndex = 1) {
     const emailHtml = generateClubEmailHtml({
       title: `⏰ 15-Minute Warning: Match Starting Soon!`,
       recipientName: blackPlayer.name,
-      message: `Your scheduled tournament match is starting in approximately 15 minutes:\n\n• Tournament: ${tournament.title}\n• Stage: ${roundName}\n• Board: #${boardNumber}\n• Your Starting Color: Black ⚫ (Game 1)\n• Opponent: ${oppName} ⚪\n• Location: ${locationStr}\n• Scheduled Time: ${matchTimeStr}${rulesQuickSummary}\n\nPlease proceed to the match board and prepare your scoresheet and student ID. Clocks will start promptly!`,
+      message: `Your scheduled tournament ${isKnockout ? 'series' : 'match'} is starting in approximately 15 minutes:\n\n• Tournament: ${tournament.title}\n• Stage: ${roundName}\n• Board: #${boardNumber}\n• Your Starting Color: Black ⚫ (Game 1)\n• Opponent: ${oppName} ⚪\n• Location: ${locationStr}\n• Scheduled Time: ${matchTimeStr}${seriesDetails}${rulesQuickSummary}\n\nPlease proceed to the match board and prepare your scoresheet and student ID. Clocks will start promptly!`,
       actionLabel: 'View Live Tournament Board →',
       actionUrl: `/tournamentdetails?id=${tournament._id}`,
       senderName: 'Tournament Arbiters & ZC Chess Club'
@@ -1438,7 +1562,7 @@ async function checkAndDispatch15MinuteReminders() {
         
         if (isFinished) continue;
         if (!m.matchTime || m.reminderSent15Min) continue;
-        if (!m.white || !m.black || m.white === 'BYE' || m.black === 'BYE' || m.white === 'TBD' || m.black === 'TBD') continue;
+        if (!isRealMatchPlayerName(m.white) || !isRealMatchPlayerName(m.black)) continue;
 
         const matchDate = parseMatchDateTime(m.matchTime, t.startDate);
         if (!matchDate) continue;
@@ -3822,6 +3946,128 @@ const getFeedbackAuth = (req) => {
   try { return jwt.verify(header.slice(7), JWT_SECRET); } catch (e) { return null; }
 };
 
+async function getTournamentPredictionSummaries(tournamentId, matches, voterEmail) {
+  const matchIds = matches.map(match => String(match._id));
+  if (matchIds.length === 0) return [];
+  const normalizedVoterEmail = String(voterEmail || '').trim().toLowerCase();
+
+  const [voteCounts, voterVotes] = await Promise.all([
+    TournamentPrediction.aggregate([
+      { $match: { tournamentId, matchId: { $in: matchIds } } },
+      { $group: { _id: { matchId: '$matchId', winnerName: '$winnerName' }, count: { $sum: 1 } } },
+      { $project: { _id: 0, matchId: '$_id.matchId', winnerName: '$_id.winnerName', count: 1 } }
+    ]),
+    normalizedVoterEmail
+      ? TournamentPrediction.find({ tournamentId, matchId: { $in: matchIds }, voterEmail: normalizedVoterEmail })
+        .select('matchId voterEmail winnerName').lean()
+      : []
+  ]);
+  const summaryVotes = [
+    ...voteCounts,
+    ...voterVotes.map(vote => ({ ...vote, count: 0 }))
+  ];
+  return buildPredictionSummaries(matches, summaryVotes, normalizedVoterEmail);
+}
+
+app.get('/api/tournaments/:id/predictions', async (req, res) => {
+  try {
+    const tournament = isMockId(req.params.id)
+      ? getMockTournament(req.params.id)
+      : await Tournament.findById(req.params.id);
+    if (!tournament) return res.status(404).json({ error: 'Tournament not found.' });
+    if (!tournament.predictionsEnabled || tournament.isMock) {
+      return res.json({ enabled: false, matches: [] });
+    }
+
+    const auth = getFeedbackAuth(req);
+    res.json({
+      enabled: true,
+      matches: await getTournamentPredictionSummaries(
+        tournament._id,
+        getOpenPredictionMatches(tournament.matches),
+        auth?.email
+      )
+    });
+  } catch (error) {
+    res.status(500).json({ error: 'Failed to load tournament predictions.', details: error.message });
+  }
+});
+
+app.post('/api/tournaments/:id/predictions', async (req, res) => {
+  try {
+    const auth = getFeedbackAuth(req);
+    const voterEmail = auth?.email?.trim().toLowerCase();
+    if (!voterEmail) return res.status(401).json({ error: 'Please sign in to cast a prediction.' });
+
+    const tournament = await Tournament.findById(req.params.id);
+    if (!tournament) return res.status(404).json({ error: 'Tournament not found.' });
+    if (!tournament.predictionsEnabled) return res.status(403).json({ error: 'Predictions are currently disabled.' });
+
+    const matchId = String(req.body.matchId || '').trim();
+    const match = (tournament.matches || []).find(candidate => String(candidate._id) === matchId);
+    if (!match || getOpenPredictionMatches([match]).length === 0) {
+      return res.status(409).json({ error: 'Predictions are only open for unresolved matchups with confirmed players.' });
+    }
+
+    const requestedWinner = String(req.body.winnerName || '').trim().toLowerCase();
+    const winnerName = [match.white, match.black].find(player =>
+      String(player || '').trim().toLowerCase() === requestedWinner
+    );
+    if (!winnerName) return res.status(400).json({ error: 'Choose one of the two players in this matchup.' });
+
+    await TournamentPrediction.findOneAndUpdate(
+      { tournamentId: tournament._id, matchId, voterEmail },
+      { $set: { round: Number(match.round) || 1, winnerName } },
+      { upsert: true, new: true, runValidators: true, setDefaultsOnInsert: true }
+    );
+
+    const [prediction] = await getTournamentPredictionSummaries(tournament._id, [match], voterEmail);
+    res.json({ ok: true, prediction });
+  } catch (error) {
+    if (error.code === 11000) {
+      return res.status(409).json({ error: 'Your prediction is being saved. Please try again.' });
+    }
+    res.status(500).json({ error: 'Failed to save prediction.', details: error.message });
+  }
+});
+
+app.patch('/api/tournaments/:id/predictions/settings', async (req, res) => {
+  try {
+    const auth = getFeedbackAuth(req);
+    const email = auth?.email?.trim().toLowerCase();
+    if (!email) return res.status(401).json({ error: 'Authentication required.' });
+
+    const user = await User.findOne({ email }).select('role clubRoles');
+    const role = String(user?.role || auth.role || '').toLowerCase();
+    const hasOcRole = (user?.clubRoles || []).some(r => r.department === 'Tournament Organizing Committee');
+    if (!(isAdminEmail(email) || ['admin', 'president', 'vice_president', 'oc', 'vice_head_oc', 'member_oc'].includes(role) || hasOcRole)) {
+      return res.status(403).json({ error: 'Tournament staff access required.' });
+    }
+    if (typeof req.body.enabled !== 'boolean') {
+      return res.status(400).json({ error: 'enabled must be a boolean.' });
+    }
+
+    const tournament = await Tournament.findById(req.params.id);
+    if (!tournament) return res.status(404).json({ error: 'Tournament not found.' });
+    tournament.predictionsEnabled = req.body.enabled;
+    await tournament.save();
+    clearCache('tournaments_all');
+
+    if (tournament.predictionsEnabled) {
+      const rounds = Array.from(new Set((tournament.matches || []).map(match => Number(match.round)).filter(Number.isInteger)));
+      Promise.resolve().then(async () => {
+        for (const round of rounds) {
+          await sendPredictionPairingEmails(tournament, round);
+        }
+      }).catch(error => console.warn('[Tournament Predictions] Could not dispatch pairing emails:', error.message));
+    }
+
+    res.json({ ok: true, predictionsEnabled: tournament.predictionsEnabled });
+  } catch (error) {
+    res.status(500).json({ error: 'Failed to update prediction settings.', details: error.message });
+  }
+});
+
 app.get('/api/tournaments/:id/feedback/mine', async (req, res) => {
   try {
     const auth = getFeedbackAuth(req);
@@ -4109,6 +4355,8 @@ app.put('/api/tournaments/:id/matches/:matchId', async (req, res) => {
 
     const match = tournament.matches.id ? tournament.matches.id(req.params.matchId) : tournament.matches.find(m => String(m._id) === String(req.params.matchId));
     if (!match) return res.status(404).json({ error: "Match not found" });
+    const originalPairing = { white: match.white, black: match.black };
+    const newlyResolvedPairings = [];
 
     const isByePlayer = player => String(player || '').trim().toUpperCase() === 'BYE';
     const byeSide = isByePlayer(match.white) ? 'white' : isByePlayer(match.black) ? 'black' : null;
@@ -4268,7 +4516,7 @@ app.put('/api/tournaments/:id/matches/:matchId', async (req, res) => {
 
         if (targetMatch) {
           const winner = getMatchWinner(match.result, match.white, match.black);
-          
+          const previousTargetPairing = { white: targetMatch.white, black: targetMatch.black };
           const isWhiteSlot = (mIdx % 2 === 0);
           if (winner && winner !== "BYE") {
             if (isWhiteSlot) targetMatch.white = winner;
@@ -4278,6 +4526,18 @@ app.put('/api/tournaments/:id/matches/:matchId', async (req, res) => {
             if (isWhiteSlot) targetMatch.white = placeholder;
             else targetMatch.black = placeholder;
             targetMatch.result = "Pending";
+          }
+
+          if (targetMatch.white !== previousTargetPairing.white || targetMatch.black !== previousTargetPairing.black) {
+            if (!isMockId(req.params.id)) {
+              await TournamentPrediction.deleteMany({
+                tournamentId: tournament._id,
+                matchId: String(targetMatch._id)
+              });
+            }
+            if (isRealMatchPlayerName(targetMatch.white) && isRealMatchPlayerName(targetMatch.black)) {
+              newlyResolvedPairings.push(targetMatch);
+            }
           }
         }
       }
@@ -4336,11 +4596,23 @@ app.put('/api/tournaments/:id/matches/:matchId', async (req, res) => {
       }
     }
 
+    if (match.white !== originalPairing.white || match.black !== originalPairing.black) {
+      if (!isMockId(req.params.id)) {
+        await TournamentPrediction.deleteMany({
+          tournamentId: tournament._id,
+          matchId: String(match._id)
+        });
+      }
+    }
+
     await tournament.save();
 
     // 🔔 Automated pairing alert if matchTime, location, or players were modified
     if (matchTime !== undefined || location !== undefined || white !== undefined || black !== undefined) {
       notifyTournamentPairings(tournament, [match]).catch(e => console.warn('Pairing alert error:', e.message));
+    }
+    if (newlyResolvedPairings.length > 0) {
+      notifyTournamentPairings(tournament, newlyResolvedPairings).catch(e => console.warn('Knockout pairing alert error:', e.message));
     }
 
     res.json({ message: "Match updated successfully!", data: tournament });
@@ -4371,15 +4643,22 @@ app.post('/api/tournaments/:id/matches/:matchId/schedule-notice', async (req, re
     const match = tournament.matches.id(req.params.matchId);
     if (!match) return res.status(404).json({ error: "Match not found" });
 
+    const typeStr = String(tournament.type || '').toLowerCase();
+    const isKnockout = typeStr.includes('knockout') || typeStr.includes('elimination');
+    if (isKnockout && (!isRealMatchPlayerName(match.white) || !isRealMatchPlayerName(match.black))) {
+      return res.status(400).json({ error: "Cannot schedule an unresolved knockout pairing" });
+    }
+
     match.matchTime = matchTime;
     await tournament.save();
 
     const p1 = match.white;
     const p2 = match.black;
+    const seriesDetails = isKnockout ? formatKnockoutSeriesDetails(p1, p2) : '';
     const appUrl = `/tournaments?id=${tournament._id}`;
 
     // Find user docs for email & notification
-    const playerNames = [p1, p2].filter(p => p && p !== 'TBD' && p !== 'BYE');
+    const playerNames = [p1, p2].filter(isRealMatchPlayerName);
     const userQueryList = [{ name: { $in: playerNames } }];
     if (senderEmail) userQueryList.push({ email: new RegExp(`^${senderEmail.trim()}$`, 'i') });
     if (targetPlayerEmail) userQueryList.push({ email: new RegExp(`^${targetPlayerEmail.trim()}$`, 'i') });
@@ -4398,6 +4677,7 @@ app.post('/api/tournaments/:id/matches/:matchId/schedule-notice', async (req, re
     const messageBody = isArbiterOverride
       ? `👑 Official Tournament Arbiter Notice:\n\nYour Round ${match.round} match (${p1} vs ${p2}) has been officially scheduled by the Tournament Arbiter for:\n📅 ${matchTime}\nLocation: Zewail Chess Club Lounge\n${arbiterNote ? `Arbiter Note: "${arbiterNote}"\n\n` : '\n'}Both competitors must be present at the board on time.`
       : `⚔️ Match Schedule Proposal:\n\n${senderName || 'Your opponent'} proposed playing your Round ${match.round} match on:\n📅 ${matchTime}\nLocation: Zewail Chess Club Lounge\n\nPlease check the tournament page to view or confirm.`;
+    const scheduleMessage = `${messageBody}${seriesDetails}`;
 
     const whiteEmail = userEmailMap[p1.toLowerCase()] || (p1.includes('@') ? p1 : null);
     const blackEmail = userEmailMap[p2.toLowerCase()] || (p2.includes('@') ? p2 : null);
@@ -4409,14 +4689,14 @@ app.post('/api/tournaments/:id/matches/:matchId/schedule-notice', async (req, re
         recipientEmail,
         type: 'tournament_start',
         actorName: isArbiterOverride ? 'Tournament Arbiter' : (senderName || 'Opponent'),
-        message: `${titlePrefix}: ${p1} vs ${p2} scheduled for ${matchTime}`,
+        message: `${titlePrefix}: ${p1} vs ${p2} scheduled for ${matchTime}${seriesDetails}`,
         link: appUrl
       });
 
       const emailHtml = generateClubEmailHtml({
         title: titlePrefix,
         recipientName: recipientEmail.split('@')[0],
-        message: messageBody,
+        message: scheduleMessage,
         actionLabel: 'View Match in Tournament Bracket →',
         actionUrl: appUrl,
         senderName: isArbiterOverride ? 'ZC Tournament Arbiter' : (senderName || 'ZC Chess Club')
@@ -4426,7 +4706,7 @@ app.post('/api/tournaments/:id/matches/:matchId/schedule-notice', async (req, re
         to: recipientEmail,
         subject: `[ZC Chess Club] ${titlePrefix}: ${p1} vs ${p2}`,
         html: emailHtml,
-        text: messageBody
+        text: scheduleMessage
       }).catch(e => console.warn('Match schedule email error:', e.message));
     }
 
@@ -4451,7 +4731,7 @@ app.post('/api/tournaments/:id/matches/:matchId/send-15min-reminder', async (req
     const match = tournament.matches[matchIndex];
     const success = await send15MinuteMatchReminder(tournament, match, matchIndex + 1);
     if (!success) {
-      return res.status(400).json({ error: "Cannot send reminder for TBD or BYE match" });
+      return res.status(400).json({ error: "Cannot send reminder for an unresolved or BYE match" });
     }
 
     match.reminderSent15Min = true;
@@ -4472,7 +4752,9 @@ app.delete('/api/tournaments/:id/matches', async (req, res) => {
     tournament.matches = [];
     tournament.winner = null;
     tournament.status = "Upcoming";
+    tournament.predictionEmailNoticeKeys = [];
     await tournament.save();
+    await TournamentPrediction.deleteMany({ tournamentId: tournament._id });
     res.json({ message: "Tournament matches reset successfully!", data: tournament });
   } catch (error) {
     res.status(500).json({ error: 'Server error resetting tournament matches', details: error.message });
@@ -5134,8 +5416,19 @@ app.delete('/api/tournaments/:id/rounds/last', async (req, res) => {
     const maxRound = matches.reduce((max, m) => Math.max(max, m.round || 1), 0);
 
     // Remove all matches belonging to the highest round
+    const removedMatchIds = matches
+      .filter(match => Number(match.round) === maxRound)
+      .map(match => String(match._id));
     tournament.matches = matches.filter(m => m.round !== maxRound);
+    tournament.predictionEmailNoticeKeys = (tournament.predictionEmailNoticeKeys || [])
+      .filter(key => !String(key).startsWith(`${maxRound}:`));
     await tournament.save();
+    if (removedMatchIds.length > 0) {
+      await TournamentPrediction.deleteMany({
+        tournamentId: tournament._id,
+        matchId: { $in: removedMatchIds }
+      });
+    }
 
     res.json({ message: `Successfully rolled back Round ${maxRound}!`, data: tournament });
   } catch (error) {

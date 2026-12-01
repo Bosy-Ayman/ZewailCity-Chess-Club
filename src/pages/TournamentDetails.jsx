@@ -46,6 +46,11 @@ export default function TournamentDetails() {
   const [feedbackContributions, setFeedbackContributions] = useState([]);
   const [feedbackOtherText, setFeedbackOtherText] = useState("");
   const [feedbackImprovements, setFeedbackImprovements] = useState("");
+  const [tournamentPredictions, setTournamentPredictions] = useState({});
+  const [predictionsLoaded, setPredictionsLoaded] = useState(false);
+  const [predictionError, setPredictionError] = useState("");
+  const [predictionSavingMatchId, setPredictionSavingMatchId] = useState("");
+  const [predictionSettingsSaving, setPredictionSettingsSaving] = useState(false);
 
   // Interactive Player Preview Modal State
   const [selectedPlayerModal, setSelectedPlayerModal] = useState(null);
@@ -81,6 +86,7 @@ export default function TournamentDetails() {
     userRole.includes("officer")
   );
   const isAdminOrTournamentOC = isLoggedIn && ["admin", "president", "vice_president", "oc", "member_oc"].includes(userRole);
+  const canManagePredictions = isAdminOrTournamentOC || (isLoggedIn && userRole === "vice_head_oc");
   const loggedInUserName = (localStorage.getItem("userName") || "").trim();
   const loggedInUserEmail = (localStorage.getItem("userEmail") || localStorage.getItem("adminEmail") || "").trim().toLowerCase();
 
@@ -152,6 +158,21 @@ const formatSwissResult = (result) => {
   return norm === "1/2-1/2" ? "½ - ½" : norm === "0-0" ? "0 - 0 (Double forfeit)" : norm;
 };
 
+const isOpenPredictionMatch = (match) => {
+  const isRealPlayer = (name) => {
+    const normalizedName = String(name || "").trim();
+    return normalizedName &&
+      !["bye", "tbd"].includes(normalizedName.toLowerCase()) &&
+      !/^winner of\b/i.test(normalizedName);
+  };
+  return Boolean(
+    match?._id &&
+    isRealPlayer(match.white) &&
+    isRealPlayer(match.black) &&
+    (!match.result || String(match.result).trim().toLowerCase() === "pending")
+  );
+};
+
   const fetchTournamentDetails = async () => {
     if (!tournamentId) {
       setError("No tournament selected.");
@@ -181,6 +202,108 @@ const formatSwissResult = (result) => {
     fetchTournamentDetails();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [tournamentId]);
+
+  useEffect(() => {
+    if (!tournamentId) return undefined;
+    let active = true;
+    setPredictionsLoaded(false);
+    const fetchPredictions = async () => {
+      try {
+        const token = localStorage.getItem("adminToken");
+        const response = await fetch(`${API_BASE}/api/tournaments/${tournamentId}/predictions`, {
+          headers: token ? { Authorization: `Bearer ${token}` } : {}
+        });
+        const data = await response.json();
+        if (!response.ok) throw new Error(data.error || "Could not load predictions.");
+        if (!active) return;
+
+        setTournament((current) => current && current.predictionsEnabled !== Boolean(data.enabled)
+          ? { ...current, predictionsEnabled: Boolean(data.enabled) }
+          : current);
+        setTournamentPredictions((data.matches || []).reduce((byMatchId, prediction) => {
+          byMatchId[prediction.matchId] = prediction;
+          return byMatchId;
+        }, {}));
+        setPredictionsLoaded(true);
+        setPredictionError("");
+      } catch (requestError) {
+        if (active) setPredictionError(requestError.message);
+      }
+    };
+
+    fetchPredictions();
+    const intervalId = window.setInterval(fetchPredictions, 10000);
+    return () => {
+      active = false;
+      window.clearInterval(intervalId);
+    };
+  }, [API_BASE, tournamentId]);
+
+  const handleCastMatchPrediction = async (matchId, winnerName) => {
+    const token = localStorage.getItem("adminToken");
+    if (!token) {
+      notify("Please sign in to cast a prediction.", "warning");
+      return;
+    }
+
+    setPredictionSavingMatchId(matchId);
+    setPredictionError("");
+    try {
+      const response = await fetch(`${API_BASE}/api/tournaments/${tournamentId}/predictions`, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${token}`
+        },
+        body: JSON.stringify({ matchId, winnerName })
+      });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.error || "Could not save your prediction.");
+      setTournamentPredictions((current) => ({
+        ...current,
+        [data.prediction.matchId]: data.prediction
+      }));
+      notify("Your prediction has been saved.", "success");
+    } catch (requestError) {
+      setPredictionError(requestError.message);
+    } finally {
+      setPredictionSavingMatchId("");
+    }
+  };
+
+  const handleTogglePredictions = async () => {
+    const token = localStorage.getItem("adminToken");
+    if (!token) {
+      notify("Please sign in again to change tournament settings.", "warning");
+      return;
+    }
+
+    const enabled = !Boolean(tournament?.predictionsEnabled);
+    setPredictionSettingsSaving(true);
+    try {
+      const response = await fetch(`${API_BASE}/api/tournaments/${tournamentId}/predictions/settings`, {
+        method: "PATCH",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${token}`
+        },
+        body: JSON.stringify({ enabled })
+      });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.error || "Could not update prediction settings.");
+      setTournament((current) => current ? { ...current, predictionsEnabled: data.predictionsEnabled } : current);
+      notify(
+        enabled
+          ? "Match predictions are on. Participants will be emailed when pairings are ready."
+          : "Match predictions and pairing emails are off.",
+        "success"
+      );
+    } catch (requestError) {
+      notify(requestError.message, "error");
+    } finally {
+      setPredictionSettingsSaving(false);
+    }
+  };
 
   // Modals state
   const [playerModalOpen, setPlayerModalOpen] = useState(false);
@@ -1982,6 +2105,14 @@ const formatSwissResult = (result) => {
   const maxCurrentRound = sortedRounds.length > 0 ? Math.max(...sortedRounds) : 0;
   const nextRoundNum = maxCurrentRound + 1;
   const activeRoundMatches = matchesByRound[activePairingRound] || [];
+  const predictionMatchesByRound = {};
+  (tournament?.matches || []).filter(isOpenPredictionMatch).forEach((match) => {
+    const round = Number(match.round) || 1;
+    if (!predictionMatchesByRound[round]) predictionMatchesByRound[round] = [];
+    predictionMatchesByRound[round].push(match);
+  });
+  const predictionRoundGroups = Object.entries(predictionMatchesByRound)
+    .sort(([roundA], [roundB]) => Number(roundA) - Number(roundB));
   const getByeReplacementCandidates = (byeMatch) => {
     if (
       !isStaff ||
@@ -2548,6 +2679,26 @@ const formatSwissResult = (result) => {
                 <div style={{ marginTop: "30px" }}>
                   <h2 className="section-title">Staff Actions (Organizing Committee)</h2>
                   <div className="staff-actions" style={{ gap: "12px", flexWrap: "wrap", alignItems: "center" }}>
+                    {canManagePredictions && (
+                      <div className="prediction-setting-control">
+                        <div>
+                          <strong>Match predictions &amp; pairing emails</strong>
+                          <span>Enable live winner voting and email participants when a round’s pairings are ready.</span>
+                        </div>
+                        <button
+                          type="button"
+                          role="switch"
+                          aria-checked={Boolean(tournament.predictionsEnabled)}
+                          aria-label="Enable match prediction voting and pairing emails"
+                          className={`prediction-toggle${tournament.predictionsEnabled ? " enabled" : ""}`}
+                          onClick={handleTogglePredictions}
+                          disabled={predictionSettingsSaving}
+                        >
+                          <span className="prediction-toggle-thumb" />
+                          <span>{predictionSettingsSaving ? "Saving…" : tournament.predictionsEnabled ? "ON" : "OFF"}</span>
+                        </button>
+                      </div>
+                    )}
                     <div style={{ display: "flex", alignItems: "center", gap: "10px", background: "#15120c", padding: "8px 14px", borderRadius: "8px", border: "1px solid #f3c144" }}>
                       <span style={{ color: "#f3c144", fontWeight: "bold", fontSize: "0.85rem" }}>Update Status:</span>
                       <select
@@ -2637,6 +2788,85 @@ const formatSwissResult = (result) => {
                     )}
                   </div>
                 </div>
+              )}
+
+              {tournament?.predictionsEnabled && (
+                <section id="tournament-predictions" className="tournament-predictions-panel tournament-section-anchor">
+                  <div className="tournament-predictions-header">
+                    <div>
+                      <h2>♟️ Predict the Round Winners</h2>
+                      <p>Choose a winner for each matchup. Percentages refresh live as votes come in.</p>
+                    </div>
+                    <span className="prediction-live-badge"><span /> LIVE</span>
+                  </div>
+
+                  {predictionError && <p className="prediction-error" role="alert">{predictionError}</p>}
+                  {!predictionsLoaded && !predictionError && (
+                    <p className="prediction-empty-state">Loading the latest vote totals…</p>
+                  )}
+                  {predictionRoundGroups.length === 0 ? (
+                    <p className="prediction-empty-state">Predictions will open when the next unresolved pairings are established.</p>
+                  ) : (
+                    predictionRoundGroups.map(([round, matches]) => (
+                      <div className="prediction-round-group" key={round}>
+                        <h3>Round {round}</h3>
+                        <div className="prediction-match-grid">
+                          {matches.map((match, index) => {
+                            const summary = tournamentPredictions[String(match._id)] || {};
+                            const whitePercent = Number(summary.whitePercent) || 0;
+                            const blackPercent = Number(summary.blackPercent) || 0;
+                            const myVote = String(summary.myVote || "").trim().toLowerCase();
+                            const hasVoteToken = Boolean(localStorage.getItem("adminToken"));
+                            const isSaving = predictionSavingMatchId === String(match._id);
+                            return (
+                              <article className="prediction-match-card" key={match._id}>
+                                <span className="prediction-match-label">{match.matchCode || `Match ${index + 1}`}</span>
+                                <div className="prediction-match-choices">
+                                  <button
+                                    type="button"
+                                    className={`prediction-choice white-choice${myVote === String(match.white).toLowerCase() ? " selected" : ""}`}
+                                    aria-pressed={myVote === String(match.white).toLowerCase()}
+                                    aria-label={`Predict ${match.white} to win`}
+                                    disabled={!hasVoteToken || isSaving}
+                                    onClick={() => handleCastMatchPrediction(String(match._id), match.white)}
+                                  >
+                                    <span>⚪ {match.white}</span>
+                                    <strong>{whitePercent}%</strong>
+                                  </button>
+                                  <button
+                                    type="button"
+                                    className={`prediction-choice black-choice${myVote === String(match.black).toLowerCase() ? " selected" : ""}`}
+                                    aria-pressed={myVote === String(match.black).toLowerCase()}
+                                    aria-label={`Predict ${match.black} to win`}
+                                    disabled={!hasVoteToken || isSaving}
+                                    onClick={() => handleCastMatchPrediction(String(match._id), match.black)}
+                                  >
+                                    <span>⚫ {match.black}</span>
+                                    <strong>{blackPercent}%</strong>
+                                  </button>
+                                </div>
+                                <div
+                                  className="prediction-percent-track"
+                                  role="img"
+                                  aria-label={`Votes: ${whitePercent}% for ${match.white}, ${blackPercent}% for ${match.black}`}
+                                >
+                                  <span style={{ width: `${whitePercent}%` }} />
+                                </div>
+                                <span className="prediction-vote-count">
+                                  {summary.totalVotes || 0} {(summary.totalVotes || 0) === 1 ? "vote" : "votes"}
+                                  {isSaving ? " · Saving…" : ""}
+                                </span>
+                              </article>
+                            );
+                          })}
+                        </div>
+                      </div>
+                    ))
+                  )}
+                  {!localStorage.getItem("adminToken") && predictionRoundGroups.length > 0 && (
+                    <p className="prediction-signin-note">Sign in to cast or change your predictions. You can still see the live percentages.</p>
+                  )}
+                </section>
               )}
 
               {/* SWISS FORMAT SPECIFIC DISPLAY */}
