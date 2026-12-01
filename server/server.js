@@ -11,11 +11,13 @@ const {
   isWithinPuzzleReminderWindow
 } = require('./puzzleProgress');
 const {
+  buildPredictionLeaderboard,
   buildPredictionSummaries,
   getOpenPredictionMatches,
   getPredictionMatches,
   isPredictionAnnouncementDue,
   isPredictionBeforeCutoff,
+  getPredictionMatchWinner,
   isPredictionRoundReady
 } = require('./tournamentPredictions');
 
@@ -4011,6 +4013,31 @@ async function getTournamentPredictionSummaries(tournamentId, matches, voterEmai
   return buildPredictionSummaries(matches, summaryVotes, normalizedVoterEmail);
 }
 
+async function getTournamentPredictionLeaderboard(tournamentId, matches) {
+  const decidedMatches = getPredictionMatches(matches)
+    .filter(match => getPredictionMatchWinner(match));
+  if (decidedMatches.length === 0) return [];
+
+  const matchIds = decidedMatches.map(match => String(match._id));
+  const predictions = await TournamentPrediction.find({
+    tournamentId,
+    matchId: { $in: matchIds }
+  }).select('matchId voterEmail winnerName').lean();
+  const voterEmails = Array.from(new Set(
+    predictions.map(prediction => String(prediction.voterEmail || '').trim().toLowerCase()).filter(Boolean)
+  ));
+  if (voterEmails.length === 0) return [];
+
+  const users = await User.find({
+    $expr: { $in: [{ $toLower: '$email' }, voterEmails] }
+  }).select('email name').lean();
+  const userNames = new Map(users.map(user => [
+    String(user.email || '').trim().toLowerCase(),
+    user.name
+  ]));
+  return buildPredictionLeaderboard(decidedMatches, predictions, userNames);
+}
+
 app.get('/api/tournaments/:id/predictions', async (req, res) => {
   try {
     const tournament = isMockId(req.params.id)
@@ -4018,17 +4045,20 @@ app.get('/api/tournaments/:id/predictions', async (req, res) => {
       : await Tournament.findById(req.params.id);
     if (!tournament) return res.status(404).json({ error: 'Tournament not found.' });
     if (!tournament.predictionsEnabled || tournament.isMock) {
-      return res.json({ enabled: false, matches: [] });
+      return res.json({ enabled: false, matches: [], leaderboard: [], status: tournament.status });
     }
 
     const auth = getFeedbackAuth(req);
+    const predictionMatches = getTournamentPredictionMatches(tournament);
+    const [matches, leaderboard] = await Promise.all([
+      getTournamentPredictionSummaries(tournament._id, predictionMatches, auth?.email),
+      getTournamentPredictionLeaderboard(tournament._id, predictionMatches)
+    ]);
     res.json({
       enabled: true,
-      matches: await getTournamentPredictionSummaries(
-        tournament._id,
-        getTournamentPredictionMatches(tournament),
-        auth?.email
-      )
+      matches,
+      leaderboard,
+      status: tournament.status
     });
   } catch (error) {
     res.status(500).json({ error: 'Failed to load tournament predictions.', details: error.message });

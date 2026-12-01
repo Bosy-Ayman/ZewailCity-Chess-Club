@@ -57,6 +57,7 @@ export default function TournamentDetails() {
   const [predictionSavingMatchId, setPredictionSavingMatchId] = useState("");
   const [predictionSettingsSaving, setPredictionSettingsSaving] = useState(false);
   const [predictionExporting, setPredictionExporting] = useState(false);
+  const [predictionLeaderboard, setPredictionLeaderboard] = useState([]);
 
   // Interactive Player Preview Modal State
   const [selectedPlayerModal, setSelectedPlayerModal] = useState(null);
@@ -99,6 +100,7 @@ export default function TournamentDetails() {
   // Parse ID
   const queryParams = new URLSearchParams(window.location.search);
   const tournamentId = queryParams.get("id");
+  const isTournamentEnded = String(tournament?.status || "").toLowerCase() === "completed";
 
   const API_BASE = process.env.REACT_APP_API_URL || (process.env.NODE_ENV === "production" ? "" : "http://localhost:5000");
   const feedbackDismissalKey = tournamentId && loggedInUserEmail
@@ -218,13 +220,19 @@ const isPredictionMatch = (match) => {
         if (!response.ok) throw new Error(data.error || "Could not load predictions.");
         if (!active) return;
 
-        setTournament((current) => current && current.predictionsEnabled !== Boolean(data.enabled)
-          ? { ...current, predictionsEnabled: Boolean(data.enabled) }
-          : current);
+        setTournament((current) => {
+          if (!current) return current;
+          const nextStatus = data.status || current.status;
+          const nextEnabled = Boolean(data.enabled);
+          return current.predictionsEnabled === nextEnabled && current.status === nextStatus
+            ? current
+            : { ...current, predictionsEnabled: nextEnabled, status: nextStatus };
+        });
         setTournamentPredictions((data.matches || []).reduce((byMatchId, prediction) => {
           byMatchId[prediction.matchId] = prediction;
           return byMatchId;
         }, {}));
+        setPredictionLeaderboard(Array.isArray(data.leaderboard) ? data.leaderboard : []);
         setPredictionsLoaded(true);
         setPredictionError("");
       } catch (requestError) {
@@ -233,12 +241,12 @@ const isPredictionMatch = (match) => {
     };
 
     fetchPredictions();
-    const intervalId = window.setInterval(fetchPredictions, 10000);
+    const intervalId = isTournamentEnded ? null : window.setInterval(fetchPredictions, 10000);
     return () => {
       active = false;
-      window.clearInterval(intervalId);
+      if (intervalId) window.clearInterval(intervalId);
     };
-  }, [API_BASE, tournamentId]);
+  }, [API_BASE, tournamentId, isTournamentEnded]);
 
   const handleCastMatchPrediction = async (matchId, winnerName) => {
     const token = localStorage.getItem("adminToken");
@@ -3029,6 +3037,30 @@ const isPredictionMatch = (match) => {
                       <span>
                         {predictionResultStats.correct} correct of {predictionResultStats.scored} decisive results with a clear majority pick
                       </span>
+                    </div>
+                  )}
+                  {predictionsLoaded && (
+                    <div className="prediction-leaderboard" aria-live="polite">
+                      <div className="prediction-leaderboard-heading">
+                        <strong>{isTournamentEnded ? "🏆 Final top predictor" : "🏆 Top predictor"}</strong>
+                        <span className={isTournamentEnded ? "final" : "live"}>
+                          {isTournamentEnded ? "FINAL" : "LIVE"}
+                        </span>
+                      </div>
+                      {predictionLeaderboard.length > 0 ? (
+                        <div className="prediction-leader-list">
+                          {predictionLeaderboard.map((leader, index) => (
+                            <div className="prediction-leader" key={`${leader.name}-${index}`}>
+                              <strong>{leader.name}</strong>
+                              <span>
+                                {leader.correctPredictions} correct {leader.correctPredictions === 1 ? "pick" : "picks"}
+                              </span>
+                            </div>
+                          ))}
+                        </div>
+                      ) : (
+                        <p>No correct winner predictions yet. The leaderboard updates as match results are recorded.</p>
+                      )}
                     </div>
                   )}
                   {predictionError && <p className="prediction-error" role="alert">{predictionError}</p>}

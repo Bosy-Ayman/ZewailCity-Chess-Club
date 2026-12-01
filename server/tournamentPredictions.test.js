@@ -1,9 +1,11 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const {
+  buildPredictionLeaderboard,
   buildPredictionSummaries,
   getOpenPredictionMatches,
   getPredictionMatches,
+  getPredictionMatchWinner,
   isPredictionAnnouncementDue,
   isPredictionBeforeCutoff,
   isPredictionRoundReady
@@ -34,6 +36,56 @@ test('keeps completed player matchups available for comparing predictions with r
       ''
     )[0].whiteVotes,
     4
+  );
+});
+
+test('leaderboard counts correct picks only for decisive resolved matches', () => {
+  const matches = [
+    { _id: 'white-win', white: 'White Player', black: 'Black Player', result: '1-0' },
+    { _id: 'black-win', white: 'Another White', black: 'Another Black', result: '0-1' },
+    { _id: 'draw', white: 'Draw White', black: 'Draw Black', result: '1/2-1/2' },
+    { _id: 'pending', white: 'Pending White', black: 'Pending Black', result: 'Pending' }
+  ];
+  const predictions = [
+    { matchId: 'white-win', voterEmail: 'leader@example.com', winnerName: 'White Player' },
+    { matchId: 'white-win', voterEmail: 'other@example.com', winnerName: 'Black Player' },
+    { matchId: 'black-win', voterEmail: 'leader@example.com', winnerName: 'Another Black' },
+    { matchId: 'draw', voterEmail: 'leader@example.com', winnerName: 'Draw White' },
+    { matchId: 'pending', voterEmail: 'leader@example.com', winnerName: 'Pending White' }
+  ];
+
+  assert.deepEqual(
+    buildPredictionLeaderboard(
+      matches,
+      predictions,
+      new Map([['leader@example.com', 'Top Predictor'], ['other@example.com', 'Other Player']])
+    ),
+    [{ name: 'Top Predictor', correctPredictions: 2 }]
+  );
+  assert.equal(
+    getPredictionMatchWinner({ white: 'White Player', black: 'Black Player', result: '1-1 (Armageddon: Black Wins)' }),
+    'Black Player'
+  );
+});
+
+test('shows every tied top predictor without exposing voter email addresses', () => {
+  const matches = [{ _id: 'match-1', white: 'White Player', black: 'Black Player', result: '0-1' }];
+  const predictions = [
+    { matchId: 'match-1', voterEmail: 'first@example.com', winnerName: 'Black Player' },
+    { matchId: 'match-1', voterEmail: 'second@example.com', winnerName: 'Black Player' },
+    { matchId: 'match-1', voterEmail: 'wrong@example.com', winnerName: 'White Player' }
+  ];
+
+  assert.deepEqual(
+    buildPredictionLeaderboard(
+      matches,
+      predictions,
+      new Map([['first@example.com', 'First'], ['second@example.com', 'Second']])
+    ),
+    [
+      { name: 'First', correctPredictions: 1 },
+      { name: 'Second', correctPredictions: 1 }
+    ]
   );
 });
 

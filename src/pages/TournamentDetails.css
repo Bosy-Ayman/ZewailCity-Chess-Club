@@ -1211,6 +1211,66 @@ html {
   color: #b7af9f;
 }
 
+.prediction-leaderboard {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin-bottom: 18px;
+  padding: 13px 15px;
+  background: rgba(243, 193, 68, 0.06);
+  border: 1px solid rgba(243, 193, 68, 0.22);
+  border-radius: 10px;
+}
+
+.prediction-leaderboard-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  color: #f3c144;
+  font-size: 0.85rem;
+}
+
+.prediction-leaderboard-heading > span {
+  color: #80e1a3;
+  font-size: 0.64rem;
+  font-weight: 900;
+  letter-spacing: 0.08em;
+}
+
+.prediction-leaderboard-heading > span.final {
+  color: #b7af9f;
+}
+
+.prediction-leader-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.prediction-leader {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 5px 10px;
+  padding: 8px 11px;
+  background: rgba(0, 0, 0, 0.24);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  border-radius: 8px;
+  font-size: 0.78rem;
+}
+
+.prediction-leader > strong {
+  color: #f5f0e4;
+}
+
+.prediction-leader > span,
+.prediction-leaderboard > p {
+  margin: 0;
+  color: #b7af9f;
+  font-size: 0.74rem;
+}
+
 .prediction-live-badge {
   display: inline-flex;
   flex: 0 0 auto;
