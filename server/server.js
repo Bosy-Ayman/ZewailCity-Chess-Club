@@ -13,6 +13,7 @@ const {
 const {
   buildPredictionLeaderboard,
   buildPredictionSummaries,
+  toPlainPredictionMatch,
   getOpenPredictionMatches,
   getPredictionMatches,
   isPredictionAnnouncementDue,
@@ -1462,7 +1463,7 @@ const isTournamentMatchPredictionOpen = (tournament, match, now = new Date()) =>
 
 const getTournamentPredictionMatches = (tournament, matches = tournament?.matches, now = new Date()) =>
   getPredictionMatches(matches).map(match => ({
-    ...match,
+    ...toPlainPredictionMatch(match),
     isOpen: isTournamentMatchPredictionOpen(tournament, match, now)
   }));
 

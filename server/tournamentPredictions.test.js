@@ -3,6 +3,7 @@ const assert = require('node:assert/strict');
 const {
   buildPredictionLeaderboard,
   buildPredictionSummaries,
+  toPlainPredictionMatch,
   getOpenPredictionMatches,
   getPredictionMatches,
   getPredictionMatchWinner,
@@ -10,6 +11,27 @@ const {
   isPredictionBeforeCutoff,
   isPredictionRoundReady
 } = require('./tournamentPredictions');
+
+test('converts mongoose match subdocuments to plain prediction data', () => {
+  const subdocument = {
+    _id: 'match-1',
+    white: 'White Player',
+    black: 'Black Player',
+    toObject() {
+      return {
+        _id: this._id,
+        white: this.white,
+        black: this.black
+      };
+    }
+  };
+
+  assert.deepEqual(toPlainPredictionMatch(subdocument), {
+    _id: 'match-1',
+    white: 'White Player',
+    black: 'Black Player'
+  });
+});
 
 test('only exposes pending matches with two resolved players for predictions', () => {
   const matches = [
