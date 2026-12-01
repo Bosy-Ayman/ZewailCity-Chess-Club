@@ -2858,7 +2858,18 @@ const isOpenPredictionMatch = (match) => {
                                       disabled={!hasVoteToken || isSaving}
                                       onClick={() => handleCastMatchPrediction(String(match._id), match.white)}
                                     >
-                                      <span className="prediction-choice-name">⚪ {match.white}</span>
+                                      <span className="prediction-choice-name">
+                                        <img
+                                          src={getPlayerAvatarUrl(match.white, tournament?.playerAvatars)}
+                                          alt=""
+                                          aria-hidden="true"
+                                          onError={(event) => {
+                                            event.currentTarget.onerror = null;
+                                            event.currentTarget.src = "/Icons/unknown.png";
+                                          }}
+                                        />
+                                        <span>⚪ {match.white}</span>
+                                      </span>
                                       <strong>{whitePercent}%</strong>
                                     </button>
                                   </td>
@@ -2871,7 +2882,18 @@ const isOpenPredictionMatch = (match) => {
                                       disabled={!hasVoteToken || isSaving}
                                       onClick={() => handleCastMatchPrediction(String(match._id), match.black)}
                                     >
-                                      <span className="prediction-choice-name">⚫ {match.black}</span>
+                                      <span className="prediction-choice-name">
+                                        <img
+                                          src={getPlayerAvatarUrl(match.black, tournament?.playerAvatars)}
+                                          alt=""
+                                          aria-hidden="true"
+                                          onError={(event) => {
+                                            event.currentTarget.onerror = null;
+                                            event.currentTarget.src = "/Icons/unknown.png";
+                                          }}
+                                        />
+                                        <span>⚫ {match.black}</span>
+                                      </span>
                                       <strong>{blackPercent}%</strong>
                                     </button>
                                   </td>
