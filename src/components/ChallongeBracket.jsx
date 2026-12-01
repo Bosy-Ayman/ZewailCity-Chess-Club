@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useRef, useMemo } from "react";
-import { X } from "lucide-react";
+import { FileText, Image as ImageIcon, X } from "lucide-react";
+import { PDFDocument } from "pdf-lib";
 import { getPlayerAvatarUrl } from "../utils/api";
 import { findCommonFreeSlots, findNearOverlapSlots, getNextDateForDay, UNIVERSAL_CAMPUS_SLOTS } from "../utils/availabilityMatcher";
 import "./ChallongeBracket.css";
@@ -12,6 +13,22 @@ const CARD_HEIGHT = 168;
 const COL_GAP = 85;
 const HEADER_HEIGHT = 65;
 const BASE_SLOT_HEIGHT = 224;
+
+const escapeSvgText = (value) => String(value ?? "")
+  .replace(/&/g, "&amp;")
+  .replace(/</g, "&lt;")
+  .replace(/>/g, "&gt;")
+  .replace(/"/g, "&quot;")
+  .replace(/'/g, "&apos;");
+
+const makeDownloadName = (value) => String(value || "knockout-bracket")
+  .replace(/[<>:"/\\|?*]/g, "")
+  .split("")
+  .filter((character) => character.charCodeAt(0) >= 32)
+  .join("")
+  .trim()
+  .replace(/\s+/g, "-")
+  .toLowerCase() || "knockout-bracket";
 
 /**
  * Helpers for easy visual date & time picking
@@ -345,6 +362,7 @@ export default function ChallongeBracket({
   const [tempBlack, setTempBlack] = useState("");
   const [scheduleDate, setScheduleDate] = useState("");
   const [scheduleTime, setScheduleTime] = useState("");
+  const [exportError, setExportError] = useState("");
 
   const activeHighlight = highlightedPlayer || hoveredPlayer;
 
@@ -482,6 +500,185 @@ export default function ChallongeBracket({
     const ratio = Math.max(0.45, Math.min(1.15, availableWidth / layoutGeometry.canvasWidth));
     setZoomLevel(Number(ratio.toFixed(2)));
     containerRef.current.scrollLeft = 0;
+  };
+
+  const createBracketSvg = () => {
+    const paddingX = 32;
+    const contentOffsetY = 100;
+    const width = layoutGeometry.canvasWidth + paddingX * 2;
+    const height = layoutGeometry.canvasHeight + contentOffsetY + 32;
+    const title = escapeSvgText(dbTitle || "Knockout Championship Bracket");
+    const sectionTitle = activeTab === "lower" ? "Lower Bracket" : "Upper Bracket";
+    const parts = [
+      `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}">`,
+      `<rect width="${width}" height="${height}" fill="#12100c"/>`,
+      `<text x="${paddingX}" y="42" fill="#ffffff" font-family="Arial, sans-serif" font-size="26" font-weight="700">${title}</text>`,
+      `<text x="${paddingX}" y="72" fill="#f3c144" font-family="Arial, sans-serif" font-size="16" font-weight="700">${sectionTitle}</text>`
+    ];
+
+    currentRounds.forEach((round, roundIndex) => {
+      const x = paddingX + roundIndex * (CARD_WIDTH + COL_GAP);
+      parts.push(
+        `<rect x="${x}" y="${contentOffsetY}" width="${CARD_WIDTH}" height="42" rx="9" fill="#201c14" stroke="#514a38"/>`,
+        `<text x="${x + 14}" y="${contentOffsetY + 27}" fill="#f3c144" font-family="Arial, sans-serif" font-size="13" font-weight="700">R${round.roundNumber}</text>`,
+        `<text x="${x + 58}" y="${contentOffsetY + 27}" fill="#ffffff" font-family="Arial, sans-serif" font-size="14" font-weight="700">${escapeSvgText(round.roundName)}</text>`
+      );
+    });
+
+    currentRounds.forEach((round, roundIndex) => {
+      if (roundIndex === currentRounds.length - 1) return;
+      const nextRound = currentRounds[roundIndex + 1];
+      round.matches.forEach((match, matchIndex) => {
+        const targetIndex = activeTab === "upper"
+          ? Math.floor(matchIndex / 2)
+          : nextRound.matches.length === round.matches.length
+            ? matchIndex
+            : Math.floor(matchIndex / 2);
+        if (!nextRound.matches[targetIndex]) return;
+
+        const startX = paddingX + roundIndex * (CARD_WIDTH + COL_GAP) + CARD_WIDTH;
+        const endX = paddingX + (roundIndex + 1) * (CARD_WIDTH + COL_GAP);
+        const middleX = startX + COL_GAP / 2;
+        const startY = contentOffsetY + layoutGeometry.positions[roundIndex][matchIndex];
+        const endY = contentOffsetY + layoutGeometry.positions[roundIndex + 1][targetIndex];
+        const radius = Math.min(10, Math.abs(endY - startY) / 2);
+        const direction = endY > startY ? 1 : -1;
+        const path = Math.abs(endY - startY) < 3
+          ? `M ${startX} ${startY} H ${endX}`
+          : `M ${startX} ${startY} H ${middleX - radius} Q ${middleX} ${startY} ${middleX} ${startY + radius * direction} V ${endY - radius * direction} Q ${middleX} ${endY} ${middleX + radius} ${endY} H ${endX}`;
+        parts.push(`<path d="${path}" fill="none" stroke="#8a7135" stroke-width="3"/>`);
+      });
+    });
+
+    if (activeTab === "upper" && layoutGeometry.championPos && bracketData.champion) {
+      const lastRoundIndex = currentRounds.length - 1;
+      const finalX = paddingX + lastRoundIndex * (CARD_WIDTH + COL_GAP) + CARD_WIDTH;
+      const finalY = contentOffsetY + layoutGeometry.positions[lastRoundIndex][0];
+      const championX = paddingX + layoutGeometry.championPos.x;
+      const championY = contentOffsetY + layoutGeometry.championPos.y;
+      const path = Math.abs(championY - finalY) < 2
+        ? `M ${finalX} ${finalY} H ${championX}`
+        : `M ${finalX} ${finalY} H ${finalX + 35} V ${championY} H ${championX}`;
+      parts.push(`<path d="${path}" fill="none" stroke="#f3c144" stroke-width="3" stroke-dasharray="5 3"/>`);
+    }
+
+    currentRounds.forEach((round, roundIndex) => {
+      const columnX = paddingX + roundIndex * (CARD_WIDTH + COL_GAP);
+      const roundPositions = layoutGeometry.positions[roundIndex] || [];
+      round.matches.forEach((match, matchIndex) => {
+        const x = columnX;
+        const y = contentOffsetY + (roundPositions[matchIndex] || (HEADER_HEIGHT + matchIndex * BASE_SLOT_HEIGHT + CARD_HEIGHT / 2)) - CARD_HEIGHT / 2;
+        const isBye = match.p1.name === "BYE" || match.p2.name === "BYE";
+        const isCompleted = match.status === "Completed";
+        const status = isBye ? "BYE ADVANCE" : (match.status || "Pending").toUpperCase();
+        const statusColor = isBye ? "#f3c144" : isCompleted ? "#2ecc71" : "#f3c144";
+
+        parts.push(
+          `<rect x="${x}" y="${y}" width="${CARD_WIDTH}" height="${CARD_HEIGHT}" rx="14" fill="${isBye ? "#17150f" : "#1c1810"}" stroke="${isBye ? "#8a7135" : "#69562d"}" stroke-width="2"${isBye ? ' stroke-dasharray="7 5"' : ""}/>`,
+          `<text x="${x + 14}" y="${y + 24}" fill="#bab19c" font-family="Arial, sans-serif" font-size="12" font-weight="700">${escapeSvgText(match.matchCode)}</text>`,
+          `<text x="${x + CARD_WIDTH - 14}" y="${y + 24}" fill="${statusColor}" text-anchor="end" font-family="Arial, sans-serif" font-size="11" font-weight="700">${escapeSvgText(status)}</text>`,
+          `<rect x="${x + 12}" y="${y + 38}" width="${CARD_WIDTH - 24}" height="50" rx="8" fill="${match.p1.isWinner ? "#4b3b17" : "#29251d"}" stroke="${match.p1.isWinner ? "#f3c144" : "#3c382f"}"/>`,
+          `<rect x="${x + 12}" y="${y + 96}" width="${CARD_WIDTH - 24}" height="50" rx="8" fill="${match.p2.isWinner ? "#4b3b17" : "#29251d"}" stroke="${match.p2.isWinner ? "#f3c144" : "#3c382f"}"/>`
+        );
+
+        [[match.p1, y + 69], [match.p2, y + 127]].forEach(([player, playerY]) => {
+          const playerName = String(player.name || "TBD");
+          const visibleName = playerName.length > 30 ? `${playerName.slice(0, 27)}...` : playerName;
+          const nameColor = player.name === "BYE" ? "#8c867a" : player.isWinner ? "#f3c144" : "#ffffff";
+          parts.push(
+            `<text x="${x + 24}" y="${playerY}" fill="#f3c144" font-family="Arial, sans-serif" font-size="12" font-weight="700">${escapeSvgText(player.seed && player.seed !== "-" ? `#${player.seed}` : "—")}</text>`,
+            `<text x="${x + 66}" y="${playerY}" fill="${nameColor}" font-family="Arial, sans-serif" font-size="15" font-weight="${player.isWinner ? "700" : "500"}">${escapeSvgText(visibleName)}</text>`,
+            `<text x="${x + CARD_WIDTH - 24}" y="${playerY}" fill="${player.isWinner ? "#f3c144" : "#b5afa1"}" text-anchor="end" font-family="Arial, sans-serif" font-size="15" font-weight="700">${escapeSvgText(player.score || "-")}</text>`
+          );
+        });
+      });
+    });
+
+    if (activeTab === "upper" && layoutGeometry.championPos && bracketData.champion) {
+      const x = paddingX + layoutGeometry.championPos.x;
+      const y = contentOffsetY + layoutGeometry.championPos.y - 120;
+      parts.push(
+        `<rect x="${x}" y="${y}" width="${CARD_WIDTH}" height="42" rx="9" fill="#3a3118" stroke="#f3c144"/>`,
+        `<text x="${x + 14}" y="${y + 27}" fill="#f3c144" font-family="Arial, sans-serif" font-size="14" font-weight="700">Tournament Winner</text>`,
+        `<rect x="${x}" y="${y + 52}" width="${CARD_WIDTH}" height="128" rx="14" fill="#282113" stroke="#f3c144" stroke-width="2"/>`,
+        `<text x="${x + CARD_WIDTH / 2}" y="${y + 91}" fill="#f3c144" text-anchor="middle" font-family="Arial, sans-serif" font-size="16" font-weight="700">CHAMPION</text>`,
+        `<text x="${x + CARD_WIDTH / 2}" y="${y + 122}" fill="#ffffff" text-anchor="middle" font-family="Arial, sans-serif" font-size="20" font-weight="700">${escapeSvgText(bracketData.champion.name)}</text>`,
+        `<text x="${x + CARD_WIDTH / 2}" y="${y + 151}" fill="#b5afa1" text-anchor="middle" font-family="Arial, sans-serif" font-size="13">${escapeSvgText(bracketData.champion.title || "Grand Champion")}</text>`
+      );
+      if (bracketData.runnerUp) {
+        parts.push(`<text x="${x + CARD_WIDTH / 2}" y="${y + 202}" fill="#c6c6c6" text-anchor="middle" font-family="Arial, sans-serif" font-size="13">Runner-up: ${escapeSvgText(bracketData.runnerUp.name)}</text>`);
+      }
+    }
+
+    parts.push("</svg>");
+    return { svg: parts.join(""), width, height };
+  };
+
+  const loadExportImage = (svg) => new Promise((resolve, reject) => {
+    const image = new window.Image();
+    image.onload = () => resolve(image);
+    image.onerror = () => reject(new Error("Could not render the bracket for download."));
+    image.src = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`;
+  });
+
+  const renderExportPng = async ({ svg, width, height }) => {
+    const maxPixels = 30000000;
+    const scale = Math.min(2, 12000 / width, 12000 / height, Math.sqrt(maxPixels / (width * height)));
+    const canvas = document.createElement("canvas");
+    canvas.width = Math.max(1, Math.floor(width * scale));
+    canvas.height = Math.max(1, Math.floor(height * scale));
+    const context = canvas.getContext("2d");
+    if (!context) throw new Error("Your browser could not create the bracket image.");
+    const image = await loadExportImage(svg);
+    context.drawImage(image, 0, 0, canvas.width, canvas.height);
+    return new Promise((resolve, reject) => {
+      canvas.toBlob((blob) => {
+        if (blob) resolve(blob);
+        else reject(new Error("The bracket image could not be created."));
+      }, "image/png");
+    });
+  };
+
+  const downloadBlob = (blob, extension) => {
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = `${makeDownloadName(dbTitle)}-${activeTab}-bracket.${extension}`;
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+  };
+
+  const handleDownloadPng = async () => {
+    setExportError("");
+    try {
+      const png = await renderExportPng(createBracketSvg());
+      downloadBlob(png, "png");
+    } catch (err) {
+      setExportError(err.message || "Could not download the bracket image.");
+    }
+  };
+
+  const handleDownloadPdf = async () => {
+    setExportError("");
+    try {
+      const bracket = createBracketSvg();
+      const png = await renderExportPng(bracket);
+      const pdf = await PDFDocument.create();
+      const embeddedImage = await pdf.embedPng(await png.arrayBuffer());
+      const pageScale = Math.min(0.75, 14400 / bracket.width, 14400 / bracket.height);
+      const page = pdf.addPage([bracket.width * pageScale, bracket.height * pageScale]);
+      page.drawImage(embeddedImage, {
+        x: 0,
+        y: 0,
+        width: bracket.width * pageScale,
+        height: bracket.height * pageScale
+      });
+      downloadBlob(new Blob([await pdf.save()], { type: "application/pdf" }), "pdf");
+    } catch (err) {
+      setExportError(err.message || "Could not download the bracket PDF.");
+    }
   };
 
   // Mouse pan handlers
@@ -662,8 +859,19 @@ export default function ChallongeBracket({
             <button onClick={handleResetZoom} title="Reset Zoom to 100%" className="zoom-btn reset">Reset</button>
             <button onClick={handleFitToScreen} title="Fit Entire Bracket to View" className="zoom-btn reset fit-btn">Fit View</button>
           </div>
+          <div className="bracket-export-controls">
+            <button type="button" className="bracket-export-btn" onClick={handleDownloadPng} disabled={currentRounds.length === 0 || isLoading} aria-label={`Download ${activeTab} bracket as PNG`}>
+              <ImageIcon size={16} aria-hidden="true" />
+              PNG
+            </button>
+            <button type="button" className="bracket-export-btn" onClick={handleDownloadPdf} disabled={currentRounds.length === 0 || isLoading} aria-label={`Download ${activeTab} bracket as PDF`}>
+              <FileText size={16} aria-hidden="true" />
+              PDF
+            </button>
+          </div>
         </div>
       </div>
+      {exportError && <p className="bracket-export-error" role="alert">{exportError}</p>}
 
       {/* Round Quick Jump Navigation Bar */}
       {currentRounds.length > 0 && (
