@@ -257,9 +257,13 @@ const isPredictionMatch = (match) => {
 
     setPredictionSavingMatchId(matchId);
     setPredictionError("");
-    const controller = new AbortController();
-    const timeoutId = window.setTimeout(() => controller.abort(), 15000);
+    let controller = null;
+    let timeoutId = null;
     try {
+      if (typeof AbortController !== "undefined") {
+        controller = new AbortController();
+        timeoutId = window.setTimeout(() => controller.abort(), 15000);
+      }
       const response = await fetch(`${API_BASE}/api/tournaments/${tournamentId}/predictions`, {
         method: "POST",
         headers: {
@@ -267,18 +271,22 @@ const isPredictionMatch = (match) => {
           Authorization: `Bearer ${token}`
         },
         body: JSON.stringify({ matchId, winnerName }),
-        signal: controller.signal
+        ...(controller ? { signal: controller.signal } : {})
       });
       const data = await response.json();
       if (!response.ok) throw new Error(data.error || "Could not save your prediction.");
+      const prediction = data?.prediction;
+      if (!prediction?.matchId || !prediction.white || !prediction.black) {
+        throw new Error("The server did not return the saved prediction. Refresh the page and try again.");
+      }
       setTournamentPredictions((current) => {
-        const previous = current[data.prediction.matchId] || {};
+        const previous = current[prediction.matchId] || {};
         let whiteVotes = Number(previous.whiteVotes) || 0;
         let blackVotes = Number(previous.blackVotes) || 0;
         const previousVote = String(previous.myVote || "").trim().toLowerCase();
-        const selectedVote = String(data.prediction.myVote || winnerName).trim().toLowerCase();
-        const whiteName = String(data.prediction.white || "").trim().toLowerCase();
-        const blackName = String(data.prediction.black || "").trim().toLowerCase();
+        const selectedVote = String(prediction.myVote || winnerName).trim().toLowerCase();
+        const whiteName = String(prediction.white).trim().toLowerCase();
+        const blackName = String(prediction.black).trim().toLowerCase();
 
         if (previousVote !== selectedVote) {
           if (previousVote === whiteName) whiteVotes = Math.max(0, whiteVotes - 1);
@@ -291,9 +299,9 @@ const isPredictionMatch = (match) => {
         const whitePercent = totalVotes ? Math.round((whiteVotes / totalVotes) * 100) : 0;
         return {
           ...current,
-          [data.prediction.matchId]: {
+          [prediction.matchId]: {
             ...previous,
-            ...data.prediction,
+            ...prediction,
             whiteVotes,
             blackVotes,
             totalVotes,
@@ -304,13 +312,13 @@ const isPredictionMatch = (match) => {
       });
       notify("Your prediction has been saved.", "success");
     } catch (requestError) {
-      const errorMessage = requestError.name === "AbortError"
+      const errorMessage = requestError?.name === "AbortError"
         ? "Saving timed out. Refresh the vote totals before trying again; your vote may still have been recorded."
-        : requestError.message;
+        : requestError?.message || "Could not save your prediction. Please try again.";
       setPredictionError(errorMessage);
       notify(errorMessage, "error");
     } finally {
-      window.clearTimeout(timeoutId);
+      if (timeoutId) window.clearTimeout(timeoutId);
       setPredictionSavingMatchId("");
     }
   };
