@@ -4112,22 +4112,26 @@ app.put('/api/tournaments/:id/matches/:matchId', async (req, res) => {
 
     const isByePlayer = player => String(player || '').trim().toUpperCase() === 'BYE';
     const byeSide = isByePlayer(match.white) ? 'white' : isByePlayer(match.black) ? 'black' : null;
+    const isSwissTournament = String(tournament.type || '').toLowerCase().includes('swiss');
+    const isKnockoutBye = Boolean(byeSide && !isSwissTournament);
     if (byeSide) {
-      const replacementValue = byeSide === 'white' ? white : black;
-      const otherSideValue = byeSide === 'white' ? black : white;
-      const hasOnlyByeReplacement = replacementValue !== undefined &&
-        otherSideValue === undefined &&
+      const updateSide = white !== undefined ? 'white' : black !== undefined ? 'black' : null;
+      const replacementValue = updateSide === 'white' ? white : black;
+      const hasOnlyOneSideReplacement = updateSide !== null &&
+        !(white !== undefined && black !== undefined) &&
         result === undefined &&
         matchTime === undefined &&
         location === undefined;
-      if (!hasOnlyByeReplacement) {
-        return res.status(400).json({ error: "A BYE can only be replaced with a registered opponent" });
+      if (!hasOnlyOneSideReplacement) {
+        return res.status(400).json({ error: "A BYE match can only update one player at a time" });
       }
 
-      const isSwissTournament = String(tournament.type || '').toLowerCase().includes('swiss');
       const isCompleted = String(tournament.status || '').toLowerCase() === 'completed';
       if (isCompleted) {
         return res.status(400).json({ error: "A completed tournament's BYE matches cannot be replaced" });
+      }
+      if (isSwissTournament && updateSide !== byeSide) {
+        return res.status(400).json({ error: "Only the BYE slot can be replaced in a Swiss pairing" });
       }
 
       const expectedByeResult = byeSide === 'black' ? '1-0' : '0-1';
@@ -4146,7 +4150,7 @@ app.put('/api/tournaments/:id/matches/:matchId', async (req, res) => {
 
       const replacementName = String(replacement.name).trim();
       const normalizedReplacement = replacementName.toLowerCase();
-      const byeOpponent = byeSide === 'white' ? match.black : match.white;
+      const byeOpponent = updateSide === 'white' ? match.black : match.white;
       const normalizedByeOpponent = String(byeOpponent || '').trim().toLowerCase();
       if (normalizedReplacement === normalizedByeOpponent) {
         return res.status(400).json({ error: "A player cannot be paired against themselves" });
@@ -4188,15 +4192,18 @@ app.put('/api/tournaments/:id/matches/:matchId', async (req, res) => {
             (!existingMatch.bracket || existingMatch.bracket === "upper") &&
             Number(existingMatch.round) === Number(match.round)
           );
-          const matchIndex = currentRoundMatches.findIndex(existingMatch =>
-            String(existingMatch._id) === String(match._id)
-          );
+          const matchNumber = Number(String(match.matchCode || '').match(/-M(\d+)$/)?.[1]);
+          const matchIndex = Number.isInteger(matchNumber) && matchNumber > 0
+            ? matchNumber - 1
+            : currentRoundMatches.findIndex(existingMatch => String(existingMatch._id) === String(match._id));
           if (matchIndex !== -1) {
             const nextRoundMatches = (tournament.matches || []).filter(existingMatch =>
               (!existingMatch.bracket || existingMatch.bracket === "upper") &&
               Number(existingMatch.round) === Number(match.round) + 1
             );
-            const targetMatch = nextRoundMatches[Math.floor(matchIndex / 2)];
+            const expectedFeederCode = `R${Number(match.round) + 1}-M${Math.floor(matchIndex / 2) + 1}`;
+            const targetMatch = nextRoundMatches.find(existingMatch => existingMatch.matchCode === expectedFeederCode) ||
+              nextRoundMatches[Math.floor(matchIndex / 2)];
             if (targetMatch && String(targetMatch.result || 'Pending').toLowerCase() === 'pending') {
               feederSlot = {
                 matchId: String(targetMatch._id),
@@ -4227,8 +4234,10 @@ app.put('/api/tournaments/:id/matches/:matchId', async (req, res) => {
         }
       }
 
-      match[byeSide] = replacementName;
-      match.result = "Pending";
+      match[updateSide] = replacementName;
+      if (updateSide === byeSide) {
+        match.result = "Pending";
+      }
     } else {
       if (result !== undefined) match.result = result;
       if (white !== undefined) match.white = white;
@@ -4243,12 +4252,19 @@ app.put('/api/tournaments/:id/matches/:matchId', async (req, res) => {
       const currentRound = match.round;
       const nextRound = currentRound + 1;
       const roundMatches = tournament.matches.filter(m => (!m.bracket || m.bracket === "upper") && m.round === currentRound);
-      const mIdx = roundMatches.findIndex(m => m._id.toString() === match._id.toString());
+      const matchNumber = Number(String(match.matchCode || '').match(/-M(\d+)$/)?.[1]);
+      const arrayMatchIndex = roundMatches.findIndex(m => m._id.toString() === match._id.toString());
+      const mIdx = isKnockoutBye && Number.isInteger(matchNumber) && matchNumber > 0
+        ? matchNumber - 1
+        : arrayMatchIndex;
 
       if (mIdx !== -1) {
         const nextRoundMatches = tournament.matches.filter(m => (!m.bracket || m.bracket === "upper") && m.round === nextRound);
         const targetIdx = Math.floor(mIdx / 2);
-        const targetMatch = nextRoundMatches[targetIdx];
+        const expectedFeederCode = `R${nextRound}-M${targetIdx + 1}`;
+        const targetMatch = isKnockoutBye
+          ? nextRoundMatches.find(m => m.matchCode === expectedFeederCode) || nextRoundMatches[targetIdx]
+          : nextRoundMatches[targetIdx];
 
         if (targetMatch) {
           const winner = getMatchWinner(match.result, match.white, match.black);
