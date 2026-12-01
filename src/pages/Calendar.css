@@ -54,12 +54,13 @@
 /* Grid */
 .month-grid {
   display: grid;
-  grid-template-columns: repeat(7, 1fr);
+  grid-template-columns: repeat(7, minmax(0, 1fr));
   gap: 6px;
   margin-top: 20px;
 }
 
 .day-name {
+  min-width: 0;
   font-weight: bold;
   background: #393428;
   padding: 10px;
@@ -69,6 +70,7 @@
 .day-cell {
   background: #2b281f;
   border-radius: 10px;
+  min-width: 0;
   min-height: 120px;
   padding: 8px;
   text-align: left;
@@ -104,6 +106,8 @@
 }
 
 .event-item {
+  min-width: 0;
+  overflow: hidden;
   background-color: #393428;
   border-radius: 5px;
   font-size: 12px;
@@ -624,6 +628,8 @@
   }
 
   .month-grid {
+    width: 100%;
+    grid-template-columns: repeat(7, minmax(0, 1fr));
     gap: 4px;
     margin-top: 14px;
   }
@@ -639,6 +645,39 @@
     padding: 4px;
     border-radius: 6px;
     -webkit-tap-highlight-color: transparent;
+  }
+
+  .event-list {
+    flex-direction: row;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 4px;
+    margin-top: 5px;
+  }
+
+  .event-item {
+    width: 7px;
+    min-width: 7px;
+    height: 7px;
+    padding: 0;
+    border: 0;
+    border-radius: 50%;
+    font-size: 0;
+    line-height: 1;
+  }
+
+  .event-item.match-event {
+    background: #f3c144;
+  }
+
+  .event-item.tournament-event {
+    background: #2ecc71;
+  }
+
+  .more-events {
+    font-size: 8px;
+    line-height: 1;
+    white-space: nowrap;
   }
 
   .date-num {
@@ -668,8 +707,41 @@
     box-shadow: 0 -10px 40px rgba(0, 0, 0, 0.85);
   }
 
+  .day-details-header {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 8px;
+    margin-bottom: 14px;
+  }
+
+  .day-details-header-title-wrap {
+    min-width: 0;
+    max-width: 100%;
+  }
+
+  .day-details-count {
+    align-self: flex-start;
+  }
+
   .day-details-header h3 {
     font-size: 1.05rem;
+  }
+
+  .cal-match-scoreboard {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 6px;
+  }
+
+  .cal-player-box {
+    grid-column: 1;
+    width: 100%;
+  }
+
+  .cal-vs-divider {
+    grid-column: 1;
+    flex-direction: row;
+    justify-content: center;
+    gap: 8px;
   }
 
   .view-bracket-link {
@@ -692,8 +764,8 @@
   }
 
   .calendar-header {
-    flex-direction: column;
-    align-items: center;
+    flex-direction: row;
+    justify-content: space-between;
   }
 
   .cal-match-scoreboard {
