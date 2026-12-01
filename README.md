@@ -33,6 +33,7 @@ This is the Zewail City Chess Club's all-in-one platform: members sign up, build
 ### 🏆 Tournaments
 - Admin-created tournaments with title, dates, time, location, description, and cover image
 - Two formats: **Swiss** and **Knockout**, each with dedicated bracket/details pages
+- Knockout registration requires at least one FIDE, Chess.com, or Lichess rating on the player's profile for bracket seeding
 - Player registration and self-registration, with approve/reject workflow
 - Automatic **Swiss-round pairing generation** and **knockout-round generation**
 - Match results tracking, editable matches, round rollback ("delete last round")
@@ -46,6 +47,11 @@ This is the Zewail City Chess Club's all-in-one platform: members sign up, build
 - Interactive move-by-move solution recaps unlock after each challenge deadline
 - Opening countdowns, participant deadline reminders, and recap-available notifications
 - Participant registration, live leaderboard, and tournament standings
+
+### 🎓 Training & Masterclasses
+- The Club Data & Training Analytics area groups Trainee-role accounts and accepted trainee applications
+- Trainers can choose a session date, select the trainees who attended, and review attendance by date
+- Session dates are flexible and are not restricted to a particular weekday
 
 ### 🌐 Community / Social
 - Follow / unfollow other members, with a personal network view

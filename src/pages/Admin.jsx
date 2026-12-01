@@ -8,6 +8,7 @@ import { Search, Users, Send, Mail, Bell, CheckCircle2, Sparkles, X } from "luci
 import "./Admin.css";
 import { safeFetchJson, compressImage } from "../utils/api";
 import TrainingTracksGraph, { inferTraineeSkillAssessment } from "../components/TrainingTracksGraph";
+import TraineeAttendanceTable from "../components/TraineeAttendanceTable";
 import { canEditPuzzleContent, canManagePuzzleChallenges, canViewTrainingAnalytics, getAccessibleAdminTabs } from "../utils/adminAccess";
 
 // API Base URL - works for both local and production
@@ -2567,6 +2568,7 @@ const PrettyRoleData = ({ data }) => {
           {/* Tab: Club Data & Training Analytics */}
           {activeTab === "training-tracks" && canViewTrainingAnalytics(userRole) && (
             <div style={{ marginTop: "12px" }}>
+              <TraineeAttendanceTable />
               <TrainingTracksGraph />
             </div>
           )}

@@ -480,6 +480,13 @@
   border-style: dashed;
   border-color: rgba(243, 193, 68, 0.4);
   background: rgba(20, 18, 12, 0.88);
+  cursor: default;
+}
+
+.match-card.match-bye-card:hover {
+  transform: none;
+  border-color: rgba(243, 193, 68, 0.4);
+  box-shadow: none;
 }
 
 /* Match Card Header */

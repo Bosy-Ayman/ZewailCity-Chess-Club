@@ -9,6 +9,7 @@ import WinnerCelebrationModal from "../components/WinnerCelebrationModal";
 import { getPlayerAvatarUrl, compressImage } from "../utils/api";
 import { findCommonFreeSlots, findNearOverlapSlots, UNIVERSAL_CAMPUS_SLOTS } from "../utils/availabilityMatcher";
 import { createKnockoutAvailabilityWalkthroughUrl } from "../utils/availabilityGuidance";
+import { isKnockoutTournament } from "../utils/tournamentRegistration";
 import { generateWinnerCertificate } from "../utils/certificateGenerator";
 import './TournamentDetails.css';
 
@@ -429,13 +430,8 @@ const formatSwissResult = (result) => {
       const userData = await userRes.json();
       const name = userData.name || loggedInUserEmail.split("@")[0];
 
-      // Check if tournament is a Knockout tournament: availability is required!
-      const isKnockout = tournament?.type && (
-        tournament.type.toLowerCase().includes("knockout") ||
-        tournament.type.toLowerCase().includes("elimination") ||
-        tournament.type === "Single Elimination" ||
-        tournament.type === "Double Elimination"
-      );
+      // Knockout registration requires saved availability.
+      const isKnockout = isKnockoutTournament(tournament?.type);
 
       if (isKnockout && (!Array.isArray(userData.availability) || userData.availability.length === 0)) {
         window.location.href = createKnockoutAvailabilityWalkthroughUrl(

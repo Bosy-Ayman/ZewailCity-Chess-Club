@@ -3,6 +3,7 @@ import Header from "../components/Header";
 import Footer from "../components/Footer";
 import { safeFetchJson } from "../utils/api";
 import { createKnockoutAvailabilityWalkthroughUrl } from "../utils/availabilityGuidance";
+import { isKnockoutTournament } from "../utils/tournamentRegistration";
 import "./Tournaments.css";
 
 const API_BASE = process.env.REACT_APP_API_URL || (process.env.NODE_ENV === "production" ? "" : "http://localhost:5000");
@@ -78,14 +79,9 @@ export default function Tournaments() {
       );
       const name = userData.name || userEmail.split("@")[0];
 
-      // Check if tournament is a Knockout tournament: availability is required!
+      // Knockout registration requires saved availability.
       const targetTournament = tournaments.find(t => t._id === tId);
-      const isKnockout = targetTournament?.type && (
-        targetTournament.type.toLowerCase().includes("knockout") || 
-        targetTournament.type.toLowerCase().includes("elimination") ||
-        targetTournament.type === "Single Elimination" ||
-        targetTournament.type === "Double Elimination"
-      );
+      const isKnockout = isKnockoutTournament(targetTournament?.type);
 
       if (isKnockout && (!Array.isArray(userData.availability) || userData.availability.length === 0)) {
         window.location.href = createKnockoutAvailabilityWalkthroughUrl(

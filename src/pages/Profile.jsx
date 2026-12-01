@@ -135,7 +135,9 @@ export default function Profile() {
   const canViewProgress = isOwnProfile || isTrainingStaff || isAdmin;
 
   const [activeTab, setActiveTab] = useState(() => (
-    queryParams.get("tab") === "availability"
+    queryParams.get("tab") === "settings"
+      ? "settings"
+      : queryParams.get("tab") === "availability"
       ? "availability"
       : queryParams.get("tab") === "progress" && canViewProgress
         ? "progress"
@@ -3090,9 +3092,11 @@ const deriveAuthorityRoleFromClubRoles = (roles) => {
 
                   <div className="form-grid">
                     <div className="form-group">
-                      <label><Trophy size={13} /> FIDE Official Rating</label>
+                      <label htmlFor="profile-fide-rating"><Trophy size={13} /> FIDE Official Rating</label>
                       <input 
+                        id="profile-fide-rating"
                         type="number" 
+                        step="1"
                         name="fideRating"
                         value={settingsForm.fideRating} 
                         onChange={handleSettingsChange}
@@ -3123,9 +3127,11 @@ const deriveAuthorityRoleFromClubRoles = (roles) => {
                     </div>
 
                     <div className="form-group">
-                      <label><Award size={13} /> Chess.com Rating</label>
+                      <label htmlFor="profile-chesscom-rating"><Award size={13} /> Chess.com Rating</label>
                       <input 
+                        id="profile-chesscom-rating"
                         type="number" 
+                        step="1"
                         name="chessComRating"
                         value={settingsForm.chessComRating} 
                         onChange={handleSettingsChange}
@@ -3145,9 +3151,11 @@ const deriveAuthorityRoleFromClubRoles = (roles) => {
                     </div>
 
                     <div className="form-group">
-                      <label><Award size={13} /> Lichess Rating</label>
+                      <label htmlFor="profile-lichess-rating"><Award size={13} /> Lichess Rating</label>
                       <input 
+                        id="profile-lichess-rating"
                         type="number" 
+                        step="1"
                         name="lichessRating"
                         value={settingsForm.lichessRating} 
                         onChange={handleSettingsChange}

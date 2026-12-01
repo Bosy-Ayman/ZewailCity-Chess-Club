@@ -1,0 +1,368 @@
+.trainee-attendance-panel {
+  position: relative;
+  margin: 0 0 24px;
+  border: 1px solid rgba(243, 193, 68, 0.22);
+  border-radius: 18px;
+  padding: 24px;
+  background: linear-gradient(145deg, rgba(28, 25, 19, 0.96), rgba(20, 20, 17, 0.96));
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.24);
+}
+
+.trainee-attendance-heading {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 20px;
+  margin-bottom: 20px;
+}
+
+.trainee-attendance-eyebrow {
+  display: inline-block;
+  margin-bottom: 7px;
+  color: #f3c144;
+  font-size: 0.73rem;
+  font-weight: 800;
+  letter-spacing: 0.11em;
+  text-transform: uppercase;
+}
+
+.trainee-attendance-heading h2 {
+  margin: 0;
+  color: #fffaf0;
+  font-size: 1.45rem;
+}
+
+.trainee-attendance-heading p {
+  margin: 7px 0 0;
+  color: #b5afa1;
+  font-size: 0.9rem;
+}
+
+.trainee-attendance-date {
+  display: grid;
+  gap: 6px;
+  min-width: 220px;
+  color: #d7d1bf;
+  font-size: 0.78rem;
+  font-weight: 700;
+}
+
+.trainee-attendance-date select,
+.trainee-attendance-date input,
+.trainee-attendance-table select {
+  min-height: 38px;
+  border: 1px solid rgba(243, 193, 68, 0.24);
+  border-radius: 8px;
+  padding: 7px 10px;
+  color: #f5f0e2;
+  background: #171611;
+  font: inherit;
+}
+
+.trainee-attendance-date select:focus,
+.trainee-attendance-date input:focus,
+.trainee-attendance-table select:focus {
+  border-color: #f3c144;
+  outline: 2px solid rgba(243, 193, 68, 0.16);
+}
+
+.trainee-attendance-summary {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 9px;
+  margin-bottom: 14px;
+}
+
+.trainee-attendance-summary div {
+  display: grid;
+  gap: 3px;
+  border: 1px solid rgba(243, 193, 68, 0.13);
+  border-radius: 10px;
+  padding: 11px 13px;
+  background: rgba(255, 255, 255, 0.025);
+}
+
+.trainee-attendance-summary strong {
+  color: #f3c144;
+  font-size: 1.3rem;
+}
+
+.trainee-attendance-summary span {
+  color: #b5afa1;
+  font-size: 0.75rem;
+}
+
+.trainee-attendance-actions {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin: 0 0 13px;
+}
+
+.trainee-attendance-actions > div {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.trainee-attendee-picker {
+  position: relative;
+}
+
+.trainee-attendee-picker summary {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 36px;
+  border: 1px solid rgba(243, 193, 68, 0.22);
+  border-radius: 8px;
+  padding: 7px 11px;
+  color: #e3d8b8;
+  background: rgba(255, 255, 255, 0.035);
+  font-size: 0.78rem;
+  font-weight: 700;
+  cursor: pointer;
+  list-style: none;
+}
+
+.trainee-attendee-picker summary::-webkit-details-marker {
+  display: none;
+}
+
+.trainee-attendee-picker summary::after {
+  content: "⌄";
+  color: #f3c144;
+}
+
+.trainee-attendee-picker summary span {
+  color: #f3c144;
+}
+
+.trainee-attendee-options {
+  position: absolute;
+  z-index: 5;
+  top: calc(100% + 6px);
+  left: 0;
+  display: grid;
+  width: min(340px, calc(100vw - 56px));
+  max-height: 280px;
+  overflow-y: auto;
+  border: 1px solid rgba(243, 193, 68, 0.25);
+  border-radius: 10px;
+  padding: 6px;
+  background: #1b1a15;
+  box-shadow: 0 12px 30px rgba(0, 0, 0, 0.4);
+}
+
+.trainee-attendee-options label {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  border-radius: 7px;
+  padding: 8px;
+  cursor: pointer;
+}
+
+.trainee-attendee-options label:hover {
+  background: rgba(243, 193, 68, 0.08);
+}
+
+.trainee-attendee-options input {
+  accent-color: #f3c144;
+}
+
+.trainee-attendee-options label span {
+  display: grid;
+  gap: 2px;
+}
+
+.trainee-attendee-options strong {
+  color: #f3f0e8;
+  font-size: 0.8rem;
+}
+
+.trainee-attendee-options small {
+  color: #9f9b90;
+  font-size: 0.72rem;
+}
+
+.trainee-attendance-actions button {
+  min-height: 36px;
+  border: 1px solid rgba(243, 193, 68, 0.22);
+  border-radius: 8px;
+  padding: 7px 11px;
+  color: #e3d8b8;
+  background: rgba(255, 255, 255, 0.035);
+  font: inherit;
+  font-size: 0.78rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.trainee-attendance-actions .trainee-attendance-save {
+  border-color: transparent;
+  color: #17140e;
+  background: linear-gradient(135deg, #f3c144, #d4a32a);
+}
+
+.trainee-attendance-actions button:disabled {
+  cursor: not-allowed;
+  opacity: 0.5;
+}
+
+.trainee-attendance-table-wrap {
+  overflow-x: auto;
+  border: 1px solid rgba(243, 193, 68, 0.13);
+  border-radius: 10px;
+}
+
+.trainee-attendance-table {
+  width: 100%;
+  border-collapse: collapse;
+  text-align: left;
+}
+
+.trainee-attendance-table th {
+  padding: 11px 14px;
+  color: #f3c144;
+  background: rgba(243, 193, 68, 0.07);
+  font-size: 0.75rem;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.trainee-attendance-table td {
+  border-top: 1px solid rgba(255, 255, 255, 0.055);
+  padding: 10px 14px;
+}
+
+.trainee-attendance-table tbody tr:hover {
+  background: rgba(255, 255, 255, 0.025);
+}
+
+.trainee-attendance-table td:first-child {
+  display: grid;
+  gap: 3px;
+}
+
+.trainee-attendance-table td strong {
+  color: #f3f0e8;
+  font-size: 0.87rem;
+}
+
+.trainee-attendance-table td span {
+  color: #9f9b90;
+  font-size: 0.75rem;
+}
+
+.trainee-attendance-table select {
+  min-width: 150px;
+  min-height: 34px;
+  font-size: 0.8rem;
+}
+
+.trainee-attendance-status {
+  display: inline-block;
+  border-radius: 999px;
+  padding: 5px 9px;
+}
+
+.trainee-attendance-status--present {
+  color: #bfe7c2 !important;
+  background: rgba(82, 158, 91, 0.16);
+}
+
+.trainee-attendance-status--absent {
+  color: #f0b5a7 !important;
+  background: rgba(176, 76, 62, 0.16);
+}
+
+.trainee-attendance-status--unmarked {
+  color: #c8c0aa !important;
+  background: rgba(255, 255, 255, 0.06);
+}
+
+.trainee-attendance-empty {
+  display: grid;
+  gap: 6px;
+  border: 1px dashed rgba(243, 193, 68, 0.19);
+  border-radius: 10px;
+  padding: 24px;
+  color: #aaa597;
+  text-align: center;
+}
+
+.trainee-attendance-empty strong {
+  color: #eee8d8;
+}
+
+.trainee-attendance-empty button {
+  justify-self: center;
+  min-height: 34px;
+  margin-top: 5px;
+  border: 1px solid rgba(243, 193, 68, 0.3);
+  border-radius: 8px;
+  padding: 6px 12px;
+  color: #f3c144;
+  background: rgba(243, 193, 68, 0.07);
+  font: inherit;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.trainee-attendance-notice,
+.trainee-attendance-error {
+  margin: 0 0 12px;
+  border-radius: 8px;
+  padding: 10px 12px;
+  color: #bee6c4;
+  background: rgba(74, 145, 82, 0.13);
+  font-size: 0.84rem;
+}
+
+.trainee-attendance-error {
+  color: #ffd2cb;
+  background: rgba(160, 62, 50, 0.17);
+}
+
+@media (max-width: 640px) {
+  .trainee-attendance-panel {
+    padding: 18px 14px;
+  }
+
+  .trainee-attendance-heading {
+    flex-direction: column;
+  }
+
+  .trainee-attendance-date {
+    width: 100%;
+    min-width: 0;
+  }
+
+  .trainee-attendance-summary {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .trainee-attendance-actions {
+    align-items: stretch;
+    flex-direction: column;
+  }
+
+  .trainee-attendance-actions .trainee-attendance-save {
+    width: 100%;
+  }
+
+  .trainee-attendance-actions > div {
+    align-items: stretch;
+    flex-direction: column;
+  }
+
+  .trainee-attendee-picker summary {
+    justify-content: space-between;
+  }
+
+  .trainee-attendance-actions > div > button {
+    width: 100%;
+  }
+}
