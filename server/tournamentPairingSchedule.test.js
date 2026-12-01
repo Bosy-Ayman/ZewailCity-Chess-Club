@@ -4,7 +4,8 @@ const {
   buildPairingScheduleSvg,
   getTomorrowCairoDateKey,
   getTomorrowPairings,
-  parseMatchDateKey
+  parseMatchDateKey,
+  renderPairingSchedulePng
 } = require('./tournamentPairingSchedule');
 
 test('selects and orders unresolved pairings scheduled for tomorrow in Cairo time', () => {
@@ -68,4 +69,21 @@ test('renders a safe schedule SVG with pairing names and times', () => {
   assert.match(svg, /Open &lt;Series&gt;/);
   assert.match(svg, /White &lt;Player&gt;/);
   assert.match(svg, /10:30 AM/);
+  assert.match(svg, /fill="#f5f0e6" font-family="Noto Sans Arabic, sans-serif"/);
+});
+
+test('renders a PNG with the bundled font for Latin and Arabic names', () => {
+  const png = renderPairingSchedulePng({
+    tournamentTitle: 'Open Series',
+    dateLabel: 'Wednesday, December 2, 2026',
+    matches: [{
+      round: 1,
+      board: 1,
+      white: 'White Player',
+      black: 'محمد علي',
+      matchTime: '10:30 AM'
+    }]
+  });
+
+  assert.equal(png.subarray(0, 8).toString('hex'), '89504e470d0a1a0a');
 });

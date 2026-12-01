@@ -1,7 +1,10 @@
 const { getOpenPredictionMatches } = require('./tournamentPredictions');
+const path = require('path');
+const { Resvg } = require('@resvg/resvg-js');
 
 const CAIRO_TIME_ZONE = 'Africa/Cairo';
 const MONTHS = ['jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', 'oct', 'nov', 'dec'];
+const FONT_PATH = path.join(__dirname, 'assets', 'fonts', 'NotoSansArabic.ttf');
 
 const toDateKey = (year, month, day) =>
   `${String(year).padStart(4, '0')}-${String(month).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
@@ -168,7 +171,7 @@ const fitText = (value, x, y, maxWidth) => {
   const fit = String(value || '').length > 24
     ? ` textLength="${maxWidth}" lengthAdjust="spacingAndGlyphs"`
     : '';
-  return `<text x="${x}" y="${y}"${fit}>${text}</text>`;
+  return `<text x="${x}" y="${y}" fill="#f5f0e6" font-family="Noto Sans Arabic, sans-serif"${fit}>${text}</text>`;
 };
 
 const buildPairingScheduleSvg = ({ tournamentTitle, dateLabel, matches }) => {
@@ -204,23 +207,34 @@ const buildPairingScheduleSvg = ({ tournamentTitle, dateLabel, matches }) => {
       </defs>
       <rect width="${width}" height="${height}" fill="url(#background)" />
       <rect x="24" y="24" width="${width - 48}" height="${height - 48}" rx="24" fill="none" stroke="#8f6e20" stroke-width="2" />
-      <text x="76" y="82" fill="#f3c144" font-family="Arial, sans-serif" font-size="18" font-weight="700" letter-spacing="2">ZEWAIL CITY CHESS CLUB</text>
-      <text x="76" y="143" fill="#ffffff" font-family="Arial, sans-serif" font-size="42" font-weight="700">Tomorrow's Match Pairings</text>
-      <text x="76" y="188" fill="#c5bca9" font-family="Arial, sans-serif" font-size="24">${escapeXml(tournamentTitle)}</text>
+      <text x="76" y="82" fill="#f3c144" font-family="Noto Sans Arabic, sans-serif" font-size="18" font-weight="700" letter-spacing="2">ZEWAIL CITY CHESS CLUB</text>
+      <text x="76" y="143" fill="#ffffff" font-family="Noto Sans Arabic, sans-serif" font-size="42" font-weight="700">Tomorrow's Match Pairings</text>
+      <text x="76" y="188" fill="#c5bca9" font-family="Noto Sans Arabic, sans-serif" font-size="24">${escapeXml(tournamentTitle)}</text>
       <rect x="76" y="218" width="1248" height="62" rx="12" fill="#242014" stroke="#80621d" />
-      <text x="100" y="258" fill="#f3c144" font-family="Arial, sans-serif" font-size="22" font-weight="700">${escapeXml(dateLabel)}</text>
-      <text x="1298" y="258" fill="#b7af9f" font-family="Arial, sans-serif" font-size="15" text-anchor="end">ALL TIMES CAIRO LOCAL TIME</text>
+      <text x="100" y="258" fill="#f3c144" font-family="Noto Sans Arabic, sans-serif" font-size="22" font-weight="700">${escapeXml(dateLabel)}</text>
+      <text x="1298" y="258" fill="#b7af9f" font-family="Noto Sans Arabic, sans-serif" font-size="15" text-anchor="end">ALL TIMES CAIRO LOCAL TIME</text>
       <rect x="64" y="294" width="1272" height="36" rx="7" fill="url(#accent)" opacity="0.18" />
-      <text x="92" y="319" fill="#f3c144" font-family="Arial, sans-serif" font-size="15" font-weight="700">ROUND / BOARD</text>
-      <text x="330" y="319" fill="#f3c144" font-family="Arial, sans-serif" font-size="15" font-weight="700">WHITE</text>
-      <text x="735" y="319" fill="#f3c144" font-family="Arial, sans-serif" font-size="15" font-weight="700">BLACK</text>
-      <text x="1165" y="319" fill="#f3c144" font-family="Arial, sans-serif" font-size="15" font-weight="700">TIME</text>
+      <text x="92" y="319" fill="#f3c144" font-family="Noto Sans Arabic, sans-serif" font-size="15" font-weight="700">ROUND / BOARD</text>
+      <text x="330" y="319" fill="#f3c144" font-family="Noto Sans Arabic, sans-serif" font-size="15" font-weight="700">WHITE</text>
+      <text x="735" y="319" fill="#f3c144" font-family="Noto Sans Arabic, sans-serif" font-size="15" font-weight="700">BLACK</text>
+      <text x="1165" y="319" fill="#f3c144" font-family="Noto Sans Arabic, sans-serif" font-size="15" font-weight="700">TIME</text>
       ${rows}
-      <text x="76" y="${height - 64}" fill="#958d7e" font-family="Arial, sans-serif" font-size="15">Pairings and match times are subject to tournament updates.</text>
-      <text x="1324" y="${height - 64}" fill="#f3c144" font-family="Arial, sans-serif" font-size="15" text-anchor="end">zc-chess-club.vercel.app</text>
+      <text x="76" y="${height - 64}" fill="#958d7e" font-family="Noto Sans Arabic, sans-serif" font-size="15">Pairings and match times are subject to tournament updates.</text>
+      <text x="1324" y="${height - 64}" fill="#f3c144" font-family="Noto Sans Arabic, sans-serif" font-size="15" text-anchor="end">zc-chess-club.vercel.app</text>
     </svg>
   `;
 };
+
+const renderPairingSchedulePng = (options) => new Resvg(
+  buildPairingScheduleSvg(options),
+  {
+    font: {
+      fontFiles: [FONT_PATH],
+      loadSystemFonts: false,
+      defaultFontFamily: 'Noto Sans Arabic'
+    }
+  }
+).render().asPng();
 
 module.exports = {
   buildPairingScheduleSvg,
@@ -228,5 +242,6 @@ module.exports = {
   getCairoDateKey,
   getTomorrowCairoDateKey,
   getTomorrowPairings,
-  parseMatchDateKey
+  parseMatchDateKey,
+  renderPairingSchedulePng
 };
