@@ -752,14 +752,19 @@ export default function ChallongeBracket({
       (!existingMatch.bracket || existingMatch.bracket === "upper") &&
       Number(existingMatch.round) === Number(match.round)
     );
-    const matchIndex = roundMatches.findIndex(existingMatch => String(existingMatch._id) === String(match._id));
+    const matchNumber = Number(String(match.matchCode || "").match(/-M(\d+)$/)?.[1]);
+    const matchIndex = Number.isInteger(matchNumber) && matchNumber > 0
+      ? matchNumber - 1
+      : roundMatches.findIndex(existingMatch => String(existingMatch._id) === String(match._id));
     if (matchIndex === -1) return null;
 
     const nextRoundMatches = dbMatches.filter(existingMatch =>
       (!existingMatch.bracket || existingMatch.bracket === "upper") &&
       Number(existingMatch.round) === Number(match.round) + 1
     );
-    const feederMatch = nextRoundMatches[Math.floor(matchIndex / 2)];
+    const expectedFeederCode = `R${Number(match.round) + 1}-M${Math.floor(matchIndex / 2) + 1}`;
+    const feederMatch = nextRoundMatches.find(existingMatch => existingMatch.matchCode === expectedFeederCode) ||
+      nextRoundMatches[Math.floor(matchIndex / 2)];
     if (!feederMatch || String(feederMatch.result || "Pending").toLowerCase() !== "pending") return null;
 
     return {
@@ -812,6 +817,12 @@ export default function ChallongeBracket({
           : !usedInKnockout.has(normalizedName));
     });
   })() : [];
+  const changedByeSides = isByeReplacementMode
+    ? [
+      ...(tempWhite !== selectedMatchModal.p1.name ? ["white"] : []),
+      ...(tempBlack !== selectedMatchModal.p2.name ? ["black"] : [])
+    ]
+    : [];
   const canEditPendingMatch = isStaff && (rawMatch ? (!rawMatch.result || rawMatch.result === "Pending") : true);
 
   // ── CANVAS-RELATIVE SVG CONNECTOR PATHS ──
@@ -1322,9 +1333,7 @@ export default function ChallongeBracket({
                   onError={(e) => { e.target.onerror = null; e.target.src = "/Icons/unknown.png"; }}
                 />
                 <span className="modal-seed">Seed #{selectedMatchModal.p1.seed}</span>
-                {isByeReplacementMode && byeReplacementSlot !== "white" ? (
-                  <h4 className="modal-player-name">{selectedMatchModal.p1.name}</h4>
-                ) : canEditPendingMatch || isByeReplacementMode ? (
+                {isByeReplacementMode || canEditPendingMatch ? (
                   <select
                     value={tempWhite}
                     onClick={(e) => e.stopPropagation()}
@@ -1332,7 +1341,9 @@ export default function ChallongeBracket({
                     onChange={(e) => setTempWhite(e.target.value)}
                     style={{ background: "#15120c", color: "#fff", border: "1px solid #36332b", padding: "6px", borderRadius: "6px", width: "100%", marginTop: "8px", fontWeight: "600", fontSize: "0.85rem", outline: "none", cursor: "pointer" }}
                   >
-                    {isByeReplacementMode && <option value="BYE">BYE (No Opponent)</option>}
+                    {isByeReplacementMode && (
+                      <option value={selectedMatchModal.p1.name}>{selectedMatchModal.p1.name}</option>
+                    )}
                     {(isByeReplacementMode ? byeReplacementCandidates : dbPlayers).map(p => (
                       <option key={p.name} value={p.name}>{p.name}</option>
                     ))}
@@ -1373,9 +1384,7 @@ export default function ChallongeBracket({
                   onError={(e) => { e.target.onerror = null; e.target.src = "/Icons/unknown.png"; }}
                 />
                 <span className="modal-seed">Seed #{selectedMatchModal.p2.seed}</span>
-                {isByeReplacementMode && byeReplacementSlot !== "black" ? (
-                  <h4 className="modal-player-name">{selectedMatchModal.p2.name}</h4>
-                ) : canEditPendingMatch || isByeReplacementMode ? (
+                {isByeReplacementMode || canEditPendingMatch ? (
                   <select
                     value={tempBlack}
                     onClick={(e) => e.stopPropagation()}
@@ -1383,7 +1392,9 @@ export default function ChallongeBracket({
                     onChange={(e) => setTempBlack(e.target.value)}
                     style={{ background: "#15120c", color: "#fff", border: "1px solid #36332b", padding: "6px", borderRadius: "6px", width: "100%", marginTop: "8px", fontWeight: "600", fontSize: "0.85rem", outline: "none", cursor: "pointer" }}
                   >
-                    <option value="BYE">{isByeReplacementMode ? "BYE (No Opponent)" : "BYE"}</option>
+                    {isByeReplacementMode
+                      ? <option value={selectedMatchModal.p2.name}>{selectedMatchModal.p2.name}</option>
+                      : <option value="BYE">BYE</option>}
                     {(isByeReplacementMode ? byeReplacementCandidates : dbPlayers).map(p => (
                       <option key={p.name} value={p.name}>{p.name}</option>
                     ))}
@@ -1409,17 +1420,17 @@ export default function ChallongeBracket({
             {isByeReplacementMode && (
               <p style={{ margin: "10px 0 0", color: "#bab19c", fontSize: "0.85rem" }}>
                 {byeReplacementCandidates.length
-                  ? `Choose a registered player who is eligible for this ${typeStr.toLowerCase().includes("swiss") ? "Swiss round" : "knockout bracket"}. The match will return to Pending.`
+                  ? `Choose a registered player to replace either the BYE or the player opposite it. Replacing the BYE makes the match Pending; replacing the player preserves the automatic advance.`
                   : "No eligible registered players are available for this BYE."}
               </p>
             )}
 
-            {isStaff && (isByeReplacementMode || canEditPendingMatch) && (tempWhite !== selectedMatchModal.p1.name || tempBlack !== selectedMatchModal.p2.name) && (
+            {isStaff && (isByeReplacementMode ? changedByeSides.length === 1 : canEditPendingMatch && (tempWhite !== selectedMatchModal.p1.name || tempBlack !== selectedMatchModal.p2.name)) && (
               <button
                 onClick={async () => {
                   try {
                     const update = isByeReplacementMode
-                      ? byeReplacementSlot === "white" ? { white: tempWhite } : { black: tempBlack }
+                      ? changedByeSides[0] === "white" ? { white: tempWhite } : { black: tempBlack }
                       : { white: tempWhite, black: tempBlack };
                     const updated = await onUpdateMatch(selectedMatchModal.id, update);
                     if (updated !== false) setSelectedMatchModal(null);
