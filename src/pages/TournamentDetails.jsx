@@ -275,18 +275,21 @@ const isPredictionMatch = (match) => {
       });
       const data = await response.json();
       if (!response.ok) throw new Error(data.error || "Could not save your prediction.");
-      const prediction = data?.prediction;
-      if (!prediction?.matchId || !prediction.white || !prediction.black) {
-        throw new Error("The server did not return the saved prediction. Refresh the page and try again.");
+      const prediction = data?.prediction || {};
+      const match = tournament?.matches?.find((candidate) => String(candidate._id) === matchId);
+      const white = prediction.white || match?.white;
+      const black = prediction.black || match?.black;
+      if (!white || !black) {
+        throw new Error("The saved prediction could not be matched to this pairing. Refresh the page and try again.");
       }
       setTournamentPredictions((current) => {
-        const previous = current[prediction.matchId] || {};
+        const previous = current[matchId] || {};
         let whiteVotes = Number(previous.whiteVotes) || 0;
         let blackVotes = Number(previous.blackVotes) || 0;
         const previousVote = String(previous.myVote || "").trim().toLowerCase();
         const selectedVote = String(prediction.myVote || winnerName).trim().toLowerCase();
-        const whiteName = String(prediction.white).trim().toLowerCase();
-        const blackName = String(prediction.black).trim().toLowerCase();
+        const whiteName = String(white).trim().toLowerCase();
+        const blackName = String(black).trim().toLowerCase();
 
         if (previousVote !== selectedVote) {
           if (previousVote === whiteName) whiteVotes = Math.max(0, whiteVotes - 1);
@@ -299,9 +302,13 @@ const isPredictionMatch = (match) => {
         const whitePercent = totalVotes ? Math.round((whiteVotes / totalVotes) * 100) : 0;
         return {
           ...current,
-          [prediction.matchId]: {
+          [matchId]: {
             ...previous,
             ...prediction,
+            matchId,
+            white,
+            black,
+            myVote: prediction.myVote || winnerName,
             whiteVotes,
             blackVotes,
             totalVotes,
