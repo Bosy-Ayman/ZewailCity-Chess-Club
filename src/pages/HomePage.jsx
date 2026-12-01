@@ -646,6 +646,8 @@ const HomePage = () => {
   const championshipCount = Math.max(liveStats.tournaments || 0, historicalChampionships);
 
   const liveSchedule = getLiveTournamentMatches(liveTournament, clockNow);
+  const liveTournamentType = (liveTournament?.type || "").toLowerCase();
+  const isLiveKnockout = liveTournamentType.includes("knockout") || liveTournamentType.includes("elimination");
 
   return (
     <div className="homepage">
@@ -763,7 +765,9 @@ const HomePage = () => {
             <div className="live-tourney-left">
               <div className="live-pulse-badge">
                 <span className="live-pulse-dot"></span>
-                <span className="live-pulse-text">LIVE TOURNAMENT IN PROGRESS</span>
+                <span className="live-pulse-text">
+                  {isLiveKnockout ? "LIVE KNOCKOUT SERIES IN PROGRESS" : "LIVE TOURNAMENT IN PROGRESS"}
+                </span>
               </div>
               <h2 className="live-tourney-heading">
                 {liveTournament.title || liveTournament.name || "King's Quest IV Championship"}
@@ -786,9 +790,9 @@ const HomePage = () => {
                 <span className="live-board-header-tag">
                   {liveSchedule.matches.length
                     ? liveSchedule.phase === "live"
-                      ? `${liveSchedule.matches.length} MATCH${liveSchedule.matches.length === 1 ? "" : "ES"} IN PROGRESS`
-                      : `${liveSchedule.matches.length} MATCH${liveSchedule.matches.length === 1 ? "" : "ES"} UP NEXT`
-                    : "MATCH SCHEDULE"}
+                      ? `${liveSchedule.matches.length} ${isLiveKnockout ? "SERIES" : `MATCH${liveSchedule.matches.length === 1 ? "" : "ES"}`} IN PROGRESS`
+                      : `${liveSchedule.matches.length} ${isLiveKnockout ? "SERIES" : `MATCH${liveSchedule.matches.length === 1 ? "" : "ES"}`} UP NEXT`
+                    : isLiveKnockout ? "SERIES SCHEDULE" : "MATCH SCHEDULE"}
                 </span>
                 {liveSchedule.matches.length ? (
                   <div className="live-board-match-list">
@@ -805,7 +809,9 @@ const HomePage = () => {
                           <div className="live-board-match-meta">
                             <span>{match.matchCode || `Board ${index + 1}`}</span>
                             <time dateTime={scheduledAt.toISOString()}>
-                              {liveSchedule.phase === "live" ? "LIVE" : "UP NEXT"} · {scheduledLabel}
+                              {isLiveKnockout
+                                ? liveSchedule.phase === "live" ? "SERIES LIVE" : "SERIES START"
+                                : liveSchedule.phase === "live" ? "LIVE" : "UP NEXT"} · {scheduledLabel}
                             </time>
                           </div>
                           <div className="live-board-players-row">
@@ -820,7 +826,9 @@ const HomePage = () => {
                                 <span className="live-color-indicator white-indicator" title="Playing White">⚪</span>
                               </div>
                               <span className="live-player-name">{match.white}</span>
-                              <span className="live-player-score">White • Round {roundNumber}</span>
+                              <span className="live-player-score">
+                                White{isLiveKnockout ? " • Game 1" : ""} • Round {roundNumber}
+                              </span>
                             </div>
                             <div className="live-vs-divider">
                               <span className="live-swords-icon">⚔️</span>
@@ -837,9 +845,16 @@ const HomePage = () => {
                                 <span className="live-color-indicator black-indicator" title="Playing Black">⚫</span>
                               </div>
                               <span className="live-player-name">{match.black}</span>
-                              <span className="live-player-score">Black • Round {roundNumber}</span>
+                              <span className="live-player-score">
+                                Black{isLiveKnockout ? " • Game 1" : ""} • Round {roundNumber}
+                              </span>
                             </div>
                           </div>
+                          {isLiveKnockout && (
+                            <p className="live-knockout-series-note">
+                              Game 2: {match.black} as White, {match.white} as Black. A 1–1 tie after Game 2 goes to Armageddon.
+                            </p>
+                          )}
                         </div>
                       );
                     })}

@@ -3776,6 +3776,14 @@
   gap: 12px;
 }
 
+.live-knockout-series-note {
+  margin: 8px 0 0;
+  color: #f3c144;
+  font-size: 0.7rem;
+  line-height: 1.4;
+  text-align: center;
+}
+
 .live-player-cell {
   display: flex;
   flex-direction: column;
