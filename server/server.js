@@ -6,7 +6,6 @@ const cors = require('cors');
 const path = require('path');
 const dns = require('dns');
 const crypto = require('crypto');
-const sharp = require('sharp');
 const {
   buildPuzzleAccuracyHistory,
   getUtcWeekStart,
@@ -24,8 +23,8 @@ const {
   isPredictionRoundReady
 } = require('./tournamentPredictions');
 const {
-  buildPairingScheduleSvg,
-  getTomorrowPairings
+  getTomorrowPairings,
+  renderPairingSchedulePng
 } = require('./tournamentPairingSchedule');
 
 // DNS override removed because it breaks Serverless functions on AWS Lambda (Vercel)
@@ -1530,11 +1529,11 @@ async function checkAndSendTomorrowPairingPngEmails(now = new Date()) {
         .replace(/[^\w-]+/g, '_')
         .replace(/^_+|_+$/g, '') || 'Tournament';
       const filename = `${filenameTitle}_Pairings_${schedule.dateKey}.png`;
-      const png = await sharp(Buffer.from(buildPairingScheduleSvg({
+      const png = renderPairingSchedulePng({
         tournamentTitle: tournament.title || 'Tournament',
         dateLabel: schedule.dateLabel,
         matches: schedule.matches
-      }))).png().toBuffer();
+      });
 
       const noticeClaim = await Tournament.updateOne(
         { _id: tournament._id, dailyPairingPngNoticeKeys: { $ne: noticeKey } },
@@ -4158,11 +4157,11 @@ app.get('/api/tournaments/:id/pairings/tomorrow.png', async (req, res) => {
       return res.status(404).json({ error: 'No scheduled pairings were found for tomorrow.' });
     }
 
-    const png = await sharp(Buffer.from(buildPairingScheduleSvg({
+    const png = renderPairingSchedulePng({
       tournamentTitle: tournament.title || 'Tournament',
       dateLabel: schedule.dateLabel,
       matches: schedule.matches
-    }))).png().toBuffer();
+    });
     const filenameTitle = String(tournament.title || 'Tournament')
       .replace(/[^\w-]+/g, '_')
       .replace(/^_+|_+$/g, '') || 'Tournament';

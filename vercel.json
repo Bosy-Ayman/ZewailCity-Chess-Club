@@ -11,6 +11,11 @@
       "destination": "/index.html"
     }
   ],
+  "functions": {
+    "api/index.js": {
+      "includeFiles": "server/assets/fonts/**"
+    }
+  },
   "crons": [
     {
       "path": "/api/cron/puzzle-notifications",
