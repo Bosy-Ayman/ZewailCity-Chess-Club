@@ -3046,11 +3046,10 @@ const isPredictionMatch = (match) => {
                             <thead>
                               <tr>
                                 <th scope="col">Match</th>
-                                <th scope="col">White · Vote share</th>
-                                <th scope="col">Black · Vote share</th>
-                                <th scope="col">Crowd prediction</th>
+                                <th scope="col">Choose a winner</th>
+                                <th scope="col">Crowd favorite</th>
                                 <th scope="col">Official result</th>
-                                <th scope="col">Total votes</th>
+                                <th scope="col">Votes</th>
                               </tr>
                             </thead>
                             <tbody>
@@ -3066,55 +3065,55 @@ const isPredictionMatch = (match) => {
                               <React.Fragment key={match._id}>
                                 <tr>
                                   <th scope="row">{match.matchCode || `Match ${index + 1}`}</th>
-                                  <td data-label="White">
-                                    <button
-                                      type="button"
-                                      className={`prediction-choice white-choice${myVote === String(match.white).toLowerCase() ? " selected" : ""}`}
-                                      aria-pressed={myVote === String(match.white).toLowerCase()}
-                                      aria-label={`Predict ${match.white} to win`}
-                                      disabled={!hasVoteToken || isSaving || !predictionsLoaded || summary.isOpen === false}
-                                      onClick={() => handleCastMatchPrediction(String(match._id), match.white)}
-                                    >
-                                      <span className="prediction-choice-name">
-                                        <img
-                                          src={getPlayerAvatarUrl(match.white, tournament?.playerAvatars)}
-                                          alt=""
-                                          aria-hidden="true"
-                                          onError={(event) => {
-                                            event.currentTarget.onerror = null;
-                                            event.currentTarget.src = "/Icons/unknown.png";
-                                          }}
-                                        />
-                                        <span>⚪ {match.white}</span>
-                                      </span>
-                                      <strong>{whitePercent}%</strong>
-                                    </button>
+                                  <td data-label="Choose a winner" className="prediction-match-choices">
+                                    <div className="prediction-choice-pair">
+                                      <button
+                                        type="button"
+                                        className={`prediction-choice white-choice${myVote === String(match.white).toLowerCase() ? " selected" : ""}`}
+                                        aria-pressed={myVote === String(match.white).toLowerCase()}
+                                        aria-label={`Predict ${match.white} to win`}
+                                        disabled={!hasVoteToken || isSaving || !predictionsLoaded || summary.isOpen === false}
+                                        onClick={() => handleCastMatchPrediction(String(match._id), match.white)}
+                                      >
+                                        <span className="prediction-choice-name">
+                                          <img
+                                            src={getPlayerAvatarUrl(match.white, tournament?.playerAvatars)}
+                                            alt=""
+                                            aria-hidden="true"
+                                            onError={(event) => {
+                                              event.currentTarget.onerror = null;
+                                              event.currentTarget.src = "/Icons/unknown.png";
+                                            }}
+                                          />
+                                          <span>⚪ {match.white}</span>
+                                        </span>
+                                        <strong>{whitePercent}%</strong>
+                                      </button>
+                                      <button
+                                        type="button"
+                                        className={`prediction-choice black-choice${myVote === String(match.black).toLowerCase() ? " selected" : ""}`}
+                                        aria-pressed={myVote === String(match.black).toLowerCase()}
+                                        aria-label={`Predict ${match.black} to win`}
+                                        disabled={!hasVoteToken || isSaving || !predictionsLoaded || summary.isOpen === false}
+                                        onClick={() => handleCastMatchPrediction(String(match._id), match.black)}
+                                      >
+                                        <span className="prediction-choice-name">
+                                          <img
+                                            src={getPlayerAvatarUrl(match.black, tournament?.playerAvatars)}
+                                            alt=""
+                                            aria-hidden="true"
+                                            onError={(event) => {
+                                              event.currentTarget.onerror = null;
+                                              event.currentTarget.src = "/Icons/unknown.png";
+                                            }}
+                                          />
+                                          <span>⚫ {match.black}</span>
+                                        </span>
+                                        <strong>{blackPercent}%</strong>
+                                      </button>
+                                    </div>
                                   </td>
-                                  <td data-label="Black">
-                                    <button
-                                      type="button"
-                                      className={`prediction-choice black-choice${myVote === String(match.black).toLowerCase() ? " selected" : ""}`}
-                                      aria-pressed={myVote === String(match.black).toLowerCase()}
-                                      aria-label={`Predict ${match.black} to win`}
-                                      disabled={!hasVoteToken || isSaving || !predictionsLoaded || summary.isOpen === false}
-                                      onClick={() => handleCastMatchPrediction(String(match._id), match.black)}
-                                    >
-                                      <span className="prediction-choice-name">
-                                        <img
-                                          src={getPlayerAvatarUrl(match.black, tournament?.playerAvatars)}
-                                          alt=""
-                                          aria-hidden="true"
-                                          onError={(event) => {
-                                            event.currentTarget.onerror = null;
-                                            event.currentTarget.src = "/Icons/unknown.png";
-                                          }}
-                                        />
-                                        <span>⚫ {match.black}</span>
-                                      </span>
-                                      <strong>{blackPercent}%</strong>
-                                    </button>
-                                  </td>
-                                  <td data-label="Crowd prediction" className="prediction-result-cell">
+                                  <td data-label="Crowd favorite" className="prediction-result-cell">
                                     {comparison.crowdPick}
                                   </td>
                                   <td data-label="Official result" className="prediction-result-cell">
@@ -3132,7 +3131,7 @@ const isPredictionMatch = (match) => {
                                   </td>
                                 </tr>
                                 <tr className="prediction-progress-row">
-                                  <td colSpan="6">
+                                  <td colSpan="5">
                                     <div
                                       className="prediction-percent-track"
                                       role="img"
