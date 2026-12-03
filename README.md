@@ -25,7 +25,9 @@ This is the Zewail City Chess Club's all-in-one platform: members sign up, build
 ### 👤 Accounts & Profiles
 - Email/password sign-up and login (`bcryptjs` password hashing + JWT sessions)
 - Google Sign-In (`google-auth-library`)
+- Verified account email changes and Google account linking from Account Settings
 - Editable chess profile: FIDE / Chess.com / Lichess ratings & usernames, chess title, favorite opening, bio, playstyle, profile photo upload
+- Chess.com public-profile rating sync (profile existence checked; ownership is not verified) and Lichess account linking via OAuth with rating sync
 - Player progress history for weekly puzzle accuracy, rating changes, and coach-assessed training levels
 - Admin-managed user roles and account verification, including Vice Heads for OC, HR, PR, Multimedia, and Training, plus Trainer Members
 - Trainer Members can view Club Data & Training Analytics and create or edit puzzle challenges; deleting challenges and removing participants remain limited to existing managers
@@ -139,6 +141,8 @@ MONGO_URI=your_mongodb_connection_string
 JWT_SECRET=your_jwt_secret
 GOOGLE_CLIENT_ID=your_google_oauth_client_id
 PORT=5000
+# Optional for local Lichess OAuth callbacks:
+# CLIENT_URL=http://localhost:3000
 ```
 
 For Vercel deployments, also set `CRON_SECRET` in the project environment variables. The daily Vercel cron uses it to securely dispatch puzzle deadline and recap notifications; local development uses the server's existing scheduler.
