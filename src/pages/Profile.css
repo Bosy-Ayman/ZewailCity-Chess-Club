@@ -632,6 +632,14 @@
   border: 1px solid;
 }
 
+.oauth-verified-tag {
+  flex: 0 0 auto;
+  gap: 3px;
+  padding: 3px 6px;
+  font-size: 0.6rem;
+  white-space: nowrap;
+}
+
 .rating-platform-tag.gold {
   color: var(--profile-gold);
   border-color: rgba(243, 193, 68, 0.3);
@@ -4722,6 +4730,12 @@
   .rating-platform-tag {
     font-size: 0.58rem;
     padding: 1px 5px;
+  }
+
+  .oauth-verified-tag {
+    gap: 2px;
+    padding: 1px 4px;
+    font-size: 0.52rem;
   }
 
   .rating-score {

@@ -1980,8 +1980,8 @@ const deriveAuthorityRoleFromClubRoles = (roles) => {
                 <Flame size={16} className="platform-icon" /> Lichess.org
               </span>
               {profile?.lichessProfileLinked ? (
-                <span className="rating-platform-tag green" aria-label="Verified through Lichess OAuth">
-                  <CheckCircle2 size={12} /> OAuth verified
+                <span className="rating-platform-tag green oauth-verified-tag" aria-label="Verified through Lichess OAuth">
+                  <CheckCircle2 size={11} /> OAuth verified
                 </span>
               ) : (
                 <span className="rating-platform-tag amber">♞ Open</span>
