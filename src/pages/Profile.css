@@ -1930,6 +1930,38 @@
   background: rgba(243, 193, 68, 0.2);
 }
 
+.rating-provider-button.rating-provider-brand {
+  display: inline-flex;
+  min-height: 42px;
+  align-items: center;
+  justify-content: center;
+  gap: 9px;
+  border-color: rgba(255, 255, 255, 0.7);
+  background: #fff;
+  color: #20232a;
+}
+
+.rating-provider-button.rating-provider-brand:hover:not(:disabled) {
+  border-color: #d1d5db;
+  background: #f3f4f6;
+}
+
+.rating-provider-logo {
+  display: block;
+  flex: 0 0 auto;
+  object-fit: contain;
+}
+
+.chesscom-logo {
+  width: 58px;
+  height: 29px;
+}
+
+.lichess-logo {
+  width: 28px;
+  height: 28px;
+}
+
 .rating-provider-button.secondary {
   border-color: rgba(148, 163, 184, 0.3);
   background: rgba(148, 163, 184, 0.08);

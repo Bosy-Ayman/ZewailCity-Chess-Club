@@ -3429,8 +3429,9 @@ const deriveAuthorityRoleFromClubRoles = (roles) => {
                             </div>
                           </>
                         ) : (
-                          <button type="button" className="rating-provider-button" onClick={handleChessComConnect} disabled={isChessComLoading || !settingsForm.chessComUsername.trim()}>
-                            {isChessComLoading ? "Checking profile…" : "Connect Chess.com profile"}
+                          <button type="button" className="rating-provider-button rating-provider-brand chesscom-connect-button" onClick={handleChessComConnect} disabled={isChessComLoading || !settingsForm.chessComUsername.trim()}>
+                            <img src="/Icons/chess_com.png" alt="" className="rating-provider-logo chesscom-logo" />
+                            <span>{isChessComLoading ? "Checking profile…" : "Connect Chess.com"}</span>
                           </button>
                         )}
                       </div>
@@ -3474,8 +3475,9 @@ const deriveAuthorityRoleFromClubRoles = (roles) => {
                             </div>
                           </>
                         ) : (
-                          <button type="button" className="rating-provider-button" onClick={handleLichessConnect} disabled={isLichessLoading}>
-                            {isLichessLoading ? "Connecting…" : "Connect with Lichess"}
+                          <button type="button" className="rating-provider-button rating-provider-brand lichess-connect-button" onClick={handleLichessConnect} disabled={isLichessLoading}>
+                            <img src="/Icons/Lichess.png" alt="" className="rating-provider-logo lichess-logo" />
+                            <span>{isLichessLoading ? "Connecting…" : "Connect with Lichess"}</span>
                           </button>
                         )}
                       </div>
