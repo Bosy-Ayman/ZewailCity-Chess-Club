@@ -262,10 +262,6 @@ const deriveAuthorityRoleFromClubRoles = (roles) => {
     batch: "",
     fideRating: 0,
     fideId: "",
-    chessComUsername: "",
-    chessComRating: 0,
-    lichessUsername: "",
-    lichessRating: 0,
     favOpening: "",
     chessTitle: "",
     playstyle: "",
@@ -292,9 +288,6 @@ const deriveAuthorityRoleFromClubRoles = (roles) => {
     fideRating: 0,
     fideId: "",
     chessComUsername: "",
-    chessComRating: 0,
-    lichessUsername: "",
-    lichessRating: 0,
     linkedHistoricalName: "",
     password: "",
     confirmPassword: ""
@@ -308,16 +301,6 @@ const deriveAuthorityRoleFromClubRoles = (roles) => {
   const [isEmailChangeLoading, setIsEmailChangeLoading] = useState(false);
   const [isChessComLoading, setIsChessComLoading] = useState(false);
   const [isLichessLoading, setIsLichessLoading] = useState(false);
-  const [chessComVerificationCode, setChessComVerificationCode] = useState("");
-  const [chessComVerificationStatus, setChessComVerificationStatus] = useState("");
-  const [chessComVerificationStatusTone, setChessComVerificationStatusTone] = useState("pending");
-  const chessComVerificationRetryTimerRef = useRef(null);
-
-  useEffect(() => () => {
-    if (chessComVerificationRetryTimerRef.current !== null) {
-      window.clearTimeout(chessComVerificationRetryTimerRef.current);
-    }
-  }, []);
 
   // Weekly Free Hours & Match Availability State
   const [availability, setAvailability] = useState([]);
@@ -601,10 +584,6 @@ const deriveAuthorityRoleFromClubRoles = (roles) => {
         batch: profData.batch || "",
         fideRating: profData.fideRating || 0,
         fideId: profData.fideId || "",
-        chessComUsername: profData.chessComUsername || "",
-        chessComRating: profData.chessComRating || 0,
-        lichessUsername: profData.lichessUsername || "",
-        lichessRating: profData.lichessRating || 0,
         favOpening: profData.favOpening || "",
         chessTitle: profData.chessTitle || "",
         playstyle: profData.playstyle || "",
@@ -629,9 +608,6 @@ const deriveAuthorityRoleFromClubRoles = (roles) => {
           fideRating: profData.fideRating || 0,
           fideId: profData.fideId || "",
           chessComUsername: profData.chessComUsername || "",
-          chessComRating: profData.chessComRating || 0,
-          lichessUsername: profData.lichessUsername || "",
-          lichessRating: profData.lichessRating || 0,
           linkedHistoricalName: profData.linkedHistoricalName || "",
           password: "",
           confirmPassword: ""
@@ -859,10 +835,6 @@ const deriveAuthorityRoleFromClubRoles = (roles) => {
         bio: settingsForm.bio,
         fideRating: Number(settingsForm.fideRating) || 0,
         fideId: settingsForm.fideId,
-        chessComUsername: settingsForm.chessComUsername,
-        chessComRating: Number(settingsForm.chessComRating) || 0,
-        lichessUsername: settingsForm.lichessUsername,
-        lichessRating: Number(settingsForm.lichessRating) || 0,
         linkedHistoricalName: settingsForm.linkedHistoricalName || "",
       };
 
@@ -969,17 +941,7 @@ const deriveAuthorityRoleFromClubRoles = (roles) => {
     }
   };
 
-  const clearChessComVerificationRetry = () => {
-    if (chessComVerificationRetryTimerRef.current !== null) {
-      window.clearTimeout(chessComVerificationRetryTimerRef.current);
-      chessComVerificationRetryTimerRef.current = null;
-    }
-  };
-
   const handleChessComConnect = async (usernameOverride) => {
-    clearChessComVerificationRetry();
-    setChessComVerificationStatus("");
-    setChessComVerificationStatusTone("pending");
     setSaveError("");
     setSaveSuccess("");
     const username = String(usernameOverride || settingsForm.chessComUsername).trim();
@@ -1000,40 +962,6 @@ const deriveAuthorityRoleFromClubRoles = (roles) => {
         body: JSON.stringify({ username })
       });
       setSettingsForm(prev => ({ ...prev, chessComUsername: data.username }));
-      setChessComVerificationCode(data.challengeCode);
-      setSaveSuccess("Verification code created. Add it to the Location field on your public Chess.com profile, then verify it here.");
-    } catch (err) {
-      setSaveError(err.message || "Could not connect Chess.com profile.");
-    } finally {
-      setIsChessComLoading(false);
-    }
-  };
-
-  const handleChessComVerify = async ({ challengeCode = chessComVerificationCode, automatic = false } = {}) => {
-    if (!automatic) {
-      clearChessComVerificationRetry();
-    }
-    setSaveError("");
-    setSaveSuccess("");
-    setChessComVerificationStatus(automatic ? "Retrying Chess.com verification…" : "");
-    setChessComVerificationStatusTone("pending");
-    setIsChessComLoading(true);
-    try {
-      const token = localStorage.getItem("adminToken");
-      const data = await safeFetchJson(`${API_BASE}/api/profile/chesscom/verify`, {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          ...(token ? { Authorization: `Bearer ${token}` } : {})
-        },
-        body: JSON.stringify({ challengeCode })
-      });
-      clearChessComVerificationRetry();
-      setSettingsForm(prev => ({
-        ...prev,
-        chessComUsername: data.username,
-        chessComRating: data.rating
-      }));
       setProfile(prev => prev ? {
         ...prev,
         chessComUsername: data.username,
@@ -1041,35 +969,17 @@ const deriveAuthorityRoleFromClubRoles = (roles) => {
         chessComRapidRating: data.rapidRating,
         chessComBlitzRating: data.blitzRating,
         chessComRatingType: data.ratingType,
-        chessComProfileLinked: true,
-        chessComOwnershipVerified: true
+        chessComProfileLinked: true
       } : prev);
-      setChessComVerificationCode("");
-      setChessComVerificationStatus("");
-      setSaveSuccess(`Chess.com ownership verified. Rapid: ${data.rapidRating || "Unrated"} · Blitz: ${data.blitzRating || "Unrated"}. Ratings sync automatically each day. Remove the verification code from your public Location field.`);
+      setSaveSuccess(`Chess.com profile connected. Rapid: ${data.rapidRating || "Unrated"} · Blitz: ${data.blitzRating || "Unrated"}. Ratings sync automatically each day.`);
     } catch (err) {
-      const errorMessage = err.message || "Could not verify Chess.com account ownership.";
-      if (automatic) {
-        setChessComVerificationCode("");
-        setChessComVerificationStatus(`Chess.com ownership is still unverified. The automatic retry failed: ${errorMessage} Start verification again when ready.`);
-        setChessComVerificationStatusTone("unverified");
-      } else {
-        setSaveError(errorMessage);
-        setChessComVerificationStatus("Verification did not complete. We’ll retry once automatically in 5 minutes. Keep this code in your public Chess.com Location field.");
-        setChessComVerificationStatusTone("pending");
-        chessComVerificationRetryTimerRef.current = window.setTimeout(() => {
-          chessComVerificationRetryTimerRef.current = null;
-          handleChessComVerify({ challengeCode, automatic: true });
-        }, 5 * 60 * 1000);
-      }
+      setSaveError(err.message || "Could not connect Chess.com profile.");
     } finally {
       setIsChessComLoading(false);
     }
   };
 
   const handleChessComDisconnect = async () => {
-    clearChessComVerificationRetry();
-    setChessComVerificationStatus("");
     setSaveError("");
     setSaveSuccess("");
     setIsChessComLoading(true);
@@ -1079,11 +989,9 @@ const deriveAuthorityRoleFromClubRoles = (roles) => {
         method: "POST",
         headers: token ? { Authorization: `Bearer ${token}` } : {}
       });
-      setChessComVerificationCode("");
       setSettingsForm(prev => ({
         ...prev,
-        chessComUsername: "",
-        chessComRating: 0
+        chessComUsername: ""
       }));
       setProfile(prev => prev ? {
         ...prev,
@@ -1092,8 +1000,7 @@ const deriveAuthorityRoleFromClubRoles = (roles) => {
         chessComRapidRating: 0,
         chessComBlitzRating: 0,
         chessComRatingType: "",
-        chessComProfileLinked: false,
-        chessComOwnershipVerified: false
+        chessComProfileLinked: false
       } : prev);
       setSaveSuccess("Chess.com profile disconnected.");
     } catch (err) {
@@ -1129,7 +1036,6 @@ const deriveAuthorityRoleFromClubRoles = (roles) => {
         method: "POST",
         headers: token ? { Authorization: `Bearer ${token}` } : {}
       });
-      setSettingsForm(prev => ({ ...prev, lichessUsername: "", lichessRating: 0 }));
       setProfile(prev => prev ? {
         ...prev,
         lichessUsername: "",
@@ -2029,7 +1935,11 @@ const deriveAuthorityRoleFromClubRoles = (roles) => {
               <span className="rating-platform-name">
                 <Target size={16} className="platform-icon" /> Chess.com
               </span>
-              <span className="rating-platform-tag green">♟️ Live</span>
+              {profile?.chessComProfileLinked ? (
+                <span className="rating-platform-tag green">♟️ Live</span>
+              ) : (
+                <span className="rating-platform-tag amber">♟ Not linked</span>
+              )}
             </div>
             <div className="rating-score-container">
               <span className="rating-score">{profile?.chessComRating ? profile.chessComRating : "Unrated"}</span>
@@ -2065,7 +1975,13 @@ const deriveAuthorityRoleFromClubRoles = (roles) => {
               <span className="rating-platform-name">
                 <Flame size={16} className="platform-icon" /> Lichess.org
               </span>
-              <span className="rating-platform-tag amber">♞ Open</span>
+              {profile?.lichessProfileLinked ? (
+                <span className="rating-platform-tag green" aria-label="Verified through Lichess OAuth">
+                  <CheckCircle2 size={12} /> OAuth verified
+                </span>
+              ) : (
+                <span className="rating-platform-tag amber">♞ Open</span>
+              )}
             </div>
             <div className="rating-score-container">
               <span className="rating-score">
@@ -3470,21 +3386,16 @@ const deriveAuthorityRoleFromClubRoles = (roles) => {
                         name="chessComUsername"
                         value={settingsForm.chessComUsername} 
                         onChange={handleSettingsChange}
-                        disabled={!!profile?.chessComProfileLinked || Boolean(chessComVerificationCode)}
+                        disabled={!!profile?.chessComProfileLinked}
                         placeholder="e.g. magnuscarlsen"
                       />
                       <div className="rating-provider-actions">
                         {profile?.chessComProfileLinked ? (
                           <>
                             <span className="rating-provider-status public-profile">
-                              Public profile linked · Auto-syncs daily · Rapid {profile.chessComRapidRating || "—"} · Blitz {profile.chessComBlitzRating || "—"} ({profile.chessComOwnershipVerified ? "ownership verified" : "ownership not verified"})
+                              Public profile linked · Auto-syncs daily · Rapid {profile.chessComRapidRating || "—"} · Blitz {profile.chessComBlitzRating || "—"}
                             </span>
                             <div className="rating-provider-buttons">
-                              {!profile.chessComOwnershipVerified && (
-                                <button type="button" className="rating-provider-button" onClick={() => handleChessComConnect(profile.chessComUsername)} disabled={isChessComLoading}>
-                                  {chessComVerificationCode ? "Generate new verification code" : "Verify ownership"}
-                                </button>
-                              )}
                               <button type="button" className="rating-provider-button secondary" onClick={handleChessComDisconnect} disabled={isChessComLoading}>
                                 Disconnect
                               </button>
@@ -3493,60 +3404,24 @@ const deriveAuthorityRoleFromClubRoles = (roles) => {
                         ) : (
                           <button type="button" className="rating-provider-button rating-provider-brand chesscom-connect-button" onClick={() => handleChessComConnect()} disabled={isChessComLoading}>
                             <img src="/Icons/chess_com.png" alt="" className="rating-provider-logo chesscom-logo" />
-                            <span>{isChessComLoading ? "Checking profile…" : chessComVerificationCode ? "Generate new verification code" : "Connect Chess.com"}</span>
+                            <span>{isChessComLoading ? "Connecting…" : "Connect Chess.com"}</span>
                           </button>
                         )}
                       </div>
-                      {chessComVerificationCode && (
-                        <div className="rating-provider-verification">
-                          <p>Temporarily replace the Location field on your public Chess.com profile with this code:</p>
-                          <code>{chessComVerificationCode}</code>
-                          <p>The code is public while it is in your profile and expires after 48 hours. Chess.com may take up to 24 hours to publish changes; if verification fails, we’ll retry once in 5 minutes. After verification, restore your usual Location.</p>
-                          <button type="button" className="rating-provider-button" onClick={handleChessComVerify} disabled={isChessComLoading}>
-                            {isChessComLoading ? "Verifying…" : "Verify Chess.com account"}
-                          </button>
-                        </div>
-                      )}
-                      {chessComVerificationStatus && (
-                        <p
-                          className={`rating-provider-verification-status ${chessComVerificationStatusTone}`}
-                          role="status"
-                          aria-live="polite"
-                        >
-                          {chessComVerificationStatus}
-                        </p>
-                      )}
                     </div>
 
                     <div className="form-group">
-                      <label htmlFor="profile-chesscom-rating"><Award size={13} /> Chess.com Rating</label>
-                      <input 
-                        id="profile-chesscom-rating"
-                        type="number" 
-                        step="1"
-                        name="chessComRating"
-                        value={settingsForm.chessComRating} 
-                        onChange={handleSettingsChange}
-                        disabled={!!profile?.chessComProfileLinked}
-                        placeholder="e.g. 1650"
-                      />
+                      <label><Award size={13} /> Chess.com Rating</label>
+                      <span className="rating-provider-status">{profile?.chessComRating > 0 ? profile.chessComRating : "Connect a public profile to load ratings"}</span>
                     </div>
 
                     <div className="form-group">
-                      <label><Flame size={13} /> Lichess Username</label>
-                      <input 
-                        type="text" 
-                        name="lichessUsername"
-                        value={settingsForm.lichessUsername} 
-                        onChange={handleSettingsChange}
-                        disabled={!!profile?.lichessProfileLinked}
-                        placeholder="e.g. DrNykterstein"
-                      />
+                      <label><Flame size={13} /> Lichess Account</label>
                       <div className="rating-provider-actions">
                         {profile?.lichessProfileLinked ? (
                           <>
                             <span className="rating-provider-status">
-                              Connected with Lichess · Auto-syncs daily · Rapid {profile.lichessRapidRating || "—"} · Blitz {profile.lichessBlitzRating || "—"}
+                              <CheckCircle2 size={13} /> OAuth connected · Auto-syncs daily · Rapid {profile.lichessRapidRating || "—"} · Blitz {profile.lichessBlitzRating || "—"}
                             </span>
                             <div className="rating-provider-buttons">
                               <button type="button" className="rating-provider-button secondary" onClick={handleLichessDisconnect} disabled={isLichessLoading}>
@@ -3561,20 +3436,6 @@ const deriveAuthorityRoleFromClubRoles = (roles) => {
                           </button>
                         )}
                       </div>
-                    </div>
-
-                    <div className="form-group">
-                      <label htmlFor="profile-lichess-rating"><Award size={13} /> Lichess Rating</label>
-                      <input 
-                        id="profile-lichess-rating"
-                        type="number" 
-                        step="1"
-                        name="lichessRating"
-                        value={settingsForm.lichessRating} 
-                        onChange={handleSettingsChange}
-                        disabled={!!profile?.lichessProfileLinked}
-                        placeholder="e.g. 1950"
-                      />
                     </div>
                   </div>
                 </div>
@@ -4228,49 +4089,6 @@ const deriveAuthorityRoleFromClubRoles = (roles) => {
                     />
                   </div>
 
-                  <div className="form-group">
-                    <label>Chess.com Username</label>
-                    <input 
-                      type="text" 
-                      value={adminRoleForm.chessComUsername}
-                      onChange={(e) => setAdminRoleForm(prev => ({ ...prev, chessComUsername: e.target.value }))}
-                      placeholder="Chess.com handle"
-                      className="admin-input"
-                    />
-                  </div>
-
-                  <div className="form-group">
-                    <label>Chess.com Rating</label>
-                    <input 
-                      type="number" 
-                      value={adminRoleForm.chessComRating}
-                      onChange={(e) => setAdminRoleForm(prev => ({ ...prev, chessComRating: e.target.value }))}
-                      placeholder="Rating"
-                      className="admin-input"
-                    />
-                  </div>
-
-                  <div className="form-group">
-                    <label>Lichess Username</label>
-                    <input 
-                      type="text" 
-                      value={adminRoleForm.lichessUsername}
-                      onChange={(e) => setAdminRoleForm(prev => ({ ...prev, lichessUsername: e.target.value }))}
-                      placeholder="Lichess handle"
-                      className="admin-input"
-                    />
-                  </div>
-
-                  <div className="form-group">
-                    <label>Lichess Rating</label>
-                    <input 
-                      type="number" 
-                      value={adminRoleForm.lichessRating}
-                      onChange={(e) => setAdminRoleForm(prev => ({ ...prev, lichessRating: e.target.value }))}
-                      placeholder="Rating"
-                      className="admin-input"
-                    />
-                  </div>
                 </div>
 
                 {/* Section 3: Chess Identity & Philosophy */}

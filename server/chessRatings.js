@@ -1,17 +1,6 @@
-const crypto = require('crypto');
-
 const toPositiveRating = (value) => {
   const rating = Number(value);
   return Number.isFinite(rating) && rating > 0 ? rating : 0;
-};
-
-const createChessComVerificationCode = () => `ZCCHESS-${crypto.randomBytes(16).toString('hex').toUpperCase()}`;
-const hashChessComVerificationCode = (code) => crypto.createHash('sha256').update(String(code || '').trim().toLowerCase()).digest('hex');
-const matchesChessComVerificationCode = (location, expectedHash) => {
-  if (!String(location || '').trim() || !/^[a-f0-9]{64}$/i.test(String(expectedHash || ''))) return false;
-  const actual = Buffer.from(hashChessComVerificationCode(location), 'hex');
-  const expected = Buffer.from(expectedHash, 'hex');
-  return crypto.timingSafeEqual(actual, expected);
 };
 
 const getChessComRating = (stats = {}) => {
@@ -44,9 +33,6 @@ const getLichessRating = (perfs = {}) => {
 };
 
 module.exports = {
-  createChessComVerificationCode,
-  hashChessComVerificationCode,
-  matchesChessComVerificationCode,
   getChessComRating,
   getLichessRating
 };
