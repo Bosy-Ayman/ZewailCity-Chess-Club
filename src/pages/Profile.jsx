@@ -3446,7 +3446,7 @@ const deriveAuthorityRoleFromClubRoles = (roles) => {
                             </div>
                           </>
                         ) : (
-                          <button type="button" className="rating-provider-button rating-provider-brand chesscom-connect-button" onClick={handleChessComConnect} disabled={isChessComLoading}>
+                          <button type="button" className="rating-provider-button rating-provider-brand chesscom-connect-button" onClick={() => handleChessComConnect()} disabled={isChessComLoading}>
                             <img src="/Icons/chess_com.png" alt="" className="rating-provider-logo chesscom-logo" />
                             <span>{isChessComLoading ? "Checking profile…" : chessComVerificationCode ? "Generate new verification code" : "Connect Chess.com"}</span>
                           </button>
