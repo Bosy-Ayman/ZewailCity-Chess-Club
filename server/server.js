@@ -16,6 +16,13 @@ const {
   getLichessRating
 } = require('./chessRatings');
 const {
+  deliverOnce,
+  isHardBounce,
+  sendWithRetry,
+  stripStudentIdFromName,
+  validateEmailAddress
+} = require('./emailDelivery');
+const {
   buildPredictionLeaderboard,
   buildPredictionPersonalStats,
   buildPredictionVoterAudit,
@@ -123,7 +130,13 @@ const connectDB = async (req, res, next) => {
   
   // 1 = connected
   if (state === 1) {
-    return next();
+    try {
+      await ensureEmailDeliveryIndexes();
+      return next();
+    } catch (err) {
+      console.error('Email delivery indexes could not be initialized:', err.message);
+      return res.status(503).json({ error: 'Email delivery storage is unavailable' });
+    }
   }
 
   try {
@@ -133,6 +146,7 @@ const connectDB = async (req, res, next) => {
       cachedDbPromise = mongoose.connect(uri, getMongoOptions());
     }
     await cachedDbPromise;
+    await ensureEmailDeliveryIndexes();
     next();
   } catch (err) {
     console.error('Database connection error in middleware:', err);
@@ -501,6 +515,63 @@ const UserSchema = new mongoose.Schema({
 UserSchema.index({ googleId: 1 }, { unique: true, sparse: true });
 UserSchema.index({ lichessUserId: 1 }, { unique: true, sparse: true });
 const User = mongoose.model('User', UserSchema, 'users');
+
+const EmailSendLogSchema = new mongoose.Schema({
+  playerId: { type: String, default: undefined },
+  matchId: { type: String, default: undefined },
+  emailType: { type: String, default: 'email' },
+  recipient: { type: String, default: '' },
+  subject: { type: String, default: '' },
+  status: { type: String, enum: ['sending', 'sent', 'simulated', 'failed', 'hard_bounce', 'skipped'], default: 'sending' },
+  attempts: { type: Number, default: 0 },
+  attemptErrors: [{ attempt: Number, message: String, at: Date }],
+  messageId: { type: String, default: '' },
+  lastError: { type: String, default: '' },
+  sentAt: { type: Date, default: null }
+}, { timestamps: true, collection: 'email_send_logs' });
+EmailSendLogSchema.index(
+  { playerId: 1, matchId: 1, emailType: 1 },
+  {
+    unique: true,
+    name: 'unique_player_match_email_type',
+    partialFilterExpression: {
+      playerId: { $type: 'string' },
+      matchId: { $type: 'string' },
+      emailType: { $type: 'string' }
+    }
+  }
+);
+const EmailSendLog = mongoose.model('EmailSendLog', EmailSendLogSchema);
+
+const EmailPreferenceSchema = new mongoose.Schema({
+  email: { type: String, required: true, lowercase: true, trim: true, unique: true },
+  notificationsEnabled: { type: Boolean, default: true },
+  invalidAt: { type: Date, default: null },
+  invalidReason: { type: String, default: '' },
+  unsubscribedAt: { type: Date, default: null }
+}, { timestamps: true, collection: 'email_preferences' });
+const EmailPreference = mongoose.model('EmailPreference', EmailPreferenceSchema);
+
+const EmailDailyCounterSchema = new mongoose.Schema({
+  dayKey: { type: String, required: true, unique: true },
+  count: { type: Number, default: 0 }
+}, { timestamps: true, collection: 'email_daily_counters' });
+const EmailDailyCounter = mongoose.model('EmailDailyCounter', EmailDailyCounterSchema);
+
+let emailDeliveryIndexesPromise = null;
+const ensureEmailDeliveryIndexes = () => {
+  if (!emailDeliveryIndexesPromise) {
+    emailDeliveryIndexesPromise = Promise.all([
+      EmailSendLog.createIndexes(),
+      EmailPreference.createIndexes(),
+      EmailDailyCounter.createIndexes()
+    ]).catch(error => {
+      emailDeliveryIndexesPromise = null;
+      throw error;
+    });
+  }
+  return emailDeliveryIndexesPromise;
+};
 
 const EmailChangeVerificationSchema = new mongoose.Schema({
   userId: { type: mongoose.Schema.Types.ObjectId, required: true, unique: true },
@@ -1151,9 +1222,19 @@ const getEmailTransporter = () => {
   });
 };
 
-const generateClubEmailHtml = ({ title, recipientName, message, actionLabel, actionUrl, senderName }) => {
+const createEmailPreferenceToken = (email) => jwt.sign(
+  { email: String(email || '').trim().toLowerCase(), purpose: 'email_preferences' },
+  JWT_SECRET,
+  { expiresIn: '365d' }
+);
+
+const getEmailPreferenceUrl = (email) =>
+  `${getAppBaseUrl()}/api/email/unsubscribe?token=${encodeURIComponent(createEmailPreferenceToken(email))}`;
+
+const generateClubEmailHtml = ({ title, recipientName, message, actionLabel, actionUrl, senderName, preferenceEmail }) => {
   const appBaseUrl = getAppBaseUrl();
   const targetUrl = actionUrl ? (actionUrl.startsWith('http') ? actionUrl : `${appBaseUrl}${actionUrl}`) : appBaseUrl;
+  const preferenceLink = preferenceEmail ? getEmailPreferenceUrl(preferenceEmail) : '';
 
   return `
     <!DOCTYPE html>
@@ -1194,6 +1275,7 @@ const generateClubEmailHtml = ({ title, recipientName, message, actionLabel, act
         <div class="footer">
           <p>© ${new Date().getFullYear()} Zewail City Chess Club. All rights reserved.</p>
           <p>Zewail City of Science, Technology and Innovation • Giza, Egypt</p>
+          ${preferenceLink ? `<p>You’re receiving tournament notifications. <a href="${preferenceLink}" style="color:#f3c144">Unsubscribe from email notifications</a>.</p>` : ''}
         </div>
       </div>
     </body>
@@ -1201,39 +1283,194 @@ const generateClubEmailHtml = ({ title, recipientName, message, actionLabel, act
   `;
 };
 
-const sendEmail = async ({ to, bcc, subject, html, text, attachments }) => {
+const getDailyEmailCap = () => {
+  const configuredCap = Number.parseInt(process.env.EMAIL_DAILY_SEND_CAP || '1000', 10);
+  return Number.isFinite(configuredCap) && configuredCap > 0 ? configuredCap : 1000;
+};
+
+const reserveDailyEmailCapacity = async () => {
+  const dayKey = new Date().toISOString().slice(0, 10);
+  const counter = await EmailDailyCounter.findOneAndUpdate(
+    { dayKey },
+    { $inc: { count: 1 }, $setOnInsert: { dayKey } },
+    { new: true, upsert: true }
+  );
+  if (counter.count <= getDailyEmailCap()) return true;
+  await EmailDailyCounter.updateOne({ dayKey }, { $inc: { count: -1 } });
+  return false;
+};
+
+const updateEmailSendLog = async (logId, fields) => {
+  if (!logId) return;
   try {
+    await EmailSendLog.updateOne({ _id: logId }, { $set: fields });
+  } catch (error) {
+    console.error('[Email Service] Could not update send log:', error.message);
+  }
+};
+
+const sendEmail = async ({
+  to,
+  bcc,
+  subject,
+  html,
+  text,
+  attachments,
+  emailType = 'general',
+  respectPreferences = false,
+  preferenceEmail,
+  deliveryLogId
+}) => {
+  if (Array.isArray(bcc) && bcc.length > 0) {
+    const recipients = Array.from(new Set(bcc.map(email => String(email || '').trim().toLowerCase()).filter(Boolean)));
+    const results = await Promise.all(recipients.map(recipient => sendEmail({
+      to: recipient,
+      subject,
+      html,
+      text,
+      attachments,
+      emailType,
+      respectPreferences,
+      preferenceEmail: recipient
+    })));
+    return {
+      success: results.every(result => result.success),
+      recipientResults: results,
+      sentCount: results.filter(result => result.success && !result.simulated).length,
+      failedCount: results.filter(result => !result.success).length
+    };
+  }
+
+  const recipient = String(to || '').trim().toLowerCase();
+  let logId = deliveryLogId;
+  try {
+    if (!logId) {
+      const auditLog = await EmailSendLog.create({
+        recipient,
+        subject: String(subject || '').slice(0, 500),
+        emailType,
+        status: 'sending'
+      });
+      logId = auditLog._id;
+    }
+
+    const validation = validateEmailAddress(recipient);
+    if (!validation.valid) {
+      await updateEmailSendLog(logId, { status: 'failed', attempts: 0, lastError: validation.reason });
+      return { success: false, error: validation.reason, code: 'INVALID_EMAIL' };
+    }
+
+    const emailPreference = await EmailPreference.findOne({ email: validation.email }).lean();
+    if (emailPreference?.invalidAt) {
+      const error = 'This address was marked invalid after a hard bounce.';
+      await updateEmailSendLog(logId, { status: 'hard_bounce', attempts: 0, lastError: error });
+      return { success: false, error, hardBounce: true };
+    }
+    if (respectPreferences && emailPreference?.notificationsEnabled === false) {
+      const error = 'Recipient unsubscribed from email notifications.';
+      await updateEmailSendLog(logId, { status: 'skipped', attempts: 0, lastError: error });
+      return { success: false, skipped: true, error };
+    }
+
     const transporter = getEmailTransporter();
-    const fromAddress = process.env.SMTP_FROM || `"Zewail City Chess Club" <${process.env.SMTP_USER || 'chesszc@zewailcity.edu.eg'}>`;
-    
     if (!transporter) {
-      console.log(`[Email Service - Simulated] To: ${to} | Subject: ${subject}`);
+      console.log(`[Email Service - Simulated] To: ${validation.email} | Subject: ${subject}`);
+      await updateEmailSendLog(logId, { status: 'simulated', attempts: 0, sentAt: new Date(), lastError: '' });
       return { success: true, simulated: true };
     }
 
+    const fromAddress = process.env.SMTP_FROM || `"Zewail City Chess Club" <${process.env.SMTP_USER || 'chesszc@zewailcity.edu.eg'}>`;
+    const preferenceLink = preferenceEmail ? getEmailPreferenceUrl(preferenceEmail) : '';
     const mailOptions = {
       from: fromAddress,
-      to,
+      to: validation.email,
       subject,
       text: text || subject,
-      html
+      html,
+      ...(attachments?.length ? { attachments } : {}),
+      ...(preferenceLink ? {
+        headers: {
+          'List-Unsubscribe': `<${preferenceLink}>`,
+          'List-Unsubscribe-Post': 'List-Unsubscribe=One-Click'
+        }
+      } : {})
     };
 
-    if (Array.isArray(bcc) && bcc.length > 0) {
-      mailOptions.bcc = bcc;
-    }
+    const result = await sendWithRetry(async () => {
+      if (!await reserveDailyEmailCapacity()) {
+        return { success: false, error: Object.assign(new Error('Daily email send cap reached.'), { code: 'EMAIL_DAILY_CAP' }) };
+      }
+      try {
+        const info = await transporter.sendMail(mailOptions);
+        if (Array.isArray(info.rejected) && info.rejected.length > 0 && (!info.accepted || info.accepted.length === 0)) {
+          throw Object.assign(new Error(info.response || 'Recipient rejected by mail server'), {
+            responseCode: info.responseCode,
+            response: info.response
+          });
+        }
+        return { success: true, messageId: info.messageId };
+      } catch (error) {
+        return { success: false, error };
+      }
+    }, { maxAttempts: 3, backoffMs: [1000, 4000] });
 
-    if (attachments && Array.isArray(attachments) && attachments.length > 0) {
-      mailOptions.attachments = attachments;
+    const attemptErrors = result.errors.map(error => ({ ...error, at: new Date() }));
+    if (result.hardBounce) {
+      await EmailPreference.findOneAndUpdate(
+        { email: validation.email },
+        { $set: { invalidAt: new Date(), invalidReason: result.error, notificationsEnabled: false } },
+        { upsert: true, new: true, setDefaultsOnInsert: true }
+      );
     }
-
-    const info = await transporter.sendMail(mailOptions);
-    console.log(`[Email Service - Sent] MessageId: ${info.messageId} to: ${to}`);
-    return { success: true, messageId: info.messageId };
-  } catch (err) {
-    console.error(`[Email Service - Error] Failed to send email to ${to}:`, err.message);
-    return { success: false, error: err.message };
+    await updateEmailSendLog(logId, {
+      status: result.success ? 'sent' : result.hardBounce ? 'hard_bounce' : 'failed',
+      attempts: result.attempts,
+      attemptErrors,
+      messageId: result.messageId || '',
+      sentAt: result.success ? new Date() : null,
+      lastError: result.success ? '' : result.error || 'Email delivery failed'
+    });
+    if (result.success) {
+      console.log(`[Email Service - Sent] MessageId: ${result.messageId} to: ${validation.email}`);
+      return result;
+    }
+    console.error(`[Email Service - Error] Failed to send email to ${validation.email}: ${result.error}`);
+    return result;
+  } catch (error) {
+    await updateEmailSendLog(logId, { status: 'failed', lastError: error.message });
+    console.error(`[Email Service - Error] Failed to send email to ${recipient}:`, error.message);
+    return { success: false, error: error.message };
   }
+};
+
+const sendUniqueMatchEmail = async ({ playerId, matchId, emailType, ...mail }) => {
+  let log = null;
+  const key = { playerId: String(playerId), matchId: String(matchId), emailType };
+  const result = await deliverOnce(key, async (uniqueKey) => {
+    try {
+      log = await EmailSendLog.create({
+        ...uniqueKey,
+        recipient: String(mail.to || '').trim().toLowerCase(),
+        subject: String(mail.subject || '').slice(0, 500),
+        status: 'sending'
+      });
+      return true;
+    } catch (error) {
+      if (error.code === 11000) return false;
+      throw error;
+    }
+  }, () => sendEmail({
+    ...mail,
+    emailType,
+    respectPreferences: true,
+    preferenceEmail: mail.to,
+    deliveryLogId: log?._id
+  }));
+
+  if (result.duplicate) {
+    console.log(`[Email Service] Skipped duplicate ${emailType} for player ${playerId}, match ${matchId}`);
+  }
+  return result;
 };
 
 // Helper: Resolve player contact email and display name for alerts
@@ -1250,7 +1487,13 @@ async function findPlayerContact(nameOrEmail, tournament) {
       (r.email && r.email.toLowerCase() === clean.toLowerCase())
     );
     if (reg && reg.email) {
-      return { name: reg.name || clean, email: reg.email.toLowerCase() };
+      const email = String(reg.email).trim().toLowerCase();
+      const user = await User.findOne({ email }).select('_id').lean();
+      return {
+        playerId: String(user?._id || `email:${email}`),
+        name: stripStudentIdFromName(reg.name || clean),
+        email
+      };
     }
   }
 
@@ -1261,36 +1504,41 @@ async function findPlayerContact(nameOrEmail, tournament) {
         { name: new RegExp(`^${clean.replace(/[-[\]{}()*+?.,\\^$|#\s]/g, '\\$&')}$`, 'i') },
         { email: new RegExp(`^${clean.replace(/[-[\]{}()*+?.,\\^$|#\s]/g, '\\$&')}$`, 'i') }
       ]
-    }).select('name email');
+    }).select('_id name email');
 
     if (user && user.email) {
-      return { name: user.name || clean, email: user.email.toLowerCase() };
+      return {
+        playerId: String(user._id),
+        name: stripStudentIdFromName(user.name || clean),
+        email: user.email.toLowerCase()
+      };
     }
   } catch (err) {
     console.warn('findPlayerContact lookup error:', err.message);
   }
 
   if (clean.includes('@')) {
-    return { name: clean.split('@')[0], email: clean.toLowerCase() };
+    const email = clean.toLowerCase();
+    return { playerId: `email:${email}`, name: stripStudentIdFromName(clean.split('@')[0]), email };
   }
 
   return null;
 }
 
-const isValidEmail = (email) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test((email || '').trim());
+const isValidEmail = (email) => validateEmailAddress(email).valid;
 
 async function getAllValidUserEmailRecipients() {
   const users = await User.find({ email: { $exists: true, $ne: '' } })
-    .select('name email')
+    .select('_id name email')
     .lean();
   const recipients = new Map();
   users.forEach(user => {
     const email = String(user.email || '').trim().toLowerCase();
     if (isValidEmail(email)) {
-      recipients.set(email, user.name || email.split('@')[0]);
+      recipients.set(email, { playerId: user._id, name: stripStudentIdFromName(user.name || email.split('@')[0]) });
     }
   });
-  return Array.from(recipients, ([email, name]) => ({ email, name }));
+  return Array.from(recipients, ([email, value]) => ({ email, ...value }));
 }
 
 const isRealMatchPlayerName = (name) => {
@@ -1334,51 +1582,42 @@ async function sendPredictionPairingEmails(
     return false;
   }
 
-  const noticeKey = `all-users-v1:${roundNumber}:${roundMatches.map(match =>
-    `${String(match._id)}:${String(match.white || '').trim().toLowerCase()}:${String(match.black || '').trim().toLowerCase()}`
-  ).sort().join('|')}`;
-
   const recipientsList = await getAllValidUserEmailRecipients();
   if (recipientsList.length === 0) return false;
 
-  const noticeClaim = await Tournament.updateOne(
-    { _id: tournament._id, predictionEmailNoticeKeys: { $ne: noticeKey } },
-    { $addToSet: { predictionEmailNoticeKeys: noticeKey } }
-  );
-  const noticeClaimed = Number(noticeClaim.modifiedCount ?? noticeClaim.nModified) > 0;
-  if (!noticeClaimed) return false;
-
   const pairingList = predictionMatches.map((match, index) =>
-    `Board ${index + 1}: ${match.white} vs ${match.black}`
+    `Board ${index + 1}: ${stripStudentIdFromName(match.white)} vs ${stripStudentIdFromName(match.black)}`
   ).join('\n');
   const actionUrl = `/tournamentdetails?id=${tournament._id}#tournament-predictions`;
   const message = `Round ${roundNumber} predictions are open for ${tournament.title}.\n\n${pairingList}\n\nSign in with any ZC Chess Club account to choose who you think will win each matchup. Predictions close 15 minutes before each scheduled match. Percentages update live on the tournament page.`;
   const emailResults = [];
-  for (let index = 0; index < recipientsList.length; index += 20) {
-    const batch = recipientsList.slice(index, index + 20);
-    const batchResults = await Promise.allSettled(batch.map(({ email, name }) => {
+  for (const { email, name, playerId } of recipientsList) {
       const html = generateClubEmailHtml({
         title: `♟️ Round ${roundNumber} Predictions Are Open`,
         recipientName: name,
         message,
         actionLabel: 'Make Your Predictions →',
         actionUrl,
-        senderName: 'ZC Chess Club'
+        senderName: 'ZC Chess Club',
+        preferenceEmail: email
       });
-      return sendEmail({
+      const result = await sendUniqueMatchEmail({
+        playerId: playerId || `email:${email}`,
+        matchId: `prediction:${tournament._id}:round:${roundNumber}`,
+        emailType: 'prediction_open',
         to: email,
         subject: `[ZC Chess Club] Predictions are open for Round ${roundNumber}`,
         html,
-        text: message
+        text: message,
+        preferenceEmail: email
       });
-    }));
-    emailResults.push(...batchResults);
+      emailResults.push({ status: 'fulfilled', value: result });
   }
   const failedEmails = emailResults.filter(result =>
     result.status === 'rejected' || (result.status === 'fulfilled' && !result.value?.success && !result.value?.simulated)
   ).length;
   if (failedEmails > 0) {
-    console.warn(`[Tournament Predictions] ${failedEmails} of ${recipients.size} Round ${roundNumber} emails failed for "${tournament.title}".`);
+    console.warn(`[Tournament Predictions] ${failedEmails} of ${recipientsList.length} Round ${roundNumber} emails failed for "${tournament.title}".`);
   }
   return true;
 }
@@ -1387,146 +1626,58 @@ async function sendPredictionPairingEmails(
 async function notifyTournamentPairings(tournament, matchesList) {
   if (!tournament || !Array.isArray(matchesList) || matchesList.length === 0) return;
 
-  const typeStr = (tournament.type || '').toLowerCase();
-  const isSwiss = typeStr.includes('swiss');
-  const isDoubleKnockout = typeStr.includes('double');
-  const isKnockout = !isSwiss && (
-    typeStr.includes('knockout') || 
-    typeStr.includes('elimination') ||
-    typeStr.includes('single') ||
-    isDoubleKnockout
-  );
-
-  let matchRuleNote = '';
-  if (isDoubleKnockout) {
-    matchRuleNote = `\n\n⚡ DOUBLE KNOCKOUT RULES:
-• 🛡️ Two lives: a first match loss drops you to the Losers Bracket; a second match loss eliminates you.
-• 👑 Grand Finals reset: if the Losers Bracket Champion wins the first Grand Final, a deciding reset match is played.`;
-  } else if (isKnockout) {
-    matchRuleNote = `\n\n⚔️ SINGLE KNOCKOUT RULE:
-• The winner of the two-game series advances; the loser is eliminated.`;
-  } else if (isSwiss) {
-    matchRuleNote = `\n\n🏛️ OFFICIAL FIDE SWISS SYSTEM FORMAT & RULES:
-• ♾️ Non-Elimination: No player is eliminated. All players participate in all scheduled rounds.
-• 🎯 Score-Group Pairings: In every round, players are paired against opponents with equal (or closest) scores. No two players meet twice.
-• ⚖️ Color Balance: White ⚪ and Black ⚫ pieces alternate each round according to FIDE pairing regulations.
-• 📊 Scoring: Win = 1.0 pt, Draw = 0.5 pt, Loss = 0.0 pt, Bye = 1.0 pt.
-• 🏆 FIDE Tiebreaks: Direct Encounter • Buchholz Cut 1 • Sonneborn-Berger Score • Most Wins.`;
+  const rounds = [...new Set(matchesList.map(match => Number(match.round)).filter(Number.isInteger))];
+  for (const round of rounds) {
+    try { await sendPredictionPairingEmails(tournament, round); }
+    catch (error) { console.warn(`[Tournament Predictions] Could not email Round ${round} pairings:`, error.message); }
   }
 
-  for (let i = 0; i < matchesList.length; i++) {
-    const match = matchesList[i];
-    if (isKnockout && (!isRealMatchPlayerName(match.white) || !isRealMatchPlayerName(match.black))) {
-      continue;
-    }
-
-    const boardNumber = i + 1;
-    const roundNumber = match.round || 1;
-    const matchTimeStr = match.matchTime ? ` at ${match.matchTime}` : '';
-    const locationStr = match.location || tournament.location || 'ZC Chess Club Lounge';
-
-    // Look up both players — each in its own try/catch so one bad lookup never kills the loop
-    let whitePlayer = null;
-    let blackPlayer = null;
-    try { whitePlayer = await findPlayerContact(match.white, tournament); } catch (e) { console.warn(`[Pairing] Could not resolve white player "${match.white}":`, e.message); }
-    try { blackPlayer = await findPlayerContact(match.black, tournament); } catch (e) { console.warn(`[Pairing] Could not resolve black player "${match.black}":`, e.message); }
-    const seriesDetails = isKnockout
-      ? formatKnockoutSeriesDetails(whitePlayer?.name || match.white, blackPlayer?.name || match.black)
-      : '';
-
-    // Notify White player
-    if (whitePlayer && whitePlayer.email) {
-      if (!isValidEmail(whitePlayer.email)) {
-        console.warn(`[Pairing] Skipping white player "${whitePlayer.name}" — invalid email format: "${whitePlayer.email}"`);
-      } else {
-        try {
-          const oppText = blackPlayer ? blackPlayer.name : (match.black || 'TBD');
-          const msg = isKnockout
-            ? `⚔️ Knockout Series Alert: Round ${roundNumber} in "${tournament.title}" — Game 1: you play White ⚪ vs ${oppText}; Game 2: you play Black ⚫. The colors switch, and a 1–1 tie after Game 2 goes to Armageddon. Board #${boardNumber}${matchTimeStr}.`
-            : `⚔️ Match Alert: Round ${roundNumber} in "${tournament.title}" — You play White ⚪ vs ${oppText} on Board #${boardNumber}${matchTimeStr} (${locationStr})!`;
-
-          await createNotification({
-            recipientEmail: whitePlayer.email,
-            type: 'tournament_start',
-            actorName: 'ZC Chess Club Administration',
-            actorEmail: process.env.SMTP_USER || 'chesszc@zewailcity.edu.eg',
-            message: msg,
-            link: `/tournamentdetails?id=${tournament._id}`
-          });
-
-          const emailHtml = generateClubEmailHtml({
-            title: `⚔️ Round ${roundNumber} Match Pairing: ${tournament.title}`,
-            recipientName: whitePlayer.name,
-            message: `Your upcoming tournament match pairing has been scheduled:\n\n• Tournament: ${tournament.title}\n• Round: ${roundNumber}\n• Board: #${boardNumber}\n• Your Piece: White ⚪ (Game 1)\n• Opponent: ${oppText} ⚫\n• Location: ${locationStr}${match.matchTime ? `\n• Match Time: ${match.matchTime}` : ''}${seriesDetails}${matchRuleNote}\n\nPlease report to your designated board 5 minutes prior to the start time with your student ID.\n\nGood luck!`,
-            actionLabel: 'View Tournament Bracket & Schedule →',
-            actionUrl: `/tournamentdetails?id=${tournament._id}`,
-            senderName: 'Tournament Arbiters & ZC Chess Club'
-          });
-
-          sendEmail({
-            to: whitePlayer.email,
-            subject: `[ZC Chess Club] ⚔️ Match Alert: Round ${roundNumber} Pairing in ${tournament.title}`,
-            html: emailHtml,
-            text: `${msg}${seriesDetails}${matchRuleNote}`
-          }).catch(e => console.warn(`[Pairing] Email to white "${whitePlayer.email}" failed:`, e.message));
-        } catch (e) {
-          console.warn(`[Pairing] Skipped white player "${whitePlayer.name}" (${whitePlayer.email}) due to error:`, e.message);
-        }
-      }
-
-      const predictionRounds = Array.from(new Set(matchesList.map(match => Number(match.round)).filter(Number.isInteger)));
-      for (const round of predictionRounds) {
-        try {
-          await sendPredictionPairingEmails(tournament, round);
-        } catch (error) {
-          console.warn(`[Tournament Predictions] Could not email Round ${round} pairings:`, error.message);
-        }
-      }
-    }
-
-    // Notify Black player (if not BYE)
-    if (blackPlayer && blackPlayer.email && match.black !== 'BYE') {
-      if (!isValidEmail(blackPlayer.email)) {
-        console.warn(`[Pairing] Skipping black player "${blackPlayer.name}" — invalid email format: "${blackPlayer.email}"`);
-      } else {
-        try {
-          const oppText = whitePlayer ? whitePlayer.name : (match.white || 'TBD');
-          const msg = isKnockout
-            ? `⚔️ Knockout Series Alert: Round ${roundNumber} in "${tournament.title}" — Game 1: you play Black ⚫ vs ${oppText}; Game 2: you play White ⚪. The colors switch, and a 1–1 tie after Game 2 goes to Armageddon. Board #${boardNumber}${matchTimeStr}.`
-            : `⚔️ Match Alert: Round ${roundNumber} in "${tournament.title}" — You play Black ⚫ vs ${oppText} on Board #${boardNumber}${matchTimeStr} (${locationStr})!`;
-
-          await createNotification({
-            recipientEmail: blackPlayer.email,
-            type: 'tournament_start',
-            actorName: 'ZC Chess Club Administration',
-            actorEmail: process.env.SMTP_USER || 'chesszc@zewailcity.edu.eg',
-            message: msg,
-            link: `/tournamentdetails?id=${tournament._id}`
-          });
-
-          const emailHtml = generateClubEmailHtml({
-            title: `⚔️ Round ${roundNumber} Match Pairing: ${tournament.title}`,
-            recipientName: blackPlayer.name,
-            message: `Your upcoming tournament match pairing has been scheduled:\n\n• Tournament: ${tournament.title}\n• Round: ${roundNumber}\n• Board: #${boardNumber}\n• Your Piece: Black ⚫ (Game 1)\n• Opponent: ${oppText} ⚪\n• Location: ${locationStr}${match.matchTime ? `\n• Match Time: ${match.matchTime}` : ''}${seriesDetails}${matchRuleNote}\n\nPlease report to your designated board 5 minutes prior to the start time with your student ID.\n\nGood luck!`,
-            actionLabel: 'View Tournament Bracket & Schedule →',
-            actionUrl: `/tournamentdetails?id=${tournament._id}`,
-            senderName: 'Tournament Arbiters & ZC Chess Club'
-          });
-
-          sendEmail({
-            to: blackPlayer.email,
-            subject: `[ZC Chess Club] ⚔️ Match Alert: Round ${roundNumber} Pairing in ${tournament.title}`,
-            html: emailHtml,
-            text: `${msg}${seriesDetails}${matchRuleNote}`
-          }).catch(e => console.warn(`[Pairing] Email to black "${blackPlayer.email}" failed:`, e.message));
-        } catch (e) {
-          console.warn(`[Pairing] Skipped black player "${blackPlayer.name}" (${blackPlayer.email}) due to error:`, e.message);
-        }
-      }
+  const pageUrl = `/tournamentdetails?id=${tournament._id}`;
+  const isKnockout = /knockout|elimination|single|double/i.test(String(tournament.type || ''));
+  for (const match of matchesList) {
+    if (!isRealMatchPlayerName(match.white) || !isRealMatchPlayerName(match.black)) continue;
+    const roundNumber = Number(match.round) || 1;
+    const roundMatches = (tournament.matches || []).filter(item => Number(item.round) === roundNumber);
+    const boardNumber = Math.max(0, roundMatches.findIndex(item => String(item._id) === String(match._id))) + 1;
+    const matchStart = parseMatchDateTime(match.matchTime, tournament.startDate);
+    const dateTime = matchStart
+      ? new Intl.DateTimeFormat('en-US', { timeZone: 'Africa/Cairo', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }).format(matchStart)
+      : (match.matchTime || 'Time to be announced');
+    const white = await findPlayerContact(match.white, tournament);
+    const black = await findPlayerContact(match.black, tournament);
+    const recipients = [
+      { player: white, opponent: black, color: 'White', marker: '⚪' },
+      { player: black, opponent: white, color: 'Black', marker: '⚫' }
+    ];
+    for (const { player, opponent, color, marker } of recipients) {
+      if (!player?.email || !isValidEmail(player.email)) continue;
+      const playerName = stripStudentIdFromName(player.name || 'Player');
+      const opponentName = stripStudentIdFromName(opponent?.name || 'Opponent');
+      const subject = `[ZC Chess Club] ${tournament.title} R${roundNumber}: you vs ${opponentName}, ${dateTime}`;
+      const details = `Opponent: ${opponentName}\nColor: ${color} ${marker}\nBoard: ${boardNumber}\nDate and time: ${dateTime}${isKnockout ? '\nKnockout series colors switch in game two.' : ''}`;
+      const html = generateClubEmailHtml({
+        title: 'Match Alert', recipientName: playerName,
+        message: `Your match is scheduled.\n\n${details}`,
+        actionLabel: 'View tournament and rules →', actionUrl: pageUrl,
+        senderName: 'ZC Chess Club', preferenceEmail: player.email
+      });
+      try {
+        const result = await sendUniqueMatchEmail({
+          playerId: player.playerId || `email:${player.email.toLowerCase()}`,
+          matchId: match._id, emailType: 'match_alert', to: player.email,
+          subject, html, text: `${tournament.title} · R${roundNumber} · You vs ${opponentName} · ${color} · Board ${boardNumber} · ${dateTime}\n${isKnockout ? 'Knockout series colors switch in game two.\n' : ''}Tournament details and rules: ${pageUrl}`,
+          preferenceEmail: player.email
+        });
+        if (!result.duplicate) await createNotification({
+          recipientEmail: player.email, type: 'tournament_start',
+          actorName: 'ZC Chess Club Administration', actorEmail: process.env.SMTP_USER || 'chesszc@zewailcity.edu.eg',
+          message: `${tournament.title} · R${roundNumber} · You vs ${opponentName} · ${color} · Board ${boardNumber} · ${dateTime}`,
+          link: pageUrl
+        });
+      } catch (error) { console.warn(`[Pairing] Match alert to ${player.email} failed:`, error.message); }
     }
   }
 }
-
 // Helper: Parse tournament local date/time (Egypt/Cairo timezone) into a UTC Date object
 function parseTournamentDateTime(dateStr, timeStr, isEnd = false) {
   if (!dateStr || typeof dateStr !== 'string') return null;
@@ -1818,14 +1969,19 @@ async function send15MinuteMatchReminder(tournament, match, boardIndex = 1) {
       message: `Your scheduled tournament ${isKnockout ? 'series' : 'match'} is starting in approximately 15 minutes:\n\n• Tournament: ${tournament.title}\n• Stage: ${roundName}\n• Board: #${boardNumber}\n• Your Starting Color: White ⚪ (Game 1)\n• Opponent: ${oppName} ⚫\n• Location: ${locationStr}\n• Scheduled Time: ${matchTimeStr}${seriesDetails}${rulesQuickSummary}\n\nPlease proceed to the match board and prepare your scoresheet and student ID. Clocks will start promptly!`,
       actionLabel: 'View Live Tournament Board →',
       actionUrl: `/tournamentdetails?id=${tournament._id}`,
-      senderName: 'Tournament Arbiters & ZC Chess Club'
+      senderName: 'Tournament Arbiters & ZC Chess Club',
+      preferenceEmail: whitePlayer.email
     });
 
-    sendEmail({
+    sendUniqueMatchEmail({
+      playerId: whitePlayer.playerId || `email:${whitePlayer.email.toLowerCase()}`,
+      matchId: match._id,
+      emailType: 'match_reminder',
       to: whitePlayer.email,
       subject: `[ZC Chess Club] ⏰ 15-Minute Alert: Your Match in ${tournament.title} Starts Soon!`,
       html: emailHtml,
-      text: `${msg}${rulesQuickSummary}`
+      text: `${msg}${rulesQuickSummary}`,
+      preferenceEmail: whitePlayer.email
     }).catch(e => console.warn('15-min reminder email to white failed:', e.message));
   }
 
@@ -1849,14 +2005,19 @@ async function send15MinuteMatchReminder(tournament, match, boardIndex = 1) {
       message: `Your scheduled tournament ${isKnockout ? 'series' : 'match'} is starting in approximately 15 minutes:\n\n• Tournament: ${tournament.title}\n• Stage: ${roundName}\n• Board: #${boardNumber}\n• Your Starting Color: Black ⚫ (Game 1)\n• Opponent: ${oppName} ⚪\n• Location: ${locationStr}\n• Scheduled Time: ${matchTimeStr}${seriesDetails}${rulesQuickSummary}\n\nPlease proceed to the match board and prepare your scoresheet and student ID. Clocks will start promptly!`,
       actionLabel: 'View Live Tournament Board →',
       actionUrl: `/tournamentdetails?id=${tournament._id}`,
-      senderName: 'Tournament Arbiters & ZC Chess Club'
+      senderName: 'Tournament Arbiters & ZC Chess Club',
+      preferenceEmail: blackPlayer.email
     });
 
-    sendEmail({
+    sendUniqueMatchEmail({
+      playerId: blackPlayer.playerId || `email:${blackPlayer.email.toLowerCase()}`,
+      matchId: match._id,
+      emailType: 'match_reminder',
       to: blackPlayer.email,
       subject: `[ZC Chess Club] ⏰ 15-Minute Alert: Your Match in ${tournament.title} Starts Soon!`,
       html: emailHtml,
-      text: `${msg}${rulesQuickSummary}`
+      text: `${msg}${rulesQuickSummary}`,
+      preferenceEmail: blackPlayer.email
     }).catch(e => console.warn('15-min reminder email to black failed:', e.message));
   }
 
@@ -2500,7 +2661,9 @@ app.post('/api/applications', async (req, res) => {
       return res.status(400).json({ error: 'Email is required to submit an application.' });
     }
 
-    const cleanEmail = email.trim().toLowerCase();
+    const emailCheck = validateEmailAddress(email);
+    if (!emailCheck.valid) return res.status(400).json({ error: emailCheck.reason });
+    const cleanEmail = emailCheck.email;
     const cleanRoleTitle = (roleTitle || 'Member').trim();
     const cleanDept = (department || roleTitle || 'General Committee').trim();
 
@@ -2739,6 +2902,8 @@ app.post('/api/admin/google-login', async (req, res) => {
     if (!email || payload.email_verified !== true || !payload.sub) {
       return res.status(401).json({ error: 'Google authentication must include a verified email and account ID' });
     }
+    const emailCheck = validateEmailAddress(email);
+    if (!emailCheck.valid) return res.status(400).json({ error: emailCheck.reason });
 
     let user = await User.findOne({ googleId: payload.sub });
     if (!user) {
@@ -3351,6 +3516,32 @@ app.post('/api/profile/email-change/verify', async (req, res) => {
 });
 
 // POST: Admin/Member Signup
+app.get('/api/email/unsubscribe', (req, res) => {
+  try {
+    const decoded = jwt.verify(String(req.query.token || ''), JWT_SECRET);
+    if (decoded.purpose !== 'email_preferences' || !validateEmailAddress(decoded.email).valid) {
+      return res.status(400).send('Invalid unsubscribe link.');
+    }
+    const token = String(req.query.token);
+    res.type('html').send(`<!doctype html><html><body style="font-family:Arial;max-width:520px;margin:60px auto;padding:24px"><h1>Email preferences</h1><p>Stop tournament and prediction emails for ${decoded.email}?</p><form method="post" action="/api/email/unsubscribe"><input type="hidden" name="token" value="${token.replace(/&/g, '&amp;').replace(/"/g, '&quot;')}"><button type="submit">Unsubscribe</button></form></body></html>`);
+  } catch (error) { res.status(400).send('This unsubscribe link is invalid or expired.'); }
+});
+
+app.post('/api/email/unsubscribe', async (req, res) => {
+  try {
+    const decoded = jwt.verify(String(req.body.token || req.query.token || ''), JWT_SECRET);
+    if (decoded.purpose !== 'email_preferences' || !validateEmailAddress(decoded.email).valid) {
+      return res.status(400).send('Invalid unsubscribe link.');
+    }
+    await EmailPreference.findOneAndUpdate(
+      { email: decoded.email.toLowerCase() },
+      { $set: { notificationsEnabled: false, unsubscribedAt: new Date() } },
+      { upsert: true, new: true, setDefaultsOnInsert: true }
+    );
+    res.type('html').send('<!doctype html><html><body style="font-family:Arial;max-width:520px;margin:60px auto;padding:24px"><h1>You are unsubscribed</h1><p>You will no longer receive tournament and prediction emails.</p></body></html>');
+  } catch (error) { res.status(400).send('This unsubscribe link is invalid or expired.'); }
+});
+
 app.post('/api/admin/signup', async (req, res) => {
   try {
     const { email, password, name, idNumber, phone, major, batch } = req.body;
@@ -3358,7 +3549,11 @@ app.post('/api/admin/signup', async (req, res) => {
       return res.status(400).json({ error: 'Email and password are required' });
     }
 
-    const existingUser = await User.findOne({ email });
+    const emailCheck = validateEmailAddress(email);
+    if (!emailCheck.valid) return res.status(400).json({ error: emailCheck.reason });
+    const cleanEmail = emailCheck.email;
+
+    const existingUser = await User.findOne({ email: cleanEmail });
     if (existingUser) {
       return res.status(409).json({ error: 'Email already registered' });
     }
@@ -3367,14 +3562,14 @@ app.post('/api/admin/signup', async (req, res) => {
 
     const hashedPassword = await bcrypt.hash(password, 10);
     const newUser = new User({
-      email,
+      email: cleanEmail,
       password: hashedPassword,
       name: name || "",
       idNumber: idNumber || "",
       phone: phone || "",
       major: major || "",
       batch: derivedBatch,
-      role: isAdminEmail(email) ? 'admin' : 'member'
+      role: isAdminEmail(cleanEmail) ? 'admin' : 'member'
     });
 
     const savedUser = await newUser.save();
@@ -5410,6 +5605,7 @@ app.put('/api/tournaments/:id/matches/:matchId', async (req, res) => {
     const match = tournament.matches.id ? tournament.matches.id(req.params.matchId) : tournament.matches.find(m => String(m._id) === String(req.params.matchId));
     if (!match) return res.status(404).json({ error: "Match not found" });
     const originalPairing = { white: match.white, black: match.black };
+    const originalAlertFields = { white: match.white, black: match.black, matchTime: match.matchTime, location: match.location };
     const newlyResolvedPairings = [];
 
     const isByePlayer = player => String(player || '').trim().toUpperCase() === 'BYE';
@@ -5661,12 +5857,16 @@ app.put('/api/tournaments/:id/matches/:matchId', async (req, res) => {
 
     await tournament.save();
 
-    // 🔔 Automated pairing alert if matchTime, location, or players were modified
-    if (matchTime !== undefined || location !== undefined || white !== undefined || black !== undefined) {
-      notifyTournamentPairings(tournament, [match]).catch(e => console.warn('Pairing alert error:', e.message));
-    }
-    if (newlyResolvedPairings.length > 0) {
-      notifyTournamentPairings(tournament, newlyResolvedPairings).catch(e => console.warn('Knockout pairing alert error:', e.message));
+    // Emit at most one pairing dispatch for a real field change; the unique send log is the final guard.
+    const alertFieldsChanged = ['white', 'black', 'matchTime', 'location'].some(field =>
+      String(match[field] ?? '') !== String(originalAlertFields[field] ?? '')
+    );
+    const pairingNotifications = new Map();
+    if (alertFieldsChanged) pairingNotifications.set(String(match._id), match);
+    for (const resolvedMatch of newlyResolvedPairings) pairingNotifications.set(String(resolvedMatch._id), resolvedMatch);
+    if (pairingNotifications.size > 0) {
+      notifyTournamentPairings(tournament, [...pairingNotifications.values()])
+        .catch(e => console.warn('Pairing alert error:', e.message));
     }
 
     res.json({ message: "Match updated successfully!", data: tournament });
@@ -5739,6 +5939,7 @@ app.post('/api/tournaments/:id/matches/:matchId/schedule-notice', async (req, re
     const recipients = Array.from(new Set([whiteEmail, blackEmail, targetPlayerEmail].filter(Boolean)));
 
     for (const recipientEmail of recipients) {
+      if (!isValidEmail(recipientEmail)) continue;
       await createNotification({
         recipientEmail,
         type: 'tournament_start',
@@ -5753,14 +5954,20 @@ app.post('/api/tournaments/:id/matches/:matchId/schedule-notice', async (req, re
         message: scheduleMessage,
         actionLabel: 'View Match in Tournament Bracket →',
         actionUrl: appUrl,
-        senderName: isArbiterOverride ? 'ZC Tournament Arbiter' : (senderName || 'ZC Chess Club')
+        senderName: isArbiterOverride ? 'ZC Tournament Arbiter' : (senderName || 'ZC Chess Club'),
+        preferenceEmail: recipientEmail
       });
 
-      sendEmail({
+      const recipientUser = await User.findOne({ email: new RegExp(`^${recipientEmail.trim().replace(/[-[\]{}()*+?.,\\^$|#\s]/g, '\\$&')}$`, 'i') }).select('_id').lean();
+      sendUniqueMatchEmail({
+        playerId: recipientUser?._id || `email:${recipientEmail.toLowerCase()}`,
+        matchId: match._id,
+        emailType: 'schedule_notice',
         to: recipientEmail,
         subject: `[ZC Chess Club] ${titlePrefix}: ${p1} vs ${p2}`,
         html: emailHtml,
-        text: scheduleMessage
+        text: scheduleMessage,
+        preferenceEmail: recipientEmail
       }).catch(e => console.warn('Match schedule email error:', e.message));
     }
 
@@ -7558,6 +7765,8 @@ app.post('/api/tournaments/:id/register', async (req, res) => {
   try {
     const { email, name } = req.body;
     if (!email || !name) return res.status(400).json({ error: 'Email and name required' });
+    const emailCheck = validateEmailAddress(email);
+    if (!emailCheck.valid) return res.status(400).json({ error: emailCheck.reason });
 
     const tournament = await Tournament.findById(req.params.id);
     if (!tournament) return res.status(404).json({ error: 'Tournament not found' });
@@ -7566,7 +7775,7 @@ app.post('/api/tournaments/:id/register', async (req, res) => {
       return res.status(400).json({ error: 'Registration is closed for this tournament.' });
     }
 
-    const normalizedEmail = email.trim().toLowerCase();
+    const normalizedEmail = emailCheck.email;
     const existingRegistration = (tournament.registrations || []).find(
       reg => reg.email?.trim().toLowerCase() === normalizedEmail
     );
@@ -8210,6 +8419,8 @@ app.post('/api/puzzle-tournaments/:id/register', async (req, res) => {
   try {
     const { name, email } = req.body;
     if (!name || !email) return res.status(400).json({ error: 'Name and email are required' });
+    const emailCheck = validateEmailAddress(email);
+    if (!emailCheck.valid) return res.status(400).json({ error: emailCheck.reason });
 
     const tournament = await PuzzleTournament.findById(req.params.id);
     if (!tournament) return res.status(404).json({ error: 'Tournament not found' });
@@ -8220,7 +8431,7 @@ app.post('/api/puzzle-tournaments/:id/register', async (req, res) => {
     if (startAt && now >= startAt) return res.status(403).json({ error: 'Registration is closed because this challenge has started.' });
     if (endAt && now > endAt) return res.status(403).json({ error: 'This challenge is closed.' });
 
-    const normalizedEmail = email.trim().toLowerCase();
+    const normalizedEmail = emailCheck.email;
     const registeredUser = await User.findOne({ email: new RegExp(`^${normalizedEmail}$`, 'i') }, { name: 1 });
     const displayName = (name && name.trim() && name.trim() !== 'ZC Chess Club')
       ? name.trim()
