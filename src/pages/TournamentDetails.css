@@ -1132,8 +1132,10 @@ html {
 
 .tournament-predictions-panel {
   box-sizing: border-box;
+  width: 100%;
+  min-width: 0;
   margin: 22px 0 30px;
-  padding: 20px;
+  padding: clamp(16px, 2vw, 22px);
   color: #f5f0e4;
   background: linear-gradient(145deg, rgba(38, 32, 21, 0.96), rgba(22, 19, 13, 0.98));
   border: 1px solid rgba(243, 193, 68, 0.34);
@@ -1152,6 +1154,7 @@ html {
   margin: 0 0 5px;
   color: #f3c144;
   font-size: 1.16rem;
+  line-height: 1.25;
 }
 
 .tournament-predictions-header p,
@@ -1168,6 +1171,10 @@ html {
   flex: 0 0 auto;
   align-items: center;
   gap: 14px;
+}
+
+.tournament-predictions-header p {
+  max-width: 62ch;
 }
 
 .prediction-export-button {
@@ -1248,8 +1255,8 @@ html {
 }
 
 .prediction-leader-list {
-  display: flex;
-  flex-wrap: wrap;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 8px;
 }
 
@@ -1258,6 +1265,7 @@ html {
   align-items: center;
   flex-wrap: wrap;
   gap: 5px 10px;
+  min-width: 0;
   padding: 8px 11px;
   background: rgba(0, 0, 0, 0.24);
   border: 1px solid rgba(255, 255, 255, 0.08);
@@ -1454,13 +1462,21 @@ html {
   cursor: pointer;
 }
 
+.prediction-next-button:hover:not(:disabled),
+.prediction-signin-note button:hover {
+  background: #ffe08a;
+  border-color: #ffe08a;
+}
+
 .prediction-next-button:disabled {
   cursor: default;
   opacity: 0.55;
 }
 
 .prediction-table-wrapper {
-  overflow: hidden;
+  overflow-x: auto;
+  scrollbar-width: thin;
+  scrollbar-color: rgba(243, 193, 68, 0.35) transparent;
   background: rgba(10, 9, 7, 0.5);
   border: 1px solid rgba(255, 255, 255, 0.1);
   border-radius: 11px;
@@ -1468,7 +1484,7 @@ html {
 
 .prediction-table {
   width: 100%;
-  min-width: 0;
+  min-width: 760px;
   table-layout: fixed;
   border-collapse: collapse;
   text-align: left;
@@ -1476,11 +1492,11 @@ html {
 
 .prediction-table thead th:nth-child(1),
 .prediction-table tbody th {
-  width: 9%;
+  width: 10%;
 }
 
 .prediction-table thead th:nth-child(2) {
-  width: 43%;
+  width: 42%;
 }
 
 .prediction-table thead th:nth-child(3) {
@@ -1488,11 +1504,11 @@ html {
 }
 
 .prediction-table thead th:nth-child(4) {
-  width: 20%;
+  width: 19%;
 }
 
 .prediction-table thead th:nth-child(5) {
-  width: 11%;
+  width: 12%;
 }
 
 .prediction-table thead {
@@ -1578,6 +1594,7 @@ html {
   font: inherit;
   font-size: 0.7rem;
   cursor: pointer;
+  transition: border-color 0.16s ease, background-color 0.16s ease, transform 0.16s ease;
 }
 
 .prediction-choice-pair {
@@ -1627,9 +1644,21 @@ html {
   background: rgba(148, 163, 184, 0.12);
 }
 
+.prediction-choice:hover:not(:disabled) {
+  transform: translateY(-1px);
+}
+
 .prediction-choice:disabled {
   cursor: not-allowed;
   opacity: 0.75;
+}
+
+.prediction-choice:focus-visible,
+.prediction-export-button:focus-visible,
+.prediction-next-button:focus-visible,
+.prediction-signin-note button:focus-visible {
+  outline: 2px solid #ffe08a;
+  outline-offset: 2px;
 }
 
 .prediction-percent-track {
@@ -3797,4 +3826,99 @@ textarea:focus-visible {
   border-color: rgba(244, 198, 83, 0.5) !important;
   background: rgba(244, 198, 83, 0.08) !important;
   transform: translateY(-1px);
+}
+
+@media (max-width: 900px) {
+  .prediction-table-wrapper {
+    overflow: visible;
+  }
+
+  .prediction-table {
+    min-width: 0;
+  }
+}
+
+@media (max-width: 768px) {
+  .tournament-predictions-panel {
+    padding: 16px;
+    border-radius: 13px;
+  }
+
+  .prediction-leader-list {
+    grid-template-columns: 1fr;
+  }
+
+  .prediction-personal-stats {
+    align-items: flex-start;
+    flex-direction: column;
+  }
+
+  .prediction-round-heading {
+    align-items: flex-start;
+    flex-direction: column;
+  }
+
+  .prediction-round-progress {
+    width: 100%;
+    justify-content: space-between;
+  }
+
+  .prediction-round-progress-track {
+    flex: 0 1 90px;
+  }
+}
+
+@media (max-width: 480px) {
+  .tournament-predictions-panel {
+    margin-top: 16px;
+    padding: 13px;
+    border-radius: 12px;
+  }
+
+  .tournament-predictions-header h2 {
+    font-size: 1.04rem;
+  }
+
+  .prediction-header-actions {
+    align-items: center;
+  }
+
+  .prediction-export-button {
+    min-width: 0;
+    min-height: 38px;
+    padding: 7px 9px;
+    font-size: 0.69rem;
+  }
+
+  .prediction-live-badge {
+    font-size: 0.63rem;
+  }
+
+  .prediction-accuracy-summary,
+  .prediction-leaderboard {
+    padding: 11px;
+  }
+
+  .prediction-leaderboard-heading {
+    gap: 8px;
+  }
+
+  .prediction-table tbody tr:not(.prediction-progress-row) {
+    gap: 10px;
+    padding: 12px;
+  }
+
+  .prediction-choice {
+    min-height: 48px;
+  }
+
+  .prediction-signin-note {
+    align-items: stretch;
+    flex-direction: column;
+    padding: 11px;
+  }
+
+  .prediction-signin-note button {
+    min-height: 40px;
+  }
 }
