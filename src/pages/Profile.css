@@ -1825,6 +1825,68 @@
   margin: 0;
 }
 
+.account-security-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  margin-bottom: 20px;
+  padding: 18px;
+  border: 1px solid rgba(148, 163, 184, 0.18);
+  border-radius: 14px;
+  background: rgba(255, 255, 255, 0.025);
+}
+
+.account-security-heading h5 {
+  margin: 0 0 5px;
+  color: #fff;
+  font-size: 0.95rem;
+}
+
+.account-security-heading p,
+.account-security-hint {
+  margin: 0;
+  color: var(--profile-text-muted);
+  font-size: 0.8rem;
+  overflow-wrap: anywhere;
+}
+
+.account-security-heading strong {
+  color: #e8e2d6;
+}
+
+.account-security-action {
+  display: flex;
+  align-items: flex-end;
+}
+
+.account-security-button {
+  min-height: 44px;
+  width: 100%;
+}
+
+.google-account-panel {
+  align-items: flex-start;
+}
+
+.google-connect-button {
+  min-height: 40px;
+}
+
+.google-linked-status {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 42px;
+  padding: 0 16px;
+  border: 1px solid rgba(16, 185, 129, 0.38);
+  border-radius: 999px;
+  background: rgba(16, 185, 129, 0.12);
+  color: #6ee7b7;
+  font: inherit;
+  font-size: 0.86rem;
+  font-weight: 700;
+}
+
 /* Strict 50% / 50% Two-Column Balanced Grid */
 .form-grid {
   display: grid !important;
