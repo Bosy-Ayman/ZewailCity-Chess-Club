@@ -998,7 +998,11 @@ const deriveAuthorityRoleFromClubRoles = (roles) => {
       const token = localStorage.getItem("adminToken");
       const data = await safeFetchJson(`${API_BASE}/api/profile/chesscom/verify`, {
         method: "POST",
-        headers: token ? { Authorization: `Bearer ${token}` } : {}
+        headers: {
+          "Content-Type": "application/json",
+          ...(token ? { Authorization: `Bearer ${token}` } : {})
+        },
+        body: JSON.stringify({ challengeCode: chessComVerificationCode })
       });
       setSettingsForm(prev => ({
         ...prev,

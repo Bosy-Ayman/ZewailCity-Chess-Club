@@ -2900,6 +2900,9 @@ app.post('/api/profile/chesscom/verify', async (req, res) => {
       await user.save();
       return res.status(410).json({ error: 'The Chess.com verification code expired. Start verification again for a new code.' });
     }
+    if (!matchesChessComVerificationCode(req.body.challengeCode, user.chessComVerificationChallengeHash)) {
+      return res.status(409).json({ error: 'This is not the active verification code saved for your account. Generate a new code and use the latest one shown in these settings.' });
+    }
 
     const chessComProfile = await fetchChessComProfile(user.chessComPendingUsername);
     if (chessComProfile.playerId !== user.chessComPendingPlayerId) {
