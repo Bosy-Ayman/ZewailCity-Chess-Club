@@ -968,10 +968,11 @@ const deriveAuthorityRoleFromClubRoles = (roles) => {
         chessComRating: data.rating,
         chessComRapidRating: data.rapidRating,
         chessComBlitzRating: data.blitzRating,
+        chessComBulletRating: data.bulletRating,
         chessComRatingType: data.ratingType,
         chessComProfileLinked: true
       } : prev);
-      setSaveSuccess(`Chess.com profile connected. Rapid: ${data.rapidRating || "Unrated"} · Blitz: ${data.blitzRating || "Unrated"}. Ratings sync automatically each day.`);
+      setSaveSuccess(`Chess.com profile connected. Rapid: ${data.rapidRating || "Unrated"} · Blitz: ${data.blitzRating || "Unrated"} · Bullet: ${data.bulletRating || "Unrated"}. Ratings sync automatically each day.`);
     } catch (err) {
       setSaveError(err.message || "Could not connect Chess.com profile.");
     } finally {
@@ -999,6 +1000,7 @@ const deriveAuthorityRoleFromClubRoles = (roles) => {
         chessComRating: 0,
         chessComRapidRating: 0,
         chessComBlitzRating: 0,
+        chessComBulletRating: 0,
         chessComRatingType: "",
         chessComProfileLinked: false
       } : prev);
@@ -1042,6 +1044,7 @@ const deriveAuthorityRoleFromClubRoles = (roles) => {
         lichessRating: 0,
         lichessRapidRating: 0,
         lichessBlitzRating: 0,
+        lichessBulletRating: 0,
         lichessRatingType: "",
         lichessProfileLinked: false
       } : prev);
@@ -1950,6 +1953,7 @@ const deriveAuthorityRoleFromClubRoles = (roles) => {
                 <div className="rating-provider-breakdown">
                   <span>Rapid <strong>{profile.chessComRapidRating || "—"}</strong></span>
                   <span>Blitz <strong>{profile.chessComBlitzRating || "—"}</strong></span>
+                  <span>Bullet <strong>{profile.chessComBulletRating || "—"}</strong></span>
                 </div>
               )}
               {profile?.chessComUsername ? (
@@ -2004,6 +2008,7 @@ const deriveAuthorityRoleFromClubRoles = (roles) => {
                 <div className="rating-provider-breakdown">
                   <span>Rapid <strong>{profile.lichessRapidRating || "—"}</strong></span>
                   <span>Blitz <strong>{profile.lichessBlitzRating || "—"}</strong></span>
+                  <span>Bullet <strong>{profile.lichessBulletRating || "—"}</strong></span>
                 </div>
               )}
               {profile?.lichessUsername ? (
@@ -3393,7 +3398,7 @@ const deriveAuthorityRoleFromClubRoles = (roles) => {
                         {profile?.chessComProfileLinked ? (
                           <>
                             <span className="rating-provider-status public-profile">
-                              Public profile linked · Auto-syncs daily · Rapid {profile.chessComRapidRating || "—"} · Blitz {profile.chessComBlitzRating || "—"}
+                              Public profile linked · Auto-syncs daily · Rapid {profile.chessComRapidRating || "—"} · Blitz {profile.chessComBlitzRating || "—"} · Bullet {profile.chessComBulletRating || "—"}
                             </span>
                             <div className="rating-provider-buttons">
                               <button type="button" className="rating-provider-button secondary" onClick={handleChessComDisconnect} disabled={isChessComLoading}>
@@ -3421,7 +3426,7 @@ const deriveAuthorityRoleFromClubRoles = (roles) => {
                         {profile?.lichessProfileLinked ? (
                           <>
                             <span className="rating-provider-status">
-                              <CheckCircle2 size={13} /> OAuth connected · Auto-syncs daily · Rapid {profile.lichessRapidRating || "—"} · Blitz {profile.lichessBlitzRating || "—"}
+                              <CheckCircle2 size={13} /> OAuth connected · Auto-syncs daily · Rapid {profile.lichessRapidRating || "—"} · Blitz {profile.lichessBlitzRating || "—"} · Bullet {profile.lichessBulletRating || "—"}
                             </span>
                             <div className="rating-provider-buttons">
                               <button type="button" className="rating-provider-button secondary" onClick={handleLichessDisconnect} disabled={isLichessLoading}>

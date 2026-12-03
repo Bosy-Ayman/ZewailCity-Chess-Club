@@ -437,6 +437,7 @@ const UserSchema = new mongoose.Schema({
   chessComRating: { type: Number, default: 0 },
   chessComRapidRating: { type: Number, default: 0 },
   chessComBlitzRating: { type: Number, default: 0 },
+  chessComBulletRating: { type: Number, default: 0 },
   chessComPlayerId: { type: Number, default: null },
   chessComUsername: { type: String, default: "" },
   chessComProfileLinked: { type: Boolean, default: false },
@@ -448,6 +449,7 @@ const UserSchema = new mongoose.Schema({
   lichessRating: { type: Number, default: 0 },
   lichessRapidRating: { type: Number, default: 0 },
   lichessBlitzRating: { type: Number, default: 0 },
+  lichessBulletRating: { type: Number, default: 0 },
   lichessUsername: { type: String, default: "" },
   lichessUserId: { type: String, default: undefined },
   lichessProfileLinkedAt: { type: Date, default: null },
@@ -675,6 +677,7 @@ const syncConnectedProfileRatings = async () => {
         user.chessComRating = profile.rating;
         user.chessComRapidRating = profile.rapidRating;
         user.chessComBlitzRating = profile.blitzRating;
+        user.chessComBulletRating = profile.bulletRating;
         user.chessComPlayerId = profile.playerId || null;
         user.chessComRatingType = profile.ratingType;
         await user.save();
@@ -696,6 +699,7 @@ const syncConnectedProfileRatings = async () => {
         user.lichessRating = profile.rating;
         user.lichessRapidRating = profile.rapidRating;
         user.lichessBlitzRating = profile.blitzRating;
+        user.lichessBulletRating = profile.bulletRating;
         user.lichessRatingType = profile.ratingType;
         await user.save();
         summary.lichessSynced += 1;
@@ -2865,6 +2869,7 @@ app.post('/api/profile/chesscom/connect', async (req, res) => {
     user.chessComRating = chessComProfile.rating;
     user.chessComRapidRating = chessComProfile.rapidRating;
     user.chessComBlitzRating = chessComProfile.blitzRating;
+    user.chessComBulletRating = chessComProfile.bulletRating;
     user.chessComRatingType = chessComProfile.ratingType;
     user.chessComProfileLinked = true;
     user.chessComPendingUsername = '';
@@ -2880,7 +2885,8 @@ app.post('/api/profile/chesscom/connect', async (req, res) => {
       rating: user.chessComRating,
       ratingType: user.chessComRatingType,
       rapidRating: user.chessComRapidRating,
-      blitzRating: user.chessComBlitzRating
+      blitzRating: user.chessComBlitzRating,
+      bulletRating: user.chessComBulletRating
     });
   } catch (error) {
     res.status(error.statusCode || 500).json({ error: error.message || 'Could not connect Chess.com profile' });
@@ -2901,6 +2907,7 @@ app.post('/api/profile/chesscom/refresh', async (req, res) => {
     user.chessComRating = chessComProfile.rating;
     user.chessComRapidRating = chessComProfile.rapidRating;
     user.chessComBlitzRating = chessComProfile.blitzRating;
+    user.chessComBulletRating = chessComProfile.bulletRating;
     user.chessComPlayerId = chessComProfile.playerId || null;
     user.chessComRatingType = chessComProfile.ratingType;
     await user.save();
@@ -2911,7 +2918,8 @@ app.post('/api/profile/chesscom/refresh', async (req, res) => {
       rating: user.chessComRating,
       ratingType: user.chessComRatingType,
       rapidRating: user.chessComRapidRating,
-      blitzRating: user.chessComBlitzRating
+      blitzRating: user.chessComBlitzRating,
+      bulletRating: user.chessComBulletRating
     });
   } catch (error) {
     res.status(error.statusCode || 500).json({ error: error.message || 'Could not refresh Chess.com ratings' });
@@ -2928,6 +2936,7 @@ app.post('/api/profile/chesscom/disconnect', async (req, res) => {
     user.chessComRating = 0;
     user.chessComRapidRating = 0;
     user.chessComBlitzRating = 0;
+    user.chessComBulletRating = 0;
     user.chessComPlayerId = null;
     user.chessComRatingType = '';
     user.chessComProfileLinked = false;
@@ -3050,6 +3059,7 @@ app.get('/api/profile/lichess/callback', async (req, res) => {
     user.lichessRating = rating.rating;
     user.lichessRapidRating = rating.rapidRating;
     user.lichessBlitzRating = rating.blitzRating;
+    user.lichessBulletRating = rating.bulletRating;
     user.lichessRatingType = rating.ratingType;
     user.lichessProfileLinkedAt = new Date();
     await user.save();
@@ -3095,6 +3105,7 @@ app.post('/api/profile/lichess/refresh', async (req, res) => {
     user.lichessRating = lichessProfile.rating;
     user.lichessRapidRating = lichessProfile.rapidRating;
     user.lichessBlitzRating = lichessProfile.blitzRating;
+    user.lichessBulletRating = lichessProfile.bulletRating;
     user.lichessRatingType = lichessProfile.ratingType;
     await user.save();
 
@@ -3104,7 +3115,8 @@ app.post('/api/profile/lichess/refresh', async (req, res) => {
       rating: user.lichessRating,
       ratingType: user.lichessRatingType,
       rapidRating: user.lichessRapidRating,
-      blitzRating: user.lichessBlitzRating
+      blitzRating: user.lichessBlitzRating,
+      bulletRating: user.lichessBulletRating
     });
   } catch (error) {
     res.status(error.statusCode || 500).json({ error: error.message || 'Could not refresh Lichess ratings' });
@@ -3123,6 +3135,7 @@ app.post('/api/profile/lichess/disconnect', async (req, res) => {
     user.lichessRating = 0;
     user.lichessRapidRating = 0;
     user.lichessBlitzRating = 0;
+    user.lichessBulletRating = 0;
     user.lichessRatingType = '';
     await user.save();
     res.json({ success: true, lichessProfileLinked: false });
@@ -3506,10 +3519,12 @@ app.get('/api/profile', async (req, res) => {
       chessComRating: getLinkedChessComRating(user),
       chessComRapidRating: user.chessComProfileLinked ? user.chessComRapidRating || 0 : 0,
       chessComBlitzRating: user.chessComProfileLinked ? user.chessComBlitzRating || 0 : 0,
+      chessComBulletRating: user.chessComProfileLinked ? user.chessComBulletRating || 0 : 0,
       chessComUsername: user.chessComProfileLinked ? user.chessComUsername || "" : "",
       lichessRating: getLinkedLichessRating(user),
       lichessRapidRating: user.lichessUserId ? user.lichessRapidRating || 0 : 0,
       lichessBlitzRating: user.lichessUserId ? user.lichessBlitzRating || 0 : 0,
+      lichessBulletRating: user.lichessUserId ? user.lichessBulletRating || 0 : 0,
       lichessUsername: user.lichessUserId ? user.lichessUsername || "" : "",
       chessTitle: user.chessTitle || "",
       favOpening: user.favOpening || "",
@@ -4634,6 +4649,7 @@ app.get('/api/users', async (req, res) => {
         uObj.chessComRating = 0;
         uObj.chessComRapidRating = 0;
         uObj.chessComBlitzRating = 0;
+        uObj.chessComBulletRating = 0;
       }
       const lichessOAuthLinked = Boolean(uObj.lichessUserId);
       uObj.lichessProfileLinked = lichessOAuthLinked;
@@ -4642,6 +4658,7 @@ app.get('/api/users', async (req, res) => {
         uObj.lichessRating = 0;
         uObj.lichessRapidRating = 0;
         uObj.lichessBlitzRating = 0;
+        uObj.lichessBulletRating = 0;
       }
       delete uObj.lichessUserId;
       uObj.isOnline = uObj.lastSeen ? (new Date(uObj.lastSeen) >= twoMinsAgo) : false;
