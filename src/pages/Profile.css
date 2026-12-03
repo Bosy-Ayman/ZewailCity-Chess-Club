@@ -1925,6 +1925,19 @@
   margin: 0;
 }
 
+.rating-provider-verification-status {
+  margin: 8px 0 0;
+  font-size: 0.75rem;
+}
+
+.rating-provider-verification-status.pending {
+  color: #fbbf24;
+}
+
+.rating-provider-verification-status.unverified {
+  color: #fca5a5;
+}
+
 .rating-provider-verification code {
   max-width: 100%;
   padding: 6px 8px;

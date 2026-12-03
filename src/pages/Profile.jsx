@@ -309,6 +309,15 @@ const deriveAuthorityRoleFromClubRoles = (roles) => {
   const [isChessComLoading, setIsChessComLoading] = useState(false);
   const [isLichessLoading, setIsLichessLoading] = useState(false);
   const [chessComVerificationCode, setChessComVerificationCode] = useState("");
+  const [chessComVerificationStatus, setChessComVerificationStatus] = useState("");
+  const [chessComVerificationStatusTone, setChessComVerificationStatusTone] = useState("pending");
+  const chessComVerificationRetryTimerRef = useRef(null);
+
+  useEffect(() => () => {
+    if (chessComVerificationRetryTimerRef.current !== null) {
+      window.clearTimeout(chessComVerificationRetryTimerRef.current);
+    }
+  }, []);
 
   // Weekly Free Hours & Match Availability State
   const [availability, setAvailability] = useState([]);
@@ -960,7 +969,17 @@ const deriveAuthorityRoleFromClubRoles = (roles) => {
     }
   };
 
+  const clearChessComVerificationRetry = () => {
+    if (chessComVerificationRetryTimerRef.current !== null) {
+      window.clearTimeout(chessComVerificationRetryTimerRef.current);
+      chessComVerificationRetryTimerRef.current = null;
+    }
+  };
+
   const handleChessComConnect = async (usernameOverride) => {
+    clearChessComVerificationRetry();
+    setChessComVerificationStatus("");
+    setChessComVerificationStatusTone("pending");
     setSaveError("");
     setSaveSuccess("");
     const username = String(usernameOverride || settingsForm.chessComUsername).trim();
@@ -990,9 +1009,14 @@ const deriveAuthorityRoleFromClubRoles = (roles) => {
     }
   };
 
-  const handleChessComVerify = async () => {
+  const handleChessComVerify = async ({ challengeCode = chessComVerificationCode, automatic = false } = {}) => {
+    if (!automatic) {
+      clearChessComVerificationRetry();
+    }
     setSaveError("");
     setSaveSuccess("");
+    setChessComVerificationStatus(automatic ? "Retrying Chess.com verification…" : "");
+    setChessComVerificationStatusTone("pending");
     setIsChessComLoading(true);
     try {
       const token = localStorage.getItem("adminToken");
@@ -1002,8 +1026,9 @@ const deriveAuthorityRoleFromClubRoles = (roles) => {
           "Content-Type": "application/json",
           ...(token ? { Authorization: `Bearer ${token}` } : {})
         },
-        body: JSON.stringify({ challengeCode: chessComVerificationCode })
+        body: JSON.stringify({ challengeCode })
       });
+      clearChessComVerificationRetry();
       setSettingsForm(prev => ({
         ...prev,
         chessComUsername: data.username,
@@ -1020,15 +1045,31 @@ const deriveAuthorityRoleFromClubRoles = (roles) => {
         chessComOwnershipVerified: true
       } : prev);
       setChessComVerificationCode("");
+      setChessComVerificationStatus("");
       setSaveSuccess(`Chess.com ownership verified. Rapid: ${data.rapidRating || "Unrated"} · Blitz: ${data.blitzRating || "Unrated"}. Ratings sync automatically each day. Remove the verification code from your public Location field.`);
     } catch (err) {
-      setSaveError(err.message || "Could not verify Chess.com account ownership.");
+      const errorMessage = err.message || "Could not verify Chess.com account ownership.";
+      if (automatic) {
+        setChessComVerificationCode("");
+        setChessComVerificationStatus(`Chess.com ownership is still unverified. The automatic retry failed: ${errorMessage} Start verification again when ready.`);
+        setChessComVerificationStatusTone("unverified");
+      } else {
+        setSaveError(errorMessage);
+        setChessComVerificationStatus("Verification did not complete. We’ll retry once automatically in 5 minutes. Keep this code in your public Chess.com Location field.");
+        setChessComVerificationStatusTone("pending");
+        chessComVerificationRetryTimerRef.current = window.setTimeout(() => {
+          chessComVerificationRetryTimerRef.current = null;
+          handleChessComVerify({ challengeCode, automatic: true });
+        }, 5 * 60 * 1000);
+      }
     } finally {
       setIsChessComLoading(false);
     }
   };
 
   const handleChessComDisconnect = async () => {
+    clearChessComVerificationRetry();
+    setChessComVerificationStatus("");
     setSaveError("");
     setSaveSuccess("");
     setIsChessComLoading(true);
@@ -3460,11 +3501,20 @@ const deriveAuthorityRoleFromClubRoles = (roles) => {
                         <div className="rating-provider-verification">
                           <p>Temporarily replace the Location field on your public Chess.com profile with this code:</p>
                           <code>{chessComVerificationCode}</code>
-                          <p>The code is public while it is in your profile and expires after 48 hours. Chess.com may take up to 24 hours to publish the change. After verification, restore your usual Location.</p>
+                          <p>The code is public while it is in your profile and expires after 48 hours. Chess.com may take up to 24 hours to publish changes; if verification fails, we’ll retry once in 5 minutes. After verification, restore your usual Location.</p>
                           <button type="button" className="rating-provider-button" onClick={handleChessComVerify} disabled={isChessComLoading}>
                             {isChessComLoading ? "Verifying…" : "Verify Chess.com account"}
                           </button>
                         </div>
+                      )}
+                      {chessComVerificationStatus && (
+                        <p
+                          className={`rating-provider-verification-status ${chessComVerificationStatusTone}`}
+                          role="status"
+                          aria-live="polite"
+                        >
+                          {chessComVerificationStatus}
+                        </p>
                       )}
                     </div>
 
