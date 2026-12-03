@@ -12,6 +12,13 @@ const {
   isWithinPuzzleReminderWindow
 } = require('./puzzleProgress');
 const {
+  createChessComVerificationCode,
+  hashChessComVerificationCode,
+  matchesChessComVerificationCode,
+  getChessComRating,
+  getLichessRating
+} = require('./chessRatings');
+const {
   buildPredictionLeaderboard,
   buildPredictionVoterAudit,
   buildPredictionSummaries,
@@ -431,10 +438,20 @@ const UserSchema = new mongoose.Schema({
   fideRating: { type: Number, default: 0 },
   fideId: { type: String, default: "" },
   chessComRating: { type: Number, default: 0 },
+  chessComRapidRating: { type: Number, default: 0 },
+  chessComBlitzRating: { type: Number, default: 0 },
+  chessComPlayerId: { type: Number, default: null },
   chessComUsername: { type: String, default: "" },
   chessComProfileLinked: { type: Boolean, default: false },
+  chessComOwnershipVerified: { type: Boolean, default: false },
+  chessComPendingUsername: { type: String, default: "" },
+  chessComPendingPlayerId: { type: Number, default: null },
+  chessComVerificationChallengeHash: { type: String, default: "" },
+  chessComVerificationExpiresAt: { type: Date, default: null },
   chessComRatingType: { type: String, default: "" },
   lichessRating: { type: Number, default: 0 },
+  lichessRapidRating: { type: Number, default: 0 },
+  lichessBlitzRating: { type: Number, default: 0 },
   lichessUsername: { type: String, default: "" },
   lichessUserId: { type: String, default: undefined },
   lichessProfileLinkedAt: { type: Date, default: null },
@@ -587,36 +604,6 @@ const fetchExternalApi = async (url, options, provider) => {
   }
 };
 
-const getChessComRating = (stats = {}) => {
-  const playerStats = stats && typeof stats === 'object' ? stats : {};
-  const choices = [
-    ['chess_rapid', 'Rapid'],
-    ['chess_blitz', 'Blitz']
-  ];
-  for (const [key, label] of choices) {
-    const rating = Number(playerStats[key]?.last?.rating);
-    if (Number.isFinite(rating) && rating > 0) return { rating, ratingType: label };
-  }
-  return { rating: 0, ratingType: 'Unrated' };
-};
-
-const getLichessRating = (perfs = {}) => {
-  const performances = perfs && typeof perfs === 'object' ? perfs : {};
-  const choices = [
-    ['classical', 'Classical'],
-    ['rapid', 'Rapid'],
-    ['blitz', 'Blitz']
-  ];
-  for (const [key, label] of choices) {
-    const perf = performances[key];
-    const rating = Number(perf?.rating);
-    if (Number(perf?.games) > 0 && Number.isFinite(rating) && rating > 0) {
-      return { rating, ratingType: label };
-    }
-  }
-  return { rating: 0, ratingType: 'Unrated' };
-};
-
 const fetchChessComProfile = async (username) => {
   const headers = { 'User-Agent': `ZC Chess Club (${getAppBaseUrl()})` };
   const profileResponse = await fetchExternalApi(`https://api.chess.com/pub/player/${encodeURIComponent(username)}`, {
@@ -628,6 +615,7 @@ const fetchChessComProfile = async (username) => {
   if (!profileResponse.ok) throw createExternalApiError(`Chess.com profile lookup failed (HTTP ${profileResponse.status})`);
   const player = await profileResponse.json();
   if (!player?.username) throw createExternalApiError('Chess.com returned an invalid player profile');
+  const playerId = Number(player.player_id);
 
   const statsResponse = await fetchExternalApi(`https://api.chess.com/pub/player/${encodeURIComponent(player.username)}/stats`, {
     headers,
@@ -643,7 +631,12 @@ const fetchChessComProfile = async (username) => {
     throw createExternalApiError(`Chess.com ratings could not be loaded (HTTP ${statsResponse.status})`);
   }
 
-  return { username: player.username, ...getChessComRating(stats) };
+  return {
+    username: player.username,
+    playerId: Number.isSafeInteger(playerId) && playerId > 0 ? playerId : null,
+    location: player.location || '',
+    ...getChessComRating(stats)
+  };
 };
 
 const fetchLichessPublicProfile = async (username) => {
@@ -660,6 +653,60 @@ const fetchLichessPublicProfile = async (username) => {
 };
 
 const getLichessClientId = () => (process.env.LICHESS_CLIENT_ID || '').trim() || new URL(getAppBaseUrl()).host;
+
+const syncConnectedProfileRatings = async () => {
+  const users = await User.find({
+    $or: [
+      { chessComProfileLinked: true },
+      { lichessUserId: { $exists: true, $nin: [null, ''] } }
+    ]
+  });
+  const summary = { chessComSynced: 0, lichessSynced: 0, failed: 0 };
+
+  for (const user of users) {
+    if (user.chessComProfileLinked && user.chessComUsername) {
+      try {
+        const profile = await fetchChessComProfile(user.chessComUsername);
+        if (user.chessComOwnershipVerified && profile.playerId !== user.chessComPlayerId) {
+          throw new Error('The linked Chess.com username no longer matches the verified account ID');
+        }
+        appendRatingSnapshotIfChanged(user, { chessComRating: profile.rating }, 'chesscom_auto_sync');
+        user.chessComUsername = profile.username;
+        user.chessComRating = profile.rating;
+        user.chessComRapidRating = profile.rapidRating;
+        user.chessComBlitzRating = profile.blitzRating;
+        user.chessComRatingType = profile.ratingType;
+        await user.save();
+        summary.chessComSynced += 1;
+      } catch (error) {
+        summary.failed += 1;
+        console.warn('[Automatic rating sync] Chess.com sync failed:', error.message);
+      }
+    }
+
+    if (user.lichessUserId && user.lichessUsername) {
+      try {
+        const profile = await fetchLichessPublicProfile(user.lichessUsername);
+        if (profile.account.id.toLowerCase() !== user.lichessUserId) {
+          throw new Error('The linked Lichess account no longer matches the saved account ID');
+        }
+        appendRatingSnapshotIfChanged(user, { lichessRating: profile.rating }, 'lichess_auto_sync');
+        user.lichessUsername = profile.account.username;
+        user.lichessRating = profile.rating;
+        user.lichessRapidRating = profile.rapidRating;
+        user.lichessBlitzRating = profile.blitzRating;
+        user.lichessRatingType = profile.ratingType;
+        await user.save();
+        summary.lichessSynced += 1;
+      } catch (error) {
+        summary.failed += 1;
+        console.warn('[Automatic rating sync] Lichess sync failed:', error.message);
+      }
+    }
+  }
+
+  return summary;
+};
 
 let capturedRatingSnapshotWeek = '';
 const captureWeeklyRatingSnapshots = async () => {
@@ -1863,6 +1910,16 @@ async function checkAndDispatch15MinuteReminders() {
 if (!process.env.VERCEL) {
   setInterval(checkAndDispatch15MinuteReminders, 60 * 1000);
   setTimeout(checkAndDispatch15MinuteReminders, 3000);
+  setTimeout(() => {
+    syncConnectedProfileRatings().catch(error => {
+      console.error('[Automatic rating sync] Could not query linked accounts:', error.message);
+    });
+  }, 5000);
+  setInterval(() => {
+    syncConnectedProfileRatings().catch(error => {
+      console.error('[Automatic rating sync] Could not query linked accounts:', error.message);
+    });
+  }, 24 * 60 * 60 * 1000);
 }
 
 app.get('/api/cron/puzzle-notifications', async (req, res) => {
@@ -1882,6 +1939,24 @@ app.get('/api/cron/puzzle-notifications', async (req, res) => {
     res.json({ success: true, checkedAt: new Date().toISOString(), tomorrowPairingPngs });
   } catch (error) {
     res.status(500).json({ error: 'Failed to run scheduled notifications', details: error.message });
+  }
+});
+
+app.get('/api/cron/profile-ratings', async (req, res) => {
+  const cronSecret = process.env.CRON_SECRET;
+  if (!cronSecret) {
+    return res.status(503).json({ error: 'CRON_SECRET is not configured' });
+  }
+  if (req.headers.authorization !== `Bearer ${cronSecret}`) {
+    return res.status(401).json({ error: 'Unauthorized cron request' });
+  }
+
+  try {
+    const ratingSync = await syncConnectedProfileRatings();
+    await captureWeeklyRatingSnapshots();
+    res.json({ success: true, checkedAt: new Date().toISOString(), ratingSync });
+  } catch (error) {
+    res.status(500).json({ error: 'Failed to sync connected profile ratings', details: error.message });
   }
 });
 
@@ -2783,23 +2858,89 @@ app.post('/api/profile/chesscom/connect', async (req, res) => {
     }
 
     const chessComProfile = await fetchChessComProfile(username);
-    appendRatingSnapshotIfChanged(user, { chessComRating: chessComProfile.rating }, 'chesscom_sync');
+    if (!chessComProfile.playerId) {
+      return res.status(502).json({ error: 'Chess.com did not return a stable player ID for verification' });
+    }
+
+    const linkedUser = await User.findOne({ chessComPlayerId: chessComProfile.playerId });
+    if (linkedUser && String(linkedUser._id) !== String(user._id)) {
+      return res.status(409).json({ error: 'This Chess.com account is already connected to another club account' });
+    }
+
+    const challengeCode = createChessComVerificationCode();
+    user.chessComPendingUsername = chessComProfile.username;
+    user.chessComPendingPlayerId = chessComProfile.playerId;
+    user.chessComVerificationChallengeHash = hashChessComVerificationCode(challengeCode);
+    user.chessComVerificationExpiresAt = new Date(Date.now() + 48 * 60 * 60 * 1000);
+    await user.save();
+
+    res.json({
+      success: true,
+      challengeCode,
+      username: chessComProfile.username,
+      expiresAt: user.chessComVerificationExpiresAt
+    });
+  } catch (error) {
+    res.status(error.statusCode || 500).json({ error: error.message || 'Could not connect Chess.com profile' });
+  }
+});
+
+app.post('/api/profile/chesscom/verify', async (req, res) => {
+  try {
+    const user = await getAuthenticatedTrainingUser(req);
+    if (!user) return res.status(401).json({ error: 'Please sign in again to verify Chess.com' });
+    if (!user.chessComPendingUsername || !user.chessComPendingPlayerId || !user.chessComVerificationChallengeHash) {
+      return res.status(409).json({ error: 'Start Chess.com ownership verification before submitting a code' });
+    }
+    if (!user.chessComVerificationExpiresAt || user.chessComVerificationExpiresAt <= new Date()) {
+      user.chessComPendingUsername = '';
+      user.chessComPendingPlayerId = null;
+      user.chessComVerificationChallengeHash = '';
+      user.chessComVerificationExpiresAt = null;
+      await user.save();
+      return res.status(410).json({ error: 'The Chess.com verification code expired. Start verification again for a new code.' });
+    }
+
+    const chessComProfile = await fetchChessComProfile(user.chessComPendingUsername);
+    if (chessComProfile.playerId !== user.chessComPendingPlayerId) {
+      return res.status(409).json({ error: 'The Chess.com username now belongs to a different profile. Start verification again.' });
+    }
+    if (!matchesChessComVerificationCode(chessComProfile.location, user.chessComVerificationChallengeHash)) {
+      return res.status(409).json({ error: 'Verification code is not visible in the public Chess.com Location field yet. Confirm the exact code is there and try again later.' });
+    }
+
+    const linkedUser = await User.findOne({ chessComPlayerId: chessComProfile.playerId });
+    if (linkedUser && String(linkedUser._id) !== String(user._id)) {
+      return res.status(409).json({ error: 'This Chess.com account is already connected to another club account' });
+    }
+
+    appendRatingSnapshotIfChanged(user, { chessComRating: chessComProfile.rating }, 'chesscom_verified_sync');
+    user.chessComPlayerId = chessComProfile.playerId;
     user.chessComUsername = chessComProfile.username;
     user.chessComRating = chessComProfile.rating;
+    user.chessComRapidRating = chessComProfile.rapidRating;
+    user.chessComBlitzRating = chessComProfile.blitzRating;
     user.chessComRatingType = chessComProfile.ratingType;
     user.chessComProfileLinked = true;
+    user.chessComOwnershipVerified = true;
+    user.chessComPendingUsername = '';
+    user.chessComPendingPlayerId = null;
+    user.chessComVerificationChallengeHash = '';
+    user.chessComVerificationExpiresAt = null;
     await user.save();
 
     res.json({
       success: true,
       chessComProfileLinked: true,
+      ownershipVerified: true,
       username: user.chessComUsername,
       rating: user.chessComRating,
       ratingType: user.chessComRatingType,
-      message: 'Chess.com public profile linked. Account ownership is not verified by Chess.com.'
+      rapidRating: user.chessComRapidRating,
+      blitzRating: user.chessComBlitzRating
     });
   } catch (error) {
-    res.status(error.statusCode || 500).json({ error: error.message || 'Could not connect Chess.com profile' });
+    res.status(error.statusCode || 500).json({ error: error.message || 'Could not verify Chess.com account ownership' });
   }
 });
 
@@ -2815,6 +2956,8 @@ app.post('/api/profile/chesscom/refresh', async (req, res) => {
     appendRatingSnapshotIfChanged(user, { chessComRating: chessComProfile.rating }, 'chesscom_sync');
     user.chessComUsername = chessComProfile.username;
     user.chessComRating = chessComProfile.rating;
+    user.chessComRapidRating = chessComProfile.rapidRating;
+    user.chessComBlitzRating = chessComProfile.blitzRating;
     user.chessComRatingType = chessComProfile.ratingType;
     await user.save();
 
@@ -2822,7 +2965,9 @@ app.post('/api/profile/chesscom/refresh', async (req, res) => {
       success: true,
       username: user.chessComUsername,
       rating: user.chessComRating,
-      ratingType: user.chessComRatingType
+      ratingType: user.chessComRatingType,
+      rapidRating: user.chessComRapidRating,
+      blitzRating: user.chessComBlitzRating
     });
   } catch (error) {
     res.status(error.statusCode || 500).json({ error: error.message || 'Could not refresh Chess.com ratings' });
@@ -2837,8 +2982,16 @@ app.post('/api/profile/chesscom/disconnect', async (req, res) => {
     appendRatingSnapshotIfChanged(user, { chessComRating: 0 }, 'chesscom_disconnect');
     user.chessComUsername = '';
     user.chessComRating = 0;
+    user.chessComRapidRating = 0;
+    user.chessComBlitzRating = 0;
+    user.chessComPlayerId = null;
     user.chessComRatingType = '';
     user.chessComProfileLinked = false;
+    user.chessComOwnershipVerified = false;
+    user.chessComPendingUsername = '';
+    user.chessComPendingPlayerId = null;
+    user.chessComVerificationChallengeHash = '';
+    user.chessComVerificationExpiresAt = null;
     await user.save();
     res.json({ success: true, chessComProfileLinked: false });
   } catch (error) {
@@ -2952,6 +3105,8 @@ app.get('/api/profile/lichess/callback', async (req, res) => {
     user.lichessUserId = account.id.toLowerCase();
     user.lichessUsername = account.username;
     user.lichessRating = rating.rating;
+    user.lichessRapidRating = rating.rapidRating;
+    user.lichessBlitzRating = rating.blitzRating;
     user.lichessRatingType = rating.ratingType;
     user.lichessProfileLinkedAt = new Date();
     await user.save();
@@ -2995,6 +3150,8 @@ app.post('/api/profile/lichess/refresh', async (req, res) => {
     appendRatingSnapshotIfChanged(user, { lichessRating: lichessProfile.rating }, 'lichess_sync');
     user.lichessUsername = lichessProfile.account.username;
     user.lichessRating = lichessProfile.rating;
+    user.lichessRapidRating = lichessProfile.rapidRating;
+    user.lichessBlitzRating = lichessProfile.blitzRating;
     user.lichessRatingType = lichessProfile.ratingType;
     await user.save();
 
@@ -3002,7 +3159,9 @@ app.post('/api/profile/lichess/refresh', async (req, res) => {
       success: true,
       username: user.lichessUsername,
       rating: user.lichessRating,
-      ratingType: user.lichessRatingType
+      ratingType: user.lichessRatingType,
+      rapidRating: user.lichessRapidRating,
+      blitzRating: user.lichessBlitzRating
     });
   } catch (error) {
     res.status(error.statusCode || 500).json({ error: error.message || 'Could not refresh Lichess ratings' });
@@ -3019,6 +3178,8 @@ app.post('/api/profile/lichess/disconnect', async (req, res) => {
     user.lichessProfileLinkedAt = null;
     user.lichessUsername = '';
     user.lichessRating = 0;
+    user.lichessRapidRating = 0;
+    user.lichessBlitzRating = 0;
     user.lichessRatingType = '';
     await user.save();
     res.json({ success: true, lichessProfileLinked: false });
@@ -3400,8 +3561,12 @@ app.get('/api/profile', async (req, res) => {
       fideRating: user.fideRating || 0,
       fideId: user.fideId || "",
       chessComRating: user.chessComRating || 0,
+      chessComRapidRating: user.chessComRapidRating || 0,
+      chessComBlitzRating: user.chessComBlitzRating || 0,
       chessComUsername: user.chessComUsername || "",
       lichessRating: user.lichessRating || 0,
+      lichessRapidRating: user.lichessRapidRating || 0,
+      lichessBlitzRating: user.lichessBlitzRating || 0,
       lichessUsername: user.lichessUsername || "",
       chessTitle: user.chessTitle || "",
       favOpening: user.favOpening || "",
@@ -3411,6 +3576,7 @@ app.get('/api/profile', async (req, res) => {
       verified: user.verified || false,
       googleConnected: isOwner && Boolean(user.googleId),
       chessComProfileLinked: isOwner && Boolean(user.chessComProfileLinked),
+      chessComOwnershipVerified: isOwner && Boolean(user.chessComOwnershipVerified),
       chessComRatingType: user.chessComRatingType || "",
       lichessProfileLinked: isOwner && Boolean(user.lichessUserId),
       lichessRatingType: user.lichessRatingType || "",
@@ -4496,7 +4662,7 @@ app.get('/api/users', async (req, res) => {
     }
 
     // Phone is private: only returned to authenticated admins
-    const privateProviderFields = '-googleId -lichessUserId -lichessProfileLinkedAt -chessComProfileLinked -chessComRatingType -lichessRatingType';
+    const privateProviderFields = '-googleId -lichessUserId -lichessProfileLinkedAt -chessComProfileLinked -chessComOwnershipVerified -chessComPlayerId -chessComPendingUsername -chessComPendingPlayerId -chessComVerificationChallengeHash -chessComVerificationExpiresAt -chessComRatingType -lichessRatingType';
     const projection = isAdmin
       ? `-password ${privateProviderFields} -ratingHistory`
       : `-password ${privateProviderFields} -phone -ratingHistory`;
