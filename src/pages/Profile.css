@@ -621,6 +621,9 @@
 }
 
 .rating-platform-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
   font-size: 0.68rem;
   font-weight: 800;
   text-transform: uppercase;
@@ -1905,46 +1908,6 @@
   align-items: flex-start;
   gap: 8px;
   margin-top: 2px;
-}
-
-.rating-provider-verification {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: 8px;
-  margin-top: 10px;
-  padding: 12px;
-  border: 1px solid rgba(243, 193, 68, 0.28);
-  border-radius: 8px;
-  background: rgba(243, 193, 68, 0.06);
-  color: #cbd5e1;
-  font-size: 0.75rem;
-}
-
-.rating-provider-verification p {
-  margin: 0;
-}
-
-.rating-provider-verification-status {
-  margin: 8px 0 0;
-  font-size: 0.75rem;
-}
-
-.rating-provider-verification-status.pending {
-  color: #fbbf24;
-}
-
-.rating-provider-verification-status.unverified {
-  color: #fca5a5;
-}
-
-.rating-provider-verification code {
-  max-width: 100%;
-  padding: 6px 8px;
-  border-radius: 5px;
-  background: rgba(15, 23, 42, 0.8);
-  color: #fbbf24;
-  overflow-wrap: anywhere;
 }
 
 .rating-provider-status {

@@ -1,22 +1,9 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const {
-  createChessComVerificationCode,
-  hashChessComVerificationCode,
-  matchesChessComVerificationCode,
   getChessComRating,
   getLichessRating
 } = require('./chessRatings');
-
-test('creates a unique public-profile verification code and validates it case-insensitively', () => {
-  const code = createChessComVerificationCode();
-  const hash = hashChessComVerificationCode(code);
-
-  assert.match(code, /^ZCCHESS-[A-F0-9]{32}$/);
-  assert.equal(matchesChessComVerificationCode(code.toLowerCase(), hash), true);
-  assert.equal(matchesChessComVerificationCode('a different location', hash), false);
-  assert.equal(matchesChessComVerificationCode(code, ''), false);
-});
 
 test('returns both Chess.com rapid and blitz ratings and prefers rapid', () => {
   assert.deepEqual(getChessComRating({
