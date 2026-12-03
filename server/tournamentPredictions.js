@@ -124,6 +124,79 @@ const buildPredictionLeaderboard = (matches, predictions, userNames = new Map())
   }, []);
 };
 
+const buildPredictionPersonalStats = (matches, predictions, voterEmail, userNames = new Map()) => {
+  const normalizedEmail = String(voterEmail || '').trim().toLowerCase();
+  if (!normalizedEmail) return null;
+
+  const predictionMatches = getPredictionMatches(matches);
+  const winnersByMatchId = new Map(
+    predictionMatches
+      .map((match) => [String(match._id), getPredictionMatchWinner(match)])
+      .filter(([, winner]) => winner)
+  );
+  const predictionsByUserAndMatch = new Map();
+  const participantEmails = new Set();
+
+  (Array.isArray(predictions) ? predictions : []).forEach((prediction) => {
+    const email = String(prediction.voterEmail || '').trim().toLowerCase();
+    const matchId = String(prediction.matchId || '');
+    if (!email || !winnersByMatchId.has(matchId)) return;
+    participantEmails.add(email);
+    predictionsByUserAndMatch.set(`${email}:${matchId}`, prediction);
+  });
+
+  if (!participantEmails.has(normalizedEmail)) {
+    return { correctPredictions: 0, rank: null, participantCount: participantEmails.size, currentStreak: 0 };
+  }
+
+  const correctByEmail = new Map(Array.from(participantEmails, (email) => [email, 0]));
+  for (const prediction of predictions || []) {
+    const email = String(prediction.voterEmail || '').trim().toLowerCase();
+    const actualWinner = winnersByMatchId.get(String(prediction.matchId || ''));
+    if (actualWinner && String(prediction.winnerName || '').trim().toLowerCase() === actualWinner.toLowerCase()) {
+      correctByEmail.set(email, (correctByEmail.get(email) || 0) + 1);
+    }
+  }
+
+  const standings = Array.from(participantEmails, (email) => ({
+    email,
+    correctPredictions: correctByEmail.get(email) || 0,
+    name: String(userNames.get(email) || 'Club member').trim() || 'Club member'
+  })).sort((left, right) =>
+    right.correctPredictions - left.correctPredictions ||
+    left.name.localeCompare(right.name) ||
+    left.email.localeCompare(right.email)
+  );
+  let rank = 0;
+  let previousScore = null;
+  const rankedStandings = standings.map((entry, index) => {
+    if (entry.correctPredictions !== previousScore) rank = index + 1;
+    previousScore = entry.correctPredictions;
+    return { ...entry, rank };
+  });
+
+  let currentStreak = 0;
+  for (const match of predictionMatches) {
+    const matchId = String(match._id);
+    const actualWinner = winnersByMatchId.get(matchId);
+    if (!actualWinner) continue;
+    const prediction = predictionsByUserAndMatch.get(`${normalizedEmail}:${matchId}`);
+    if (!prediction || String(prediction.winnerName || '').trim().toLowerCase() !== actualWinner.toLowerCase()) {
+      currentStreak = 0;
+    } else {
+      currentStreak += 1;
+    }
+  }
+
+  const personalEntry = rankedStandings.find((entry) => entry.email === normalizedEmail);
+  return {
+    correctPredictions: personalEntry?.correctPredictions || 0,
+    rank: personalEntry?.rank || null,
+    participantCount: participantEmails.size,
+    currentStreak
+  };
+};
+
 const buildPredictionVoterAudit = (matches, predictions, userNames = new Map()) => {
   const matchesById = new Map(
     getPredictionMatches(matches).map((match) => [String(match._id), match])
@@ -210,6 +283,7 @@ const buildPredictionSummaries = (matches, votes, voterEmail) => {
 module.exports = {
   buildPredictionSummaries,
   buildPredictionLeaderboard,
+  buildPredictionPersonalStats,
   buildPredictionVoterAudit,
   toPlainPredictionMatch,
   getOpenPredictionMatches,

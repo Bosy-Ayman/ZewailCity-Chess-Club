@@ -59,6 +59,7 @@ export default function TournamentDetails() {
   const [predictionExporting, setPredictionExporting] = useState(false);
   const [tomorrowPairingsExporting, setTomorrowPairingsExporting] = useState(false);
   const [predictionLeaderboard, setPredictionLeaderboard] = useState([]);
+  const [predictionPersonalStats, setPredictionPersonalStats] = useState(null);
   const [adminPredictionVotes, setAdminPredictionVotes] = useState(null);
 
   // Interactive Player Preview Modal State
@@ -98,6 +99,7 @@ export default function TournamentDetails() {
   const canManagePredictions = isAdminOrTournamentOC || (isLoggedIn && userRole === "vice_head_oc");
   const loggedInUserName = (localStorage.getItem("userName") || "").trim();
   const loggedInUserEmail = (localStorage.getItem("userEmail") || localStorage.getItem("adminEmail") || "").trim().toLowerCase();
+  const hasPredictionToken = Boolean(localStorage.getItem("adminToken"));
 
   // Parse ID
   const queryParams = new URLSearchParams(window.location.search);
@@ -236,6 +238,7 @@ const isPredictionMatch = (match) => {
           return byMatchId;
         }, {}));
         setPredictionLeaderboard(Array.isArray(data.leaderboard) ? data.leaderboard : []);
+        setPredictionPersonalStats(data.personal || null);
         setAdminPredictionVotes(Array.isArray(data.adminVotes) ? data.adminVotes : null);
         setPredictionsLoaded(true);
         setPredictionError("");
@@ -254,6 +257,21 @@ const isPredictionMatch = (match) => {
       if (intervalId) window.clearInterval(intervalId);
     };
   }, [API_BASE, tournamentId, isTournamentEnded]);
+
+  const jumpToNextPrediction = (roundMatches) => {
+    if (!hasPredictionToken) {
+      window.location.href = "/?login=true";
+      return;
+    }
+    const nextMatch = roundMatches.find((match) => {
+      const summary = tournamentPredictions[String(match._id)] || {};
+      return summary.isOpen !== false && !summary.myVote;
+    });
+    if (!nextMatch) return;
+    const row = document.getElementById(`prediction-match-${nextMatch._id}`);
+    row?.scrollIntoView({ behavior: "smooth", block: "center" });
+    window.setTimeout(() => row?.querySelector("button:not(:disabled)")?.focus({ preventScroll: true }), 250);
+  };
 
   const handleCastMatchPrediction = async (matchId, winnerName) => {
     const token = localStorage.getItem("adminToken");
@@ -3143,6 +3161,25 @@ const isPredictionMatch = (match) => {
                       ) : (
                         <p>No correct winner predictions yet. The leaderboard updates as match results are recorded.</p>
                       )}
+                      {hasPredictionToken && predictionPersonalStats && (
+                        <div className="prediction-personal-stats">
+                          <div>
+                            <strong>Your standing</strong>
+                            <span>
+                              {predictionPersonalStats.correctPredictions} correct · {predictionPersonalStats.rank
+                                ? `#${predictionPersonalStats.rank} of ${predictionPersonalStats.participantCount}`
+                                : "make a pick to join the leaderboard"}
+                            </span>
+                          </div>
+                          <div className="prediction-streak" aria-live="polite">
+                            <span aria-hidden="true">🔥</span>
+                            <strong>{predictionPersonalStats.currentStreak}</strong>
+                            <span>{predictionPersonalStats.currentStreak
+                              ? predictionPersonalStats.currentStreak === 1 ? "correct pick in a row" : "correct picks in a row"
+                              : "start a winning streak"}</span>
+                          </div>
+                        </div>
+                      )}
                     </div>
                   )}
                   {Array.isArray(adminPredictionVotes) && (
@@ -3179,7 +3216,35 @@ const isPredictionMatch = (match) => {
                   ) : (
                     predictionRoundGroups.map(([round, matches]) => (
                       <div className="prediction-round-group" key={round}>
-                        <h3>Round {round}</h3>
+                        {(() => {
+                          const openMatches = matches.filter((match) => (tournamentPredictions[String(match._id)] || {}).isOpen !== false);
+                          const completedPicks = openMatches.filter((match) => (tournamentPredictions[String(match._id)] || {}).myVote).length;
+                          const completionPercent = openMatches.length ? Math.round((completedPicks / openMatches.length) * 100) : 100;
+                          return (
+                            <div className="prediction-round-heading">
+                              <h3>Round {round}</h3>
+                              <div className="prediction-round-progress">
+                                <span>{hasPredictionToken
+                                  ? openMatches.length ? `${completedPicks} of ${openMatches.length} picks in` : "Predictions closed"
+                                  : `${openMatches.length} open ${openMatches.length === 1 ? "match" : "matches"}`}</span>
+                                <span className="prediction-round-progress-track" aria-hidden="true">
+                                  <span style={{ width: `${hasPredictionToken ? completionPercent : 0}%` }} />
+                                </span>
+                                {hasPredictionToken && (openMatches.length > completedPicks ? (
+                                  <button
+                                    type="button"
+                                    className="prediction-next-button"
+                                    onClick={() => jumpToNextPrediction(matches)}
+                                  >
+                                    Predict next
+                                  </button>
+                                ) : openMatches.length > 0 ? (
+                                  <span className="prediction-round-complete">All picks in ✓</span>
+                                ) : null)}
+                              </div>
+                            </div>
+                          );
+                        })()}
                         <div className="prediction-table-wrapper">
                           <table className="prediction-table">
                             <thead>
@@ -3198,13 +3263,12 @@ const isPredictionMatch = (match) => {
                             const blackPercent = Number(summary.blackPercent) || 0;
                             const comparison = getCrowdPredictionComparison(match, summary);
                             const myVote = String(summary.myVote || "").trim().toLowerCase();
-                            const hasVoteToken = Boolean(localStorage.getItem("adminToken"));
                             const isSaving = predictionSavingMatchId === String(match._id);
                             const whiteVoteSelected = myVote === String(match.white).trim().toLowerCase();
                             const blackVoteSelected = myVote === String(match.black).trim().toLowerCase();
                             return (
                               <React.Fragment key={match._id}>
-                                <tr>
+                                <tr id={`prediction-match-${match._id}`}>
                                   <th scope="row">{match.matchCode || `Match ${index + 1}`}</th>
                                   <td data-label="Choose a winner" className="prediction-match-choices">
                                     <div className="prediction-choice-pair">
@@ -3214,7 +3278,7 @@ const isPredictionMatch = (match) => {
                                         aria-pressed={whiteVoteSelected}
                                         aria-label={whiteVoteSelected ? `Remove your prediction for ${match.white}` : `Predict ${match.white} to win`}
                                         title={whiteVoteSelected ? "Click again to remove your prediction" : undefined}
-                                        disabled={!hasVoteToken || isSaving || !predictionsLoaded || summary.isOpen === false}
+                                        disabled={!hasPredictionToken || isSaving || !predictionsLoaded || summary.isOpen === false}
                                         onClick={() => handleCastMatchPrediction(String(match._id), match.white)}
                                       >
                                         <span className="prediction-choice-name">
@@ -3237,7 +3301,7 @@ const isPredictionMatch = (match) => {
                                         aria-pressed={blackVoteSelected}
                                         aria-label={blackVoteSelected ? `Remove your prediction for ${match.black}` : `Predict ${match.black} to win`}
                                         title={blackVoteSelected ? "Click again to remove your prediction" : undefined}
-                                        disabled={!hasVoteToken || isSaving || !predictionsLoaded || summary.isOpen === false}
+                                        disabled={!hasPredictionToken || isSaving || !predictionsLoaded || summary.isOpen === false}
                                         onClick={() => handleCastMatchPrediction(String(match._id), match.black)}
                                       >
                                         <span className="prediction-choice-name">
@@ -3294,8 +3358,13 @@ const isPredictionMatch = (match) => {
                       </div>
                     ))
                   )}
-                  {!localStorage.getItem("adminToken") && predictionRoundGroups.length > 0 && (
-                    <p className="prediction-signin-note">Sign in to cast or change your predictions. You can still see the live percentages.</p>
+                  {!hasPredictionToken && predictionRoundGroups.length > 0 && (
+                    <div className="prediction-signin-note">
+                      <span>Sign in to make your picks, build a streak, and track your place. Live crowd percentages stay visible either way.</span>
+                      <button type="button" onClick={() => { window.location.href = "/?login=true"; }}>
+                        Sign in to predict
+                      </button>
+                    </div>
                   )}
                 </section>
               )}
