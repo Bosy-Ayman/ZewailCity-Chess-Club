@@ -48,6 +48,7 @@ import {
 import "./Profile.css";
 
 const API_BASE = process.env.REACT_APP_API_URL || (process.env.NODE_ENV === "production" ? "" : "http://localhost:5000");
+const GOOGLE_CLIENT_ID = process.env.REACT_APP_GOOGLE_CLIENT_ID || "963065836254-h2pdhhkdgt5c9p4vim5ervkdc13iqhl9.apps.googleusercontent.com";
 const TRAINING_SKILL_LABELS = {
   new: "Brand New",
   beginner: "Beginner",
@@ -301,6 +302,10 @@ const deriveAuthorityRoleFromClubRoles = (roles) => {
   const [isSaving, setIsSaving] = useState(false);
   const [saveSuccess, setSaveSuccess] = useState("");
   const [saveError, setSaveError] = useState("");
+  const [pendingEmail, setPendingEmail] = useState("");
+  const [emailVerificationCode, setEmailVerificationCode] = useState("");
+  const [emailChangePending, setEmailChangePending] = useState(false);
+  const [isEmailChangeLoading, setIsEmailChangeLoading] = useState(false);
 
   // Weekly Free Hours & Match Availability State
   const [availability, setAvailability] = useState([]);
@@ -455,6 +460,60 @@ const deriveAuthorityRoleFromClubRoles = (roles) => {
     fetchData();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [targetEmail, queryName]);
+
+  useEffect(() => {
+    if (!isOwnProfile || activeTab !== "settings" || profile?.googleConnected) return undefined;
+
+    let interval;
+    let isMounted = true;
+    const initializeGoogleLink = () => {
+      const button = document.getElementById("profile-google-connect-btn");
+      if (!button || !window.google?.accounts?.id) return false;
+
+      window.google.accounts.id.initialize({
+        client_id: GOOGLE_CLIENT_ID,
+        callback: async (response) => {
+          if (!isMounted) return;
+          setSaveError("");
+          setSaveSuccess("");
+          try {
+            const token = localStorage.getItem("adminToken");
+            await safeFetchJson(`${API_BASE}/api/profile/google-link`, {
+              method: "POST",
+              headers: {
+                "Content-Type": "application/json",
+                ...(token ? { Authorization: `Bearer ${token}` } : {})
+              },
+              body: JSON.stringify({ credential: response.credential })
+            });
+            setProfile(prev => prev ? { ...prev, googleConnected: true } : prev);
+            setSaveSuccess("Your Google account is now connected.");
+          } catch (err) {
+            setSaveError(err.message || "Failed to connect Google account.");
+          }
+        }
+      });
+      window.google.accounts.id.renderButton(button, {
+        theme: "filled_blue",
+        size: "large",
+        text: "continue_with",
+        shape: "pill",
+        width: 240
+      });
+      return true;
+    };
+
+    if (!initializeGoogleLink()) {
+      interval = setInterval(() => {
+        if (initializeGoogleLink()) clearInterval(interval);
+      }, 100);
+    }
+
+    return () => {
+      isMounted = false;
+      if (interval) clearInterval(interval);
+    };
+  }, [activeTab, isOwnProfile, profile?.googleConnected]);
 
   const fetchData = async () => {
     if (!profile) setIsLoading(true);
@@ -820,6 +879,60 @@ const deriveAuthorityRoleFromClubRoles = (roles) => {
       setSaveError(err.message || "Failed to update profile settings.");
     } finally {
       setIsSaving(false);
+    }
+  };
+
+  const handleRequestEmailChange = async () => {
+    setSaveError("");
+    setSaveSuccess("");
+    setIsEmailChangeLoading(true);
+    try {
+      const token = localStorage.getItem("adminToken");
+      const data = await safeFetchJson(`${API_BASE}/api/profile/email-change/request`, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          ...(token ? { Authorization: `Bearer ${token}` } : {})
+        },
+        body: JSON.stringify({ newEmail: pendingEmail })
+      });
+      setEmailChangePending(true);
+      setEmailVerificationCode("");
+      setSaveSuccess(data.message || "A verification code has been sent to your new email address.");
+    } catch (err) {
+      setSaveError(err.message || "Could not request an email change.");
+    } finally {
+      setIsEmailChangeLoading(false);
+    }
+  };
+
+  const handleVerifyEmailChange = async () => {
+    setSaveError("");
+    setSaveSuccess("");
+    setIsEmailChangeLoading(true);
+    try {
+      const token = localStorage.getItem("adminToken");
+      const data = await safeFetchJson(`${API_BASE}/api/profile/email-change/verify`, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          ...(token ? { Authorization: `Bearer ${token}` } : {})
+        },
+        body: JSON.stringify({ code: emailVerificationCode })
+      });
+      safeSetLocalStorage("adminToken", data.token);
+      safeSetLocalStorage("adminEmail", data.email);
+      if (localStorage.getItem("userEmail")) safeSetLocalStorage("userEmail", data.email);
+      setProfile(prev => prev ? { ...prev, email: data.email } : prev);
+      setPendingEmail("");
+      setEmailVerificationCode("");
+      setEmailChangePending(false);
+      setSaveSuccess(data.message || "Email updated successfully. Refreshing your account…");
+      window.setTimeout(() => window.location.reload(), 1200);
+    } catch (err) {
+      setSaveError(err.message || "Could not verify the new email address.");
+    } finally {
+      setIsEmailChangeLoading(false);
     }
   };
 
@@ -3170,9 +3283,90 @@ const deriveAuthorityRoleFromClubRoles = (roles) => {
                   <div className="form-section-head">
                     <Lock size={18} className="head-icon blue" />
                     <div>
-                      <h4 className="form-section-heading">Security & Password</h4>
-                      <p className="form-section-desc">Update your password to keep your chess club account secure</p>
+                      <h4 className="form-section-heading">Account & Security</h4>
+                      <p className="form-section-desc">Manage your sign-in email, connected Google account, and password</p>
                     </div>
+                  </div>
+
+                  <div className="account-security-panel">
+                    <div className="account-security-heading">
+                      <div>
+                        <h5>Account email</h5>
+                        <p>Current email: <strong>{profile?.email || loggedInEmail}</strong></p>
+                      </div>
+                    </div>
+                    <div className="form-grid">
+                      <div className="form-group">
+                        <label htmlFor="profile-new-email">New email address</label>
+                        <input
+                          id="profile-new-email"
+                          type="email"
+                          autoComplete="email"
+                          value={pendingEmail}
+                          onChange={(e) => setPendingEmail(e.target.value)}
+                          disabled={emailChangePending || isEmailChangeLoading}
+                          placeholder="you@example.com"
+                        />
+                      </div>
+                      <div className="account-security-action">
+                        <button
+                          type="button"
+                          className="btn-save-settings-primary account-security-button"
+                          onClick={handleRequestEmailChange}
+                          disabled={isEmailChangeLoading || !pendingEmail.trim()}
+                        >
+                          {isEmailChangeLoading ? "Please wait…" : emailChangePending ? "Resend verification code" : "Verify new email"}
+                        </button>
+                      </div>
+                      {emailChangePending && (
+                        <div className="form-group">
+                          <label htmlFor="profile-email-verification-code">Verification code</label>
+                          <input
+                            id="profile-email-verification-code"
+                            type="text"
+                            inputMode="numeric"
+                            autoComplete="one-time-code"
+                            maxLength={6}
+                            value={emailVerificationCode}
+                            onChange={(e) => setEmailVerificationCode(e.target.value.replace(/\D/g, "").slice(0, 6))}
+                            placeholder="6-digit code"
+                          />
+                        </div>
+                      )}
+                      {emailChangePending && (
+                        <div className="account-security-action">
+                          <button
+                            type="button"
+                            className="btn-save-settings-primary account-security-button"
+                            onClick={handleVerifyEmailChange}
+                            disabled={isEmailChangeLoading || emailVerificationCode.length !== 6}
+                          >
+                            {isEmailChangeLoading ? "Please wait…" : "Confirm email change"}
+                          </button>
+                        </div>
+                      )}
+                    </div>
+                    <p className="account-security-hint">
+                      {emailChangePending
+                        ? `Enter the code sent to ${pendingEmail}.`
+                        : "We’ll only update your account after you confirm the code sent to the new address."}
+                    </p>
+                  </div>
+
+                  <div className="account-security-panel google-account-panel">
+                    <div className="account-security-heading">
+                      <div>
+                        <h5>Google account</h5>
+                        <p>Connect Google for faster sign-in to your club account.</p>
+                      </div>
+                    </div>
+                    {profile?.googleConnected ? (
+                      <button type="button" className="google-linked-status" disabled>
+                        <CheckCircle2 size={17} /> Connected with Google
+                      </button>
+                    ) : (
+                      <div id="profile-google-connect-btn" className="google-connect-button" />
+                    )}
                   </div>
 
                   <div className="form-grid">

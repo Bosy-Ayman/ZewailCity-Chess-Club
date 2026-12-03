@@ -418,6 +418,7 @@ app.get('/api/health', (req, res) => {
 const UserSchema = new mongoose.Schema({
   email: { type: String, required: true, unique: true },
   password: { type: String, required: true },
+  googleId: { type: String, default: undefined },
   name: { type: String, default: "" },
   idNumber: { type: String, default: "" },
   phone: { type: String, default: "" },
@@ -476,7 +477,22 @@ const UserSchema = new mongoose.Schema({
   createdAt: { type: Date, default: Date.now }
 });
 
+UserSchema.index({ googleId: 1 }, { unique: true, sparse: true });
 const User = mongoose.model('User', UserSchema, 'users');
+
+const EmailChangeVerificationSchema = new mongoose.Schema({
+  userId: { type: mongoose.Schema.Types.ObjectId, required: true, unique: true },
+  newEmail: { type: String, required: true, lowercase: true, trim: true },
+  codeHash: { type: String, required: true },
+  attempts: { type: Number, default: 0 },
+  expiresAt: { type: Date, required: true }
+}, { timestamps: true });
+EmailChangeVerificationSchema.index({ expiresAt: 1 }, { expireAfterSeconds: 0 });
+const EmailChangeVerification = mongoose.model(
+  'EmailChangeVerification',
+  EmailChangeVerificationSchema,
+  'email_change_verifications'
+);
 
 const TrainingAssessmentSchema = new mongoose.Schema({
   traineeEmail: { type: String, required: true, lowercase: true, trim: true },
@@ -2533,22 +2549,19 @@ app.post('/api/admin/google-login', async (req, res) => {
       payload = ticket.getPayload();
     } catch (verifyError) {
       console.error('Google ID token verification failed:', verifyError.message);
-      // Fallback base64 decode for local testing/troubleshooting (in case of client ID configuration issues)
-      const parts = credential.split('.');
-      if (parts.length === 3) {
-        payload = JSON.parse(Buffer.from(parts[1], 'base64').toString('utf-8'));
-        console.warn('Warning: Fell back to insecure decoding for Google Login due to token verification error.');
-      } else {
-        return res.status(401).json({ error: 'Invalid Google authentication token' });
-      }
+      return res.status(401).json({ error: 'Invalid Google authentication token' });
     }
 
-    const email = payload.email;
-    if (!email) {
-      return res.status(400).json({ error: 'Google credential does not contain email' });
+    const email = payload?.email;
+    if (!email || payload.email_verified !== true || !payload.sub) {
+      return res.status(401).json({ error: 'Google authentication must include a verified email and account ID' });
     }
 
-    let user = await User.findOne({ email });
+    let user = await User.findOne({ googleId: payload.sub });
+    if (!user) {
+      const emailRegex = new RegExp(`^${email.trim().replace(/[-[\]{}()*+?.,\\^$|#\s]/g, '\\$&')}$`, 'i');
+      user = await User.findOne({ email: emailRegex });
+    }
     if (!user) {
       // Prevent auto-register from simple login attempt
       if (!idNumber || !phone || !major) {
@@ -2561,6 +2574,7 @@ app.post('/api/admin/google-login', async (req, res) => {
       user = new User({
         email,
         password: `google-auth-${Date.now()}`,
+        googleId: payload.sub,
         name: name || payload.name || "",
         idNumber: idNumber || "",
         phone: phone || "",
@@ -2571,6 +2585,10 @@ app.post('/api/admin/google-login', async (req, res) => {
       });
       await user.save();
     } else {
+      if (user.googleId && user.googleId !== payload.sub) {
+        return res.status(409).json({ error: 'This account is already connected to a different Google account' });
+      }
+      user.googleId = payload.sub;
       // Update details if passed during profile completion
       if (name) user.name = name;
       if (idNumber) {
@@ -2606,11 +2624,254 @@ app.post('/api/admin/google-login', async (req, res) => {
         email: user.email,
         role: user.role,
         name: user.name,
-        picture: user.profileImage
+        picture: user.profileImage,
+        googleConnected: Boolean(user.googleId)
       }
     });
   } catch (error) {
     res.status(500).json({ error: 'Server error during Google login', details: error.message });
+  }
+});
+
+app.post('/api/profile/google-link', async (req, res) => {
+  try {
+    const user = await getAuthenticatedTrainingUser(req);
+    if (!user) return res.status(401).json({ error: 'Please sign in again to connect Google' });
+
+    const { credential } = req.body;
+    if (!credential) return res.status(400).json({ error: 'Google credential is required' });
+
+    let payload;
+    try {
+      const ticket = await googleClient.verifyIdToken({
+        idToken: credential,
+        audience: process.env.GOOGLE_CLIENT_ID || '963065836254-h2pdhhkdgt5c9p4vim5ervkdc13iqhl9.apps.googleusercontent.com'
+      });
+      payload = ticket.getPayload();
+    } catch (verifyError) {
+      console.error('Google account-link token verification failed:', verifyError.message);
+      return res.status(401).json({ error: 'Invalid Google authentication token' });
+    }
+
+    if (!payload?.sub || !payload.email || payload.email_verified !== true) {
+      return res.status(401).json({ error: 'Google authentication must include a verified email and account ID' });
+    }
+
+    const linkedUser = await User.findOne({ googleId: payload.sub });
+    if (linkedUser && String(linkedUser._id) !== String(user._id)) {
+      return res.status(409).json({ error: 'This Google account is already connected to another club account' });
+    }
+
+    user.googleId = payload.sub;
+    await user.save();
+    res.json({ success: true, googleConnected: true });
+  } catch (error) {
+    res.status(500).json({ error: 'Failed to connect Google account', details: error.message });
+  }
+});
+
+app.post('/api/profile/email-change/request', async (req, res) => {
+  try {
+    const user = await getAuthenticatedTrainingUser(req);
+    if (!user) return res.status(401).json({ error: 'Please sign in again to change your email' });
+
+    const newEmail = String(req.body.newEmail || '').trim().toLowerCase();
+    if (newEmail.length > 254 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(newEmail)) {
+      return res.status(400).json({ error: 'Enter a valid email address' });
+    }
+    if (newEmail === String(user.email || '').trim().toLowerCase()) {
+      return res.status(400).json({ error: 'This is already the email on your account' });
+    }
+
+    const escapedEmail = newEmail.replace(/[-[\]{}()*+?.,\\^$|#\s]/g, '\\$&');
+    const existingUser = await User.findOne({ email: new RegExp(`^${escapedEmail}$`, 'i') });
+    if (existingUser) return res.status(409).json({ error: 'That email is already used by another account' });
+
+    const existingRequest = await EmailChangeVerification.findOne({ userId: user._id });
+    if (existingRequest && Date.now() - existingRequest.createdAt.getTime() < 60 * 1000) {
+      return res.status(429).json({ error: 'Please wait a minute before requesting another verification code' });
+    }
+
+    const code = String(crypto.randomInt(100000, 1000000));
+    const codeHash = crypto.createHash('sha256').update(code).digest('hex');
+    const delivery = await sendEmail({
+      to: newEmail,
+      subject: '[ZC Chess Club] Verify your new email address',
+      text: `Your ZC Chess Club email verification code is ${code}. It expires in 15 minutes.`,
+      html: `<p>Your ZC Chess Club email verification code is <strong>${code}</strong>.</p><p>It expires in 15 minutes.</p>`
+    });
+
+    if (!delivery.success || delivery.simulated) {
+      return res.status(503).json({ error: 'Email verification could not be sent. Please try again later.' });
+    }
+
+    await EmailChangeVerification.findOneAndUpdate(
+      { userId: user._id },
+      {
+        $set: {
+          newEmail,
+          codeHash,
+          attempts: 0,
+          expiresAt: new Date(Date.now() + 15 * 60 * 1000)
+        }
+      },
+      { upsert: true, new: true, setDefaultsOnInsert: true }
+    );
+
+    res.json({ success: true, message: 'A verification code has been sent to your new email address' });
+  } catch (error) {
+    res.status(500).json({ error: 'Failed to request email change', details: error.message });
+  }
+});
+
+app.post('/api/profile/email-change/verify', async (req, res) => {
+  try {
+    const user = await getAuthenticatedTrainingUser(req);
+    if (!user) return res.status(401).json({ error: 'Please sign in again to change your email' });
+
+    const code = String(req.body.code || '').trim();
+    if (!/^\d{6}$/.test(code)) return res.status(400).json({ error: 'Enter the six-digit verification code' });
+
+    const verification = await EmailChangeVerification.findOneAndUpdate(
+      {
+        userId: user._id,
+        expiresAt: { $gt: new Date() },
+        attempts: { $lt: 5 }
+      },
+      { $inc: { attempts: 1 } },
+      { new: true }
+    );
+    if (!verification) {
+      const lockedRequest = await EmailChangeVerification.exists({
+        userId: user._id,
+        expiresAt: { $gt: new Date() },
+        attempts: { $gte: 5 }
+      });
+      if (lockedRequest) {
+        return res.status(429).json({ error: 'Too many incorrect codes. Request a new verification code.' });
+      }
+      return res.status(400).json({ error: 'The verification code is missing or expired. Request a new code.' });
+    }
+
+    const submittedHash = crypto.createHash('sha256').update(code).digest('hex');
+    const submittedBuffer = Buffer.from(submittedHash, 'hex');
+    const storedBuffer = Buffer.from(verification.codeHash, 'hex');
+    if (submittedBuffer.length !== storedBuffer.length || !crypto.timingSafeEqual(submittedBuffer, storedBuffer)) {
+      return res.status(400).json({ error: 'The verification code is incorrect' });
+    }
+
+    const claimedVerification = await EmailChangeVerification.findOneAndDelete({
+      _id: verification._id,
+      userId: user._id,
+      attempts: verification.attempts,
+      expiresAt: { $gt: new Date() }
+    });
+    if (!claimedVerification) {
+      return res.status(400).json({ error: 'The verification code has already been used or expired. Request a new code.' });
+    }
+
+    const oldEmail = String(user.email || '').trim();
+    const newEmail = claimedVerification.newEmail;
+    const escapedOldEmail = oldEmail.replace(/[-[\]{}()*+?.,\\^$|#\s]/g, '\\$&');
+    const oldEmailRegex = new RegExp(`^${escapedOldEmail}$`, 'i');
+    let updatedUser;
+    const session = await mongoose.startSession();
+
+    try {
+      await session.withTransaction(async () => {
+        const duplicate = await User.findOne({
+          email: new RegExp(`^${newEmail.replace(/[-[\]{}()*+?.,\\^$|#\s]/g, '\\$&')}$`, 'i'),
+          _id: { $ne: user._id }
+        }).session(session);
+        if (duplicate) throw new Error('That email is already used by another account');
+
+        await Application.updateMany({ email: oldEmailRegex }, { $set: { email: newEmail } }, { session });
+        await Tournament.updateMany(
+          { 'registrations.email': oldEmailRegex },
+          { $set: { 'registrations.$[registration].email': newEmail } },
+          { arrayFilters: [{ 'registration.email': oldEmailRegex }], session }
+        );
+        await TournamentPrediction.updateMany({ voterEmail: oldEmailRegex }, { $set: { voterEmail: newEmail } }, { session });
+        await TournamentFeedback.updateMany({ email: oldEmailRegex }, { $set: { email: newEmail } }, { session });
+        await User.updateMany(
+          {
+            $or: [
+              { followers: oldEmailRegex },
+              { following: oldEmailRegex },
+              { 'challenges.fromEmail': oldEmailRegex }
+            ]
+          },
+          {
+            $set: {
+              'followers.$[follower]': newEmail,
+              'following.$[followed]': newEmail,
+              'challenges.$[challenge].fromEmail': newEmail
+            }
+          },
+          {
+            arrayFilters: [
+              { follower: oldEmailRegex },
+              { followed: oldEmailRegex },
+              { 'challenge.fromEmail': oldEmailRegex }
+            ],
+            session
+          }
+        );
+        await TrainingAssessment.updateMany({ traineeEmail: oldEmailRegex }, { $set: { traineeEmail: newEmail } }, { session });
+        await TrainingAssessment.updateMany({ trainerEmail: oldEmailRegex }, { $set: { trainerEmail: newEmail } }, { session });
+        await TrainingAttendance.updateMany({ traineeEmail: oldEmailRegex }, { $set: { traineeEmail: newEmail } }, { session });
+        await TrainingAttendance.updateMany({ trainerEmail: oldEmailRegex }, { $set: { trainerEmail: newEmail } }, { session });
+        await CommunityPost.updateMany({ authorEmail: oldEmailRegex }, { $set: { authorEmail: newEmail } }, { session });
+        await CommunityPost.updateMany(
+          { likes: oldEmailRegex },
+          { $set: { 'likes.$[like]': newEmail } },
+          { arrayFilters: [{ like: oldEmailRegex }], session }
+        );
+        await Notification.updateMany({ recipientEmail: oldEmailRegex }, { $set: { recipientEmail: newEmail } }, { session });
+        await Notification.updateMany({ actorEmail: oldEmailRegex }, { $set: { actorEmail: newEmail } }, { session });
+        await PuzzleTournament.updateMany(
+          {
+            $or: [
+              { 'participants.email': oldEmailRegex },
+              { 'leaderboard.email': oldEmailRegex }
+            ]
+          },
+          {
+            $set: {
+              'participants.$[participant].email': newEmail,
+              'leaderboard.$[entry].email': newEmail
+            }
+          },
+          {
+            arrayFilters: [
+              { 'participant.email': oldEmailRegex },
+              { 'entry.email': oldEmailRegex }
+            ],
+            session
+          }
+        );
+        await OnlineSession.updateMany({ email: oldEmailRegex }, { $set: { email: newEmail } }, { session });
+
+        updatedUser = await User.findById(user._id).session(session);
+        if (!updatedUser) throw new Error('User account not found');
+        updatedUser.email = newEmail;
+        await updatedUser.save({ session });
+      });
+    } finally {
+      await session.endSession();
+    }
+
+    const token = jwt.sign(
+      { userId: updatedUser._id, email: updatedUser.email, role: updatedUser.role },
+      JWT_SECRET,
+      { expiresIn: '7d' }
+    );
+    res.json({ success: true, message: 'Email updated successfully', email: updatedUser.email, token });
+  } catch (error) {
+    if (error.message === 'That email is already used by another account') {
+      return res.status(409).json({ error: error.message });
+    }
+    res.status(500).json({ error: 'Failed to update account email', details: error.message });
   }
 });
 
@@ -2791,6 +3052,7 @@ app.get('/api/profile', async (req, res) => {
       playstyle: user.playstyle || "",
       linkedHistoricalName: user.linkedHistoricalName || "",
       verified: user.verified || false,
+      googleConnected: isOwner && Boolean(user.googleId),
       cheers: user.cheers || 0,
       xpPoints: user.xpPoints || 0,
       level: Math.floor(Math.sqrt((user.xpPoints || 0) / 100)) + 1,
@@ -3873,7 +4135,7 @@ app.get('/api/users', async (req, res) => {
     }
 
     // Phone is private: only returned to authenticated admins
-    const projection = isAdmin ? '-password -ratingHistory' : '-password -phone -ratingHistory';
+    const projection = isAdmin ? '-password -googleId -ratingHistory' : '-password -googleId -phone -ratingHistory';
     const users = await User.find().select(projection);
     const completedTournaments = await Tournament.find({ status: 'Completed' });
     
