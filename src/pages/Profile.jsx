@@ -1550,12 +1550,14 @@ const deriveAuthorityRoleFromClubRoles = (roles) => {
     );
   };
 
+  const ownProfileId = profile?._id || profile?.id;
+
   const loadMyReviews = useCallback(async () => {
-    if (!isOwnProfile || !profile?._id) return;
+    if (!isOwnProfile || !ownProfileId) return;
     setMyReviewsLoading(true);
     setMyReviewsError("");
     try {
-      const res = await safeFetchJson(`${API_BASE}/api/members/${profile._id}/feedback-warnings`, {
+      const res = await safeFetchJson(`${API_BASE}/api/members/${ownProfileId}/feedback-warnings`, {
         headers: withAuthHeader(),
       });
       setMyReviewsData(res);
@@ -1564,7 +1566,7 @@ const deriveAuthorityRoleFromClubRoles = (roles) => {
     } finally {
       setMyReviewsLoading(false);
     }
-  }, [isOwnProfile, profile?._id]);
+  }, [isOwnProfile, ownProfileId]);
 
   useEffect(() => {
     loadMyReviews();
@@ -1577,8 +1579,8 @@ const deriveAuthorityRoleFromClubRoles = (roles) => {
         <ProfileSkeleton />
       </main>
       <Footer />
-      {showReviewsModal && profile?._id && (
-        <MemberReviewsModal userId={profile._id} onClose={() => setShowReviewsModal(false)} />
+      {showReviewsModal && ownProfileId && (
+        <MemberReviewsModal userId={ownProfileId} onClose={() => setShowReviewsModal(false)} />
       )}
     </div>
   );
@@ -1841,7 +1843,7 @@ const deriveAuthorityRoleFromClubRoles = (roles) => {
                       <span>{copiedField === 'share' ? "Link Copied!" : "Share Profile"}</span>
                     </button>
 
-                    {profile?._id && (
+                    {ownProfileId && (
                       <button
                         type="button"
                         className={`btn-hero-action secondary ${activeTab === 'reviews' ? 'active' : ''}`}
@@ -4730,8 +4732,8 @@ const deriveAuthorityRoleFromClubRoles = (roles) => {
 
       </main>
       <Footer />
-      {showReviewsModal && profile?._id && (
-        <MemberReviewsModal userId={profile._id} onClose={() => setShowReviewsModal(false)} />
+      {showReviewsModal && ownProfileId && (
+        <MemberReviewsModal userId={ownProfileId} onClose={() => setShowReviewsModal(false)} />
       )}
     </div>
   );

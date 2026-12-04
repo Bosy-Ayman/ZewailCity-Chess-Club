@@ -1779,6 +1779,35 @@ const processEmailQueue = async (limit = 5, delayMs = 600) => runEmailQueueBatch
   delayMs
 });
 
+const deliverDirectOrQueueEmail = async (payload) => {
+  try {
+    const result = await deliverEmailNow(payload);
+    if (result?.success) {
+      return {
+        attempted: true,
+        sent: !result.simulated,
+        simulated: Boolean(result.simulated),
+        messageId: result.messageId || ''
+      };
+    }
+    const shouldQueue = !result?.hardBounce && result?.code !== 'INVALID_EMAIL';
+    let queued = false;
+    if (shouldQueue) {
+      const q = await sendEmail(payload).catch(() => ({ success: false }));
+      queued = Boolean(q?.success);
+    }
+    return {
+      attempted: true,
+      sent: false,
+      deferred: Boolean(result?.dailyCapReached),
+      queued,
+      error: String(result?.error || 'Email delivery failed.')
+    };
+  } catch (err) {
+    return { attempted: true, sent: false, error: err?.message || 'Email delivery failed.' };
+  }
+};
+
 const sendUniqueMatchEmail = async ({ playerId, matchId, emailType, ...mail }) => {
   let log = null;
   const key = { playerId: String(playerId), matchId: String(matchId), emailType };
@@ -4883,16 +4912,13 @@ app.put('/api/admin/manage-user', requireAdmin, async (req, res) => {
         senderName: 'ZC Chess Club Executive Board'
       });
 
-      const queued = await sendEmail({
+      await deliverDirectOrQueueEmail({
         to: updatedUser.email,
         subject: emailSubject,
         html: emailHtml,
         text: appointmentDetails,
         emailType: 'club_role_update'
-      }).catch(err => ({ success: false, error: err.message }));
-      if (queued?.jobId) {
-        await processSpecificEmailJob(queued.jobId).catch(() => {});
-      }
+      });
     }
 
     clearCache('homepage_public_v1');
@@ -9679,7 +9705,7 @@ app.post('/api/members/:id/feedback', moderationRateLimit, async (req, res) => {
         ...(extraNotes ? ['', `Additional Notes: ${extraNotes}`] : [])
       ].join('\n');
 
-      const queued = await sendEmail({
+      emailStatus = await deliverDirectOrQueueEmail({
         to: target.email,
         subject: `ZC Chess Club Performance Feedback (${period})`,
         text: emailMessage,
@@ -9693,9 +9719,6 @@ app.post('/api/members/:id/feedback', moderationRateLimit, async (req, res) => {
         }),
         emailType: 'member_feedback'
       });
-      if (queued?.jobId) {
-        emailStatus = await processSpecificEmailJob(queued.jobId).catch((e) => ({ attempted: true, sent: false, error: e.message }));
-      }
     }
 
     return res.status(actionType === 'feedback_created' ? 201 : 200).json({
@@ -9793,7 +9816,7 @@ app.post('/api/members/:id/warnings', moderationRateLimit, async (req, res) => {
         ? `This is an official notice that you have received Warning #${warningNumber}.\n\nReason: ${parsed.value.reason}${parsed.value.eventDate ? `\nEvent Date: ${parsed.value.eventDate}` : ''}\n\nBecause this is your 3rd active warning, all of your club department roles have been automatically removed and your account is now a general ZC Student account.`
         : `This is an official notice that you have received Warning #${warningNumber}.\n\nReason: ${parsed.value.reason}${parsed.value.eventDate ? `\nEvent Date: ${parsed.value.eventDate}` : ''}\n\nPlease note that reaching 3 active warnings results in automatic removal of department roles.`;
 
-      const queued = await sendEmail({
+      await deliverDirectOrQueueEmail({
         to: target.email,
         subject: transition.rolesRemoved
           ? 'ZC Chess Club Notice: 3rd Active Warning & Department Role Removal'
@@ -9809,9 +9832,6 @@ app.post('/api/members/:id/warnings', moderationRateLimit, async (req, res) => {
         }),
         emailType: 'member_warning'
       });
-      if (queued?.jobId) {
-        await processSpecificEmailJob(queued.jobId).catch(() => {});
-      }
     }
 
     return res.status(201).json({
@@ -9874,7 +9894,7 @@ app.post('/api/warnings/:warningId/revoke', moderationRateLimit, async (req, res
         link: '/profile?tab=reviews'
       }).catch(() => {});
 
-      await sendEmail({
+      await deliverDirectOrQueueEmail({
         to: target.email,
         subject: `ZC Chess Club Notice: Warning #${warning.warningNumber} Revoked`,
         text: `Your Warning #${warning.warningNumber} has been revoked.\nReason: ${parsed.value}`,
@@ -9887,8 +9907,7 @@ app.post('/api/warnings/:warningId/revoke', moderationRateLimit, async (req, res
           senderName: actor.name || 'ZC Chess Club Staff'
         }),
         emailType: 'member_warning_revoked'
-      }).catch(() => {});
-      await processEmailQueue(2, 0).catch(() => {});
+      });
     }
 
     return res.json({ warning: warning.toObject() });
@@ -9960,7 +9979,7 @@ app.post('/api/members/:id/restore-roles', moderationRateLimit, async (req, res)
         link: '/profile?tab=reviews'
       }).catch(() => {});
 
-      await sendEmail({
+      await deliverDirectOrQueueEmail({
         to: target.email,
         subject: 'ZC Chess Club Notice: Department Roles Restored',
         text: `Your club department roles have been restored by ${actor.name || actor.email}.\nReason: ${parsed.value}`,
@@ -9974,7 +9993,6 @@ app.post('/api/members/:id/restore-roles', moderationRateLimit, async (req, res)
         }),
         emailType: 'member_roles_restored'
       });
-      await processEmailQueue(2, 0).catch(() => {});
     }
 
     return res.json({
