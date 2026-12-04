@@ -696,7 +696,7 @@ const Community = () => {
                 />
               )}
 
-              {isLoading && users.length === 0 ? (
+              {(isLoading || (communityData?.users?.length > 0 && users.length === 0) || (users.length > 0 && filteredUsers.length === 0 && !searchQuery.trim() && activeFilter === "all")) ? (
                 <CommunityMemberGridSkeleton count={6} />
               ) : filteredUsers.length > 0 ? (
                 <div className="community-members-grid">
