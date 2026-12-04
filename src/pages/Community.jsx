@@ -8,6 +8,7 @@ import {
   Mail, Sparkles, User
 } from "lucide-react";
 import { safeFetchJson } from "../utils/api";
+import { withAuthHeader } from "../utils/authHeaders";
 import "./Community.css";
 import "./HomePage.css";
 
@@ -70,7 +71,7 @@ const Community = () => {
         // Fetch all registered users
         const uList = await safeFetchJson(`${API_BASE}/api/users`);
         if (Array.isArray(uList)) {
-        const validUsers = uList.filter(u => u.email && u.email.toLowerCase() !== "chesszc@zewailcity.edu.eg");
+        const validUsers = uList.filter(u => u._id);
           setUsers(validUsers);
           // Seed cheer counts from real DB values
           const cMap = {};
@@ -80,7 +81,6 @@ const Community = () => {
               cMap[u.name] = count;
               cMap[u.name.trim()] = count;
             }
-            if (u.email) cMap[u.email.toLowerCase()] = count;
           });
           setCheersMap(cMap);
         }
@@ -93,14 +93,12 @@ const Community = () => {
 
         // Fetch current user profile if logged in
         if (loggedInEmail) {
-          const myData = await safeFetchJson(`${API_BASE}/api/profile?email=${encodeURIComponent(loggedInEmail)}`);
+          const myData = await safeFetchJson(`${API_BASE}/api/profile?me=1`, { headers: withAuthHeader() });
           if (myData) {
             setMyProfile(myData);
             // Map following state
             const fMap = {};
-            (myData.following || []).forEach(email => {
-              fMap[email.toLowerCase()] = true;
-            });
+            (uList || []).forEach(user => { if (user.isFollowing) fMap[user._id] = true; });
             setFollowingMap(fMap);
           }
         }
@@ -123,7 +121,6 @@ const Community = () => {
       const q = searchQuery.toLowerCase().trim();
       result = result.filter(u => 
         (u.name && u.name.toLowerCase().includes(q)) ||
-        (u.email && u.email.toLowerCase().includes(q)) ||
         (u.major && u.major.toLowerCase().includes(q)) ||
         (u.chessTitle && u.chessTitle.toLowerCase().includes(q)) ||
         (u.favOpening && u.favOpening.toLowerCase().includes(q))
@@ -148,13 +145,9 @@ const Community = () => {
     } else if (activeFilter === "officers") {
       result = result.filter(u => ["president", "vice_president", "admin", "oc", "hr", "pr", "media", "trainer"].includes(u.role) || (Array.isArray(u.clubRoles) && u.clubRoles.length > 0));
     } else if (activeFilter === "following") {
-      result = result.filter(u => followingMap[u.email?.toLowerCase()]);
+      result = result.filter(u => followingMap[u._id]);
     } else if (activeFilter === "followers") {
-      const myFollowerEmails = (myProfile?.followers || []).map(e => e.toLowerCase());
-      result = result.filter(u => 
-        myFollowerEmails.includes(u.email?.toLowerCase()) ||
-        (u.following || []).some(e => e.toLowerCase() === loggedInEmail.toLowerCase())
-      );
+      result = result.filter(u => u.followsViewer);
     } else if (activeFilter === "active") {
       result = result.filter(u => (u.fideRating || 0) > 0 || (u.chessComRating || 0) > 0 || (u.lichessRating || 0) > 0);
     }
@@ -176,7 +169,7 @@ const Community = () => {
   }, [users, searchQuery, activeFilter, followingMap, myProfile, loggedInEmail, sortBy]);
 
   // Social Actions
-  const handleFollowToggle = async (targetEmail, targetName, e) => {
+  const handleFollowToggle = async (targetUser, e) => {
     e.stopPropagation();
     if (!loggedInEmail) {
       alert("Please log in with your Zewail City Google account to follow members!");
@@ -184,7 +177,8 @@ const Community = () => {
       return;
     }
 
-    const cleanTarget = targetEmail.toLowerCase();
+    const cleanTarget = String(targetUser?._id || '');
+    if (!cleanTarget) return;
     const isCurrentlyFollowing = !!followingMap[cleanTarget];
 
     // Optimistic UI update
@@ -196,16 +190,16 @@ const Community = () => {
     try {
       const res = await safeFetchJson(`${API_BASE}/api/users/follow`, {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ followerEmail: loggedInEmail, targetEmail: cleanTarget })
+        headers: withAuthHeader({ "Content-Type": "application/json" }),
+        body: JSON.stringify({ targetUserId: cleanTarget })
       });
 
       if (res.success) {
         setFollowingMap(prev => ({ ...prev, [cleanTarget]: res.isFollowing }));
         // Update user followers count in local state
         setUsers(prev => prev.map(u => {
-          if (u.email.toLowerCase() === cleanTarget) {
-            return { ...u, followersCount: res.followersCount };
+          if (u._id === cleanTarget) {
+            return { ...u, followersCount: res.followersCount, isFollowing: res.isFollowing };
           }
           return u;
         }));
@@ -239,9 +233,8 @@ const Community = () => {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
-            targetEmail: email || '',
+            targetUserId: member._id,
             targetName: name || '',
-            cheererEmail: loggedInEmail || '',
             cheererName: localStorage.getItem('userName') || ''
           })
         });
@@ -286,7 +279,7 @@ const Community = () => {
 
   const handleSendModalChallenge = async (e) => {
     e.preventDefault();
-    if (!profileModalUser?.email) return;
+    if (!profileModalUser?._id) return;
     if (!loggedInEmail) {
       alert("Please log in with your Zewail City Google account to challenge members!");
       window.location.href = "/?login=true";
@@ -296,11 +289,10 @@ const Community = () => {
     try {
       await safeFetchJson(`${API_BASE}/api/challenges`, {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: withAuthHeader({ "Content-Type": "application/json" }),
         body: JSON.stringify({
-          fromEmail: loggedInEmail,
           fromName: localStorage.getItem("userName") || (loggedInEmail ? loggedInEmail.split("@")[0] : "Campus Member"),
-          targetEmail: profileModalUser.email,
+          targetUserId: profileModalUser._id,
           timeControl: challengeTimeControl,
           location: challengeLocation,
           message: `Challenge dispatched from Community Directory for a ${challengeTimeControl} match at ${challengeLocation}.`
@@ -339,11 +331,10 @@ const Community = () => {
     try {
       const res = await safeFetchJson(`${API_BASE}/api/challenges`, {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: withAuthHeader({ "Content-Type": "application/json" }),
         body: JSON.stringify({
-          fromEmail: loggedInEmail,
           fromName: localStorage.getItem("userName") || loggedInEmail.split("@")[0],
-          targetEmail: selectedPlayer.email,
+          targetUserId: selectedPlayer._id,
           timeControl: challengeTimeControl,
           location: challengeLocation,
           message: challengeMessage || `Challenge for a ${challengeTimeControl} match at ${challengeLocation}.`
@@ -425,7 +416,7 @@ const Community = () => {
                 onClick={() => setActiveFilter(activeFilter === 'following' ? 'all' : 'following')}
                 title="Filter directory to members you follow"
               >
-                <span className="stat-num">{myProfile.following?.length || 0}</span>
+                <span className="stat-num">{myProfile.followingCount || 0}</span>
                 <span className="stat-lbl">Following</span>
               </button>
               <div className="social-stat-divider" />
@@ -493,7 +484,7 @@ const Community = () => {
                   onClick={() => setActiveFilter("followers")}
                   title="Show members who followed you"
                 >
-                  🌟 Followed Me ({myProfile?.followers?.length || 0})
+                  🌟 Followed Me ({myProfile?.followersCount || 0})
                 </button>
                 <button 
                   className={`filter-tab-btn ${activeFilter === "following" ? "active" : ""}`}
@@ -528,7 +519,7 @@ const Community = () => {
               <option value="officers">👑 Club Leadership ({users.filter(u => ["president", "vice_president", "admin", "oc", "hr", "pr", "media", "trainer"].includes(u.role) || (Array.isArray(u.clubRoles) && u.clubRoles.length > 0)).length})</option>
               {loggedInEmail && (
                 <>
-                  <option value="followers">🌟 Followed Me ({myProfile?.followers?.length || 0})</option>
+                  <option value="followers">🌟 Followed Me ({myProfile?.followersCount || 0})</option>
                   <option value="following">👥 Following ({Object.values(followingMap).filter(Boolean).length})</option>
                 </>
               )}
@@ -679,24 +670,21 @@ const Community = () => {
               ) : filteredUsers.length > 0 ? (
                 <div className="community-members-grid">
               {filteredUsers.map((member, idx) => {
-                const isSelf = loggedInEmail && member.email && member.email.toLowerCase() === loggedInEmail.toLowerCase();
-                const isFollowing = !!followingMap[member.email?.toLowerCase()];
+                const isSelf = Boolean(member.isSelf);
+                const isFollowing = followingMap[member._id] ?? member.isFollowing;
                 const fideRating = member.fideRating || 0;
                 const chessComRating = member.chessComRating || 0;
                 const lichessRating = member.lichessRating || 0;
                 const avatar = member.profileImage || getPlayerAvatarUrl(member.name, customAvatars);
 
                 // Check mutual and follows-me relationships
-                const memberFollowsMe = loggedInEmail && !isSelf && (
-                  (myProfile?.followers || []).some(e => e.toLowerCase() === (member.email || "").toLowerCase()) ||
-                  (member.following || []).some(e => e.toLowerCase() === loggedInEmail.toLowerCase())
-                );
+                const memberFollowsMe = Boolean(loggedInEmail && !isSelf && member.followsViewer);
                 const meFollowsMember = isFollowing;
                 const isMutual = memberFollowsMe && meFollowsMember;
 
                 return (
                   <div 
-                    key={member.email || idx} 
+                    key={member._id || idx}
                     className={`community-member-card glass-panel ${isSelf ? "is-self-card" : ""}`}
                     onClick={() => !isSelf && handleOpenProfileModal(member, null)}
                     style={{ cursor: isSelf ? "default" : "pointer" }}
@@ -824,11 +812,11 @@ const Community = () => {
                     <div className="member-card-body">
                       <div className="member-name-row">
                         <h3 className="member-name">
-                          {member.name || member.email.split('@')[0]}
+                          {member.name || 'Tactician'}
                         </h3>
                         {isAdmin && !isSelf && (
                           <Link 
-                            to={`/profile?email=${encodeURIComponent(member.email)}`}
+                            to={`/profile?name=${encodeURIComponent(member.name || '')}`}
                             className="member-admin-chip"
                             title="Administrator Dossier View"
                           >
@@ -891,7 +879,7 @@ const Community = () => {
 
                           <button 
                             className={`btn-member-follow ${isFollowing ? "following" : "primary"}`}
-                            onClick={(e) => handleFollowToggle(member.email, member.name, e)}
+                            onClick={(e) => handleFollowToggle(member, e)}
                             title={isFollowing ? "Unfollow" : (memberFollowsMe ? "Follow back" : "Follow")}
                           >
                             {isFollowing ? (
@@ -917,7 +905,7 @@ const Community = () => {
                           </button>
 
                           <Link 
-                            to={`/profile?email=${encodeURIComponent(member.email)}`}
+                            to={`/profile?name=${encodeURIComponent(member.name || '')}`}
                             className="btn-member-profile"
                             title="View Full Profile"
                           >
@@ -1048,12 +1036,9 @@ const Community = () => {
         {/* ===================== PROFILE PREVIEW MODAL (Synced with HomePage) ===================== */}
         {profileModalOpen && profileModalUser && (() => {
           const m = profileModalUser;
-          const isSelf = loggedInEmail && m.email && m.email.toLowerCase() === loggedInEmail.toLowerCase();
-          const isFollowing = !!followingMap[m.email?.toLowerCase()];
-          const memberFollowsMe = loggedInEmail && !isSelf && (
-            (myProfile?.followers || []).some(e => e.toLowerCase() === (m.email || "").toLowerCase()) ||
-            (m.following || []).some(e => e.toLowerCase() === loggedInEmail.toLowerCase())
-          );
+          const isSelf = Boolean(m.isSelf);
+          const isFollowing = followingMap[m._id] ?? m.isFollowing;
+          const memberFollowsMe = Boolean(loggedInEmail && !isSelf && m.followsViewer);
           const isMutual = isFollowing && memberFollowsMe;
           const avatar = m.profileImage || getPlayerAvatarUrl(m.name, customAvatars);
           const cheerCount = (m.email && cheersMap[m.email.toLowerCase()] !== undefined) ? cheersMap[m.email.toLowerCase()] : (cheersMap[m.name] ?? m.cheers ?? 0);
@@ -1117,7 +1102,7 @@ const Community = () => {
                 {/* Direct Profile Link Row */}
                 <div className="tactician-modal-links-bar">
                   <a 
-                    href={`/profile?email=${encodeURIComponent(m.email)}${m.name ? `&name=${encodeURIComponent(m.name)}` : ''}`}
+                    href={`/profile?name=${encodeURIComponent(m.name || '')}`}
                     className="btn-modal-full-profile"
                   >
                     <span>View Full Profile, Tournaments &amp; Accolades ➔</span>
@@ -1125,7 +1110,7 @@ const Community = () => {
 
                   {isAdmin && (
                     <a 
-                      href={`/profile?email=${encodeURIComponent(m.email)}${m.name ? `&name=${encodeURIComponent(m.name)}` : ''}`}
+                      href={`/profile?name=${encodeURIComponent(m.name || '')}`}
                       className="btn-modal-admin-ctrl"
                     >
                       <Crown size={14} />
@@ -1198,7 +1183,7 @@ const Community = () => {
                         <button
                           className={`tactician-follow-btn ${isFollowing ? "active" : ""}`}
                           style={{ padding: "8px 16px", borderRadius: "10px", fontSize: "0.85rem", fontWeight: 700 }}
-                          onClick={(e) => handleFollowToggle(m.email, m.name, e)}
+                          onClick={(e) => handleFollowToggle(m, e)}
                         >
                           {isFollowing ? (
                             <>

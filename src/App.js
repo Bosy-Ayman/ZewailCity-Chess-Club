@@ -1,33 +1,32 @@
-import React from "react";
+import React, { Suspense, lazy } from "react";
 import { BrowserRouter as Router, Routes, Route, Navigate } from "react-router-dom";
-import HomePage from "./pages/HomePage";
-import Signup from "./pages/SignUp";
-import ContactUs from "./pages/ContactUs";
-import AboutUs from "./pages/About";
-import Tournaments from "./pages/Tournaments";
-import Profile from "./pages/Profile";
-import PuzzleChallenge from "./pages/PuzzleChallenge";
-import ClubRoles from "./pages/ClubRoles";
-import TournamentDetails from "./pages/TournamentDetails";
-import TournamentDetailsKnockout from "./pages/TournamentDetailsKnockout";
-import Calendar from './pages/Calendar.jsx'
-import CalendarEdit from './pages/CalendarEdit.jsx'
-import NotFound from "./pages/NotFound.jsx";
-import MultimediaForm from './pages/MultimediaForm'; 
-import HRForm from './pages/HRForm';
-import OCMemberForm from './pages/OCMemberForm';
-import OCHeadForm from './pages/OCHeadForm';
-import TrainerForm from './pages/TrainerForm';
-import TraineeForm from './pages/TraineeForm';
-import PRForm from './pages/PRForm';
-import SoftwareDevForm from './pages/SoftwareDevForm';
-import Admin from './pages/Admin';
-import History from './pages/History';
-import PrivacyPolicy from './pages/PrivacyPolicy';
-import TermsOfService from './pages/TermsOfService';
-import Community from './pages/Community';
 import OnlinePresenceWidget from './components/OnlinePresenceWidget';
-
+const HomePage = lazy(() => import('./pages/HomePage'));
+const Signup = lazy(() => import('./pages/SignUp'));
+const ContactUs = lazy(() => import('./pages/ContactUs'));
+const AboutUs = lazy(() => import('./pages/About'));
+const Tournaments = lazy(() => import('./pages/Tournaments'));
+const Profile = lazy(() => import('./pages/Profile'));
+const PuzzleChallenge = lazy(() => import('./pages/PuzzleChallenge'));
+const ClubRoles = lazy(() => import('./pages/ClubRoles'));
+const TournamentDetails = lazy(() => import('./pages/TournamentDetails'));
+const TournamentDetailsKnockout = lazy(() => import('./pages/TournamentDetailsKnockout'));
+const Calendar = lazy(() => import('./pages/Calendar.jsx'));
+const CalendarEdit = lazy(() => import('./pages/CalendarEdit.jsx'));
+const NotFound = lazy(() => import('./pages/NotFound.jsx'));
+const MultimediaForm = lazy(() => import('./pages/MultimediaForm'));
+const HRForm = lazy(() => import('./pages/HRForm'));
+const OCMemberForm = lazy(() => import('./pages/OCMemberForm'));
+const OCHeadForm = lazy(() => import('./pages/OCHeadForm'));
+const TrainerForm = lazy(() => import('./pages/TrainerForm'));
+const TraineeForm = lazy(() => import('./pages/TraineeForm'));
+const PRForm = lazy(() => import('./pages/PRForm'));
+const SoftwareDevForm = lazy(() => import('./pages/SoftwareDevForm'));
+const Admin = lazy(() => import('./pages/Admin'));
+const History = lazy(() => import('./pages/History'));
+const PrivacyPolicy = lazy(() => import('./pages/PrivacyPolicy'));
+const TermsOfService = lazy(() => import('./pages/TermsOfService'));
+const Community = lazy(() => import('./pages/Community'));
 // API Base URL - works for both local and production
 export const API_URL = process.env.REACT_APP_API_URL || (process.env.NODE_ENV === 'production' ? '' : 'http://localhost:5000');
 
@@ -35,6 +34,7 @@ function App() {
   return (
     <Router>
       <OnlinePresenceWidget />
+      <Suspense fallback={<div role="status" className="route-loading">Loading page…</div>}>
       <Routes>
         <Route path="/" element={<HomePage />} />
         <Route path="/community" element={<Community />} />
@@ -74,6 +74,7 @@ function App() {
         {/* 404 Catch-all */}
         <Route path="*" element={<NotFound />} />
       </Routes>
+      </Suspense>
     </Router>
   );
 }

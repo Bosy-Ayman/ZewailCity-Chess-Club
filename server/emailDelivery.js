@@ -61,7 +61,8 @@ const isHardBounce = (error) => {
     .join(' ')
     .toLowerCase();
   return /(?:550\s*)?5\.1\.[12]\b/.test(details) ||
-    (Number(error?.responseCode) === 550 && /(?:unknown user|user unknown|mailbox.*not found|invalid recipient|no such user)/i.test(details));
+    (Number(error?.responseCode) === 550 && /(?:unknown user|user unknown|mailbox.*not found|invalid recipient|no such user|domain.*not found)/i.test(details)) ||
+    ([400, 422].includes(Number(error?.statusCode || error?.responseCode)) && /(?:invalid recipient|invalid email|unknown recipient|domain.*(?:invalid|not found|does not exist))/i.test(details));
 };
 
 const getErrorMessage = (error) => String(error?.message || error || 'Email delivery failed');

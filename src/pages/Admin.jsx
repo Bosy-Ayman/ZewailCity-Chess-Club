@@ -7,6 +7,7 @@ import Footer from "../components/Footer";
 import { Search, Users, Send, Mail, Bell, CheckCircle2, Sparkles, X } from "lucide-react";
 import "./Admin.css";
 import { safeFetchJson, compressImage } from "../utils/api";
+import { withAuthHeader } from "../utils/authHeaders";
 import TrainingTracksGraph, { inferTraineeSkillAssessment } from "../components/TrainingTracksGraph";
 import TraineeAttendanceTable from "../components/TraineeAttendanceTable";
 import { canEditPuzzleContent, canManagePuzzleChallenges, canViewTrainingAnalytics, getAccessibleAdminTabs } from "../utils/adminAccess";
@@ -332,7 +333,7 @@ export default function AdminDashboard() {
 
       // Fetch Applications
       try {
-        const appData = await safeFetchJson(`${API_BASE}/api/applications`);
+        const appData = await safeFetchJson(`${API_BASE}/api/applications`, { headers: withAuthHeader() });
         if (Array.isArray(appData)) setApplications(appData);
       } catch (e) {
         console.warn("Failed to fetch applications:", e.message);
@@ -371,7 +372,7 @@ export default function AdminDashboard() {
       // Fetch Inquiries / Contact Dispatches
       if (["admin", "president", "vice_president", "oc", "vice_head_oc", "hr", "vice_head_hr", "pr", "vice_head_pr", "media", "vice_head_media"].includes(userRole)) {
         try {
-          const inqData = await safeFetchJson(`${API_BASE}/api/contact`);
+          const inqData = await safeFetchJson(`${API_BASE}/api/contact`, { headers: withAuthHeader() });
           if (Array.isArray(inqData)) setInquiries(inqData);
         } catch (e) {
           console.warn("Failed to fetch inquiries:", e.message);
@@ -467,7 +468,7 @@ export default function AdminDashboard() {
     try {
       await safeFetchJson(`${API_BASE}/api/applications/${id}/status`, {
         method: "PUT",
-        headers: { "Content-Type": "application/json" },
+        headers: withAuthHeader({ "Content-Type": "application/json" }),
         body: JSON.stringify({ status })
       });
       setSuccessMessage(`Application ${status.toLowerCase()} successfully!`);
@@ -484,7 +485,8 @@ export default function AdminDashboard() {
     setSuccessMessage("");
     try {
       await safeFetchJson(`${API_BASE}/api/applications/${id}`, {
-        method: "DELETE"
+        method: "DELETE",
+        headers: withAuthHeader()
       });
       setSuccessMessage("Application deleted successfully!");
       setModalOpen(false);
@@ -539,7 +541,7 @@ export default function AdminDashboard() {
       const adminEmail = localStorage.getItem("adminEmail") || localStorage.getItem("userEmail") || "chesszc@zewailcity.edu.eg";
       await safeFetchJson(`${API_BASE}/api/admin/manage-user`, {
         method: "PUT",
-        headers: { "Content-Type": "application/json" },
+        headers: withAuthHeader({ "Content-Type": "application/json" }),
         body: JSON.stringify({
           adminEmail,
           targetEmail: targetUser.email,
@@ -668,7 +670,7 @@ export default function AdminDashboard() {
     try {
       const response = await safeFetchJson(`${API_BASE}/api/admin/broadcast-notification`, {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: withAuthHeader({ "Content-Type": "application/json" }),
         body: JSON.stringify({
           adminEmail,
           recipientType: broadcastRecipientType,
@@ -1064,7 +1066,7 @@ export default function AdminDashboard() {
         setIsLoading(true);
         const res = await safeFetchJson(`${API_BASE}/api/puzzle-tournaments/${editingPuzzleTournamentId}/puzzles`, {
           method: "POST",
-          headers: { "Content-Type": "application/json" },
+          headers: withAuthHeader({ "Content-Type": "application/json" }),
           body: JSON.stringify(newPuzzle)
         });
         
@@ -1177,7 +1179,7 @@ export default function AdminDashboard() {
 
       const res = await safeFetchJson(url, {
         method,
-        headers: { "Content-Type": "application/json" },
+        headers: withAuthHeader({ "Content-Type": "application/json" }),
         body: JSON.stringify(payload)
       });
       
@@ -1235,10 +1237,10 @@ export default function AdminDashboard() {
         `${API_BASE}/api/puzzle-tournaments/${tournament._id}/participants/${encodeURIComponent(participant.email)}`,
         {
           method: "DELETE",
-          headers: {
+          headers: withAuthHeader({
             "Content-Type": "application/json",
             "X-Admin-Email": adminEmail
-          },
+          }),
           body: JSON.stringify({ adminEmail })
         }
       );
@@ -1278,7 +1280,7 @@ export default function AdminDashboard() {
     try {
       const res = await safeFetchJson(`${API_BASE}/api/puzzle-tournaments/${tournament._id}/broadcast-winner`, {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: withAuthHeader({ "Content-Type": "application/json" }),
         body: JSON.stringify({ force: true })
       });
       setSuccessMessage(res.message || `🏆 Champions Podium announcement for "${tournament.title}" broadcast to all tacticians!`);
@@ -1328,7 +1330,7 @@ export default function AdminDashboard() {
     try {
       await safeFetchJson(`${API_BASE}/api/tournaments`, {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: withAuthHeader({ "Content-Type": "application/json" }),
         body: JSON.stringify(form)
       });
 
@@ -1360,7 +1362,7 @@ export default function AdminDashboard() {
     try {
       await safeFetchJson(`${API_BASE}/api/tournaments/${photoModal.tournamentId}`, {
         method: "PUT",
-        headers: { "Content-Type": "application/json" },
+        headers: withAuthHeader({ "Content-Type": "application/json" }),
         body: JSON.stringify({ image: photoModal.previewUrl })
       });
       setSuccessMessage(`Tournament photo updated for "${photoModal.tournamentTitle}"! It will now appear in History & Archives.`);
@@ -1394,7 +1396,8 @@ export default function AdminDashboard() {
 
     try {
       await safeFetchJson(`${API_BASE}/api/users/${id}`, {
-        method: "DELETE"
+        method: "DELETE",
+        headers: withAuthHeader()
       });
 
       setSuccessMessage("User deleted successfully.");
@@ -4703,7 +4706,7 @@ const PrettyRoleData = ({ data }) => {
                             type="button"
                             onClick={async () => {
                               try {
-                                await safeFetchJson(`${API_BASE}/api/contact/${inq._id}/read`, { method: "PUT" });
+                                await safeFetchJson(`${API_BASE}/api/contact/${inq._id}/read`, { method: "PUT", headers: withAuthHeader() });
                                 setInquiries(prev => prev.map(m => m._id === inq._id ? { ...m, read: !m.read } : m));
                               } catch (e) {
                                 alert("Failed to toggle read status: " + e.message);
@@ -4719,7 +4722,7 @@ const PrettyRoleData = ({ data }) => {
                             onClick={async () => {
                               if (!window.confirm(`Delete message from ${inq.name}?`)) return;
                               try {
-                                await safeFetchJson(`${API_BASE}/api/contact/${inq._id}`, { method: "DELETE" });
+                                await safeFetchJson(`${API_BASE}/api/contact/${inq._id}`, { method: "DELETE", headers: withAuthHeader() });
                                 setInquiries(prev => prev.filter(m => m._id !== inq._id));
                               } catch (e) {
                                 alert("Failed to delete message: " + e.message);

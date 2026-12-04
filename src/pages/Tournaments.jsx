@@ -2,6 +2,7 @@ import React, { useState, useEffect, useRef } from "react";
 import Header from "../components/Header";
 import Footer from "../components/Footer";
 import { safeFetchJson } from "../utils/api";
+import { withAuthHeader } from "../utils/authHeaders";
 import { createKnockoutAvailabilityWalkthroughUrl } from "../utils/availabilityGuidance";
 import { isKnockoutTournament } from "../utils/tournamentRegistration";
 import "./Tournaments.css";
@@ -43,8 +44,8 @@ export default function Tournaments() {
 
   // Fetch player avatars once
   useEffect(() => {
-    fetch(`${API_BASE}/api/players/avatars`)
-      .then(r => r.ok ? r.json() : {})
+    safeFetchJson(`${API_BASE}/api/players/avatars`)
+      .then(data => data || {})
       .then(data => { if (data.avatars) setAvatarMap(data.avatars); })
       .catch(() => {});
   }, []);
@@ -73,8 +74,8 @@ export default function Tournaments() {
 
     try {
       const userData = await safeFetchJson(
-        `${API_BASE}/api/profile?email=${encodeURIComponent(userEmail)}`,
-        {},
+        `${API_BASE}/api/profile?me=1`,
+        { headers: withAuthHeader() },
         { retries: 1, retryDelayMs: 350 }
       );
       const name = userData.name || userEmail.split("@")[0];

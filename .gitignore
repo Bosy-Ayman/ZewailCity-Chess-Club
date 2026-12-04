@@ -15,6 +15,10 @@
 .DS_Store
 .env
 server/.env
+.env.*
+server/.env.*
+!.env.example
+!server/.env.example
 .env.local
 .env.development.local
 .env.test.local

@@ -63,6 +63,24 @@ test('keeps completed player matchups available for comparing predictions with r
   );
 });
 
+test('counts stored predictions when public player names have student IDs removed', () => {
+  const [summary] = buildPredictionSummaries(
+    [{ _id: 'match-ids', white: 'White Player (202401234)', black: 'Black Player 202409876', result: 'Pending', isOpen: false }],
+    [
+      { matchId: 'match-ids', winnerName: 'White Player (202401234)', count: 3 },
+      { matchId: 'match-ids', voterEmail: 'member@example.com', winnerName: 'Black Player 202409876', count: 0 }
+    ],
+    'member@example.com'
+  );
+
+  assert.equal(summary.white, 'White Player');
+  assert.equal(summary.black, 'Black Player');
+  assert.equal(summary.totalVotes, 3);
+  assert.equal(summary.whitePercent, 100);
+  assert.equal(summary.myVote, 'Black Player');
+  assert.equal(summary.isOpen, false);
+});
+
 test('leaderboard counts correct picks only for decisive resolved matches', () => {
   const matches = [
     { _id: 'white-win', white: 'White Player', black: 'Black Player', result: '1-0' },
@@ -84,7 +102,7 @@ test('leaderboard counts correct picks only for decisive resolved matches', () =
       predictions,
       new Map([['leader@example.com', 'Top Predictor'], ['other@example.com', 'Other Player']])
     ),
-    [{ name: 'Top Predictor', correctPredictions: 2, rank: 1 }]
+    [{ name: 'Predictor 1', correctPredictions: 2, rank: 1 }]
   );
   assert.equal(
     getPredictionMatchWinner({ white: 'White Player', black: 'Black Player', result: '1-1 (Armageddon: Black Wins)' }),
@@ -107,8 +125,8 @@ test('shows every tied top predictor without exposing voter email addresses', ()
       new Map([['first@example.com', 'First'], ['second@example.com', 'Second']])
     ),
     [
-      { name: 'First', correctPredictions: 1, rank: 1 },
-      { name: 'Second', correctPredictions: 1, rank: 1 }
+      { name: 'Predictor 1', correctPredictions: 1, rank: 1 },
+      { name: 'Predictor 2', correctPredictions: 1, rank: 1 }
     ]
   );
 });
@@ -138,48 +156,20 @@ test('returns the top three leaderboard ranks and includes ties for third place'
   ]);
 
   assert.deepEqual(buildPredictionLeaderboard(matches, predictions, userNames), [
-    { name: 'First', correctPredictions: 4, rank: 1 },
-    { name: 'Second', correctPredictions: 3, rank: 2 },
-    { name: 'Third A', correctPredictions: 2, rank: 3 },
-    { name: 'Third B', correctPredictions: 2, rank: 3 }
+    { name: 'Predictor 1', correctPredictions: 4, rank: 1 },
+    { name: 'Predictor 2', correctPredictions: 3, rank: 2 },
+    { name: 'Predictor 3', correctPredictions: 2, rank: 3 },
+    { name: 'Predictor 4', correctPredictions: 2, rank: 3 }
   ]);
 });
 
-test('builds voter audit rows with the matchup, selected winner, and voter identity', () => {
-  const matches = [
-    { _id: 'match-1', round: 2, white: 'White Player', black: 'Black Player', result: 'Pending' }
-  ];
-  const predictions = [
-    {
-      matchId: 'match-1',
-      voterEmail: 'voter@example.com',
-      winnerName: 'Black Player',
-      updatedAt: new Date('2026-12-01T10:00:00.000Z')
-    },
-    { matchId: 'unknown', voterEmail: 'other@example.com', winnerName: 'Unknown Player' }
-  ];
-
-  assert.deepEqual(
-    buildPredictionVoterAudit(matches, predictions, new Map([['voter@example.com', 'Voter Name']])),
-    [{
-      matchId: 'match-1',
-      round: 2,
-      white: 'White Player',
-      black: 'Black Player',
-      voterName: 'Voter Name',
-      voterEmail: 'voter@example.com',
-      winnerName: 'Black Player',
-      updatedAt: new Date('2026-12-01T10:00:00.000Z')
-    }]
-  );
-});
-
-test('limits voter audit access to administrators and executive roles', () => {
-  assert.equal(isPredictionAdminRole('admin'), true);
-  assert.equal(isPredictionAdminRole('president'), true);
-  assert.equal(isPredictionAdminRole('vice_president'), true);
-  assert.equal(isPredictionAdminRole('member_oc'), false);
-  assert.equal(isPredictionAdminRole('member'), false);
+test('prediction leaderboards expose anonymous labels, never voter names or emails', () => {
+  const matches = [{ _id: 'match-1', white: 'White Player', black: 'Black Player', result: '1-0' }];
+  const leaders = buildPredictionLeaderboard(matches, [
+    { matchId: 'match-1', voterEmail: 'person@example.com', winnerName: 'White Player' }
+  ]);
+  assert.deepEqual(leaders, [{ name: 'Predictor 1', correctPredictions: 1, rank: 1 }]);
+  assert.equal(JSON.stringify(leaders).includes('person@example.com'), false);
 });
 
 test('summarizes live percentages and returns the signed-in voter’s selection', () => {

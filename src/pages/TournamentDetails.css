@@ -2605,6 +2605,13 @@ textarea:focus-visible {
   color: #f3c144;
 }
 
+.player-round-eligibility {
+  color: #a89f8c;
+  font-size: 0.7rem;
+  margin-left: 6px;
+  white-space: nowrap;
+}
+
 .player-avatar-ring {
   width: 32px;
   height: 32px;

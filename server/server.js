@@ -22,10 +22,10 @@ const {
   stripStudentIdFromName,
   validateEmailAddress
 } = require('./emailDelivery');
+const { getEntrantEligibilityRound, getNewlyCreatedPairings, getPairingIdentity } = require('./tournamentPairings');
 const {
   buildPredictionLeaderboard,
   buildPredictionPersonalStats,
-  buildPredictionVoterAudit,
   buildPredictionSummaries,
   toPlainPredictionMatch,
   getOpenPredictionMatches,
@@ -34,12 +34,12 @@ const {
   isPredictionBeforeCutoff,
   getPredictionMatchWinner,
   isPredictionRoundReady,
-  isPredictionAdminRole
 } = require('./tournamentPredictions');
 const {
   getTomorrowPairings,
   renderPairingSchedulePng
 } = require('./tournamentPairingSchedule');
+const { toPublicUser, toPublicNetworkUser, sanitizePublicPersonalData } = require('./publicUser');
 
 // DNS override removed because it breaks Serverless functions on AWS Lambda (Vercel)
 require('dotenv').config({ path: path.join(__dirname, '.env') });
@@ -54,41 +54,158 @@ try {
   console.warn('Nodemailer not found.');
 }
 
-const JWT_SECRET = process.env.JWT_SECRET || 'zcchessclub-super-secret-key-change-me';
+if (process.env.NODE_ENV === 'production' && !process.env.JWT_SECRET) {
+  throw new Error('JWT_SECRET must be configured in production.');
+}
+const JWT_SECRET = process.env.JWT_SECRET || crypto.randomBytes(32).toString('hex');
 const googleClient = new OAuth2Client(process.env.GOOGLE_CLIENT_ID || '963065836254-h2pdhhkdgt5c9p4vim5ervkdc13iqhl9.apps.googleusercontent.com');
 
 const isAdminEmail = (email) => {
   if (!email) return false;
   const e = email.toLowerCase().trim();
-  return (
-    e === (process.env.SMTP_USER || '').toLowerCase() ||
-    e === 'chesszc@zewailcity.edu.eg' ||
-    e.includes('chesszc') ||
-    e.includes('admin') ||
-    e.includes('poussy.ayman') ||
-    e.includes('bosy.ayman') ||
-    e.includes('poussyayman') ||
-    e === 'poussyayman1@gmail.com' ||
-    e === 'poussy.ayman1@gmail.com'
-  );
+  const configuredAdmins = String(process.env.ADMIN_EMAILS || '').split(',').map(value => value.trim().toLowerCase()).filter(Boolean);
+  return configuredAdmins.includes(e);
 };
+
+const TOURNAMENT_STAFF_ROLES = new Set(['admin', 'president', 'vice_president', 'oc', 'vice_head_oc', 'member_oc']);
+const ADMIN_ROLES = new Set(['admin', 'president', 'vice_president']);
+
+async function authorizeStaffRequest(req, res, next, roles) {
+  const header = req.headers.authorization || '';
+  if (!header.startsWith('Bearer ')) return res.status(401).json({ error: 'Authentication required.' });
+  try {
+    const claims = jwt.verify(header.slice(7), JWT_SECRET);
+    const email = String(claims.email || '').trim().toLowerCase();
+    if (!claims.userId || !email) return res.status(401).json({ error: 'A valid signed-in account is required.' });
+    const user = await User.findById(claims.userId).select('email role clubRoles').lean();
+    if (!user || String(user.email || '').trim().toLowerCase() !== email) {
+      return res.status(401).json({ error: 'The signed-in account could not be verified.' });
+    }
+    const role = String(user.role || '').trim().toLowerCase();
+    const hasTournamentRole = (user.clubRoles || []).some(item =>
+      String(item.department || '').trim().toLowerCase() === 'tournament organizing committee'
+    );
+    const hasRequiredRole = roles.has(role) || (roles === TOURNAMENT_STAFF_ROLES && hasTournamentRole);
+    if (!hasRequiredRole && !isAdminEmail(email)) {
+      return res.status(403).json({ error: 'Tournament staff access required.' });
+    }
+    req.authUser = user;
+    req.authEmail = email;
+    next();
+  } catch (error) {
+    return res.status(401).json({ error: 'Invalid or expired authentication token.' });
+  }
+}
+
+const requireTournamentStaff = (req, res, next) => authorizeStaffRequest(req, res, next, TOURNAMENT_STAFF_ROLES);
+const requireAdmin = (req, res, next) => authorizeStaffRequest(req, res, next, ADMIN_ROLES);
+
+const rateLimitBuckets = new Map();
+const createRateLimiter = ({ windowMs, max }) => (req, res, next) => {
+  const now = Date.now();
+  const key = `${req.baseUrl}${req.path}:${req.ip || req.socket.remoteAddress || 'unknown'}`;
+  let bucket = rateLimitBuckets.get(key);
+  if (!bucket || bucket.resetAt <= now) bucket = { count: 0, resetAt: now + windowMs };
+  bucket.count += 1;
+  rateLimitBuckets.set(key, bucket);
+  if (rateLimitBuckets.size > 5000) {
+    for (const [bucketKey, value] of rateLimitBuckets) if (value.resetAt <= now) rateLimitBuckets.delete(bucketKey);
+  }
+  res.set('RateLimit-Limit', String(max));
+  res.set('RateLimit-Remaining', String(Math.max(0, max - bucket.count)));
+  if (bucket.count > max) return res.status(429).json({ error: 'Too many requests. Please try again later.' });
+  next();
+};
+const loginRateLimit = createRateLimiter({ windowMs: 60_000, max: 10 });
+const signupRateLimit = createRateLimiter({ windowMs: 60_000, max: 5 });
+const predictionRateLimit = createRateLimiter({ windowMs: 60_000, max: 30 });
+const publicApiRateLimit = createRateLimiter({ windowMs: 60_000, max: 180 });
+const publicMutationRateLimit = createRateLimiter({ windowMs: 60_000, max: 30 });
 const app = express();
+app.set('trust proxy', 1);
+app.disable('x-powered-by');
 const PORT = process.env.PORT || 5000;
 const HOST = process.env.HOST || (process.env.NODE_ENV === 'production' ? '0.0.0.0' : '127.0.0.1');
 
 // --- Middlewares ---
 app.use(cors({
-  origin: true,
+  origin: (origin, callback) => {
+    const configuredOrigins = String(process.env.CORS_ORIGINS || '').split(',').map(value => value.trim()).filter(Boolean);
+    const allowedOrigins = new Set([...configuredOrigins, getAppBaseUrl(), 'http://localhost:3000', 'http://127.0.0.1:3000']);
+    if (!origin || allowedOrigins.has(origin)) return callback(null, true);
+    return callback(new Error('Origin is not allowed by CORS.'));
+  },
   credentials: true
 }));
-app.use(express.json({ limit: '15mb' }));
+app.use(express.json({
+  limit: '15mb',
+  verify: (req, res, buffer) => {
+    if (req.originalUrl.startsWith('/api/email/webhooks/resend')) req.rawBody = Buffer.from(buffer);
+  }
+}));
 app.use(express.urlencoded({ limit: '15mb', extended: true }));
+app.use('/api', (req, res, next) => {
+  if (['GET', 'HEAD', 'OPTIONS'].includes(req.method)) return publicApiRateLimit(req, res, next);
+  return publicMutationRateLimit(req, res, next);
+});
+app.use((req, res, next) => {
+  res.set({
+    'X-Content-Type-Options': 'nosniff',
+    'X-Frame-Options': 'DENY',
+    'Referrer-Policy': 'strict-origin-when-cross-origin',
+    'Permissions-Policy': 'camera=(), microphone=(), geolocation=()',
+    'Cross-Origin-Resource-Policy': 'same-site',
+    'Content-Security-Policy-Report-Only': "default-src 'self'; object-src 'none'; base-uri 'self'; frame-ancestors 'none'; upgrade-insecure-requests"
+  });
+  if (req.secure || req.headers['x-forwarded-proto'] === 'https') {
+    res.set('Strict-Transport-Security', 'max-age=31536000; includeSubDomains');
+  }
+  next();
+});
 
 // Serverless-friendly database connection manager with global promise caching
 let cachedDbPromise = null;
 
 const getMongoUri = () => {
-  return process.env.MONGO_URI || 'mongodb+srv://poussyayman1_db_user:BzCJwFdQ7TSa2DmR@cluster0.d7yqddz.mongodb.net/chess_club?retryWrites=true&w=majority';
+  if (!process.env.MONGO_URI) throw new Error('MONGO_URI must be configured.');
+  return process.env.MONGO_URI;
+};
+
+const sanitizeTournamentNames = (tournament) => {
+  if (!tournament || typeof tournament !== 'object') return tournament;
+  const data = sanitizePublicPersonalData(tournament);
+  const withoutPersonalContact = (entry) => {
+    if (!entry || typeof entry !== 'object') return entry;
+    const safeEntry = { ...entry };
+    for (const key of ['email', 'phone', 'idNumber', 'studentId', 'studentID', 'fideId']) delete safeEntry[key];
+    return safeEntry;
+  };
+  if (Array.isArray(data.playersList)) data.playersList = data.playersList.map(player => ({
+    ...withoutPersonalContact(player), name: stripStudentIdFromName(player?.name)
+  }));
+  if (Array.isArray(data.registrations)) data.registrations = data.registrations.map(registration => ({
+    ...withoutPersonalContact(registration), name: stripStudentIdFromName(registration?.name)
+  }));
+  if (Array.isArray(data.matches)) data.matches = data.matches.map(match => ({
+    ...match,
+    white: ['BYE', 'TBD'].includes(String(match?.white || '').toUpperCase()) || /^Winner of\b/i.test(String(match?.white || '')) ? match.white : stripStudentIdFromName(match?.white),
+    black: ['BYE', 'TBD'].includes(String(match?.black || '').toUpperCase()) || /^Winner of\b/i.test(String(match?.black || '')) ? match.black : stripStudentIdFromName(match?.black)
+  }));
+  if (Array.isArray(data.podium)) data.podium = data.podium.map(player => ({ ...withoutPersonalContact(player), name: stripStudentIdFromName(player?.name) }));
+  if (data.winner) data.winner = stripStudentIdFromName(data.winner);
+  delete data.playersAvailability;
+  for (const mapName of ['playerProfiles', 'playerAvatars']) {
+    if (!data[mapName] || typeof data[mapName] !== 'object') continue;
+    data[mapName] = Object.fromEntries(Object.entries(data[mapName]).map(([key, value]) => {
+      if (key.includes('@')) return null;
+      const safeKey = /\d{5,}/.test(key) ? stripStudentIdFromName(key) : key;
+      const safeValue = value && typeof value === 'object' && value.name
+        ? { ...value, name: stripStudentIdFromName(value.name) }
+        : value;
+      return [safeKey, safeValue];
+    }).filter(Boolean));
+  }
+  return data;
 };
 
 // In-memory micro-cache to smoothly handle high-concurrency spikes (100+ concurrent users)
@@ -114,7 +231,6 @@ const getMongoOptions = () => ({
   connectTimeoutMS: 15000,
   socketTimeoutMS: 30000,
   tls: true,
-  tlsAllowInvalidCertificates: true,
   maxPoolSize: process.env.VERCEL ? 2 : 25, // Auto-scales to 25 connections in standalone node server (supports 100+ concurrent users effortlessly)
   minPoolSize: 0,
   maxIdleTimeMS: 15000
@@ -149,9 +265,9 @@ const connectDB = async (req, res, next) => {
     await ensureEmailDeliveryIndexes();
     next();
   } catch (err) {
-    console.error('Database connection error in middleware:', err);
+    console.error('Database connection error in middleware. Check server-side database configuration.');
     cachedDbPromise = null;
-    res.status(500).json({ error: 'Database connection failed (middleware connect)', details: err.message });
+    res.status(500).json({ error: 'Database connection failed (middleware connect)' });
   }
 };
 
@@ -190,7 +306,8 @@ const TournamentSchema = new mongoose.Schema({
   playersList: [{
     name: { type: String, default: 'Player' },
     rating: { type: Number, default: 1200 },
-    major: { type: String, default: 'General' }
+    major: { type: String, default: 'General' },
+    eligibleFromRound: { type: Number, default: 1, min: 1 }
   }],
   registrations: [{
     email: { type: String, required: true },
@@ -221,6 +338,9 @@ const TournamentSchema = new mongoose.Schema({
   createdAt: { type: Date, default: Date.now }
 });
 
+TournamentSchema.index({ startDate: 1 });
+TournamentSchema.index({ status: 1, startDate: 1 });
+TournamentSchema.index({ 'registrations.email': 1 });
 const Tournament = mongoose.model('Tournament', TournamentSchema, 'tournaments');
 
 const TournamentPredictionSchema = new mongoose.Schema({
@@ -513,8 +633,24 @@ const UserSchema = new mongoose.Schema({
 });
 
 UserSchema.index({ googleId: 1 }, { unique: true, sparse: true });
+UserSchema.index({ name: 1 });
 UserSchema.index({ lichessUserId: 1 }, { unique: true, sparse: true });
 const User = mongoose.model('User', UserSchema, 'users');
+
+async function getVerifiedRequestUser(req) {
+  const header = req.headers.authorization || '';
+  if (!header.startsWith('Bearer ')) return null;
+  try {
+    const claims = jwt.verify(header.slice(7), JWT_SECRET);
+    if (!claims.userId || !claims.email) return null;
+    const user = await User.findById(claims.userId).select('email role clubRoles').lean();
+    return user && String(user.email || '').trim().toLowerCase() === String(claims.email).trim().toLowerCase()
+      ? user
+      : null;
+  } catch (error) {
+    return null;
+  }
+}
 
 const EmailSendLogSchema = new mongoose.Schema({
   playerId: { type: String, default: undefined },
@@ -543,8 +679,32 @@ EmailSendLogSchema.index(
 );
 const EmailSendLog = mongoose.model('EmailSendLog', EmailSendLogSchema);
 
+const emailLogFingerprint = (email) => crypto.createHash('sha256')
+  .update(String(email || '').trim().toLowerCase())
+  .digest('hex');
+const redactSensitiveLogText = (value) => String(value || '')
+  .replace(/[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}/gi, '[email redacted]')
+  .replace(/mongodb(?:\+srv)?:\/\/[^\s"']+/gi, '[database URI redacted]')
+  .replace(/(api[_ -]?key|authorization|bearer)\s*[:= ]\s*[^\s,;]+/gi, '$1 [secret redacted]');
+const safeErrorDetails = (error) => process.env.NODE_ENV === 'production'
+  ? 'The request could not be completed.'
+  : redactSensitiveLogText(error?.message || 'Unknown error');
+
+const EmailQueueJobSchema = new mongoose.Schema({
+  idempotencyKey: { type: String, unique: true, sparse: true },
+  payload: { type: mongoose.Schema.Types.Mixed, required: true },
+  deliveryLogId: { type: mongoose.Schema.Types.ObjectId, default: null },
+  state: { type: String, enum: ['queued', 'processing', 'sent', 'failed'], default: 'queued' },
+  runAt: { type: Date, default: Date.now },
+  lockedUntil: { type: Date, default: null },
+  error: { type: String, default: '' }
+}, { timestamps: true, collection: 'email_queue' });
+EmailQueueJobSchema.index({ state: 1, runAt: 1 });
+const EmailQueueJob = mongoose.model('EmailQueueJob', EmailQueueJobSchema);
+
 const EmailPreferenceSchema = new mongoose.Schema({
   email: { type: String, required: true, lowercase: true, trim: true, unique: true },
+  unsubscribeTokenHash: { type: String, default: undefined, unique: true, sparse: true },
   notificationsEnabled: { type: Boolean, default: true },
   invalidAt: { type: Date, default: null },
   invalidReason: { type: String, default: '' },
@@ -558,14 +718,30 @@ const EmailDailyCounterSchema = new mongoose.Schema({
 }, { timestamps: true, collection: 'email_daily_counters' });
 const EmailDailyCounter = mongoose.model('EmailDailyCounter', EmailDailyCounterSchema);
 
+const EmailWebhookEventSchema = new mongoose.Schema({
+  eventId: { type: String, required: true, unique: true },
+  eventType: { type: String, default: '' },
+  receivedAt: { type: Date, default: Date.now }
+}, { collection: 'email_webhook_events' });
+const EmailWebhookEvent = mongoose.model('EmailWebhookEvent', EmailWebhookEventSchema);
+
 let emailDeliveryIndexesPromise = null;
+const hashHistoricalEmailRecipients = async () => {
+  const oldLogs = await EmailSendLog.find({ recipient: /@/ }).select('_id recipient').lean();
+  if (oldLogs.length === 0) return;
+  await EmailSendLog.bulkWrite(oldLogs.map(log => ({
+    updateOne: { filter: { _id: log._id }, update: { $set: { recipient: emailLogFingerprint(log.recipient) } } }
+  })));
+};
 const ensureEmailDeliveryIndexes = () => {
   if (!emailDeliveryIndexesPromise) {
     emailDeliveryIndexesPromise = Promise.all([
       EmailSendLog.createIndexes(),
+      EmailQueueJob.createIndexes(),
       EmailPreference.createIndexes(),
-      EmailDailyCounter.createIndexes()
-    ]).catch(error => {
+      EmailDailyCounter.createIndexes(),
+      EmailWebhookEvent.createIndexes()
+    ]).then(hashHistoricalEmailRecipients).catch(error => {
       emailDeliveryIndexesPromise = null;
       throw error;
     });
@@ -1160,14 +1336,14 @@ async function broadcastWinnerNotification({
       .filter(u => u.email)
       .map(u => {
         const html = generateWinnerCelebrationEmailHtml({
-          tournamentTitle,
+          tournamentTitle: stripStudentIdFromName(tournamentTitle),
           tournamentType: formatBadge,
-          recipientName: u.name || u.email.split('@')[0],
-          winnerName,
+          recipientName: stripStudentIdFromName(u.name || u.email.split('@')[0]),
+          winnerName: stripStudentIdFromName(winnerName),
           winnerScoreOrPoints,
-          runnerUpName,
+          runnerUpName: stripStudentIdFromName(runnerUpName),
           runnerUpScoreOrPoints,
-          thirdPlaceName,
+          thirdPlaceName: stripStudentIdFromName(thirdPlaceName),
           thirdPlaceScoreOrPoints,
           actionUrl: targetLink
         });
@@ -1176,7 +1352,7 @@ async function broadcastWinnerNotification({
           to: u.email,
           subject: `🏆 [ZC Chess Club] Champion Crowned: ${winnerName} won ${tournamentTitle}!`,
           html,
-          text: `🏆 CHAMPION CROWNED: ${winnerName} won ${tournamentTitle} (${formatBadge})!\n\n🥇 1st Place: ${winnerName} (${winnerScoreOrPoints || 'Champion'})\n🥈 2nd Place: ${runnerUpName || 'Finalist'}\n🥉 3rd Place: ${thirdPlaceName || '3rd Place'}\n\nView Results: ${appBaseUrl}${targetLink}`
+          text: `🏆 CHAMPION CROWNED: ${stripStudentIdFromName(winnerName)} won ${stripStudentIdFromName(tournamentTitle)} (${formatBadge})!\n\n🥇 1st Place: ${stripStudentIdFromName(winnerName)} (${winnerScoreOrPoints || 'Champion'})\n🥈 2nd Place: ${stripStudentIdFromName(runnerUpName) || 'Finalist'}\n🥉 3rd Place: ${stripStudentIdFromName(thirdPlaceName) || '3rd Place'}\n\nView Results: ${appBaseUrl}${targetLink}`
         });
       });
 
@@ -1194,11 +1370,11 @@ async function broadcastWinnerNotification({
 // --- Email Service & SMTP Transporter ---
 const getEmailTransporter = () => {
   if (!nodemailer) return null;
-  const user = (process.env.SMTP_USER || 'chesszc@zewailcity.edu.eg').trim();
+  const host = String(process.env.SMTP_HOST || '').trim();
+  const user = String(process.env.SMTP_USER || '').trim();
   const pass = (process.env.SMTP_PASS || '').trim();
 
-  if (!pass) {
-    console.warn('[Email Service Notice] SMTP_PASS environment variable is not defined on server. Emails are logged in simulated mode.');
+  if (!host || !user || !pass || /(^|\.)gmail\.com$/i.test(host)) {
     return null;
   }
 
@@ -1206,7 +1382,7 @@ const getEmailTransporter = () => {
   const isSecure = process.env.SMTP_SECURE === 'true' || port === 465;
 
   return nodemailer.createTransport({
-    host: process.env.SMTP_HOST || 'smtp.gmail.com',
+    host,
     port: port,
     secure: isSecure,
     auth: {
@@ -1214,7 +1390,7 @@ const getEmailTransporter = () => {
       pass: pass
     },
     tls: {
-      rejectUnauthorized: false
+      rejectUnauthorized: true
     },
     connectionTimeout: 15000,
     greetingTimeout: 15000,
@@ -1222,18 +1398,67 @@ const getEmailTransporter = () => {
   });
 };
 
-const createEmailPreferenceToken = (email) => jwt.sign(
-  { email: String(email || '').trim().toLowerCase(), purpose: 'email_preferences' },
-  JWT_SECRET,
-  { expiresIn: '365d' }
-);
+const sendWithResend = async (mailOptions) => {
+  const payload = {
+    from: mailOptions.from,
+    to: [mailOptions.to],
+    subject: mailOptions.subject,
+    text: mailOptions.text,
+    ...(mailOptions.html ? { html: mailOptions.html } : {}),
+    ...(mailOptions.headers ? { headers: mailOptions.headers } : {}),
+    ...(mailOptions.attachments?.length ? {
+      attachments: mailOptions.attachments.map(attachment => ({
+        filename: attachment.filename,
+        content: Buffer.isBuffer(attachment.content)
+          ? attachment.content.toString('base64')
+          : String(attachment.content || '')
+      }))
+    } : {})
+  };
+  const response = await fetch('https://api.resend.com/emails', {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${process.env.RESEND_API_KEY}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify(payload),
+    signal: AbortSignal.timeout(20_000)
+  });
+  const data = await response.json().catch(() => ({}));
+  if (!response.ok) {
+    const error = new Error(data.message || data.name || `Resend request failed (${response.status})`);
+    error.statusCode = response.status;
+    error.response = JSON.stringify(data);
+    error.code = data.name || '';
+    throw error;
+  }
+  return { messageId: data.id, accepted: [mailOptions.to], rejected: [] };
+};
+
+const createEmailPreferenceToken = (email) => crypto.createHmac('sha256', JWT_SECRET)
+  .update(String(email || '').trim().toLowerCase())
+  .digest('hex');
 
 const getEmailPreferenceUrl = (email) =>
   `${getAppBaseUrl()}/api/email/unsubscribe?token=${encodeURIComponent(createEmailPreferenceToken(email))}`;
 
+const escapeHtml = (value) => String(value ?? '').replace(/[&<>"']/g, character => ({
+  '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+}[character]));
+
 const generateClubEmailHtml = ({ title, recipientName, message, actionLabel, actionUrl, senderName, preferenceEmail }) => {
   const appBaseUrl = getAppBaseUrl();
-  const targetUrl = actionUrl ? (actionUrl.startsWith('http') ? actionUrl : `${appBaseUrl}${actionUrl}`) : appBaseUrl;
+  title = stripStudentIdFromName(title);
+  recipientName = stripStudentIdFromName(recipientName);
+  message = stripStudentIdFromName(message);
+  let targetUrl = appBaseUrl;
+  try {
+    const parsedActionUrl = new URL(actionUrl || '/', appBaseUrl);
+    if (parsedActionUrl.origin === new URL(appBaseUrl).origin) targetUrl = parsedActionUrl.toString();
+  } catch (error) {}
+  const safeTitle = escapeHtml(title || 'Official Club Announcement');
+  const safeRecipientName = escapeHtml(recipientName || 'Tactician');
+  const safeMessage = escapeHtml(message).replace(/\r?\n/g, '<br>');
+  const safeActionLabel = escapeHtml(actionLabel || 'Open ZC Chess Club →');
+  const safeSenderName = escapeHtml(senderName || 'Club Administration');
+  const safeTargetUrl = escapeHtml(targetUrl);
   const preferenceLink = preferenceEmail ? getEmailPreferenceUrl(preferenceEmail) : '';
 
   return `
@@ -1262,14 +1487,14 @@ const generateClubEmailHtml = ({ title, recipientName, message, actionLabel, act
           <p class="logo-text">Zewail City Chess Club</p>
         </div>
         <div class="content">
-          <h1 class="title">${title || 'Official Club Announcement'}</h1>
-          <p class="greeting">Dear ${recipientName || 'Tactician'},</p>
-          <div class="message-box">${message}</div>
+          <h1 class="title">${safeTitle}</h1>
+          <p class="greeting">Dear ${safeRecipientName},</p>
+          <div class="message-box">${safeMessage}</div>
           <div class="btn-container">
-            <a href="${targetUrl}" class="cta-btn">${actionLabel || 'Open ZC Chess Club →'}</a>
+            <a href="${safeTargetUrl}" class="cta-btn">${safeActionLabel}</a>
           </div>
           <p style="font-size: 13px; color: #9c9484; text-align: center; margin-top: 24px;">
-            Dispatched by <strong>${senderName || 'Club Administration'}</strong> (${process.env.SMTP_USER || 'chesszc@zewailcity.edu.eg'})
+            Dispatched by <strong>${safeSenderName}</strong>
           </p>
         </div>
         <div class="footer">
@@ -1309,7 +1534,7 @@ const updateEmailSendLog = async (logId, fields) => {
   }
 };
 
-const sendEmail = async ({
+const deliverEmailNow = async ({
   to,
   bcc,
   subject,
@@ -1323,7 +1548,7 @@ const sendEmail = async ({
 }) => {
   if (Array.isArray(bcc) && bcc.length > 0) {
     const recipients = Array.from(new Set(bcc.map(email => String(email || '').trim().toLowerCase()).filter(Boolean)));
-    const results = await Promise.all(recipients.map(recipient => sendEmail({
+    const results = await Promise.all(recipients.map(recipient => deliverEmailNow({
       to: recipient,
       subject,
       html,
@@ -1346,7 +1571,7 @@ const sendEmail = async ({
   try {
     if (!logId) {
       const auditLog = await EmailSendLog.create({
-        recipient,
+        recipient: emailLogFingerprint(recipient),
         subject: String(subject || '').slice(0, 500),
         emailType,
         status: 'sending'
@@ -1372,14 +1597,29 @@ const sendEmail = async ({
       return { success: false, skipped: true, error };
     }
 
-    const transporter = getEmailTransporter();
-    if (!transporter) {
-      console.log(`[Email Service - Simulated] To: ${validation.email} | Subject: ${subject}`);
+    const resendConfigured = Boolean(String(process.env.RESEND_API_KEY || '').trim());
+    const transporter = resendConfigured ? null : getEmailTransporter();
+    if (!resendConfigured && !transporter && process.env.NODE_ENV !== 'production') {
+      console.log(`[Email Service - Simulated] Recipient fingerprint: ${emailLogFingerprint(validation.email)} | Subject: ${String(subject || '').slice(0, 120)}`);
       await updateEmailSendLog(logId, { status: 'simulated', attempts: 0, sentAt: new Date(), lastError: '' });
       return { success: true, simulated: true };
     }
 
-    const fromAddress = process.env.SMTP_FROM || `"Zewail City Chess Club" <${process.env.SMTP_USER || 'chesszc@zewailcity.edu.eg'}>`;
+    const fromAddress = resendConfigured
+      ? String(process.env.RESEND_FROM || '').trim()
+      : process.env.SMTP_FROM || (process.env.SMTP_USER ? `"Zewail City Chess Club" <${process.env.SMTP_USER}>` : '');
+    if (!fromAddress || (!resendConfigured && !transporter)) {
+      const error = 'No transactional email provider is configured. Set RESEND_API_KEY and RESEND_FROM, or a non-Gmail SMTP_HOST/SMTP_USER/SMTP_PASS.';
+      await updateEmailSendLog(logId, { status: 'failed', attempts: 0, lastError: error });
+      return { success: false, error };
+    }
+    if (preferenceEmail) {
+      await EmailPreference.findOneAndUpdate(
+        { email: validation.email },
+        { $set: { unsubscribeTokenHash: createEmailPreferenceToken(validation.email) } },
+        { upsert: true, new: true, setDefaultsOnInsert: true }
+      );
+    }
     const preferenceLink = preferenceEmail ? getEmailPreferenceUrl(preferenceEmail) : '';
     const mailOptions = {
       from: fromAddress,
@@ -1401,7 +1641,7 @@ const sendEmail = async ({
         return { success: false, error: Object.assign(new Error('Daily email send cap reached.'), { code: 'EMAIL_DAILY_CAP' }) };
       }
       try {
-        const info = await transporter.sendMail(mailOptions);
+        const info = resendConfigured ? await sendWithResend(mailOptions) : await transporter.sendMail(mailOptions);
         if (Array.isArray(info.rejected) && info.rejected.length > 0 && (!info.accepted || info.accepted.length === 0)) {
           throw Object.assign(new Error(info.response || 'Recipient rejected by mail server'), {
             responseCode: info.responseCode,
@@ -1414,7 +1654,11 @@ const sendEmail = async ({
       }
     }, { maxAttempts: 3, backoffMs: [1000, 4000] });
 
-    const attemptErrors = result.errors.map(error => ({ ...error, at: new Date() }));
+    const attemptErrors = result.errors.map(error => ({
+      ...error,
+      message: redactSensitiveLogText(error.message),
+      at: new Date()
+    }));
     if (result.hardBounce) {
       await EmailPreference.findOneAndUpdate(
         { email: validation.email },
@@ -1428,19 +1672,68 @@ const sendEmail = async ({
       attemptErrors,
       messageId: result.messageId || '',
       sentAt: result.success ? new Date() : null,
-      lastError: result.success ? '' : result.error || 'Email delivery failed'
+      lastError: result.success ? '' : redactSensitiveLogText(result.error || 'Email delivery failed')
     });
     if (result.success) {
-      console.log(`[Email Service - Sent] MessageId: ${result.messageId} to: ${validation.email}`);
+      console.log(`[Email Service - Sent] MessageId: ${result.messageId} recipient: ${emailLogFingerprint(validation.email)}`);
       return result;
     }
-    console.error(`[Email Service - Error] Failed to send email to ${validation.email}: ${result.error}`);
+    console.error(`[Email Service - Error] Failed recipient ${emailLogFingerprint(validation.email)}: ${redactSensitiveLogText(result.error)}`);
     return result;
   } catch (error) {
     await updateEmailSendLog(logId, { status: 'failed', lastError: error.message });
-    console.error(`[Email Service - Error] Failed to send email to ${recipient}:`, error.message);
+    console.error(`[Email Service - Error] Failed recipient ${emailLogFingerprint(recipient)}:`, redactSensitiveLogText(error.message));
     return { success: false, error: error.message };
   }
+};
+
+const sendEmail = async (payload) => {
+  if (Array.isArray(payload.bcc) && payload.bcc.length > 0) {
+    const recipients = Array.from(new Set(payload.bcc.map(email => String(email || '').trim().toLowerCase()).filter(Boolean)));
+    const results = await Promise.all(recipients.map(recipient => sendEmail({ ...payload, bcc: undefined, to: recipient, preferenceEmail: recipient })));
+    return { success: results.every(result => result.success), queued: results.every(result => result.queued), recipientResults: results };
+  }
+  const deliveryLogId = payload.deliveryLogId || null;
+  const idempotencyKey = deliveryLogId ? `send-log:${String(deliveryLogId)}` : undefined;
+  try {
+    await EmailQueueJob.create({
+      ...(idempotencyKey ? { idempotencyKey } : {}),
+      payload,
+      deliveryLogId,
+      state: 'queued',
+      runAt: new Date()
+    });
+    return { success: true, queued: true };
+  } catch (error) {
+    if (error.code === 11000 && idempotencyKey) return { success: true, queued: true, duplicate: true };
+    console.error('[Email Queue] Could not enqueue email:', error.message);
+    return { success: false, error: 'Email could not be queued.' };
+  }
+};
+
+const processEmailQueue = async (limit = 10) => {
+  const now = new Date();
+  await EmailQueueJob.updateMany(
+    { state: 'processing', lockedUntil: { $lte: now } },
+    { $set: { state: 'queued', lockedUntil: null, runAt: now } }
+  );
+  const outcomes = [];
+  for (let i = 0; i < limit; i += 1) {
+    const job = await EmailQueueJob.findOneAndUpdate(
+      { state: 'queued', runAt: { $lte: new Date() } },
+      { $set: { state: 'processing', lockedUntil: new Date(Date.now() + 2 * 60 * 1000) } },
+      { sort: { runAt: 1, createdAt: 1 }, new: true }
+    ).lean();
+    if (!job) break;
+    const result = await deliverEmailNow({ ...job.payload, deliveryLogId: job.deliveryLogId || job.payload.deliveryLogId });
+    const success = Boolean(result.success);
+    await EmailQueueJob.updateOne(
+      { _id: job._id, state: 'processing' },
+      { $set: { state: success ? 'sent' : 'failed', error: success ? '' : String(result.error || 'Delivery failed').slice(0, 1000), lockedUntil: null } }
+    );
+    outcomes.push({ id: String(job._id), success });
+  }
+  return outcomes;
 };
 
 const sendUniqueMatchEmail = async ({ playerId, matchId, emailType, ...mail }) => {
@@ -1450,7 +1743,7 @@ const sendUniqueMatchEmail = async ({ playerId, matchId, emailType, ...mail }) =
     try {
       log = await EmailSendLog.create({
         ...uniqueKey,
-        recipient: String(mail.to || '').trim().toLowerCase(),
+        recipient: emailLogFingerprint(mail.to),
         subject: String(mail.subject || '').slice(0, 500),
         status: 'sending'
       });
@@ -1626,6 +1919,11 @@ async function sendPredictionPairingEmails(
 async function notifyTournamentPairings(tournament, matchesList) {
   if (!tournament || !Array.isArray(matchesList) || matchesList.length === 0) return;
 
+  const candidateIds = new Set(matchesList.map(match => String(match._id || '')));
+  const priorMatches = (tournament.matches || []).filter(match => !candidateIds.has(String(match._id || '')));
+  matchesList = getNewlyCreatedPairings(priorMatches, matchesList);
+  if (!matchesList.length) return;
+
   const rounds = [...new Set(matchesList.map(match => Number(match.round)).filter(Number.isInteger))];
   for (const round of rounds) {
     try { await sendPredictionPairingEmails(tournament, round); }
@@ -1635,6 +1933,7 @@ async function notifyTournamentPairings(tournament, matchesList) {
   const pageUrl = `/tournamentdetails?id=${tournament._id}`;
   const isKnockout = /knockout|elimination|single|double/i.test(String(tournament.type || ''));
   for (const match of matchesList) {
+    if (match.result && String(match.result).trim().toLowerCase() !== 'pending') continue;
     if (!isRealMatchPlayerName(match.white) || !isRealMatchPlayerName(match.black)) continue;
     const roundNumber = Number(match.round) || 1;
     const roundMatches = (tournament.matches || []).filter(item => Number(item.round) === roundNumber);
@@ -1664,7 +1963,7 @@ async function notifyTournamentPairings(tournament, matchesList) {
       try {
         const result = await sendUniqueMatchEmail({
           playerId: player.playerId || `email:${player.email.toLowerCase()}`,
-          matchId: match._id, emailType: 'match_alert', to: player.email,
+          matchId: getPairingIdentity(match), emailType: 'match_alert', to: player.email,
           subject, html, text: `${tournament.title} · R${roundNumber} · You vs ${opponentName} · ${color} · Board ${boardNumber} · ${dateTime}\n${isKnockout ? 'Knockout series colors switch in game two.\n' : ''}Tournament details and rules: ${pageUrl}`,
           preferenceEmail: player.email
         });
@@ -1804,6 +2103,8 @@ const isTournamentMatchPredictionOpen = (tournament, match, now = new Date()) =>
 const getTournamentPredictionMatches = (tournament, matches = tournament?.matches, now = new Date()) =>
   getPredictionMatches(matches).map(match => ({
     ...toPlainPredictionMatch(match),
+    white: stripStudentIdFromName(match.white),
+    black: stripStudentIdFromName(match.black),
     isOpen: isTournamentMatchPredictionOpen(tournament, match, now)
   }));
 
@@ -1856,7 +2157,7 @@ async function checkAndSendTomorrowPairingPngEmails(now = new Date()) {
       const png = renderPairingSchedulePng({
         tournamentTitle: tournament.title || 'Tournament',
         dateLabel: schedule.dateLabel,
-        matches: schedule.matches,
+        matches: schedule.matches.map(match => ({ ...match, white: stripStudentIdFromName(match.white), black: stripStudentIdFromName(match.black) })),
         isKnockout: schedule.isKnockout
       });
 
@@ -1975,7 +2276,7 @@ async function send15MinuteMatchReminder(tournament, match, boardIndex = 1) {
 
     sendUniqueMatchEmail({
       playerId: whitePlayer.playerId || `email:${whitePlayer.email.toLowerCase()}`,
-      matchId: match._id,
+      matchId: getPairingIdentity(match),
       emailType: 'match_reminder',
       to: whitePlayer.email,
       subject: `[ZC Chess Club] ⏰ 15-Minute Alert: Your Match in ${tournament.title} Starts Soon!`,
@@ -2011,7 +2312,7 @@ async function send15MinuteMatchReminder(tournament, match, boardIndex = 1) {
 
     sendUniqueMatchEmail({
       playerId: blackPlayer.playerId || `email:${blackPlayer.email.toLowerCase()}`,
-      matchId: match._id,
+      matchId: getPairingIdentity(match),
       emailType: 'match_reminder',
       to: blackPlayer.email,
       subject: `[ZC Chess Club] ⏰ 15-Minute Alert: Your Match in ${tournament.title} Starts Soon!`,
@@ -2105,7 +2406,21 @@ app.get('/api/cron/puzzle-notifications', async (req, res) => {
     await checkAndDispatchPredictionAnnouncements(30 * 60 * 60 * 1000);
     res.json({ success: true, checkedAt: new Date().toISOString(), tomorrowPairingPngs });
   } catch (error) {
-    res.status(500).json({ error: 'Failed to run scheduled notifications', details: error.message });
+    res.status(500).json({ error: 'Failed to run scheduled notifications' });
+  }
+});
+
+app.get('/api/cron/email-queue', async (req, res) => {
+  const cronSecret = process.env.CRON_SECRET;
+  if (!cronSecret || req.headers.authorization !== `Bearer ${cronSecret}`) {
+    return res.status(401).json({ error: 'Unauthorized cron request' });
+  }
+  try {
+    const outcomes = await processEmailQueue(1);
+    return res.json({ processed: outcomes.length, succeeded: outcomes.filter(item => item.success).length });
+  } catch (error) {
+    console.error('[Email Queue] Worker failed:', error.message);
+    return res.status(500).json({ error: 'Email queue processing failed.' });
   }
 });
 
@@ -2123,7 +2438,7 @@ app.get('/api/cron/profile-ratings', async (req, res) => {
     await captureWeeklyRatingSnapshots();
     res.json({ success: true, checkedAt: new Date().toISOString(), ratingSync });
   } catch (error) {
-    res.status(500).json({ error: 'Failed to sync connected profile ratings', details: error.message });
+    res.status(500).json({ error: 'Failed to sync connected profile ratings' });
   }
 });
 
@@ -2251,7 +2566,7 @@ app.get('/api/training/attendance', async (req, res) => {
       canMarkAttendance: canMarkTrainingAttendance(viewer)
     });
   } catch (error) {
-    res.status(500).json({ error: 'Failed to load trainee attendance', details: error.message });
+    res.status(500).json({ error: 'Failed to load trainee attendance' });
   }
 });
 
@@ -2320,7 +2635,7 @@ app.put('/api/training/attendance', async (req, res) => {
     await TrainingAttendance.bulkWrite(operations);
     res.json({ sessionDate });
   } catch (error) {
-    res.status(500).json({ error: 'Failed to save trainee attendance', details: error.message });
+    res.status(500).json({ error: 'Failed to save trainee attendance' });
   }
 });
 
@@ -2535,15 +2850,12 @@ const ContactMessageSchema = new mongoose.Schema({
 const ContactMessage = mongoose.model('ContactMessage', ContactMessageSchema, 'contact_messages');
 
 // --- MongoDB Connection ---
-const MONGO_URI = process.env.MONGO_URI || 'mongodb+srv://poussyayman1_db_user:BzCJwFdQ7TSa2DmR@cluster0.d7yqddz.mongodb.net/chess_club?retryWrites=true&w=majority';
-if (!MONGO_URI) {
-  console.error("Error: MONGO_URI not defined in environment variables.");
-}
+const MONGO_URI = getMongoUri();
 
 // Removed bufferCommands: false to allow Mongoose to wait for DB connection in serverless
 
 mongoose.connection.on('connected', () => console.log('Mongoose connected to DB'));
-mongoose.connection.on('error', (err) => console.error('Mongoose connection error:', err));
+mongoose.connection.on('error', () => console.error('Mongoose connection error. Check server-side database configuration.'));
 mongoose.connection.on('disconnected', () => console.warn('Mongoose disconnected'));
 
 // Initialize connection on startup
@@ -2553,7 +2865,7 @@ if (mongoose.connection.readyState === 0) {
     seedAdminUser();
     seedPuzzleTournament();
   }).catch(err => {
-    console.error('Initial background MongoDB connection error:', err.message);
+    console.error('Initial background MongoDB connection failed. Check server-side database configuration.');
   });
 }
 
@@ -2705,14 +3017,14 @@ app.post('/api/applications', async (req, res) => {
     clearCache('applications');
     res.status(201).json({ message: 'Application submitted!', data: savedApp });
   } catch (error) {
-    if (error.name === 'ValidationError') return res.status(400).json({ error: 'Validation failed', details: error.message });
-    if (error.code === 11000) return res.status(409).json({ error: 'Email already exists', details: error.keyValue });
-    res.status(500).json({ error: 'Server error', details: error.message });
+    if (error.name === 'ValidationError') return res.status(400).json({ error: 'Validation failed' });
+    if (error.code === 11000) return res.status(409).json({ error: 'Email already exists' });
+    res.status(500).json({ error: 'Server error' });
   }
 });
 
 // DELETE: delete an application (for removing duplicates or cleanup)
-app.delete('/api/applications/:id', async (req, res) => {
+app.delete('/api/applications/:id', requireAdmin, async (req, res) => {
   try {
     const deleted = await Application.findByIdAndDelete(req.params.id);
     if (!deleted) {
@@ -2721,12 +3033,12 @@ app.delete('/api/applications/:id', async (req, res) => {
     clearCache('applications');
     res.json({ message: 'Application deleted successfully', id: req.params.id });
   } catch (error) {
-    res.status(500).json({ error: 'Failed to delete application', details: error.message });
+    res.status(500).json({ error: 'Failed to delete application' });
   }
 });
 
 // GET: fetch all applications
-app.get('/api/applications', async (req, res) => {
+app.get('/api/applications', requireAdmin, async (req, res) => {
   try {
     const cached = getCached('applications_all');
     if (cached) return res.json(cached);
@@ -2735,28 +3047,31 @@ app.get('/api/applications', async (req, res) => {
     setCached('applications_all', apps, 5000);
     res.json(apps);
   } catch (error) {
-    res.status(500).json({ error: 'Failed to fetch applications', details: error.message });
+    res.status(500).json({ error: 'Failed to fetch applications' });
   }
 });
 
 // --- Real-time Online Presence & Heartbeat API ---
 const handleHeartbeat = async (req, res) => {
   try {
-    const { sessionId, email, name, role, avatar, currentPage, currentPath } = req.body;
-    const cleanEmail = email ? email.trim().toLowerCase() : '';
-    const id = sessionId || cleanEmail || `guest_${req.ip || 'anon'}`;
+    const requestUser = await getVerifiedRequestUser(req);
+    const { sessionId, currentPage, currentPath } = req.body;
+    const cleanEmail = String(requestUser?.email || '').trim().toLowerCase();
+    const suppliedSessionId = String(sessionId || '').trim().slice(0, 100);
+    const sessionIdentity = suppliedSessionId || cleanEmail || `guest_${crypto.randomBytes(12).toString('hex')}`;
+    const id = crypto.createHash('sha256').update(sessionIdentity.toLowerCase()).digest('hex');
     const now = new Date();
 
-    let resolvedName = name || (cleanEmail ? cleanEmail.split('@')[0] : 'Guest Tactician');
-    let resolvedAvatar = avatar || '';
-    let resolvedRole = role || (cleanEmail ? 'member' : 'guest');
+    let resolvedName = 'Guest Tactician';
+    let resolvedAvatar = '';
+    let resolvedRole = 'guest';
 
     // If email provided, verify and enrich with User record if available
     if (cleanEmail) {
       try {
         const u = await User.findOne({ email: cleanEmail }).select('name profileImage role');
         if (u) {
-          if (u.name) resolvedName = u.name;
+          if (u.name) resolvedName = stripStudentIdFromName(u.name);
           if (u.profileImage && !resolvedAvatar) resolvedAvatar = u.profileImage;
           if (u.role) resolvedRole = u.role;
           await User.updateOne({ _id: u._id }, { $set: { lastSeen: now } }).catch(() => {});
@@ -2773,8 +3088,8 @@ const handleHeartbeat = async (req, res) => {
           name: resolvedName,
           role: resolvedRole,
           avatar: resolvedAvatar,
-          currentPage: currentPage || 'Online',
-          currentPath: currentPath || '/',
+          currentPage: String(currentPage || 'Online').slice(0, 80),
+          currentPath: String(currentPath || '/').slice(0, 200),
           lastSeen: now
         }
       },
@@ -2784,7 +3099,7 @@ const handleHeartbeat = async (req, res) => {
     res.json({ success: true, timestamp: now });
   } catch (err) {
     console.error('Heartbeat endpoint error:', err.message);
-    res.status(500).json({ error: 'Heartbeat error', details: err.message });
+    res.status(500).json({ error: 'Heartbeat error' });
   }
 };
 
@@ -2808,12 +3123,8 @@ const handleGetOnlineUsers = async (req, res) => {
       activeUsers.push({
         id: s.sessionId,
         name: s.name || 'Tactician',
-        email: s.email || '',
         role: s.role || 'member',
-        avatar: s.avatar || '',
-        currentPage: s.currentPage || 'Online',
-        currentPath: s.currentPath || '/',
-        lastSeen: s.lastSeen
+        avatar: s.avatar || ''
       });
     }
 
@@ -2833,7 +3144,7 @@ app.get('/api/users/online', handleGetOnlineUsers);
 app.get('/api/presence/online', handleGetOnlineUsers);
 
 // POST: Admin login
-app.post('/api/admin/login', async (req, res) => {
+app.post('/api/admin/login', loginRateLimit, async (req, res) => {
   try {
     const { email, password } = req.body;
     if (!email || !password) {
@@ -2874,12 +3185,12 @@ app.post('/api/admin/login', async (req, res) => {
       }
     });
   } catch (error) {
-    res.status(500).json({ error: 'Server error during login', details: error.message });
+    res.status(500).json({ error: 'Server error during login' });
   }
 });
 
 // POST: Admin Google login
-app.post('/api/admin/google-login', async (req, res) => {
+app.post('/api/admin/google-login', loginRateLimit, async (req, res) => {
   try {
     const { credential, name, idNumber, phone, major, batch } = req.body;
     if (!credential) {
@@ -2977,7 +3288,7 @@ app.post('/api/admin/google-login', async (req, res) => {
       }
     });
   } catch (error) {
-    res.status(500).json({ error: 'Server error during Google login', details: error.message });
+    res.status(500).json({ error: 'Server error during Google login' });
   }
 });
 
@@ -3014,7 +3325,7 @@ app.post('/api/profile/google-link', async (req, res) => {
     await user.save();
     res.json({ success: true, googleConnected: true });
   } catch (error) {
-    res.status(500).json({ error: 'Failed to connect Google account', details: error.message });
+    res.status(500).json({ error: 'Failed to connect Google account' });
   }
 });
 
@@ -3113,7 +3424,7 @@ app.post('/api/profile/chesscom/disconnect', async (req, res) => {
     await user.save();
     res.json({ success: true, chessComProfileLinked: false });
   } catch (error) {
-    res.status(500).json({ error: 'Could not disconnect Chess.com profile', details: error.message });
+    res.status(500).json({ error: 'Could not disconnect Chess.com profile' });
   }
 });
 
@@ -3147,7 +3458,7 @@ app.post('/api/profile/lichess/connect', async (req, res) => {
 
     res.json({ authorizationUrl: authorizationUrl.toString() });
   } catch (error) {
-    res.status(500).json({ error: 'Could not start Lichess account connection', details: error.message });
+    res.status(500).json({ error: 'Could not start Lichess account connection' });
   }
 });
 
@@ -3306,7 +3617,7 @@ app.post('/api/profile/lichess/disconnect', async (req, res) => {
     await user.save();
     res.json({ success: true, lichessProfileLinked: false });
   } catch (error) {
-    res.status(500).json({ error: 'Could not disconnect Lichess profile', details: error.message });
+    res.status(500).json({ error: 'Could not disconnect Lichess profile' });
   }
 });
 
@@ -3316,9 +3627,8 @@ app.post('/api/profile/email-change/request', async (req, res) => {
     if (!user) return res.status(401).json({ error: 'Please sign in again to change your email' });
 
     const newEmail = String(req.body.newEmail || '').trim().toLowerCase();
-    if (newEmail.length > 254 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(newEmail)) {
-      return res.status(400).json({ error: 'Enter a valid email address' });
-    }
+    const emailCheck = validateEmailAddress(newEmail);
+    if (!emailCheck.valid) return res.status(400).json({ error: emailCheck.reason || 'Enter a valid email address' });
     if (newEmail === String(user.email || '').trim().toLowerCase()) {
       return res.status(400).json({ error: 'This is already the email on your account' });
     }
@@ -3360,7 +3670,7 @@ app.post('/api/profile/email-change/request', async (req, res) => {
 
     res.json({ success: true, message: 'A verification code has been sent to your new email address' });
   } catch (error) {
-    res.status(500).json({ error: 'Failed to request email change', details: error.message });
+    res.status(500).json({ error: 'Failed to request email change' });
   }
 });
 
@@ -3511,38 +3821,95 @@ app.post('/api/profile/email-change/verify', async (req, res) => {
     if (error.message === 'That email is already used by another account') {
       return res.status(409).json({ error: error.message });
     }
-    res.status(500).json({ error: 'Failed to update account email', details: error.message });
+    res.status(500).json({ error: 'Failed to update account email' });
   }
 });
 
 // POST: Admin/Member Signup
 app.get('/api/email/unsubscribe', (req, res) => {
   try {
-    const decoded = jwt.verify(String(req.query.token || ''), JWT_SECRET);
-    if (decoded.purpose !== 'email_preferences' || !validateEmailAddress(decoded.email).valid) {
+    const token = String(req.query.token || '');
+    if (!/^[a-f0-9]{64}$/i.test(token)) {
       return res.status(400).send('Invalid unsubscribe link.');
     }
-    const token = String(req.query.token);
-    res.type('html').send(`<!doctype html><html><body style="font-family:Arial;max-width:520px;margin:60px auto;padding:24px"><h1>Email preferences</h1><p>Stop tournament and prediction emails for ${decoded.email}?</p><form method="post" action="/api/email/unsubscribe"><input type="hidden" name="token" value="${token.replace(/&/g, '&amp;').replace(/"/g, '&quot;')}"><button type="submit">Unsubscribe</button></form></body></html>`);
+    res.type('html').send(`<!doctype html><html><body style="font-family:Arial;max-width:520px;margin:60px auto;padding:24px"><h1>Email preferences</h1><p>Stop tournament and prediction emails?</p><form method="post" action="/api/email/unsubscribe"><input type="hidden" name="token" value="${token}"><button type="submit">Unsubscribe</button></form></body></html>`);
   } catch (error) { res.status(400).send('This unsubscribe link is invalid or expired.'); }
 });
 
 app.post('/api/email/unsubscribe', async (req, res) => {
   try {
-    const decoded = jwt.verify(String(req.body.token || req.query.token || ''), JWT_SECRET);
-    if (decoded.purpose !== 'email_preferences' || !validateEmailAddress(decoded.email).valid) {
+    const token = String(req.body.token || req.query.token || '');
+    if (!/^[a-f0-9]{64}$/i.test(token)) {
       return res.status(400).send('Invalid unsubscribe link.');
     }
-    await EmailPreference.findOneAndUpdate(
-      { email: decoded.email.toLowerCase() },
+    const preference = await EmailPreference.findOneAndUpdate(
+      { unsubscribeTokenHash: token },
       { $set: { notificationsEnabled: false, unsubscribedAt: new Date() } },
-      { upsert: true, new: true, setDefaultsOnInsert: true }
+      { new: true }
     );
+    if (!preference) return res.status(400).send('Invalid unsubscribe link.');
     res.type('html').send('<!doctype html><html><body style="font-family:Arial;max-width:520px;margin:60px auto;padding:24px"><h1>You are unsubscribed</h1><p>You will no longer receive tournament and prediction emails.</p></body></html>');
   } catch (error) { res.status(400).send('This unsubscribe link is invalid or expired.'); }
 });
 
-app.post('/api/admin/signup', async (req, res) => {
+app.post('/api/email/webhooks/resend', async (req, res) => {
+  const webhookSecret = String(process.env.RESEND_WEBHOOK_SECRET || '').trim();
+  if (!webhookSecret || !req.rawBody) return res.status(503).json({ error: 'Email webhook verification is not configured.' });
+  try {
+    const eventId = String(req.headers['svix-id'] || '');
+    const timestamp = String(req.headers['svix-timestamp'] || '');
+    const signatures = String(req.headers['svix-signature'] || '').split(' ');
+    const timestampSeconds = Number(timestamp);
+    if (!eventId || !timestampSeconds || Math.abs(Date.now() / 1000 - timestampSeconds) > 5 * 60) {
+      return res.status(400).json({ error: 'Invalid email webhook signature headers.' });
+    }
+    const secretValue = webhookSecret.startsWith('whsec_') ? webhookSecret.slice(6) : webhookSecret;
+    const signingKey = Buffer.from(secretValue, 'base64');
+    const signedContent = `${eventId}.${timestamp}.${req.rawBody.toString('utf8')}`;
+    const expectedSignature = crypto.createHmac('sha256', signingKey).update(signedContent).digest('base64');
+    const validSignature = signatures.some(value => {
+      const [version, signature] = value.split(',');
+      if (version !== 'v1' || !signature) return false;
+      const expected = Buffer.from(expectedSignature);
+      const received = Buffer.from(signature);
+      return expected.length === received.length && crypto.timingSafeEqual(expected, received);
+    });
+    if (!validSignature) return res.status(400).json({ error: 'Invalid email webhook signature.' });
+
+    const event = req.body || {};
+    try {
+      await EmailWebhookEvent.create({ eventId, eventType: event.type || '' });
+    } catch (error) {
+      if (error.code !== 11000) throw error;
+    }
+    const data = event.data || {};
+    const recipients = (Array.isArray(data.to) ? data.to : [data.to]).map(value => String(value || '').trim().toLowerCase()).filter(Boolean);
+    if (event.type === 'email.bounced' && String(data.bounce?.type || '').toLowerCase() === 'permanent') {
+      await Promise.all(recipients.map(async email => {
+        const reason = String(data.bounce?.message || 'Permanent bounce reported by Resend');
+        await EmailPreference.findOneAndUpdate(
+          { email }, { $set: { invalidAt: new Date(), invalidReason: reason, notificationsEnabled: false } },
+          { upsert: true, new: true, setDefaultsOnInsert: true }
+        );
+        await EmailSendLog.updateOne(
+          { messageId: String(data.email_id || '') },
+          { $set: { status: 'hard_bounce', lastError: reason }, $push: { attemptErrors: { attempt: 0, message: reason, at: new Date() } } }
+        );
+      }));
+    } else if (event.type === 'email.complained') {
+      await Promise.all(recipients.map(email => EmailPreference.findOneAndUpdate(
+        { email }, { $set: { notificationsEnabled: false, unsubscribedAt: new Date() } },
+        { upsert: true, new: true, setDefaultsOnInsert: true }
+      )));
+    }
+    return res.json({ ok: true });
+  } catch (error) {
+    console.error('[Email Webhook] Could not process verified event:', error.message);
+    return res.status(500).json({ error: 'Email webhook processing failed.' });
+  }
+});
+
+app.post('/api/admin/signup', signupRateLimit, async (req, res) => {
   try {
     const { email, password, name, idNumber, phone, major, batch } = req.body;
     if (!email || !password) {
@@ -3590,20 +3957,24 @@ app.post('/api/admin/signup', async (req, res) => {
       }
     });
   } catch (error) {
-    res.status(500).json({ error: 'Server error during signup', details: error.message });
+    res.status(500).json({ error: 'Server error during signup' });
   }
 });
 
 // GET: Retrieve user profile (supports email or name query)
 app.get('/api/profile', async (req, res) => {
   try {
-    const { email, name, viewerEmail } = req.query;
+    const { email, name } = req.query;
     if (!email && !name) {
-      return res.status(400).json({ error: 'Email or name query parameter is required' });
+      if (req.query.me !== '1') return res.status(400).json({ error: 'A profile name or authenticated account is required.' });
     }
 
+    const requestUser = await getVerifiedRequestUser(req);
+    if (req.query.me === '1' && !requestUser) return res.status(401).json({ error: 'Sign in to view your private profile.' });
     let user = null;
-    if (email) {
+    if (req.query.me === '1') {
+      user = await User.findById(requestUser._id);
+    } else if (email) {
       const cleanEmail = email.trim();
       const emailRegex = new RegExp(`^${cleanEmail.replace(/[-[\]{}()*+?.,\\^$|#\s]/g, '\\$&')}$`, 'i');
       user = await User.findOne({ email: emailRegex });
@@ -3644,20 +4015,8 @@ app.get('/api/profile', async (req, res) => {
       });
     }
 
-    const cleanViewer = viewerEmail ? viewerEmail.trim().toLowerCase() : "";
-    const isOwner = cleanViewer && cleanViewer === (user.email || "").toLowerCase();
-    let viewerIsAdmin = false;
-    if (cleanViewer) {
-      if (isAdminEmail(cleanViewer)) {
-        viewerIsAdmin = true;
-      } else {
-        const viewerDoc = await User.findOne({ email: new RegExp(`^${cleanViewer}$`, 'i') });
-        if (viewerDoc && viewerDoc.role === 'admin') {
-          viewerIsAdmin = true;
-        }
-      }
-    }
-    const canViewPrivatePhone = isOwner || viewerIsAdmin;
+    const cleanViewer = String(requestUser?.email || '').trim().toLowerCase();
+    const isOwner = Boolean(cleanViewer && cleanViewer === String(user.email || '').trim().toLowerCase());
 
     let isFollowing = false;
     let followsViewer = false;
@@ -3690,28 +4049,27 @@ app.get('/api/profile', async (req, res) => {
     const followersList = followerEmails.length > 0
       ? await User.find(
           { email: { $in: followerEmails.map(e => new RegExp(`^${e}$`, 'i')) } },
-          { name: 1, email: 1, profileImage: 1, role: 1, chessTitle: 1, fideRating: 1, chessComRating: 1, major: 1, verified: 1, followers: 1, following: 1 }
+          { _id: 1, name: 1, profileImage: 1, role: 1, chessTitle: 1, fideRating: 1, chessComRating: 1, major: 1, verified: 1 }
         )
       : [];
 
     const followingList = followingEmails.length > 0
       ? await User.find(
           { email: { $in: followingEmails.map(e => new RegExp(`^${e}$`, 'i')) } },
-          { name: 1, email: 1, profileImage: 1, role: 1, chessTitle: 1, fideRating: 1, chessComRating: 1, major: 1, verified: 1, followers: 1, following: 1 }
+          { _id: 1, name: 1, profileImage: 1, role: 1, chessTitle: 1, fideRating: 1, chessComRating: 1, major: 1, verified: 1 }
         )
       : [];
 
     res.json({
-      name: user.name || "",
-      email: user.email,
-      idNumber: user.idNumber || "",
-      phone: canViewPrivatePhone ? (user.phone || "") : "",
+      id: user._id,
+      name: stripStudentIdFromName(user.name || ""),
+      ...(isOwner ? { email: user.email, idNumber: user.idNumber || "", phone: user.phone || "" } : {}),
       major: user.major || "",
       batch: user.batch || "",
       role: user.role || "member",
       profileImage: user.profileImage || "",
       fideRating: user.fideRating || 0,
-      fideId: user.fideId || "",
+      fideId: isOwner ? user.fideId || "" : "",
       chessComRating: getLinkedChessComRating(user),
       chessComRapidRating: user.chessComProfileLinked ? user.chessComRapidRating || 0 : 0,
       chessComBlitzRating: user.chessComProfileLinked ? user.chessComBlitzRating || 0 : 0,
@@ -3739,25 +4097,33 @@ app.get('/api/profile', async (req, res) => {
       createdAt: user.createdAt || null,
       followersCount: Math.max(followersList.length, (user.followers || []).length),
       followingCount: Math.max(followingList.length, (user.following || []).length),
-      followers: user.followers || [],
-      following: user.following || [],
-      followersList,
-      followingList,
-      challenges: user.challenges || [],
+      followers: [],
+      following: [],
+      followersList: followersList.map(toPublicNetworkUser),
+      followingList: followingList.map(toPublicNetworkUser),
+      challenges: isOwner ? (user.challenges || []).map(challenge => {
+        const safeChallenge = challenge.toObject ? challenge.toObject() : { ...challenge };
+        delete safeChallenge.fromEmail;
+        return safeChallenge;
+      }) : [],
       clubRoles: user.clubRoles || [],
-      availability: user.availability || [],
+      availability: isOwner ? user.availability || [] : [],
       isFollowing,
       followsViewer
     });
   } catch (error) {
-    res.status(500).json({ error: 'Server error fetching user profile', details: error.message });
+    res.status(500).json({ error: 'Server error fetching user profile' });
   }
 });
 
 // GET: Fetch network (followers and following) with full user objects
 app.get('/api/users/:email/network', async (req, res) => {
   try {
-    const cleanEmail = req.params.email.trim().toLowerCase();
+    const requestUser = await getVerifiedRequestUser(req);
+    if (!requestUser || String(req.params.email).toLowerCase() !== 'me') {
+      return res.status(403).json({ error: 'You can only access your own network.' });
+    }
+    const cleanEmail = requestUser.email.trim().toLowerCase();
     const user = await User.findOne({ email: new RegExp(`^${cleanEmail}$`, 'i') });
     if (!user) {
       return res.status(404).json({ error: 'User not found' });
@@ -3780,29 +4146,25 @@ app.get('/api/users/:email/network', async (req, res) => {
         )
       : [];
 
-    res.json({ followers, following });
+    res.json({ followers: followers.map(toPublicNetworkUser), following: following.map(toPublicNetworkUser) });
   } catch (err) {
-    res.status(500).json({ error: 'Failed to fetch network', details: err.message });
+    res.status(500).json({ error: 'Failed to fetch network' });
   }
 });
 
 // POST: Follow or Unfollow a player
 app.post('/api/users/follow', express.json(), async (req, res) => {
   try {
-    const { followerEmail, targetEmail } = req.body;
-    if (!followerEmail || !targetEmail) {
-      return res.status(400).json({ error: 'Both followerEmail and targetEmail are required' });
-    }
-
-    const cleanFollower = followerEmail.trim().toLowerCase();
-    const cleanTarget = targetEmail.trim().toLowerCase();
-
-    if (cleanFollower === cleanTarget) {
-      return res.status(400).json({ error: 'Cannot follow yourself' });
-    }
-
-    const targetUser = await User.findOne({ email: new RegExp(`^${cleanTarget.replace(/[-[\]{}()*+?.,\\^$|#\s]/g, '\\$&')}$`, 'i') });
-    const followerUser = await User.findOne({ email: new RegExp(`^${cleanFollower.replace(/[-[\]{}()*+?.,\\^$|#\s]/g, '\\$&')}$`, 'i') });
+    const requestUser = await getVerifiedRequestUser(req);
+    if (!requestUser) return res.status(401).json({ error: 'Sign in to follow a member.' });
+    const targetUserId = String(req.body.targetUserId || '');
+    if (!mongoose.isValidObjectId(targetUserId)) return res.status(400).json({ error: 'A valid target user is required.' });
+    const followerUser = await User.findById(requestUser._id);
+    const targetUser = await User.findById(targetUserId);
+    const cleanFollower = String(requestUser.email).trim().toLowerCase();
+    const cleanTarget = String(targetUser?.email || '').trim().toLowerCase();
+    if (!cleanTarget) return res.status(404).json({ error: 'Target member not found.' });
+    if (String(targetUser._id) === String(followerUser._id)) return res.status(400).json({ error: 'Cannot follow yourself' });
 
     if (!targetUser || !followerUser) {
       return res.status(404).json({ error: 'One or both users not found in club directory' });
@@ -3852,18 +4214,20 @@ app.post('/api/users/follow', express.json(), async (req, res) => {
       });
     }
   } catch (err) {
-    res.status(500).json({ error: 'Failed to update follow status', details: err.message });
+    res.status(500).json({ error: 'Failed to update follow status' });
   }
 });
 
 // POST: Cheer for a player (increment their cheer count + optional notification)
 app.post('/api/users/cheer', express.json(), async (req, res) => {
   try {
-    const { targetEmail, targetName, cheererEmail, cheererName } = req.body;
-    if (!targetEmail && !targetName) return res.status(400).json({ error: 'targetEmail or targetName required' });
+    const { targetEmail, targetName, cheererName, targetUserId } = req.body;
+    if (!targetUserId && !targetEmail && !targetName) return res.status(400).json({ error: 'A target member is required.' });
 
     let query = null;
-    if (targetEmail) {
+    if (targetUserId && mongoose.isValidObjectId(String(targetUserId))) {
+      query = { _id: targetUserId };
+    } else if (targetEmail) {
       const cleanTarget = targetEmail.trim().toLowerCase();
       query = { email: new RegExp(`^${cleanTarget.replace(/[-[\]{}()*+?.,\\^$|#\s]/g, '\\$&')}$`, 'i') };
     } else if (targetName) {
@@ -3889,6 +4253,8 @@ app.post('/api/users/cheer', express.json(), async (req, res) => {
 
     if (!updatedUser) return res.status(404).json({ error: 'User not found' });
 
+    const requestUser = await getVerifiedRequestUser(req);
+    const cheererEmail = requestUser?.email || '';
     const cleanTargetEmail = updatedUser.email ? updatedUser.email.toLowerCase() : '';
     let cheererXp = null;
     if (cheererEmail && cleanTargetEmail && cheererEmail.toLowerCase().trim() !== cleanTargetEmail) {
@@ -3914,34 +4280,40 @@ app.post('/api/users/cheer', express.json(), async (req, res) => {
 
     res.json({ success: true, cheers: updatedUser.cheers || 0, xpPoints: cheererXp?.xpPoints });
   } catch (err) {
-    res.status(500).json({ error: 'Failed to cheer', details: err.message });
+    res.status(500).json({ error: 'Failed to cheer' });
   }
 });
 
 // POST: Send a friendly campus challenge
 app.post('/api/challenges', express.json(), async (req, res) => {
   try {
-    const { fromEmail, fromName, targetEmail, timeControl, location, message } = req.body;
-    if (!fromEmail || !targetEmail) {
-      return res.status(400).json({ error: 'fromEmail and targetEmail are required' });
-    }
-
-    const cleanTarget = targetEmail.trim().toLowerCase();
-    const targetUser = await User.findOne({ email: new RegExp(`^${cleanTarget}$`, 'i') });
+    const requestUser = await getVerifiedRequestUser(req);
+    if (!requestUser) return res.status(401).json({ error: 'Sign in to send a challenge.' });
+    const targetUserId = String(req.body.targetUserId || '');
+    if (!mongoose.isValidObjectId(targetUserId)) return res.status(400).json({ error: 'A valid target member is required.' });
+    const targetUser = await User.findById(targetUserId);
     if (!targetUser) {
       return res.status(404).json({ error: 'Target tactician not found' });
     }
+    if (String(targetUser._id) === String(requestUser._id)) return res.status(400).json({ error: 'You cannot challenge yourself.' });
+    const fromEmail = requestUser.email;
+    const sender = await User.findById(requestUser._id).select('name');
+    const fromName = String(req.body.fromName || sender?.name || 'Club member').trim().slice(0, 80);
+    const timeControl = String(req.body.timeControl || '3+2 Blitz').trim().slice(0, 40);
+    const location = String(req.body.location || 'Academic Building Lounge').trim().slice(0, 120);
+    const message = String(req.body.message || '').trim().slice(0, 500);
+    const cleanTarget = String(targetUser.email).trim().toLowerCase();
 
     const senderDisplayName = fromName || fromEmail.split('@')[0];
     const matchTimeControl = timeControl || '3+2 Blitz';
     const matchLocation = location || 'Academic Building Lounge';
 
     const newChallenge = {
-      fromEmail: fromEmail.trim(),
+      fromEmail: fromEmail.trim().toLowerCase(),
       fromName: senderDisplayName,
       timeControl: matchTimeControl,
       location: matchLocation,
-      message: message || '',
+      message,
       status: 'Pending',
       createdAt: new Date()
     };
@@ -3966,7 +4338,7 @@ app.post('/api/challenges', express.json(), async (req, res) => {
     const emailHtml = generateClubEmailHtml({
       title: `⚔️ 1-on-1 Chess Duel Challenge!`,
       recipientName: targetUser.name || cleanTarget.split('@')[0],
-      message: `${senderDisplayName} (${fromEmail.trim()}) has challenged you to an official 1-on-1 chess duel on campus!\n\n• Time Control: ${matchTimeControl}\n• Location: ${matchLocation}${message ? `\n• Note from ${senderDisplayName}: "${message}"` : ''}\n\nReady to battle on the 64 squares? Open your profile dashboard to accept or decline the challenge.`,
+      message: `${senderDisplayName} has challenged you to an official 1-on-1 chess duel on campus!\n\n• Time Control: ${matchTimeControl}\n• Location: ${matchLocation}${message ? `\n• Note from ${senderDisplayName}: "${message}"` : ''}\n\nReady to battle on the 64 squares? Open your profile dashboard to accept or decline the challenge.`,
       actionLabel: 'Accept / Decline Challenge →',
       actionUrl: '/profile',
       senderName: senderDisplayName
@@ -3986,26 +4358,28 @@ app.post('/api/challenges', express.json(), async (req, res) => {
       challenge: newChallenge
     });
   } catch (err) {
-    res.status(500).json({ error: 'Failed to send challenge', details: err.message });
+    res.status(500).json({ error: 'Failed to send challenge' });
   }
 });
 
 // PUT: Respond to a campus challenge (Accept / Decline)
 app.put('/api/challenges/respond', express.json(), async (req, res) => {
   try {
-    const { userEmail, challengeId, status } = req.body;
-    if (!userEmail || !challengeId || !status) {
-      return res.status(400).json({ error: 'userEmail, challengeId, and status are required' });
+    const { challengeId, status } = req.body;
+    if (!challengeId || !['Accepted', 'Declined'].includes(status)) {
+      return res.status(400).json({ error: 'A valid challengeId and Accepted or Declined status are required.' });
     }
-
-    const cleanEmail = userEmail.trim().toLowerCase();
-    const userDoc = await User.findOne({ email: new RegExp(`^${cleanEmail}$`, 'i') });
+    const requestUser = await getVerifiedRequestUser(req);
+    if (!requestUser) return res.status(401).json({ error: 'Sign in to respond to a challenge.' });
+    const userDoc = await User.findById(requestUser._id);
     if (!userDoc) return res.status(404).json({ error: 'User not found' });
+    const cleanEmail = userDoc.email.trim().toLowerCase();
 
     const challenge = (userDoc.challenges || []).find(c => c._id && c._id.toString() === challengeId.toString());
 
+    if (!challenge) return res.status(404).json({ error: 'Challenge not found.' });
     await User.updateOne(
-      { email: new RegExp(`^${cleanEmail}$`, 'i'), "challenges._id": challengeId },
+      { _id: userDoc._id, "challenges._id": challengeId },
       { $set: { "challenges.$.status": status } }
     );
 
@@ -4030,7 +4404,7 @@ app.put('/api/challenges/respond', express.json(), async (req, res) => {
       const emailHtml = generateClubEmailHtml({
         title: `${statusIcon} Challenge ${status}: ${responderName}`,
         recipientName: challenge.fromName || challengerEmail.split('@')[0],
-        message: `${responderName} (${cleanEmail}) has ${status.toLowerCase()} your challenge for a ${challenge.timeControl} match at ${challenge.location}.\n\n${isAccepted ? '🎉 Get ready for battle! Coordinate with your opponent and set up the clock.' : 'The player declined this challenge. You can challenge other tacticians in the Community Hub.'}`,
+        message: `${responderName} has ${status.toLowerCase()} your challenge for a ${challenge.timeControl} match at ${challenge.location}.\n\n${isAccepted ? '🎉 Get ready for battle! Coordinate with your opponent and set up the clock.' : 'The player declined this challenge. You can challenge other tacticians in the Community Hub.'}`,
         actionLabel: 'Open Profile & Challenges →',
         actionUrl: '/profile',
         senderName: 'ZC Chess Club Match Arbiter'
@@ -4046,24 +4420,7 @@ app.put('/api/challenges/respond', express.json(), async (req, res) => {
 
     res.json({ success: true, message: `Challenge ${status.toLowerCase()}ed successfully.` });
   } catch (err) {
-    res.status(500).json({ error: 'Failed to respond to challenge', details: err.message });
-  }
-});
-
-// POST: Heartbeat ping for real-time presence tracking
-app.post('/api/heartbeat', express.json(), async (req, res) => {
-  try {
-    const { email } = req.body;
-    if (email) {
-      const cleanEmail = email.trim().toLowerCase();
-      await User.updateOne(
-        { email: new RegExp(`^${cleanEmail}$`, 'i') },
-        { $set: { lastSeen: new Date() } }
-      );
-    }
-    res.json({ success: true });
-  } catch (err) {
-    res.status(500).json({ error: 'Heartbeat error' });
+    res.status(500).json({ error: 'Failed to respond to challenge' });
   }
 });
 
@@ -4073,52 +4430,68 @@ app.get('/api/community/stats', async (req, res) => {
     const total = await User.countDocuments({});
     const twoMinsAgo = new Date(Date.now() - 2 * 60 * 1000);
     const realOnlineCount = await User.countDocuments({ lastSeen: { $gte: twoMinsAgo } });
-    const onlineUsers = await User.find(
-      { lastSeen: { $gte: twoMinsAgo } },
-      { email: 1, name: 1 }
-    );
     res.json({
       success: true,
       totalTacticians: total || 1,
-      activeNow: realOnlineCount,
-      onlineEmails: onlineUsers.map(u => u.email)
+      activeNow: realOnlineCount
     });
   } catch (err) {
-    res.status(500).json({ error: 'Failed to fetch stats', details: err.message });
+    res.status(500).json({ error: 'Failed to fetch stats' });
   }
 });
 
 // Community posts: newest and most liked posts are ranked first.
 app.get('/api/community/posts', async (req, res) => {
   try {
-    const viewerEmail = (req.query.viewerEmail || '').trim().toLowerCase();
+    const viewer = await getVerifiedRequestUser(req);
+    const viewerEmail = String(viewer?.email || '').trim().toLowerCase();
     const posts = await CommunityPost.find({}).sort({ createdAt: -1 }).limit(100).lean();
     posts.sort((a, b) => (b.likes?.length || 0) - (a.likes?.length || 0) || new Date(b.createdAt) - new Date(a.createdAt));
-    res.json(posts.slice(0, 20).map(post => ({ ...post, likedByViewer: !!viewerEmail && (post.likes || []).some(email => email.toLowerCase() === viewerEmail) })));
+    res.json(posts.slice(0, 20).map(post => ({
+      _id: post._id,
+      authorName: stripStudentIdFromName(post.authorName),
+      authorAvatar: post.authorAvatar,
+      content: post.content,
+      likes: post.likes?.length || 0,
+      createdAt: post.createdAt,
+      likedByViewer: !!viewerEmail && (post.likes || []).some(email => email.toLowerCase() === viewerEmail)
+    })));
   } catch (err) {
-    res.status(500).json({ error: 'Failed to fetch community posts', details: err.message });
+    res.status(500).json({ error: 'Failed to fetch community posts' });
   }
 });
 
 app.post('/api/community/posts', async (req, res) => {
   try {
-    const authorEmail = (req.body.authorEmail || '').trim().toLowerCase();
+    const signedInUser = await getVerifiedRequestUser(req);
+    const authorEmail = String(signedInUser?.email || '').trim().toLowerCase();
     const content = (req.body.content || '').trim();
-    if (!authorEmail || !content) return res.status(400).json({ error: 'Sign in and write a post first.' });
+    if (!authorEmail) return res.status(401).json({ error: 'Sign in before posting.' });
+    if (!content) return res.status(400).json({ error: 'Write a post first.' });
     if (content.length > 500) return res.status(400).json({ error: 'Posts must be 500 characters or fewer.' });
     const author = await User.findOne({ email: new RegExp(`^${authorEmail.replace(/[-[\]{}()*+?.,\\^$|#\s]/g, '\\$&')}$`, 'i') });
     if (!author) return res.status(404).json({ error: 'Club member not found.' });
     const post = await CommunityPost.create({ authorEmail, authorName: author.name || authorEmail, authorAvatar: author.profileImage || '', content });
     const updatedAuthor = await User.findByIdAndUpdate(author._id, { $inc: { xpPoints: 5 } }, { new: true });
-    res.status(201).json({ ...post.toObject(), likedByViewer: false, xpPoints: updatedAuthor?.xpPoints || 5 });
+    res.status(201).json({
+      _id: post._id,
+      authorName: stripStudentIdFromName(post.authorName),
+      authorAvatar: post.authorAvatar,
+      content: post.content,
+      likes: 0,
+      createdAt: post.createdAt,
+      likedByViewer: false,
+      xpPoints: updatedAuthor?.xpPoints || 5
+    });
   } catch (err) {
-    res.status(500).json({ error: 'Failed to publish post', details: err.message });
+    res.status(500).json({ error: 'Failed to publish post' });
   }
 });
 
 app.post('/api/community/posts/:id/like', async (req, res) => {
   try {
-    const email = (req.body.email || '').trim().toLowerCase();
+    const signedInUser = await getVerifiedRequestUser(req);
+    const email = String(signedInUser?.email || '').trim().toLowerCase();
     if (!email) return res.status(400).json({ error: 'Sign in to react to a post.' });
     const post = await CommunityPost.findById(req.params.id);
     if (!post) return res.status(404).json({ error: 'Post not found.' });
@@ -4135,7 +4508,7 @@ app.post('/api/community/posts/:id/like', async (req, res) => {
     const updatedActor = await User.findByIdAndUpdate(actor._id, { $inc: { xpPoints: 1 } }, { new: true });
     res.json({ liked: true, likes: post.likes.length, xpPoints: updatedActor?.xpPoints || 1 });
   } catch (err) {
-    res.status(500).json({ error: 'Failed to update reaction', details: err.message });
+    res.status(500).json({ error: 'Failed to update reaction' });
   }
 });
 
@@ -4213,13 +4586,13 @@ app.get('/api/activity', async (req, res) => {
 
     res.json(activities.slice(0, 15));
   } catch (err) {
-    res.status(500).json({ error: 'Failed to fetch activity feed', details: err.message });
+    res.status(500).json({ error: 'Failed to fetch activity feed' });
   }
 });
 
 
 // PUT: Admin management for player accounts
-app.put('/api/admin/manage-user', express.json(), async (req, res) => {
+app.put('/api/admin/manage-user', requireAdmin, async (req, res) => {
   try {
     const { 
       adminEmail, 
@@ -4241,15 +4614,7 @@ app.put('/api/admin/manage-user', express.json(), async (req, res) => {
       verified,
       profileImage
     } = req.body;
-    if (!adminEmail || !targetEmail) {
-      return res.status(400).json({ error: 'adminEmail and targetEmail are required' });
-    }
-
-    const admin = await User.findOne({ email: new RegExp(`^${adminEmail.trim()}$`, 'i') });
-    const isAuthorized = (admin && ['admin', 'president', 'vice_president'].includes(admin.role)) || isAdminEmail(adminEmail);
-    if (!isAuthorized) {
-      return res.status(403).json({ error: 'Unauthorized. Administrator access required.' });
-    }
+    if (!targetEmail) return res.status(400).json({ error: 'targetEmail is required' });
 
     const updateFields = {};
     if (name !== undefined) updateFields.name = name;
@@ -4424,7 +4789,7 @@ app.put('/api/admin/manage-user', express.json(), async (req, res) => {
       user: updatedUser
     });
   } catch (err) {
-    res.status(500).json({ error: 'Failed to manage user', details: err.message });
+    res.status(500).json({ error: 'Failed to manage user' });
   }
 });
 
@@ -4449,9 +4814,12 @@ const updateProfileHandler = async (req, res) => {
       password
     } = req.body;
 
-    if (!email) return res.status(400).json({ error: 'Email is required' });
-
-    const cleanEmail = email.trim();
+    const requestUser = await getVerifiedRequestUser(req);
+    if (!requestUser) return res.status(401).json({ error: 'Sign in to update your profile.' });
+    if (email && String(email).trim().toLowerCase() !== requestUser.email.trim().toLowerCase()) {
+      return res.status(403).json({ error: 'You can only update your own profile.' });
+    }
+    const cleanEmail = requestUser.email.trim();
     const updateFields = {};
     if (name !== undefined) updateFields.name = name;
     if (phone !== undefined) updateFields.phone = phone;
@@ -4514,7 +4882,7 @@ const updateProfileHandler = async (req, res) => {
       }
     });
   } catch (error) {
-    res.status(500).json({ error: 'Failed to update profile', details: error.message });
+    res.status(500).json({ error: 'Failed to update profile' });
   }
 };
 
@@ -4526,15 +4894,19 @@ app.post('/api/profile/update', express.json(), updateProfileHandler);
 // GET: Fetch player availability
 app.get('/api/users/:email/availability', async (req, res) => {
   try {
-    const cleanEmail = req.params.email.trim();
+    const requestUser = await getVerifiedRequestUser(req);
+    if (!requestUser || String(req.params.email).toLowerCase() !== 'me') {
+      return res.status(403).json({ error: 'You can only view your own availability.' });
+    }
+    const cleanEmail = requestUser.email.trim();
     const emailRegex = new RegExp(`^${cleanEmail.replace(/[-[\]{}()*+?.,\\^$|#\s]/g, '\\$&')}$`, 'i');
     const user = await User.findOne({ email: emailRegex }).select('name email availability');
     if (!user) {
       return res.status(404).json({ error: 'User not found' });
     }
-    res.json({ name: user.name, email: user.email, availability: user.availability || [] });
+    res.json({ name: user.name, availability: user.availability || [] });
   } catch (err) {
-    res.status(500).json({ error: 'Failed to fetch availability', details: err.message });
+    res.status(500).json({ error: 'Failed to fetch availability' });
   }
 });
 
@@ -4543,6 +4915,10 @@ const updateAvailabilityHandler = async (req, res) => {
   try {
     const { email, availability } = req.body;
     if (!email) return res.status(400).json({ error: 'Email is required' });
+    const requestUser = await getVerifiedRequestUser(req);
+    if (!requestUser || requestUser.email.trim().toLowerCase() !== String(email).trim().toLowerCase()) {
+      return res.status(403).json({ error: 'You can only update your own availability.' });
+    }
     if (!Array.isArray(availability)) return res.status(400).json({ error: 'Availability must be an array of time slots' });
 
     const cleanEmail = email.trim();
@@ -4557,7 +4933,7 @@ const updateAvailabilityHandler = async (req, res) => {
     }
     res.json({ message: 'Availability updated successfully', availability: user.availability || [] });
   } catch (err) {
-    res.status(500).json({ error: 'Failed to update availability', details: err.message });
+    res.status(500).json({ error: 'Failed to update availability' });
   }
 };
 
@@ -4569,8 +4945,11 @@ const updateProfileImageHandler = async (req, res) => {
   try {
     const { email, profileImage } = req.body;
     if (!email) return res.status(400).json({ error: 'Email is required' });
-    
-    const cleanEmail = email.trim();
+    const requestUser = await getVerifiedRequestUser(req);
+    if (!requestUser || requestUser.email.trim().toLowerCase() !== String(email).trim().toLowerCase()) {
+      return res.status(403).json({ error: 'You can only update your own profile image.' });
+    }
+    const cleanEmail = requestUser.email.trim();
     const emailRegex = new RegExp(`^${cleanEmail.replace(/[-[\]{}()*+?.,\\^$|#\s]/g, '\\$&')}$`, 'i');
 
     const user = await User.findOneAndUpdate(
@@ -4585,7 +4964,7 @@ const updateProfileImageHandler = async (req, res) => {
     
     res.json({ message: 'Profile image updated successfully', profileImage: user.profileImage });
   } catch (error) {
-    res.status(500).json({ error: 'Failed to update profile image', details: error.message });
+    res.status(500).json({ error: 'Failed to update profile image' });
   }
 };
 
@@ -4593,21 +4972,25 @@ app.put('/api/profile/image', express.json({limit: '15mb'}), updateProfileImageH
 app.post('/api/profile/image', express.json({limit: '15mb'}), updateProfileImageHandler);
 
 // GET: List all emails of users who have actually registered on the website
-app.get('/api/users/registered-emails', async (req, res) => {
+app.get('/api/users/registered-emails', requireAdmin, async (req, res) => {
   try {
     const users = await User.find({}, { email: 1, _id: 0 });
     const registeredEmails = users.map(u => (u.email || '').toLowerCase().trim());
     res.json({ registeredEmails });
   } catch (err) {
-    res.status(500).json({ error: 'Failed to fetch registered emails', details: err.message });
+    res.status(500).json({ error: 'Failed to fetch registered emails' });
   }
 });
 
 // GET: fetch tournaments & puzzle challenges registered/completed by user email or name
 app.get('/api/users/:email/tournaments', async (req, res) => {
   try {
-    const rawParam = decodeURIComponent(req.params.email || '').trim();
-    if (!rawParam) return res.json([]);
+    const requestedIdentifier = decodeURIComponent(req.params.email || '').trim();
+    const requestUser = await getVerifiedRequestUser(req);
+    if (!requestUser || requestedIdentifier.toLowerCase() !== 'me') {
+      return res.status(403).json({ error: 'You can only view your own tournament history.' });
+    }
+    const rawParam = requestUser.email.trim();
 
     const emailRegex = new RegExp(`^${rawParam.replace(/[-\[\]{}()*+?.,\\^$|#\s]/g, '\\$&')}$`, 'i');
     const user = await User.findOne({
@@ -4778,33 +5161,32 @@ app.get('/api/users/:email/tournaments', async (req, res) => {
       });
     });
 
-    res.json(results);
+    res.json(sanitizePublicPersonalData(results));
   } catch (error) {
-    res.status(500).json({ error: 'Failed to fetch user tournaments', details: error.message });
+    res.status(500).json({ error: 'Failed to fetch user tournaments' });
   }
 });
 
 // GET: fetch all users (for admin dashboard / public directory)
 app.get('/api/users', async (req, res) => {
   try {
-    const authHeader = req.headers.authorization;
-    let isAdmin = false;
-    if (authHeader && authHeader.startsWith('Bearer ')) {
-      try {
-        const decoded = jwt.verify(authHeader.split(' ')[1], JWT_SECRET);
-        if (decoded && (['admin', 'president', 'vice_president'].includes(decoded.role) || isAdminEmail(decoded.email))) {
-          isAdmin = true;
-        }
-      } catch (e) {}
-    }
+    const requestUser = await getVerifiedRequestUser(req);
+    const userRole = String(requestUser?.role || '').toLowerCase();
+    const isAdmin = Boolean(requestUser && (ADMIN_ROLES.has(userRole) || isAdminEmail(requestUser.email)));
+    const page = Math.max(1, Number.parseInt(req.query.page, 10) || 1);
+    const pageSize = Math.min(250, Math.max(1, Number.parseInt(req.query.limit, 10) || 250));
 
     // Phone is private: only returned to authenticated admins
     const privateProviderFields = '-googleId -lichessProfileLinkedAt -chessComOwnershipVerified -chessComPlayerId -chessComPendingUsername -chessComPendingPlayerId -chessComVerificationChallengeHash -chessComVerificationExpiresAt -chessComRatingType -lichessRatingType';
     const projection = isAdmin
       ? `-password ${privateProviderFields} -ratingHistory`
-      : `-password ${privateProviderFields} -phone -ratingHistory`;
-    const users = await User.find().select(projection);
-    const completedTournaments = await Tournament.find({ status: 'Completed' });
+      : 'name role profileImage fideRating chessComRating chessComRapidRating chessComBlitzRating chessComBulletRating chessComProfileLinked chessComUsername lichessRating lichessRapidRating lichessBlitzRating lichessBulletRating lichessUsername chessTitle major batch bio favOpening playstyle verified cheers xpPoints clubRoles lastSeen followers following';
+    const userQuery = isAdmin ? {} : { email: { $ne: 'chesszc@zewailcity.edu.eg' } };
+    const [users, totalUsers] = await Promise.all([
+      User.find(userQuery).select(projection).sort({ _id: 1 }).skip((page - 1) * pageSize).limit(pageSize).lean(),
+      User.countDocuments(userQuery)
+    ]);
+    const completedTournaments = await Tournament.find({ status: 'Completed' }).select('winner playersList.name title').lean();
     
     // Track winners from both live completed tournaments and historical input championships
     const tournamentWinners = new Map();
@@ -4838,7 +5220,7 @@ app.get('/api/users', async (req, res) => {
 
     const twoMinsAgo = new Date(Date.now() - 2 * 60 * 1000);
     const usersWithOnlineStatus = users.map(u => {
-      const uObj = u.toObject();
+      const uObj = { ...u };
       const chessComProfileLinked = Boolean(uObj.chessComProfileLinked);
       if (!chessComProfileLinked) {
         uObj.chessComUsername = '';
@@ -4860,22 +5242,28 @@ app.get('/api/users', async (req, res) => {
       uObj.isOnline = uObj.lastSeen ? (new Date(uObj.lastSeen) >= twoMinsAgo) : false;
 
       const nameClean = (uObj.name || '').toLowerCase().trim();
-      const emailClean = (uObj.email || '').toLowerCase().trim();
-
-      const wonList = tournamentWinners.get(nameClean) || tournamentWinners.get(emailClean) || [];
-      uObj.isChampion = wonList.length > 0;
-      uObj.wonTournaments = wonList;
-
-      return uObj;
+      const wonList = tournamentWinners.get(nameClean) || [];
+      const isOnline = Boolean(uObj.lastSeen && new Date(uObj.lastSeen) >= twoMinsAgo);
+      return isAdmin ? uObj : toPublicUser(uObj, {
+        isOnline,
+        isChampion: wonList.length > 0,
+        wonTournaments: wonList,
+        isFollowing: Boolean(requestUser && (uObj.followers || []).some(email => String(email).toLowerCase() === String(requestUser.email).toLowerCase())),
+        followsViewer: Boolean(requestUser && (uObj.following || []).some(email => String(email).toLowerCase() === String(requestUser.email).toLowerCase())),
+        isSelf: Boolean(requestUser && String(uObj._id) === String(requestUser._id))
+      });
     });
+    res.set('X-Total-Count', String(totalUsers)).set('X-Page', String(page)).set('X-Page-Size', String(pageSize));
+    if (requestUser) res.set('Cache-Control', 'private, no-store');
+    else res.set('Cache-Control', 'public, max-age=15, stale-while-revalidate=30');
     res.json(usersWithOnlineStatus);
   } catch (error) {
-    res.status(500).json({ error: 'Failed to fetch users', details: error.message });
+    res.status(500).json({ error: 'Failed to fetch users' });
   }
 });
 
 // DELETE: remove a user
-app.delete('/api/users/:id', async (req, res) => {
+app.delete('/api/users/:id', requireAdmin, async (req, res) => {
   try {
     const deletedUser = await User.findByIdAndDelete(req.params.id);
     if (!deletedUser) {
@@ -4883,7 +5271,7 @@ app.delete('/api/users/:id', async (req, res) => {
     }
     res.json({ message: 'User deleted successfully' });
   } catch (error) {
-    res.status(500).json({ error: 'Failed to delete user', details: error.message });
+    res.status(500).json({ error: 'Failed to delete user' });
   }
 });
 
@@ -4892,20 +5280,30 @@ app.delete('/api/users/:id', async (req, res) => {
 // GET: fetch all tournaments
 app.get('/api/tournaments', async (req, res) => {
   try {
+    const page = Math.max(1, Number.parseInt(req.query.page, 10) || 1);
+    const pageSize = Math.min(250, Math.max(1, Number.parseInt(req.query.limit, 10) || 250));
     const cached = getCached('tournaments_all');
-    if (cached) return res.json(cached);
+    if (cached) {
+      res.set('X-Total-Count', String(cached.length)).set('X-Page', String(page)).set('X-Page-Size', String(pageSize));
+      return res.set('Cache-Control', 'public, max-age=30, stale-while-revalidate=60')
+        .json(cached.slice((page - 1) * pageSize, page * pageSize));
+    }
 
     const tournaments = await Tournament.find().sort({ startDate: 1 }).lean();
     // Dynamically compute player count. Registrations are authoritative; older
     // player records may not contain the registration email.
     const dynamicTournaments = tournaments.map(t => {
-      t.players = t.playersList ? t.playersList.length : 0;
-      return t;
+      t.players = t.playersList
+        ? new Set(t.playersList.map(player => stripStudentIdFromName(player.name).toLowerCase()).filter(Boolean)).size
+        : 0;
+      return sanitizeTournamentNames(t);
     });
     setCached('tournaments_all', dynamicTournaments, 5000);
-    res.json(dynamicTournaments);
+    res.set('X-Total-Count', String(dynamicTournaments.length)).set('X-Page', String(page)).set('X-Page-Size', String(pageSize));
+    res.set('Cache-Control', 'public, max-age=30, stale-while-revalidate=60')
+      .json(dynamicTournaments.slice((page - 1) * pageSize, page * pageSize));
   } catch (error) {
-    res.status(500).json({ error: 'Failed to fetch tournaments', details: error.message });
+    res.status(500).json({ error: 'Failed to fetch tournaments' });
   }
 });
 
@@ -5035,17 +5433,11 @@ app.get('/api/tournaments/:id', async (req, res) => {
     obj.playerProfiles = playerProfiles;
     obj.playersAvailability = playersAvailability;
 
-    res.json(obj);
+    res.json(sanitizeTournamentNames(obj));
   } catch (error) {
-    res.status(500).json({ error: 'Failed to fetch tournament details', details: error.message });
+    res.status(500).json({ error: 'Failed to fetch tournament details' });
   }
 });
-
-const getFeedbackAuth = (req) => {
-  const header = req.headers.authorization || '';
-  if (!header.startsWith('Bearer ')) return null;
-  try { return jwt.verify(header.slice(7), JWT_SECRET); } catch (e) { return null; }
-};
 
 async function getTournamentPredictionSummaries(tournamentId, matches, voterEmail) {
   const matchIds = matches.map(match => String(match._id));
@@ -5085,45 +5477,10 @@ async function getTournamentPredictionLeaderboard(tournamentId, matches, voterEm
     tournamentId,
     matchId: { $in: matchIds }
   }).select('matchId voterEmail winnerName').lean();
-  const voterEmails = Array.from(new Set(
-    predictions.map(prediction => String(prediction.voterEmail || '').trim().toLowerCase()).filter(Boolean)
-  ));
-  const users = voterEmails.length > 0
-    ? await User.find({
-      $expr: { $in: [{ $toLower: '$email' }, voterEmails] }
-    }).select('email name').lean()
-    : [];
-  const userNames = new Map(users.map(user => [
-    String(user.email || '').trim().toLowerCase(),
-    user.name
-  ]));
   return {
-    leaders: buildPredictionLeaderboard(decidedMatches, predictions, userNames),
-    personal: buildPredictionPersonalStats(decidedMatches, predictions, voterEmail, userNames)
+    leaders: buildPredictionLeaderboard(decidedMatches, predictions),
+    personal: buildPredictionPersonalStats(decidedMatches, predictions, voterEmail)
   };
-}
-
-async function getTournamentPredictionVoterAudit(tournamentId, matches) {
-  const matchIds = matches.map(match => String(match._id));
-  if (matchIds.length === 0) return [];
-
-  const predictions = await TournamentPrediction.find({
-    tournamentId,
-    matchId: { $in: matchIds }
-  }).select('matchId voterEmail winnerName createdAt updatedAt').lean();
-  const voterEmails = Array.from(new Set(
-    predictions.map(prediction => String(prediction.voterEmail || '').trim().toLowerCase()).filter(Boolean)
-  ));
-  if (voterEmails.length === 0) return [];
-
-  const users = await User.find({
-    $expr: { $in: [{ $toLower: '$email' }, voterEmails] }
-  }).select('email name').lean();
-  const userNames = new Map(users.map(user => [
-    String(user.email || '').trim().toLowerCase(),
-    user.name
-  ]));
-  return buildPredictionVoterAudit(matches, predictions, userNames);
 }
 
 app.get('/api/tournaments/:id/pairings/tomorrow.png', async (req, res) => {
@@ -5141,7 +5498,7 @@ app.get('/api/tournaments/:id/pairings/tomorrow.png', async (req, res) => {
     const png = renderPairingSchedulePng({
       tournamentTitle: tournament.title || 'Tournament',
       dateLabel: schedule.dateLabel,
-      matches: schedule.matches,
+        matches: schedule.matches.map(match => ({ ...match, white: stripStudentIdFromName(match.white), black: stripStudentIdFromName(match.black) })),
       isKnockout: schedule.isKnockout
     });
     const filenameTitle = String(tournament.title || 'Tournament')
@@ -5155,7 +5512,7 @@ app.get('/api/tournaments/:id/pairings/tomorrow.png', async (req, res) => {
       .set('Cache-Control', 'no-store')
       .send(png);
   } catch (error) {
-    return res.status(500).json({ error: "Failed to generate tomorrow's pairing PNG.", details: error.message });
+    return res.status(500).json({ error: "Failed to generate tomorrow's pairing PNG." });
   }
 });
 
@@ -5171,23 +5528,12 @@ app.get('/api/tournaments/:id/predictions', async (req, res) => {
         .json({ enabled: false, matches: [], leaderboard: [], status: tournament.status });
     }
 
-    const auth = getFeedbackAuth(req);
+    const auth = await getVerifiedRequestUser(req);
     const authEmail = String(auth?.email || '').trim().toLowerCase();
-    const viewer = authEmail
-      ? await User.findOne({
-        $expr: { $eq: [{ $toLower: '$email' }, authEmail] }
-      }).select('role').lean()
-      : null;
-    const canViewAdminVotes = Boolean(
-      authEmail && (isAdminEmail(authEmail) || isPredictionAdminRole(viewer?.role))
-    );
     const predictionMatches = getTournamentPredictionMatches(tournament);
-    const [matches, leaderboardData, adminVotes] = await Promise.all([
+    const [matches, leaderboardData] = await Promise.all([
       getTournamentPredictionSummaries(tournament._id, predictionMatches, auth?.email),
-      getTournamentPredictionLeaderboard(tournament._id, predictionMatches, authEmail),
-      canViewAdminVotes
-        ? getTournamentPredictionVoterAudit(tournament._id, predictionMatches)
-        : Promise.resolve(null)
+      getTournamentPredictionLeaderboard(tournament._id, predictionMatches, authEmail)
     ]);
     res
       .set('Cache-Control', 'private, no-store')
@@ -5196,17 +5542,16 @@ app.get('/api/tournaments/:id/predictions', async (req, res) => {
         matches,
         leaderboard: leaderboardData.leaders,
         personal: leaderboardData.personal,
-        status: tournament.status,
-        ...(canViewAdminVotes ? { adminVotes } : {})
+        status: tournament.status
       });
   } catch (error) {
-    res.status(500).json({ error: 'Failed to load tournament predictions.', details: error.message });
+    res.status(500).json({ error: 'Failed to load tournament predictions.' });
   }
 });
 
-app.post('/api/tournaments/:id/predictions', async (req, res) => {
+app.post('/api/tournaments/:id/predictions', predictionRateLimit, async (req, res) => {
   try {
-    const auth = getFeedbackAuth(req);
+    const auth = await getVerifiedRequestUser(req);
     const voterEmail = auth?.email?.trim().toLowerCase();
     if (!voterEmail) return res.status(401).json({ error: 'Please sign in to cast a prediction.' });
 
@@ -5223,9 +5568,9 @@ app.post('/api/tournaments/:id/predictions', async (req, res) => {
       return res.status(409).json({ error: 'Predictions close 15 minutes before the scheduled match.' });
     }
 
-    const requestedWinner = String(req.body.winnerName || '').trim().toLowerCase();
+    const requestedWinner = stripStudentIdFromName(req.body.winnerName).trim().toLowerCase();
     const winnerName = [match.white, match.black].find(player =>
-      String(player || '').trim().toLowerCase() === requestedWinner
+      stripStudentIdFromName(player).trim().toLowerCase() === requestedWinner
     );
     if (!winnerName) return res.status(400).json({ error: 'Choose one of the two players in this matchup.' });
 
@@ -5245,13 +5590,13 @@ app.post('/api/tournaments/:id/predictions', async (req, res) => {
     if (error.code === 11000) {
       return res.status(409).json({ error: 'Your prediction is being saved. Please try again.' });
     }
-    res.status(500).json({ error: 'Failed to save prediction.', details: error.message });
+    res.status(500).json({ error: 'Failed to save prediction.' });
   }
 });
 
-app.delete('/api/tournaments/:id/predictions', async (req, res) => {
+app.delete('/api/tournaments/:id/predictions', predictionRateLimit, async (req, res) => {
   try {
-    const auth = getFeedbackAuth(req);
+    const auth = await getVerifiedRequestUser(req);
     const voterEmail = auth?.email?.trim().toLowerCase();
     if (!voterEmail) return res.status(401).json({ error: 'Please sign in to remove a prediction.' });
 
@@ -5276,13 +5621,13 @@ app.delete('/api/tournaments/:id/predictions', async (req, res) => {
     );
     res.json({ ok: true, prediction });
   } catch (error) {
-    res.status(500).json({ error: 'Failed to remove prediction.', details: error.message });
+    res.status(500).json({ error: 'Failed to remove prediction.' });
   }
 });
 
 app.patch('/api/tournaments/:id/predictions/settings', async (req, res) => {
   try {
-    const auth = getFeedbackAuth(req);
+    const auth = await getVerifiedRequestUser(req);
     const email = auth?.email?.trim().toLowerCase();
     if (!email) return res.status(401).json({ error: 'Authentication required.' });
 
@@ -5313,13 +5658,13 @@ app.patch('/api/tournaments/:id/predictions/settings', async (req, res) => {
 
     res.json({ ok: true, predictionsEnabled: tournament.predictionsEnabled });
   } catch (error) {
-    res.status(500).json({ error: 'Failed to update prediction settings.', details: error.message });
+    res.status(500).json({ error: 'Failed to update prediction settings.' });
   }
 });
 
 app.get('/api/tournaments/:id/feedback/mine', async (req, res) => {
   try {
-    const auth = getFeedbackAuth(req);
+    const auth = await getVerifiedRequestUser(req);
     const email = auth?.email?.trim().toLowerCase();
     if (!email) return res.status(401).json({ error: 'Please sign in to access tournament feedback.' });
     const tournament = await Tournament.findById(req.params.id);
@@ -5330,13 +5675,13 @@ app.get('/api/tournaments/:id/feedback/mine', async (req, res) => {
     const feedback = await TournamentFeedback.findOne({ tournamentId: tournament._id, email }).lean();
     res.json(feedback || null);
   } catch (error) {
-    res.status(500).json({ error: 'Failed to load feedback.', details: error.message });
+    res.status(500).json({ error: 'Failed to load feedback.' });
   }
 });
 
 app.post('/api/tournaments/:id/feedback', async (req, res) => {
   try {
-    const auth = getFeedbackAuth(req);
+    const auth = await getVerifiedRequestUser(req);
     const email = auth?.email?.trim().toLowerCase();
     if (!email) return res.status(401).json({ error: 'Please sign in to submit feedback.' });
     const tournament = await Tournament.findById(req.params.id);
@@ -5362,13 +5707,13 @@ app.post('/api/tournaments/:id/feedback', async (req, res) => {
     );
     res.json({ ok: true, feedback });
   } catch (error) {
-    res.status(500).json({ error: 'Failed to save feedback.', details: error.message });
+    res.status(500).json({ error: 'Failed to save feedback.' });
   }
 });
 
-app.get('/api/admin/tournament-feedback', async (req, res) => {
+app.get('/api/admin/tournament-feedback', requireTournamentStaff, async (req, res) => {
   try {
-    const auth = getFeedbackAuth(req);
+    const auth = await getVerifiedRequestUser(req);
     const email = auth?.email?.trim().toLowerCase();
     if (!email) return res.status(401).json({ error: 'Authentication required.' });
     const user = await User.findOne({ email }).select('role clubRoles');
@@ -5380,12 +5725,12 @@ app.get('/api/admin/tournament-feedback', async (req, res) => {
     const feedback = await TournamentFeedback.find().sort({ submittedAt: -1 }).lean();
     res.json(feedback);
   } catch (error) {
-    res.status(500).json({ error: 'Failed to load tournament feedback.', details: error.message });
+    res.status(500).json({ error: 'Failed to load tournament feedback.' });
   }
 });
 
 // GET: Dedicated endpoint for tournament player availability
-app.get('/api/tournaments/:id/players-availability', async (req, res) => {
+app.get('/api/tournaments/:id/players-availability', requireTournamentStaff, async (req, res) => {
   try {
     const tournament = await Tournament.findById(req.params.id);
     if (!tournament) return res.status(404).json({ error: 'Tournament not found' });
@@ -5428,7 +5773,7 @@ app.get('/api/tournaments/:id/players-availability', async (req, res) => {
 
     res.json({ playersAvailability });
   } catch (err) {
-    res.status(500).json({ error: 'Failed to fetch tournament player availability', details: err.message });
+    res.status(500).json({ error: 'Failed to fetch tournament player availability' });
   }
 });
 
@@ -5436,33 +5781,21 @@ app.get('/api/tournaments/:id/players-availability', async (req, res) => {
 app.get('/api/players/avatars', async (req, res) => {
   try {
     const users = await User.find({ profileImage: { $exists: true, $ne: "" } })
-      .select('name email profileImage major batch fideRating chessTitle favOpening bio');
+      .select('name profileImage');
     const avatarMap = {};
-    const profileMap = {};
     users.forEach(u => {
       if (u.name) {
         avatarMap[u.name.trim()] = u.profileImage;
-        profileMap[u.name.trim()] = {
-          name: u.name,
-          profileImage: u.profileImage,
-          major: u.major || "",
-          batch: u.batch || "",
-          fideRating: u.fideRating || 0,
-          chessTitle: u.chessTitle || "",
-          favOpening: u.favOpening || "",
-          bio: u.bio || ""
-        };
       }
-      if (u.email) avatarMap[u.email.trim()] = u.profileImage;
     });
-    res.json({ avatars: avatarMap, profiles: profileMap });
+    res.set('Cache-Control', 'public, max-age=300, stale-while-revalidate=600').json({ avatars: avatarMap });
   } catch (err) {
-    res.status(500).json({ error: "Failed to fetch player avatars", details: err.message });
+    res.status(500).json({ error: "Failed to fetch player avatars" });
   }
 });
 
 // PUT: add a player to a tournament
-app.put('/api/tournaments/:id/players', async (req, res) => {
+app.put('/api/tournaments/:id/players', requireTournamentStaff, async (req, res) => {
   try {
     const { name, rating, major, email } = req.body;
     if (!name || rating === undefined || rating === null || rating === '' || !major) {
@@ -5474,7 +5807,10 @@ app.put('/api/tournaments/:id/players', async (req, res) => {
       return res.status(404).json({ error: "Tournament not found" });
     }
 
-    const trimmedName = String(name).trim();
+    const trimmedName = stripStudentIdFromName(name);
+    if (trimmedName.length < 2 || trimmedName.length > 120) {
+      return res.status(400).json({ error: 'Player names must be between 2 and 120 characters.' });
+    }
     const cleanName = trimmedName.toLowerCase();
 
     // Prevent duplicate player in tournament roster (case-insensitive)
@@ -5484,14 +5820,25 @@ app.put('/api/tournaments/:id/players', async (req, res) => {
     if (isDuplicate) {
       return res.status(400).json({ error: `Player "${trimmedName}" is already registered in this tournament.` });
     }
+
+    const eligibleFromRound = getEntrantEligibilityRound(tournament);
+    if (eligibleFromRound === null) {
+      return res.status(409).json({ error: 'This elimination bracket has started. New players can only be added before Round 1 is generated.' });
+    }
+    const emailCheck = email ? validateEmailAddress(email) : null;
+    if (emailCheck && !emailCheck.valid) return res.status(400).json({ error: emailCheck.reason });
     
     if (!tournament.playersList) tournament.playersList = [];
-    tournament.playersList.push({ name: trimmedName, rating: Number(rating) || 1200, major: String(major).trim() });
+    const numericRating = Number(rating);
+    if (!Number.isFinite(numericRating) || numericRating < 0 || numericRating > 4000) {
+      return res.status(400).json({ error: 'Rating must be a number between 0 and 4000.' });
+    }
+    tournament.playersList.push({ name: trimmedName, rating: numericRating, major: String(major).trim(), eligibleFromRound });
     // Keep 'players' count field in sync
     tournament.players = tournament.playersList.length;
 
     // Link user registration for avatars, availability, and match notifications
-    let resolvedEmail = email ? String(email).trim().toLowerCase() : null;
+    let resolvedEmail = emailCheck?.email || null;
     if (!resolvedEmail && !isMockId(req.params.id)) {
       try {
         const foundUser = await User.findOne({ 
@@ -5516,14 +5863,21 @@ app.put('/api/tournaments/:id/players', async (req, res) => {
     }
     
     await tournament.save();
-    res.json({ message: "Player added successfully!", data: tournament });
+    clearCache('tournaments_all');
+    res.json({
+      message: eligibleFromRound > 1
+        ? `Player added. They become eligible from Round ${eligibleFromRound}; existing pairings are unchanged.`
+        : 'Player added successfully!',
+      eligibleFromRound,
+      data: tournament
+    });
   } catch (error) {
-    res.status(500).json({ error: 'Server error adding player', details: error.message });
+    res.status(500).json({ error: 'Server error adding player' });
   }
 });
 
 // PUT: add a match result to a tournament
-app.put('/api/tournaments/:id/matches', async (req, res) => {
+app.put('/api/tournaments/:id/matches', requireTournamentStaff, async (req, res) => {
   try {
     const { round, white, black, result, matchTime, location } = req.body;
     if (!round || !white || !black || !result) {
@@ -5538,8 +5892,8 @@ app.put('/api/tournaments/:id/matches', async (req, res) => {
     const newMatch = { 
       _id: isMockId(req.params.id) ? new mongoose.Types.ObjectId().toString() : undefined,
       round: Number(round), 
-      white, 
-      black, 
+      white: stripStudentIdFromName(white),
+      black: stripStudentIdFromName(black),
       result,
       matchTime: matchTime || "",
       location: location || ""
@@ -5554,7 +5908,7 @@ app.put('/api/tournaments/:id/matches', async (req, res) => {
 
     res.json({ message: "Match result added successfully!", data: tournament });
   } catch (error) {
-    res.status(500).json({ error: 'Server error adding match result', details: error.message });
+    res.status(500).json({ error: 'Server error adding match result' });
   }
 });
 
@@ -5592,7 +5946,7 @@ const getMatchLoser = (result, white, black) => {
 };
 
 // PUT: update an existing match result or pairing details
-app.put('/api/tournaments/:id/matches/:matchId', async (req, res) => {
+app.put('/api/tournaments/:id/matches/:matchId', requireTournamentStaff, async (req, res) => {
   try {
     const { result, white, black, matchTime, location } = req.body;
     if (result === undefined && white === undefined && black === undefined && matchTime === undefined && location === undefined) {
@@ -5738,8 +6092,8 @@ app.put('/api/tournaments/:id/matches/:matchId', async (req, res) => {
       }
     } else {
       if (result !== undefined) match.result = result;
-      if (white !== undefined) match.white = white;
-      if (black !== undefined) match.black = black;
+      if (white !== undefined) match.white = stripStudentIdFromName(white);
+      if (black !== undefined) match.black = stripStudentIdFromName(black);
       if (matchTime !== undefined) match.matchTime = matchTime;
       if (location !== undefined) match.location = location;
     }
@@ -5871,12 +6225,12 @@ app.put('/api/tournaments/:id/matches/:matchId', async (req, res) => {
 
     res.json({ message: "Match updated successfully!", data: tournament });
   } catch (error) {
-    res.status(500).json({ error: 'Server error updating match', details: error.message });
+    res.status(500).json({ error: 'Server error updating match' });
   }
 });
 
 // POST: Propose or Arbiter-set match schedule and dispatch alerts
-app.post('/api/tournaments/:id/matches/:matchId/schedule-notice', async (req, res) => {
+app.post('/api/tournaments/:id/matches/:matchId/schedule-notice', requireTournamentStaff, async (req, res) => {
   try {
     const { 
       senderName, 
@@ -5961,7 +6315,7 @@ app.post('/api/tournaments/:id/matches/:matchId/schedule-notice', async (req, re
       const recipientUser = await User.findOne({ email: new RegExp(`^${recipientEmail.trim().replace(/[-[\]{}()*+?.,\\^$|#\s]/g, '\\$&')}$`, 'i') }).select('_id').lean();
       sendUniqueMatchEmail({
         playerId: recipientUser?._id || `email:${recipientEmail.toLowerCase()}`,
-        matchId: match._id,
+        matchId: getPairingIdentity(match),
         emailType: 'schedule_notice',
         to: recipientEmail,
         subject: `[ZC Chess Club] ${titlePrefix}: ${p1} vs ${p2}`,
@@ -5976,12 +6330,12 @@ app.post('/api/tournaments/:id/matches/:matchId/schedule-notice', async (req, re
       matchTime: match.matchTime
     });
   } catch (err) {
-    res.status(500).json({ error: "Failed to dispatch match schedule notice", details: err.message });
+    res.status(500).json({ error: "Failed to dispatch match schedule notice" });
   }
 });
 
 // POST: Manually dispatch 15-minute match reminder for a specific match
-app.post('/api/tournaments/:id/matches/:matchId/send-15min-reminder', async (req, res) => {
+app.post('/api/tournaments/:id/matches/:matchId/send-15min-reminder', requireTournamentStaff, async (req, res) => {
   try {
     const tournament = await Tournament.findById(req.params.id);
     if (!tournament) return res.status(404).json({ error: "Tournament not found" });
@@ -6000,12 +6354,12 @@ app.post('/api/tournaments/:id/matches/:matchId/send-15min-reminder', async (req
 
     res.json({ message: "⏰ 15-minute game reminder dispatched successfully via Email and In-App notification!", data: match });
   } catch (error) {
-    res.status(500).json({ error: "Failed to dispatch reminder", details: error.message });
+    res.status(500).json({ error: "Failed to dispatch reminder" });
   }
 });
 
 // DELETE: clear/reset all matches for a tournament (allows restarting bracket)
-app.delete('/api/tournaments/:id/matches', async (req, res) => {
+app.delete('/api/tournaments/:id/matches', requireTournamentStaff, async (req, res) => {
   try {
     const tournament = await Tournament.findById(req.params.id);
     if (!tournament) return res.status(404).json({ error: "Tournament not found" });
@@ -6019,22 +6373,17 @@ app.delete('/api/tournaments/:id/matches', async (req, res) => {
     await TournamentPrediction.deleteMany({ tournamentId: tournament._id });
     res.json({ message: "Tournament matches reset successfully!", data: tournament });
   } catch (error) {
-    res.status(500).json({ error: 'Server error resetting tournament matches', details: error.message });
+    res.status(500).json({ error: 'Server error resetting tournament matches' });
   }
 });
 
 // POST: generate next round Swiss pairings automatically (FIDE-compliant)
-app.post('/api/tournaments/:id/generate-swiss-round', async (req, res) => {
+app.post('/api/tournaments/:id/generate-swiss-round', requireTournamentStaff, async (req, res) => {
   try {
     const tournament = isMockId(req.params.id) ? getMockTournament(req.params.id) : await Tournament.findById(req.params.id);
     if (!tournament) return res.status(404).json({ error: "Tournament not found" });
 
-    const players = tournament.playersList || [];
-    const minPlayersRequired = 2;
-    if (players.length < minPlayersRequired) {
-      return res.status(400).json({ error: `Not enough players! At least 2 active players are required to generate pairings. Currently registered: ${players.length}` });
-    }
-
+    const allPlayers = tournament.playersList || [];
     const existingMatches = tournament.matches || [];
 
     // Block if any existing matches are still Pending
@@ -6050,6 +6399,11 @@ app.post('/api/tournaments/:id/generate-swiss-round', async (req, res) => {
 
     const maxRound = existingMatches.reduce((max, m) => Math.max(max, m.round || 1), 0);
     const nextRound = maxRound + 1;
+    const players = allPlayers.filter(player => Number(player.eligibleFromRound || 1) <= nextRound);
+    const minPlayersRequired = 2;
+    if (players.length < minPlayersRequired) {
+      return res.status(400).json({ error: `Not enough eligible players for Round ${nextRound}. Currently eligible: ${players.length}` });
+    }
 
     // ---- Enforce planned rounds cap (Swiss only) ----
     if (tournament.rounds && tournament.rounds > 0 && nextRound > tournament.rounds) {
@@ -6317,7 +6671,7 @@ app.post('/api/tournaments/:id/generate-swiss-round', async (req, res) => {
     const byeMsg = byePlayer ? ` Player "${byePlayer.name}" receives a BYE (+1 pt).` : '';
     res.json({ message: `Round ${nextRound} FIDE Swiss pairings generated successfully!${byeMsg}`, data: tournament });
   } catch (error) {
-    res.status(500).json({ error: 'Server error generating Swiss pairings', details: error.message });
+    res.status(500).json({ error: 'Server error generating Swiss pairings' });
   }
 });
 
@@ -6339,7 +6693,7 @@ const getKnockoutSeedOrder = (size) => {
 };
 
 // POST: generate initial or subsequent Knockout round pairings automatically
-app.post('/api/tournaments/:id/generate-knockout-round', async (req, res) => {
+app.post('/api/tournaments/:id/generate-knockout-round', requireTournamentStaff, async (req, res) => {
   try {
     const { shuffle } = req.body;
     const tournament = await Tournament.findById(req.params.id);
@@ -6659,12 +7013,12 @@ app.post('/api/tournaments/:id/generate-knockout-round', async (req, res) => {
 
     return res.json({ message: "Next Knockout round(s) generated successfully!", data: tournament });
   } catch (error) {
-    res.status(500).json({ error: 'Server error generating next Knockout round', details: error.message });
+    res.status(500).json({ error: 'Server error generating next Knockout round' });
   }
 });
 
 // DELETE: rollback the last generated round of matches (Swiss or Knockout)
-app.delete('/api/tournaments/:id/rounds/last', async (req, res) => {
+app.delete('/api/tournaments/:id/rounds/last', requireTournamentStaff, async (req, res) => {
   try {
     const tournament = await Tournament.findById(req.params.id);
     if (!tournament) return res.status(404).json({ error: "Tournament not found" });
@@ -6694,12 +7048,12 @@ app.delete('/api/tournaments/:id/rounds/last', async (req, res) => {
 
     res.json({ message: `Successfully rolled back Round ${maxRound}!`, data: tournament });
   } catch (error) {
-    res.status(500).json({ error: 'Server error rolling back round', details: error.message });
+    res.status(500).json({ error: 'Server error rolling back round' });
   }
 });
 
 // DELETE: remove a player from the tournament
-app.delete('/api/tournaments/:id/players/:playerName', async (req, res) => {
+app.delete('/api/tournaments/:id/players/:playerName', requireTournamentStaff, async (req, res) => {
   try {
     const tournament = await Tournament.findById(req.params.id);
     if (!tournament) return res.status(404).json({ error: "Tournament not found" });
@@ -6761,12 +7115,12 @@ app.delete('/api/tournaments/:id/players/:playerName', async (req, res) => {
     await tournament.save();
     res.json({ message: `Successfully removed player ${req.params.playerName}!`, data: tournament });
   } catch (error) {
-    res.status(500).json({ error: 'Server error removing player', details: error.message });
+    res.status(500).json({ error: 'Server error removing player' });
   }
 });
 
 // PUT: update application status and corresponding user role
-app.put('/api/applications/:id/status', async (req, res) => {
+app.put('/api/applications/:id/status', requireAdmin, async (req, res) => {
   try {
     const { status } = req.body;
     if (!['Accepted', 'Rejected'].includes(status)) {
@@ -6884,12 +7238,12 @@ app.put('/api/applications/:id/status', async (req, res) => {
     
     res.json({ message: `Application status updated to ${status}`, data: updatedApp });
   } catch (error) {
-    res.status(500).json({ error: 'Server error updating application status', details: error.message });
+    res.status(500).json({ error: 'Server error updating application status' });
   }
 });
 
 // POST: create a new tournament
-app.post('/api/tournaments', async (req, res) => {
+app.post('/api/tournaments', requireTournamentStaff, async (req, res) => {
   try {
     const { title, type, status, startDate, endDate, time, location, description, image, players, detailsUrl, rounds, tieBreakOrder, isMock, _id } = req.body;
     
@@ -6931,17 +7285,18 @@ app.post('/api/tournaments', async (req, res) => {
     });
 
     const savedTournament = await newTournament.save();
+    clearCache('tournaments');
     res.status(201).json({ message: 'Tournament created successfully!', data: savedTournament });
   } catch (error) {
     if (error.name === 'ValidationError') {
-      return res.status(400).json({ error: 'Validation failed', details: error.message });
+      return res.status(400).json({ error: 'Validation failed' });
     }
-    res.status(500).json({ error: 'Server error', details: error.message });
+    res.status(500).json({ error: 'Server error' });
   }
 });
 
 // DELETE: delete a tournament by ID
-app.delete('/api/tournaments/:id', async (req, res) => {
+app.delete('/api/tournaments/:id', requireTournamentStaff, async (req, res) => {
   try {
     if (isMockId(req.params.id)) {
       const existed = mockTournaments.delete(String(req.params.id));
@@ -6952,14 +7307,15 @@ app.delete('/api/tournaments/:id', async (req, res) => {
     if (!deletedTournament) {
       return res.status(404).json({ error: 'Tournament not found' });
     }
+    clearCache('tournaments');
     res.json({ message: 'Tournament deleted successfully!', data: deletedTournament });
   } catch (error) {
-    res.status(500).json({ error: 'Server error', details: error.message });
+    res.status(500).json({ error: 'Server error' });
   }
 });
 
 // PUT: update tournament status or details by ID
-app.put('/api/tournaments/:id', async (req, res) => {
+app.put('/api/tournaments/:id', requireTournamentStaff, async (req, res) => {
   try {
     if (isMockId(req.params.id)) {
       const mockDoc = getMockTournament(req.params.id);
@@ -6981,6 +7337,7 @@ app.put('/api/tournaments/:id', async (req, res) => {
     if (!updatedTournament) {
       return res.status(404).json({ error: 'Tournament not found' });
     }
+    clearCache('tournaments');
 
     // 🏆 If tournament was marked Completed or winner was set, dispatch champion alert & emails
     if (
@@ -7011,12 +7368,12 @@ app.put('/api/tournaments/:id', async (req, res) => {
 
     res.json({ message: 'Tournament updated successfully!', data: updatedTournament });
   } catch (error) {
-    res.status(500).json({ error: 'Server error updating tournament', details: error.message });
+    res.status(500).json({ error: 'Server error updating tournament' });
   }
 });
 
 // POST: Broadcast tournament champion alert to all tacticians
-app.post('/api/tournaments/:id/broadcast-winner', async (req, res) => {
+app.post('/api/tournaments/:id/broadcast-winner', requireTournamentStaff, async (req, res) => {
   try {
     const tournament = await Tournament.findById(req.params.id);
     if (!tournament) return res.status(404).json({ error: "Tournament not found" });
@@ -7049,7 +7406,7 @@ app.post('/api/tournaments/:id/broadcast-winner', async (req, res) => {
 
     res.json({ success: true, message: `Champion alert for ${finalWinner} broadcast to all members!` });
   } catch (err) {
-    res.status(500).json({ error: "Failed to broadcast winner", details: err.message });
+    res.status(500).json({ error: "Failed to broadcast winner" });
   }
 });
 
@@ -7431,7 +7788,7 @@ const generateOfficialCertificateEmailHtml = ({
 };
 
 // POST: Universal single certificate email dispatcher with attached PDF
-app.post('/api/certificates/send-email', async (req, res) => {
+app.post('/api/certificates/send-email', requireTournamentStaff, async (req, res) => {
   try {
     let { recipientEmail } = req.body;
     const {
@@ -7518,12 +7875,12 @@ app.post('/api/certificates/send-email', async (req, res) => {
       mailResult
     });
   } catch (err) {
-    res.status(500).json({ error: "Failed to send certificate email", details: err.message });
+    res.status(500).json({ error: "Failed to send certificate email" });
   }
 });
 
 // POST: Dispatch official certificates for tournament participants/winners with PDF attached
-app.post('/api/tournaments/:id/send-certificates', async (req, res) => {
+app.post('/api/tournaments/:id/send-certificates', requireTournamentStaff, async (req, res) => {
   try {
     const tournament = await Tournament.findById(req.params.id);
     if (!tournament) return res.status(404).json({ error: "Tournament not found" });
@@ -7649,12 +8006,12 @@ app.post('/api/tournaments/:id/send-certificates', async (req, res) => {
       sentCount
     });
   } catch (err) {
-    res.status(500).json({ error: "Failed to dispatch tournament certificates", details: err.message });
+    res.status(500).json({ error: "Failed to dispatch tournament certificates" });
   }
 });
 
 // POST: Dispatch Puzzle Challenge Certificates of Tactical Appreciation / Excellence to all solvers
-app.post('/api/puzzle-tournaments/:id/send-certificates', async (req, res) => {
+app.post('/api/puzzle-tournaments/:id/send-certificates', requireTournamentStaff, async (req, res) => {
   try {
     const tournament = await PuzzleTournament.findById(req.params.id);
     if (!tournament) return res.status(404).json({ error: "Puzzle tournament not found" });
@@ -7754,7 +8111,7 @@ app.post('/api/puzzle-tournaments/:id/send-certificates', async (req, res) => {
       sentCount
     });
   } catch (err) {
-    res.status(500).json({ error: "Failed to dispatch puzzle certificates", details: err.message });
+    res.status(500).json({ error: "Failed to dispatch puzzle certificates" });
   }
 });
 
@@ -7763,7 +8120,8 @@ app.post('/api/puzzle-tournaments/:id/send-certificates', async (req, res) => {
 // POST: register for a tournament
 app.post('/api/tournaments/:id/register', async (req, res) => {
   try {
-    const { email, name } = req.body;
+    const { email } = req.body;
+    const name = stripStudentIdFromName(req.body.name);
     if (!email || !name) return res.status(400).json({ error: 'Email and name required' });
     const emailCheck = validateEmailAddress(email);
     if (!emailCheck.valid) return res.status(400).json({ error: emailCheck.reason });
@@ -7828,7 +8186,7 @@ app.post('/api/tournaments/:id/register', async (req, res) => {
     tournament.registrations.push({ email, name, status: 'Approved' });
     
     // Check if user is already in playersList (just in case)
-    if (!tournament.playersList.some(p => p.name === name)) {
+    if (!tournament.playersList.some(p => stripStudentIdFromName(p.name).trim().toLowerCase() === name.toLowerCase())) {
       const userRating = isKnockout
         ? (getLinkedChessComRating(joiningUser) > 0 && getLinkedChessComRating(joiningUser)) ||
           (getLinkedLichessRating(joiningUser) > 0 && getLinkedLichessRating(joiningUser)) ||
@@ -7869,9 +8227,9 @@ app.post('/api/tournaments/:id/register', async (req, res) => {
       }
     }
 
-    res.json({ message: 'Successfully joined tournament!', data: saved });
+    res.json({ message: 'Successfully joined tournament!', data: sanitizeTournamentNames(saved.toObject()) });
   } catch (error) {
-    res.status(500).json({ error: 'Server error', details: error.message });
+    res.status(500).json({ error: 'Server error' });
   }
 });
 
@@ -7902,9 +8260,9 @@ app.post('/api/tournaments/:id/leave', async (req, res) => {
     tournament.players = tournament.playersList.length;
 
     const saved = await tournament.save();
-    res.json({ message: 'Successfully left tournament!', data: saved });
+    res.json({ message: 'Successfully left tournament!', data: sanitizeTournamentNames(saved.toObject()) });
   } catch (error) {
-    res.status(500).json({ error: 'Server error', details: error.message });
+    res.status(500).json({ error: 'Server error' });
   }
 });
 
@@ -7915,26 +8273,28 @@ app.post('/api/tournaments/:id/leave', async (req, res) => {
 // GET: Fetch notifications for a user (last 30, newest first)
 app.get('/api/notifications', async (req, res) => {
   try {
-    const email = req.query.email;
-    if (!email) return res.status(400).json({ error: 'email query param required' });
+    const user = await getVerifiedRequestUser(req);
+    if (!user) return res.status(401).json({ error: 'Sign in to view notifications.' });
+    const email = user.email;
     const notifications = await Notification.find({ recipientEmail: email.toLowerCase() })
+      .select('type actorName actorAvatar message link read createdAt metadata')
       .sort({ createdAt: -1 })
       .limit(30);
     res.json(notifications);
   } catch (err) {
-    res.status(500).json({ error: 'Failed to fetch notifications', details: err.message });
+    res.status(500).json({ error: 'Failed to fetch notifications' });
   }
 });
 
 // POST: Mark all notifications as read for a user
 app.post('/api/notifications/mark-read', express.json(), async (req, res) => {
   try {
-    const { email } = req.body;
-    if (!email) return res.status(400).json({ error: 'email required' });
-    await Notification.updateMany({ recipientEmail: email.toLowerCase(), read: false }, { $set: { read: true } });
+    const user = await getVerifiedRequestUser(req);
+    if (!user) return res.status(401).json({ error: 'Sign in to update notifications.' });
+    await Notification.updateMany({ recipientEmail: user.email.toLowerCase(), read: false }, { $set: { read: true } });
     res.json({ success: true });
   } catch (err) {
-    res.status(500).json({ error: 'Failed to mark notifications read', details: err.message });
+    res.status(500).json({ error: 'Failed to mark notifications read' });
   }
 });
 
@@ -7943,10 +8303,12 @@ app.post('/api/notifications/mark-one-read', express.json(), async (req, res) =>
   try {
     const { id } = req.body;
     if (!id) return res.status(400).json({ error: 'id required' });
-    await Notification.findByIdAndUpdate(id, { read: true });
+    const user = await getVerifiedRequestUser(req);
+    if (!user) return res.status(401).json({ error: 'Sign in to update notifications.' });
+    await Notification.updateOne({ _id: id, recipientEmail: user.email.toLowerCase() }, { $set: { read: true } });
     res.json({ success: true });
   } catch (err) {
-    res.status(500).json({ error: 'Failed to mark notification read', details: err.message });
+    res.status(500).json({ error: 'Failed to mark notification read' });
   }
 });
 
@@ -7955,15 +8317,17 @@ app.delete('/api/notifications/:id', async (req, res) => {
   try {
     const { id } = req.params;
     if (!id) return res.status(400).json({ error: 'id required' });
-    await Notification.findByIdAndDelete(id);
+    const user = await getVerifiedRequestUser(req);
+    if (!user) return res.status(401).json({ error: 'Sign in to update notifications.' });
+    await Notification.deleteOne({ _id: id, recipientEmail: user.email.toLowerCase() });
     res.json({ success: true });
   } catch (err) {
-    res.status(500).json({ error: 'Failed to delete notification', details: err.message });
+    res.status(500).json({ error: 'Failed to delete notification' });
   }
 });
 
 // POST: Admin Broadcast / Direct Notification & Email Dispatch
-app.post('/api/admin/broadcast-notification', express.json(), async (req, res) => {
+app.post('/api/admin/broadcast-notification', requireAdmin, async (req, res) => {
   try {
     const { 
       adminEmail, 
@@ -7976,20 +8340,6 @@ app.post('/api/admin/broadcast-notification', express.json(), async (req, res) =
       sendEmailNotification, 
       sendInAppNotification 
     } = req.body;
-
-    // Check if email matches admin list OR exists in DB as an admin/staff user
-    let isAuthorized = isAdminEmail(adminEmail);
-    if (!isAuthorized && adminEmail) {
-      const staffUser = await User.findOne({ 
-        email: new RegExp(`^${adminEmail.trim()}$`, 'i'),
-        role: { $in: ['admin', 'president', 'vice_president', 'oc', 'hr', 'vice_head_hr', 'pr', 'vice_head_pr', 'media', 'vice_head_media'] }
-      });
-      if (staffUser) isAuthorized = true;
-    }
-
-    if (!isAuthorized) {
-      return res.status(403).json({ error: 'Unauthorized. Administrator access required.' });
-    }
 
     if (!title || !message) {
       return res.status(400).json({ error: 'Title and message body are required.' });
@@ -8129,29 +8479,29 @@ app.post('/api/admin/broadcast-notification', express.json(), async (req, res) =
       totalRecipients: recipients.length
     });
   } catch (err) {
-    console.error('Error in broadcast-notification:', err);
-    res.status(500).json({ error: 'Failed to dispatch broadcast notification', details: err.message });
+    console.error('Broadcast notification dispatch failed.');
+    res.status(500).json({ error: 'Failed to dispatch broadcast notification' });
   }
 });
 
 // GET: Fetch all sent broadcasts / dispatched emails log (staff only)
-app.get('/api/admin/broadcast-logs', async (req, res) => {
+app.get('/api/admin/broadcast-logs', requireAdmin, async (req, res) => {
   try {
     const logs = await BroadcastLog.find().sort({ createdAt: -1 }).limit(100);
     res.json(logs);
   } catch (err) {
-    res.status(500).json({ error: 'Failed to fetch broadcast logs', details: err.message });
+    res.status(500).json({ error: 'Failed to fetch broadcast logs' });
   }
 });
 
 // DELETE: Delete a broadcast log record
-app.delete('/api/admin/broadcast-logs/:id', async (req, res) => {
+app.delete('/api/admin/broadcast-logs/:id', requireAdmin, async (req, res) => {
   try {
     const { id } = req.params;
     await BroadcastLog.findByIdAndDelete(id);
     res.json({ success: true });
   } catch (err) {
-    res.status(500).json({ error: 'Failed to delete broadcast log', details: err.message });
+    res.status(500).json({ error: 'Failed to delete broadcast log' });
   }
 });
 
@@ -8197,22 +8547,22 @@ app.post('/api/contact', express.json(), async (req, res) => {
 
     res.status(201).json({ message: 'Message sent successfully!', data: savedMsg });
   } catch (error) {
-    res.status(500).json({ error: 'Failed to send message', details: error.message });
+    res.status(500).json({ error: 'Failed to send message' });
   }
 });
 
 // GET: fetch all contact messages (staff only)
-app.get('/api/contact', async (req, res) => {
+app.get('/api/contact', requireAdmin, async (req, res) => {
   try {
     const messages = await ContactMessage.find().sort({ createdAt: -1 });
     res.json(messages);
   } catch (error) {
-    res.status(500).json({ error: 'Failed to fetch messages', details: error.message });
+    res.status(500).json({ error: 'Failed to fetch messages' });
   }
 });
 
 // PUT: toggle or mark contact message read status
-app.put('/api/contact/:id/read', express.json(), async (req, res) => {
+app.put('/api/contact/:id/read', requireAdmin, express.json(), async (req, res) => {
   try {
     const msg = await ContactMessage.findById(req.params.id);
     if (!msg) return res.status(404).json({ error: 'Message not found' });
@@ -8220,18 +8570,18 @@ app.put('/api/contact/:id/read', express.json(), async (req, res) => {
     await msg.save();
     res.json({ success: true, data: msg });
   } catch (error) {
-    res.status(500).json({ error: 'Failed to update message status', details: error.message });
+    res.status(500).json({ error: 'Failed to update message status' });
   }
 });
 
 // DELETE: delete a contact message
-app.delete('/api/contact/:id', async (req, res) => {
+app.delete('/api/contact/:id', requireAdmin, async (req, res) => {
   try {
     const deleted = await ContactMessage.findByIdAndDelete(req.params.id);
     if (!deleted) return res.status(404).json({ error: 'Message not found' });
     res.json({ success: true, message: 'Message deleted successfully' });
   } catch (error) {
-    res.status(500).json({ error: 'Failed to delete message', details: error.message });
+    res.status(500).json({ error: 'Failed to delete message' });
   }
 });
 
@@ -8241,14 +8591,18 @@ app.delete('/api/contact/:id', async (req, res) => {
 app.get('/api/profile/progress', async (req, res) => {
   try {
     const targetEmail = String(req.query.email || '').trim();
-    if (!targetEmail) return res.status(400).json({ error: 'Email query parameter is required' });
+    const requestUser = await getVerifiedRequestUser(req);
+    if (!requestUser || (req.query.me !== '1' && requestUser.email.trim().toLowerCase() !== targetEmail.toLowerCase())) {
+      return res.status(403).json({ error: 'You can only view your own progress.' });
+    }
+    const ownEmail = requestUser.email.trim().toLowerCase();
 
-    const emailRegex = new RegExp(`^${targetEmail.replace(/[-[\]{}()*+?.,\\^$|#\s]/g, '\\$&')}$`, 'i');
+    const emailRegex = new RegExp(`^${ownEmail.replace(/[-[\]{}()*+?.,\\^$|#\s]/g, '\\$&')}$`, 'i');
     const user = await User.findOne({ email: emailRegex });
     if (!user) return res.status(404).json({ error: 'User account not found' });
 
     const viewerEmail = String(req.query.viewerEmail || '').trim().toLowerCase();
-    const isOwner = viewerEmail === user.email.toLowerCase();
+    const isOwner = true;
     let viewer = null;
     if (viewerEmail && !isOwner) {
       viewer = await User.findOne({
@@ -8309,7 +8663,7 @@ app.get('/api/profile/progress', async (req, res) => {
       }))
     });
   } catch (error) {
-    res.status(500).json({ error: 'Failed to fetch player progress', details: error.message });
+    res.status(500).json({ error: 'Failed to fetch player progress' });
   }
 });
 
@@ -8360,12 +8714,12 @@ app.post('/api/training-assessments', async (req, res) => {
 
     res.json({ assessment });
   } catch (error) {
-    res.status(500).json({ error: 'Failed to save training assessment', details: error.message });
+    res.status(500).json({ error: 'Failed to save training assessment' });
   }
 });
 
 // POST: create a new puzzle tournament
-app.post('/api/puzzle-tournaments', async (req, res) => {
+app.post('/api/puzzle-tournaments', requireTournamentStaff, async (req, res) => {
   try {
     const { title, startDate, startTime, endDate, endTime, timeLimit, puzzles } = req.body;
     if (!title || !startDate || !puzzles || puzzles.length === 0) {
@@ -8387,30 +8741,30 @@ app.post('/api/puzzle-tournaments', async (req, res) => {
     checkAndAutoBroadcastPuzzleTournaments().catch(err => console.warn('[Auto-Broadcast on create error]:', err.message));
     res.status(201).json({ message: 'Puzzle tournament created successfully!', data: saved });
   } catch (error) {
-    res.status(500).json({ error: 'Failed to create puzzle tournament', details: error.message });
+    res.status(500).json({ error: 'Failed to create puzzle tournament' });
   }
 });
 
 // GET: fetch all puzzle tournaments
 app.get('/api/puzzle-tournaments', async (req, res) => {
   try {
-    await checkAndAutoBroadcastPuzzleTournaments();
-    const tournaments = await PuzzleTournament.find().sort({ createdAt: -1 });
-    res.json(tournaments);
+    const tournaments = await PuzzleTournament.find().sort({ createdAt: -1 }).lean();
+    res.set('Cache-Control', 'public, max-age=30, stale-while-revalidate=60')
+      .json(sanitizePublicPersonalData(tournaments));
   } catch (error) {
-    res.status(500).json({ error: 'Failed to fetch puzzle tournaments', details: error.message });
+    res.status(500).json({ error: 'Failed to fetch puzzle tournaments' });
   }
 });
 
 // GET: fetch a single puzzle tournament
 app.get('/api/puzzle-tournaments/:id', async (req, res) => {
   try {
-    await checkAndAutoBroadcastPuzzleTournaments();
-    const tournament = await PuzzleTournament.findById(req.params.id);
+    const tournament = await PuzzleTournament.findById(req.params.id).lean();
     if (!tournament) return res.status(404).json({ error: 'Tournament not found' });
-    res.json(tournament);
+    res.set('Cache-Control', 'public, max-age=30, stale-while-revalidate=60')
+      .json(sanitizePublicPersonalData(tournament));
   } catch (error) {
-    res.status(500).json({ error: 'Failed to fetch tournament', details: error.message });
+    res.status(500).json({ error: 'Failed to fetch tournament' });
   }
 });
 
@@ -8442,9 +8796,9 @@ app.post('/api/puzzle-tournaments/:id/register', async (req, res) => {
       await tournament.save();
     }
 
-    res.json({ message: 'Registered successfully!', data: tournament });
+    res.json({ message: 'Registered successfully!', data: sanitizePublicPersonalData(tournament.toObject()) });
   } catch (error) {
-    res.status(500).json({ error: 'Failed to register for tournament', details: error.message });
+    res.status(500).json({ error: 'Failed to register for tournament' });
   }
 });
 
@@ -8482,20 +8836,15 @@ app.post('/api/puzzle-tournaments/:id/start-attempt', async (req, res) => {
     }
 
     const saved = await tournament.save();
-    res.json({ message: 'Attempt logged.', data: saved });
+    res.json({ message: 'Attempt logged.', data: sanitizePublicPersonalData(saved.toObject()) });
   } catch (error) {
-    res.status(500).json({ error: 'Failed to record attempt start', details: error.message });
+    res.status(500).json({ error: 'Failed to record attempt start' });
   }
 });
 
 // DELETE: admin removes a registered tactician from a puzzle tournament
-app.delete('/api/puzzle-tournaments/:id/participants/:email', async (req, res) => {
+app.delete('/api/puzzle-tournaments/:id/participants/:email', requireTournamentStaff, async (req, res) => {
   try {
-    const adminEmail = req.body?.adminEmail || req.headers['x-admin-email'];
-    const admin = adminEmail && await User.findOne({ email: new RegExp(`^${adminEmail.trim()}$`, 'i') });
-    const isAuthorized = (admin && admin.role === 'admin') || (adminEmail && isAdminEmail(adminEmail));
-    if (!isAuthorized) return res.status(403).json({ error: 'Unauthorized. Administrator access required.' });
-
     const tournament = await PuzzleTournament.findById(req.params.id);
     if (!tournament) return res.status(404).json({ error: 'Tournament not found' });
 
@@ -8515,12 +8864,12 @@ app.delete('/api/puzzle-tournaments/:id/participants/:email', async (req, res) =
     const saved = await tournament.save();
     res.json({ message: 'Player removed successfully!', data: saved });
   } catch (error) {
-    res.status(500).json({ error: 'Failed to remove participant', details: error.message });
+    res.status(500).json({ error: 'Failed to remove participant' });
   }
 });
 
 // PUT: update an entire puzzle tournament (dates, times, puzzles, etc.)
-app.put('/api/puzzle-tournaments/:id', async (req, res) => {
+app.put('/api/puzzle-tournaments/:id', requireTournamentStaff, async (req, res) => {
   try {
     const { title, startDate, startTime, endDate, endTime, timeLimit, image, puzzles } = req.body;
     const tournament = await PuzzleTournament.findById(req.params.id);
@@ -8539,23 +8888,23 @@ app.put('/api/puzzle-tournaments/:id', async (req, res) => {
     checkAndAutoBroadcastPuzzleTournaments().catch(err => console.warn('[Auto-Broadcast on update error]:', err.message));
     res.json({ message: 'Puzzle tournament updated successfully!', data: saved });
   } catch (error) {
-    res.status(500).json({ error: 'Failed to update puzzle tournament', details: error.message });
+    res.status(500).json({ error: 'Failed to update puzzle tournament' });
   }
 });
 
 // DELETE: delete a puzzle tournament
-app.delete('/api/puzzle-tournaments/:id', async (req, res) => {
+app.delete('/api/puzzle-tournaments/:id', requireTournamentStaff, async (req, res) => {
   try {
     const deleted = await PuzzleTournament.findByIdAndDelete(req.params.id);
     if (!deleted) return res.status(404).json({ error: 'Tournament not found' });
     res.json({ message: 'Puzzle tournament deleted successfully!' });
   } catch (error) {
-    res.status(500).json({ error: 'Failed to delete tournament', details: error.message });
+    res.status(500).json({ error: 'Failed to delete tournament' });
   }
 });
 
 // POST: add a puzzle to an existing tournament
-app.post('/api/puzzle-tournaments/:id/puzzles', express.json(), async (req, res) => {
+app.post('/api/puzzle-tournaments/:id/puzzles', requireTournamentStaff, async (req, res) => {
   try {
     const { initialFen, mateIn, correctMoves, description, timeLimit } = req.body;
     if (!initialFen || !correctMoves || correctMoves.length === 0) {
@@ -8576,12 +8925,12 @@ app.post('/api/puzzle-tournaments/:id/puzzles', express.json(), async (req, res)
     const saved = await tournament.save();
     res.status(201).json({ message: 'Puzzle added successfully!', data: saved });
   } catch (error) {
-    res.status(500).json({ error: 'Failed to add puzzle', details: error.message });
+    res.status(500).json({ error: 'Failed to add puzzle' });
   }
 });
 
 // DELETE: remove a puzzle from a tournament by puzzle index or id
-app.delete('/api/puzzle-tournaments/:id/puzzles/:puzzleIdOrIndex', async (req, res) => {
+app.delete('/api/puzzle-tournaments/:id/puzzles/:puzzleIdOrIndex', requireTournamentStaff, async (req, res) => {
   try {
     const tournament = await PuzzleTournament.findById(req.params.id);
     if (!tournament) return res.status(404).json({ error: 'Tournament not found' });
@@ -8601,7 +8950,7 @@ app.delete('/api/puzzle-tournaments/:id/puzzles/:puzzleIdOrIndex', async (req, r
     const saved = await tournament.save();
     res.json({ message: 'Puzzle removed successfully!', data: saved });
   } catch (error) {
-    res.status(500).json({ error: 'Failed to delete puzzle', details: error.message });
+    res.status(500).json({ error: 'Failed to delete puzzle' });
   }
 });
 
@@ -8678,14 +9027,14 @@ app.post('/api/puzzle-tournaments/:id/submit-score', async (req, res) => {
 
     const saved = await tournament.save();
 
-    res.json({ message: 'Score submitted successfully!', data: saved });
+    res.json({ message: 'Score submitted successfully!', data: sanitizePublicPersonalData(saved.toObject()) });
   } catch (error) {
-    res.status(500).json({ error: 'Failed to submit score', details: error.message });
+    res.status(500).json({ error: 'Failed to submit score' });
   }
 });
 
 // POST: Broadcast puzzle arena champion alert to all tacticians (only after challenge deadline passed or forced by admin)
-app.post('/api/puzzle-tournaments/:id/broadcast-winner', express.json(), async (req, res) => {
+app.post('/api/puzzle-tournaments/:id/broadcast-winner', requireTournamentStaff, async (req, res) => {
   try {
     const tournament = await PuzzleTournament.findById(req.params.id);
     if (!tournament) return res.status(404).json({ error: "Puzzle arena not found" });
@@ -8731,7 +9080,7 @@ app.post('/api/puzzle-tournaments/:id/broadcast-winner', express.json(), async (
 
     res.json({ success: true, message: `Champion alert for ${p1.name} broadcast to all members!` });
   } catch (err) {
-    res.status(500).json({ error: "Failed to broadcast puzzle winner", details: err.message });
+    res.status(500).json({ error: "Failed to broadcast puzzle winner" });
   }
 });
 

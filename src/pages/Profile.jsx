@@ -7,6 +7,7 @@ import { safeFetchJson, safeSetLocalStorage, compressImage, getPlayerAvatarUrl }
 import { getUserTournamentAchievements, getHistoricalTournamentsForUser, ALL_HISTORICAL_PLAYERS } from "../utils/tournamentWinners";
 import { findCommonFreeSlots, timeStringToMinutes, minutesToTimeString } from "../utils/availabilityMatcher";
 import { generateWinnerCertificate } from "../utils/certificateGenerator";
+import { withAuthHeader } from "../utils/authHeaders";
 import { 
   Trophy, 
   Award, 
@@ -319,7 +320,7 @@ const deriveAuthorityRoleFromClubRoles = (roles) => {
       const email = profile?.email || loggedInEmail;
       const res = await fetch(`${API_BASE}/api/users/availability`, {
         method: "PUT",
-        headers: { "Content-Type": "application/json" },
+        headers: withAuthHeader({ "Content-Type": "application/json" }),
         body: JSON.stringify({ email, availability: updatedList })
       });
       const data = await res.json();
@@ -534,11 +535,12 @@ const deriveAuthorityRoleFromClubRoles = (roles) => {
   const fetchData = async () => {
     if (!profile) setIsLoading(true);
     try {
-      const fetchUrl = targetEmail 
-        ? `${API_BASE}/api/profile?email=${encodeURIComponent(targetEmail)}${queryName ? `&name=${encodeURIComponent(queryName)}` : ''}&viewerEmail=${encodeURIComponent(loggedInEmail)}`
-        : `${API_BASE}/api/profile?name=${encodeURIComponent(queryName)}&viewerEmail=${encodeURIComponent(loggedInEmail)}`;
+      const ownProfile = !targetEmail || targetEmail.trim().toLowerCase() === loggedInEmail.trim().toLowerCase();
+      const fetchUrl = ownProfile
+        ? `${API_BASE}/api/profile?me=1`
+        : `${API_BASE}/api/profile?name=${encodeURIComponent(queryName || targetEmail.split('@')[0])}`;
 
-      const profData = await safeFetchJson(fetchUrl);
+      const profData = await safeFetchJson(fetchUrl, { headers: withAuthHeader() });
       if (!profData) return;
 
       if (profData.error || profData.unregistered) {
@@ -625,8 +627,7 @@ const deriveAuthorityRoleFromClubRoles = (roles) => {
 
       // Fetch User's Tournaments
       try {
-        const tourEmail = profData.email || targetEmail;
-        const tourData = await safeFetchJson(`${API_BASE}/api/users/${encodeURIComponent(tourEmail)}/tournaments`);
+        const tourData = await safeFetchJson(`${API_BASE}/api/users/me/tournaments`, { headers: withAuthHeader() });
         setTournaments(tourData || []);
       } catch (tErr) {
         setTournaments([]);
@@ -635,7 +636,7 @@ const deriveAuthorityRoleFromClubRoles = (roles) => {
       // If viewing another tactician, fetch viewer's availability to calculate mutual free windows
       if (!isOwnProfile && loggedInEmail) {
         try {
-          const myAvailRes = await safeFetchJson(`${API_BASE}/api/users/${encodeURIComponent(loggedInEmail)}/availability`);
+          const myAvailRes = await safeFetchJson(`${API_BASE}/api/users/me/availability`, { headers: withAuthHeader() });
           if (myAvailRes && Array.isArray(myAvailRes.availability)) {
             setViewerAvailability(myAvailRes.availability);
           }
@@ -678,7 +679,8 @@ const deriveAuthorityRoleFromClubRoles = (roles) => {
     setProgressHistory(null);
 
     safeFetchJson(
-      `${API_BASE}/api/profile/progress?email=${encodeURIComponent(profile.email)}&viewerEmail=${encodeURIComponent(loggedInEmail)}`
+      `${API_BASE}/api/profile/progress?me=1`,
+      { headers: withAuthHeader() }
     )
       .then((data) => {
         if (isMounted) setProgressHistory(data);
@@ -734,9 +736,8 @@ const deriveAuthorityRoleFromClubRoles = (roles) => {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          targetEmail: profile?.email || targetEmail || "",
+          targetUserId: profile?.id,
           targetName: profile?.name || queryName || "",
-          cheererEmail: loggedInEmail || "",
           cheererName: localStorage.getItem("userName") || ""
         })
       });
@@ -785,7 +786,7 @@ const deriveAuthorityRoleFromClubRoles = (roles) => {
       try {
         const data = await safeFetchJson(`${API_BASE}/api/profile/image`, {
           method: 'PUT',
-          headers: { 'Content-Type': 'application/json' },
+          headers: withAuthHeader({ 'Content-Type': 'application/json' }),
           body: JSON.stringify({ email: targetUserEmail, profileImage: compressedBase64 })
         });
         if (data?.profileImage) {
@@ -846,13 +847,13 @@ const deriveAuthorityRoleFromClubRoles = (roles) => {
       try {
         res = await safeFetchJson(`${API_BASE}/api/profile`, {
           method: "PUT",
-          headers: { "Content-Type": "application/json" },
+          headers: withAuthHeader({ "Content-Type": "application/json" }),
           body: JSON.stringify(payload)
         });
       } catch (putErr) {
         res = await safeFetchJson(`${API_BASE}/api/profile`, {
           method: "POST",
-          headers: { "Content-Type": "application/json" },
+          headers: withAuthHeader({ "Content-Type": "application/json" }),
           body: JSON.stringify(payload)
         });
       }
@@ -1069,11 +1070,8 @@ const deriveAuthorityRoleFromClubRoles = (roles) => {
     try {
       const res = await safeFetchJson(`${API_BASE}/api/users/follow`, {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          followerEmail: loggedInEmail,
-          targetEmail: profile.email
-        })
+        headers: withAuthHeader({ "Content-Type": "application/json" }),
+        body: JSON.stringify({ targetUserId: profile.id })
       });
       setIsFollowing(res.isFollowing);
       if (typeof res.followersCount === "number") {
@@ -1092,7 +1090,7 @@ const deriveAuthorityRoleFromClubRoles = (roles) => {
     if (profile?.email) {
       setIsNetworkLoading(true);
       try {
-        const netData = await safeFetchJson(`${API_BASE}/api/users/${encodeURIComponent(profile.email)}/network`);
+        const netData = await safeFetchJson(`${API_BASE}/api/users/me/network`, { headers: withAuthHeader() });
         if (netData) {
           const freshFollowers = Array.isArray(netData.followers) ? netData.followers : [];
           const freshFollowing = Array.isArray(netData.following) ? netData.following : [];
@@ -1109,21 +1107,22 @@ const deriveAuthorityRoleFromClubRoles = (roles) => {
     }
   };
 
-  const handleNetworkFollowToggle = async (targetEmail) => {
+  const handleNetworkFollowToggle = async (targetUser) => {
     if (!loggedInEmail) {
       window.location.href = "/?login=true";
       return;
     }
-    const cleanTarget = targetEmail.toLowerCase();
+    const cleanTarget = String(targetUser?._id || '');
+    if (!cleanTarget) return;
     try {
       await safeFetchJson(`${API_BASE}/api/users/follow`, {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ followerEmail: loggedInEmail, targetEmail: cleanTarget })
+        headers: withAuthHeader({ "Content-Type": "application/json" }),
+        body: JSON.stringify({ targetUserId: cleanTarget })
       });
       // Refresh network lists & counts
-      if (profile?.email) {
-        const netData = await safeFetchJson(`${API_BASE}/api/users/${encodeURIComponent(profile.email)}/network`);
+      if (profile?.id) {
+        const netData = await safeFetchJson(`${API_BASE}/api/users/me/network`, { headers: withAuthHeader() });
         if (netData) {
           const freshFollowers = Array.isArray(netData.followers) ? netData.followers : [];
           const freshFollowing = Array.isArray(netData.following) ? netData.following : [];
@@ -1143,11 +1142,10 @@ const deriveAuthorityRoleFromClubRoles = (roles) => {
     try {
       const res = await safeFetchJson(`${API_BASE}/api/challenges`, {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: withAuthHeader({ "Content-Type": "application/json" }),
         body: JSON.stringify({
-          fromEmail: loggedInEmail || "chesszc@zewailcity.edu.eg",
           fromName: localStorage.getItem("userName") || (loggedInEmail ? loggedInEmail.split("@")[0] : "Campus Tactician"),
-          targetEmail: profile.email,
+          targetUserId: profile.id,
           timeControl: challengeTimeControl,
           location: challengeLocation,
           message: challengeMessage
@@ -1167,7 +1165,7 @@ const deriveAuthorityRoleFromClubRoles = (roles) => {
     try {
       await safeFetchJson(`${API_BASE}/api/challenges/respond`, {
         method: "PUT",
-        headers: { "Content-Type": "application/json" },
+        headers: withAuthHeader({ "Content-Type": "application/json" }),
         body: JSON.stringify({
           userEmail: profile.email,
           challengeId,
@@ -3949,7 +3947,7 @@ const deriveAuthorityRoleFromClubRoles = (roles) => {
                                 setAdminRoleForm(prev => ({ ...prev, profileImage: "" }));
                                 await safeFetchJson(`${API_BASE}/api/profile/image`, {
                                   method: 'PUT',
-                                  headers: { 'Content-Type': 'application/json' },
+                                  headers: withAuthHeader({ 'Content-Type': 'application/json' }),
                                   body: JSON.stringify({ email: profile.email, profileImage: "" })
                                 });
                               } catch (e) {
@@ -4474,27 +4472,19 @@ const deriveAuthorityRoleFromClubRoles = (roles) => {
                   }
 
                   return filtered.map((member, i) => {
-                    const isSelf = loggedInEmail && member.email && member.email.toLowerCase() === loggedInEmail.toLowerCase();
+                    const isSelf = Boolean(member._id && String(member._id) === String(profile.id));
                     const hasRating = (member.fideRating && member.fideRating > 0) || (member.chessComRating && member.chessComRating > 0) || (member.lichessRating && member.lichessRating > 0);
                     const displayRating = member.fideRating || member.chessComRating || member.lichessRating;
                     
                     // Relationship checks relative to logged-in user
-                    const isFollowingThem = loggedInEmail && (
-                      (isOwnProfile && networkModalTab === 'following') ||
-                      (profile?.following || []).some(e => e.toLowerCase() === (member.email || "").toLowerCase()) ||
-                      (member.followers || []).some(e => e.toLowerCase() === loggedInEmail.toLowerCase())
-                    );
+                    const isFollowingThem = isOwnProfile && networkModalTab === 'following';
 
-                    const theyFollowMe = loggedInEmail && (
-                      (isOwnProfile && networkModalTab === 'followers') ||
-                      (profile?.followers || []).some(e => e.toLowerCase() === (member.email || "").toLowerCase()) ||
-                      (member.following || []).some(e => e.toLowerCase() === loggedInEmail.toLowerCase())
-                    );
+                    const theyFollowMe = isOwnProfile && networkModalTab === 'followers';
 
                     const isMutual = isFollowingThem && theyFollowMe;
 
                     return (
-                      <div key={member.email || i} className="network-member-row">
+                      <div key={member._id || i} className="network-member-row">
                         <div className="net-member-info">
                           <img 
                             src={member.profileImage || "/Icons/unknown.png"} 
@@ -4504,7 +4494,7 @@ const deriveAuthorityRoleFromClubRoles = (roles) => {
                           />
                           <div className="net-member-texts">
                             <div className="net-name-row">
-                              <span className="net-name">{member.name || member.email?.split('@')[0]}</span>
+                              <span className="net-name">{member.name || 'Tactician'}</span>
                               {isSelf ? (
                                 <span className="net-self-tag">You</span>
                               ) : isMutual ? (
@@ -4560,7 +4550,7 @@ const deriveAuthorityRoleFromClubRoles = (roles) => {
                             <button
                               type="button"
                               className={`btn-net-follow-toggle ${isFollowingThem ? 'following' : ''}`}
-                              onClick={() => handleNetworkFollowToggle(member.email)}
+                              onClick={() => handleNetworkFollowToggle(member)}
                               title={isFollowingThem ? "Unfollow" : (theyFollowMe ? "Follow back" : "Follow")}
                             >
                               {isFollowingThem ? <UserCheck size={13} /> : <UserPlus size={13} />}
@@ -4583,7 +4573,7 @@ const deriveAuthorityRoleFromClubRoles = (roles) => {
                             </button>
                           )}
                           <a 
-                            href={`/profile?email=${encodeURIComponent(member.email)}`}
+                            href={`/profile?name=${encodeURIComponent(member.name || '')}`}
                             className="btn-net-view"
                             onClick={() => setNetworkModalOpen(false)}
                           >

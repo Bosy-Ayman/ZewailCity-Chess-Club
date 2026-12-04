@@ -96,3 +96,23 @@ export const getLiveTournamentMatches = (tournament, now = new Date()) => {
     phase: "upcoming"
   };
 };
+
+export const getCurrentTournamentRound = (tournament, now = new Date()) => {
+  if (!tournament) return null;
+  const scheduledMatches = getLiveTournamentMatches(tournament, now).matches;
+  const scheduledRound = scheduledMatches.map(match => Number(match.round)).find(Number.isInteger);
+  if (scheduledRound) return scheduledRound;
+
+  const realMatches = (tournament.matches || []).filter(hasRealPlayers);
+  const pendingRounds = realMatches
+    .filter(match => !match.result || String(match.result).trim().toLowerCase() === 'pending')
+    .map(match => Number(match.round))
+    .filter(Number.isInteger)
+    .sort((left, right) => left - right);
+  if (pendingRounds.length) return pendingRounds[0];
+
+  const completedRounds = realMatches.map(match => Number(match.round)).filter(Number.isInteger);
+  if (completedRounds.length) return Math.max(...completedRounds) + 1;
+  const configuredRound = Number(tournament.currentRound);
+  return Number.isInteger(configuredRound) && configuredRound > 0 ? configuredRound : null;
+};
