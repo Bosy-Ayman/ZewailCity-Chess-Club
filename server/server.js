@@ -5481,13 +5481,15 @@ app.get('/api/tournaments/:id', async (req, res) => {
     let tournament;
     if (isMockId(req.params.id)) {
       tournament = getMockTournament(req.params.id);
+    } else if (!mongoose.Types.ObjectId.isValid(req.params.id)) {
+      return res.status(404).json({ error: "Tournament not found" });
     } else {
       tournament = await Tournament.findById(req.params.id);
     }
     if (!tournament) {
       return res.status(404).json({ error: "Tournament not found" });
     }
-    const obj = tournament.toObject();
+    const obj = typeof tournament.toObject === 'function' ? tournament.toObject() : { ...tournament };
     obj.players = obj.playersList ? obj.playersList.length : 0;
 
     // Keep the participant list in sync with registrations for older records
@@ -5546,7 +5548,7 @@ app.get('/api/tournaments/:id', async (req, res) => {
         { email: { $in: nameArray } },
         { email: { $in: Array.from(registrationEmails) } }
       ]
-    }).select('name email profileImage major batch fideRating fideId chessComRating chessComProfileLinked lichessRating lichessUserId rating chessTitle favOpening bio cheers availability');
+    }).select('name email profileImage major batch fideRating fideId chessComRating chessComProfileLinked lichessRating lichessUserId rating chessTitle favOpening bio cheers availability').lean().catch(() => []);
 
     const playerAvatars = {};
     const playerProfiles = {};
@@ -5603,6 +5605,7 @@ app.get('/api/tournaments/:id', async (req, res) => {
 
     res.json(sanitizeTournamentNames(obj));
   } catch (error) {
+    console.error('[GET /api/tournaments/:id] Error:', error.message);
     res.status(500).json({ error: 'Failed to fetch tournament details' });
   }
 });
