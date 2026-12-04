@@ -100,9 +100,11 @@ export default function MemberReviewsModal({ userId, onClose, onUpdated }) {
       });
       const emailNote = res.emailStatus?.sent
         ? "Email delivered."
-        : res.emailStatus?.error
-          ? `Saved, but email failed: ${res.emailStatus.error}`
-          : "Notification & queued email created.";
+        : res.emailStatus?.simulated
+          ? "Email simulated (no mail provider configured in dev)."
+          : res.emailStatus?.error
+            ? `Saved, but email failed: ${res.emailStatus.error}`
+            : "Notification created.";
       setNotice({
         tone: res.emailStatus?.error && !res.emailStatus?.deferred ? "error" : "success",
         message: `${res.updated ? `Updated feedback for ${period}` : `Submitted feedback for ${period}`}. ${emailNote}`,
