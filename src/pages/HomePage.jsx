@@ -1001,7 +1001,8 @@ const HomePage = () => {
 
       <div className="section-divider" />
 
-      {/* 👥 ZC Chess Club Community — Interactive Member Roster & Social Feed */}
+      {/* 👥 ZC Chess Club Community — Interactive Member Roster & Social Feed (Signed-in only) */}
+      {isSignedIn && (
       <section className="tacticians-section" id="players">
         <div className="players-follow-heading">
           <h3>Players to follow</h3>
@@ -1058,6 +1059,7 @@ const HomePage = () => {
         </div>
 
       </section>
+      )}
 
       <div className="section-divider" />
 

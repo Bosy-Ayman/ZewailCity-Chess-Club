@@ -5412,23 +5412,25 @@ app.get('/api/homepage', async (req, res) => {
     }) : null;
 
     const twoMinsAgo = new Date(Date.now() - 2 * 60 * 1000);
-    const users = usersRaw.map((u) => {
-      const uObj = { ...u };
-      if (!uObj.chessComProfileLinked) {
-        uObj.chessComRating = 0;
-      }
-      if (!uObj.lichessUserId) {
-        uObj.lichessRating = 0;
-      }
-      delete uObj.lichessUserId;
-      const isOnline = Boolean(uObj.lastSeen && new Date(uObj.lastSeen) >= twoMinsAgo);
-      return toPublicUser(uObj, {
-        isOnline,
-        isFollowing: Boolean(requestUser && (uObj.followers || []).some((email) => String(email).toLowerCase() === String(requestUser.email).toLowerCase())),
-        followsViewer: Boolean(requestUser && (uObj.following || []).some((email) => String(email).toLowerCase() === String(requestUser.email).toLowerCase())),
-        isSelf: Boolean(requestUser && String(uObj._id) === String(requestUser._id)),
-      });
-    });
+    const users = requestUser
+      ? usersRaw.map((u) => {
+          const uObj = { ...u };
+          if (!uObj.chessComProfileLinked) {
+            uObj.chessComRating = 0;
+          }
+          if (!uObj.lichessUserId) {
+            uObj.lichessRating = 0;
+          }
+          delete uObj.lichessUserId;
+          const isOnline = Boolean(uObj.lastSeen && new Date(uObj.lastSeen) >= twoMinsAgo);
+          return toPublicUser(uObj, {
+            isOnline,
+            isFollowing: Boolean((uObj.followers || []).some((email) => String(email).toLowerCase() === String(requestUser.email).toLowerCase())),
+            followsViewer: Boolean((uObj.following || []).some((email) => String(email).toLowerCase() === String(requestUser.email).toLowerCase())),
+            isSelf: Boolean(String(uObj._id) === String(requestUser._id)),
+          });
+        })
+      : [];
 
     const puzzleTournaments = puzzleRaw.map((pt) => ({
       _id: pt._id,

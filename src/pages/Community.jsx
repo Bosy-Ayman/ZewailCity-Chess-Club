@@ -41,9 +41,16 @@ const Community = () => {
   const [avatarsReady, setAvatarsReady] = useState(false);
 
   // Social & Auth State
-  const loggedInEmail = localStorage.getItem("adminEmail") || "";
+  const loggedInEmail = localStorage.getItem("adminEmail") || localStorage.getItem("userEmail") || "";
+  const isSignedIn = Boolean(localStorage.getItem("adminToken") && loggedInEmail);
   const userRole = localStorage.getItem("userRole") || "member";
   const isAdmin = userRole === "admin" || (loggedInEmail && loggedInEmail.toLowerCase() === "chesszc@zewailcity.edu.eg");
+
+  useEffect(() => {
+    if (!isSignedIn) {
+      window.location.replace("/?login=true");
+    }
+  }, [isSignedIn]);
   
   const [myProfile, setMyProfile] = useState(null);
   const [followingMap, setFollowingMap] = useState({});
@@ -89,7 +96,7 @@ const Community = () => {
       }
       return { users: uList, myProfile: myData };
     },
-    { staleTimeMs: 30000 }
+    { staleTimeMs: 30000, enabled: isSignedIn }
   );
 
   useEffect(() => {
@@ -386,6 +393,10 @@ const Community = () => {
     setCopiedInvite(true);
     setTimeout(() => setCopiedInvite(false), 2500);
   };
+
+  if (!isSignedIn) {
+    return null;
+  }
 
   return (
     <div className="community-page">
