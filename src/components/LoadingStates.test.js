@@ -1,6 +1,16 @@
 import React from "react";
 import { render, screen, fireEvent } from "@testing-library/react";
-import { CardGridSkeleton, TableSkeleton, LiveTournamentSkeleton, ProfileSkeleton } from "./Skeleton";
+import {
+  CardGridSkeleton,
+  TableSkeleton,
+  LiveTournamentSkeleton,
+  ProfileSkeleton,
+  RoutePageSkeleton,
+  HistoryArchiveSkeleton,
+  PuzzleArenaSkeleton,
+  BracketSkeleton,
+  ListRowsSkeleton,
+} from "./Skeleton";
 import LazyImage from "./LazyImage";
 import DataErrorBanner from "./DataErrorBanner";
 
@@ -20,6 +30,24 @@ describe("Loading skeletons, LazyImage, and DataErrorBanner", () => {
     expect(screen.getByLabelText("Loading live tournament")).toBeInTheDocument();
     expect(screen.getByLabelText("Loading profile")).toBeInTheDocument();
     expect(container.querySelectorAll(".zc-skeleton-card").length).toBe(5);
+  });
+
+  test("renders shape-matched skeletons for routes, history, puzzles, bracket, and list rows", () => {
+    render(
+      <div>
+        <RoutePageSkeleton />
+        <HistoryArchiveSkeleton count={2} />
+        <PuzzleArenaSkeleton />
+        <BracketSkeleton />
+        <ListRowsSkeleton rows={2} />
+      </div>
+    );
+
+    expect(screen.getByLabelText("Loading page")).toBeInTheDocument();
+    expect(screen.getByLabelText("Loading club archives")).toBeInTheDocument();
+    expect(screen.getByLabelText("Loading puzzle arenas")).toBeInTheDocument();
+    expect(screen.getByLabelText("Loading tournament bracket")).toBeInTheDocument();
+    expect(screen.getByLabelText("Loading list")).toBeInTheDocument();
   });
 
   test("LazyImage sets explicit dimensions, lazy loading, and removes blur on load", () => {

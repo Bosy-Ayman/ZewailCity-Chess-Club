@@ -5,6 +5,7 @@ import "./Header.css";
 import LoginModal from "./LoginModal";
 import GlobalWinnerAlert from "./GlobalWinnerAlert";
 import WinnerCelebrationModal from "./WinnerCelebrationModal";
+import { ListRowsSkeleton } from "./Skeleton";
 import { safeFetchJson, safeSetLocalStorage, compressBase64Image } from "../utils/api";
 import { chessAudio } from "../utils/chessAudio";
 import { withAuthHeader } from "../utils/authHeaders";
@@ -490,8 +491,8 @@ const Header = ({ sidebarOpen: externalSidebarOpen, toggleSidebar: externalToggl
                   </div>
                   <div className="notifications-list">
                     {notifLoading && notifications.length === 0 ? (
-                      <div style={{ textAlign: 'center', color: 'var(--muted-foreground)', padding: '20px 0', fontSize: '0.82rem' }}>
-                        Loading…
+                      <div style={{ padding: '8px 4px' }}>
+                        <ListRowsSkeleton rows={3} />
                       </div>
                     ) : notifications.length === 0 ? (
                       <div style={{ textAlign: 'center', color: 'var(--muted-foreground)', padding: '20px 0', fontSize: '0.82rem' }}>

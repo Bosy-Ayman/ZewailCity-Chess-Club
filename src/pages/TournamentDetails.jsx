@@ -16,7 +16,7 @@ import {
   getCrowdPredictionComparison,
   summarizeCrowdPredictionResults
 } from "../utils/tournamentPredictionResults";
-import { LiveTournamentSkeleton, TableSkeleton } from "../components/Skeleton";
+import { LiveTournamentSkeleton, TableSkeleton, ListRowsSkeleton } from "../components/Skeleton";
 import './TournamentDetails.css';
 
 export default function TournamentDetails() {
@@ -3215,7 +3215,7 @@ const isPredictionMatch = (match) => {
                   )}
                   {predictionError && <p className="prediction-error" role="alert">{predictionError}</p>}
                   {!predictionsLoaded && !predictionError && (
-                    <p className="prediction-empty-state">Loading the latest vote totals…</p>
+                    <ListRowsSkeleton rows={2} showAvatar={false} />
                   )}
                   {predictionRoundGroups.length === 0 ? (
                     <p className="prediction-empty-state">Predictions will open when the next unresolved pairings are established.</p>
@@ -4861,7 +4861,7 @@ const isPredictionMatch = (match) => {
                   <p lang="ar" dir="rtl">عايزين نعرف رأيكم في المسابقة وإيه اللي حابين نضيفه، وهنحاول نراعي آرائكم في المسابقات الجاية.</p>
                 </div>
               </div>
-              {feedbackLoading ? <p className="tournament-feedback-muted">Loading your feedback…</p> : (
+              {feedbackLoading ? <ListRowsSkeleton rows={3} showAvatar={false} /> : (
                 <>
                   {/* 1. Overall Rating with Descriptive Anchors */}
                   <fieldset className="tournament-feedback-fieldset">
@@ -5084,8 +5084,8 @@ const isPredictionMatch = (match) => {
                   }}
                 >
                   {loadingDbUsers ? (
-                    <div style={{ padding: "24px", textAlign: "center", color: "#a89f91", fontSize: "0.88rem" }}>
-                      ⏳ Loading registered users from database...
+                    <div style={{ padding: "8px 0" }}>
+                      <ListRowsSkeleton rows={4} />
                     </div>
                   ) : filteredDbUsers.length === 0 ? (
                     <div style={{ padding: "24px", textAlign: "center", color: "#a89f91", fontSize: "0.88rem" }}>

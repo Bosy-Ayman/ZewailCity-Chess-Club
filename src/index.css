@@ -18,6 +18,22 @@
   --font-mono: "JetBrains Mono", monospace;
   --page-surface: #181611;
   --page-surface-image: none;
+
+  /* Shared Loading, Skeleton & LazyImage Placeholder Tokens */
+  --zc-skeleton-base: rgba(255, 255, 255, 0.06);
+  --zc-skeleton-surface: rgba(31, 29, 24, 0.78);
+  --zc-skeleton-border: rgba(243, 193, 68, 0.14);
+  --zc-skeleton-highlight: rgba(243, 193, 68, 0.12);
+  --zc-skeleton-radius: 10px;
+  --zc-skeleton-radius-lg: 16px;
+  --zc-skeleton-speed: 1.45s;
+}
+
+:root[data-theme="light"] {
+  --zc-skeleton-base: rgba(24, 22, 17, 0.08);
+  --zc-skeleton-surface: rgba(248, 244, 236, 0.9);
+  --zc-skeleton-border: rgba(217, 119, 6, 0.2);
+  --zc-skeleton-highlight: rgba(217, 119, 6, 0.14);
 }
 
 html {
