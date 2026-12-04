@@ -536,7 +536,7 @@ const deriveAuthorityRoleFromClubRoles = (roles) => {
   const fetchData = async () => {
     if (!profile) setIsLoading(true);
     try {
-      const ownProfile = !targetEmail || targetEmail.trim().toLowerCase() === loggedInEmail.trim().toLowerCase();
+      const ownProfile = isOwnProfile;
       const fetchUrl = ownProfile
         ? `${API_BASE}/api/profile?me=1`
         : `${API_BASE}/api/profile?name=${encodeURIComponent(queryName || targetEmail.split('@')[0])}`;
