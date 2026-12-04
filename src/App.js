@@ -27,6 +27,7 @@ import TraineeForm from './pages/TraineeForm';
 import PRForm from './pages/PRForm';
 import SoftwareDevForm from './pages/SoftwareDevForm';
 import Admin from './pages/Admin';
+import MemberReviews from './pages/MemberReviews';
 // API Base URL - works for both local and production
 export const API_URL = process.env.REACT_APP_API_URL || (process.env.NODE_ENV === 'production' ? '' : 'http://localhost:5000');
 
@@ -69,6 +70,7 @@ function App() {
         <Route path="/createtournament" element={<Navigate to="/admin?tab=add-tournament" replace />} />
         <Route path="/createchampionship" element={<Navigate to="/admin?tab=add-tournament" replace />} />
         <Route path="/admin" element={<Admin />} />
+        <Route path="/member-reviews/:id" element={<MemberReviews />} />
 
         {/* 404 Catch-all */}
         <Route path="*" element={<NotFound />} />
