@@ -5307,6 +5307,27 @@ app.get('/api/tournaments', async (req, res) => {
   }
 });
 
+// A small, indexed endpoint lets the home banner render without waiting for
+// the full tournament directory and player-profile enrichment.
+app.get('/api/tournaments/live', async (req, res) => {
+  try {
+    const cached = getCached('tournament_live');
+    if (cached) {
+      return res.set('Cache-Control', 'public, max-age=5, stale-while-revalidate=15').json(cached);
+    }
+    const tournament = await Tournament.find({ status: { $in: ['Ongoing', 'In Progress'] } })
+      .select('title type status startDate location players playersList.name matches rounds currentRound')
+      .sort({ startDate: -1 })
+      .limit(1)
+      .lean();
+    const liveTournament = tournament[0] ? sanitizeTournamentNames(tournament[0]) : null;
+    if (liveTournament) setCached('tournament_live', liveTournament, 5000);
+    return res.set('Cache-Control', 'public, max-age=5, stale-while-revalidate=15').json(liveTournament);
+  } catch (error) {
+    return res.status(500).json({ error: 'Failed to fetch the live tournament.' });
+  }
+});
+
 // GET: fetch a single tournament by ID (with dynamic player avatars and profiles)
 app.get('/api/tournaments/:id', async (req, res) => {
   try {

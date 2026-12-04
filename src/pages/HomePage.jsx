@@ -256,6 +256,9 @@ const HomePage = () => {
 
   useEffect(() => {
     const fetchLiveAndAvatars = async () => {
+      safeFetchJson(`${API_BASE}/api/tournaments/live`)
+        .then(tournament => { if (tournament) setLiveTournament(tournament); })
+        .catch(() => { /* The full tournament list below remains a fallback. */ });
       try {
         try {
           const tList = await safeFetchJson(`${API_BASE}/api/tournaments`);
@@ -311,15 +314,15 @@ const HomePage = () => {
             .filter((t) => t.status === "Ongoing" || t.status === "In Progress")
             .sort((left, right) => new Date(right.startDate || 0) - new Date(left.startDate || 0))[0];
           if (ongoing) {
-            try {
-              const detData = await safeFetchJson(`${API_BASE}/api/tournaments/${ongoing._id}`);
-              setLiveTournament(detData);
-              if (detData.playerAvatars) {
-                setCustomAvatars((prev) => ({ ...prev, ...detData.playerAvatars }));
-              }
-            } catch (error) {
-              setLiveTournament(ongoing);
-            }
+            setLiveTournament(current => current || ongoing);
+            safeFetchJson(`${API_BASE}/api/tournaments/${ongoing._id}`)
+              .then(detData => {
+                setLiveTournament(detData);
+                if (detData.playerAvatars) {
+                  setCustomAvatars((prev) => ({ ...prev, ...detData.playerAvatars }));
+                }
+              })
+              .catch(() => {});
           }
         } catch (error) { /* Other dashboard sections can still load if tournaments are unavailable. */ }
 
