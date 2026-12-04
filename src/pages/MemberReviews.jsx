@@ -192,7 +192,7 @@ export default function MemberReviews() {
       <Header sidebarOpen={sidebarOpen} toggleSidebar={toggleSidebar} />
       <main className="member-reviews-main">
         <div className="mr-back-row">
-          <Link to="/community" className="mr-back-link">← Back to Community</Link>
+          <Link to="/admin?tab=manage-users" className="mr-back-link">← Back to Admin Manage Users</Link>
           <Link to="/profile" className="mr-back-link">My Profile</Link>
         </div>
 

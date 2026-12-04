@@ -57,7 +57,6 @@ const Community = () => {
   const [cheersMap, setCheersMap] = useState({});
   const [cheerBursts, setCheerBursts] = useState({});
   const [copiedEmail, setCopiedEmail] = useState(null);
-  const [warningSummary, setWarningSummary] = useState({ isStaff: false, warningCounts: {}, canModerateIds: [] });
 
   // Challenge Modal State
   const [challengeModalOpen, setChallengeModalOpen] = useState(false);
@@ -144,21 +143,6 @@ const Community = () => {
       setCustomAvatars(avatarPayload.avatars);
     }
   }, [avatarPayload]);
-
-  useEffect(() => {
-    if (!isSignedIn) return;
-    safeFetchJson(`${API_BASE}/api/staff/warnings-summary`, { headers: withAuthHeader() })
-      .then((res) => {
-        if (res && res.isStaff) {
-          setWarningSummary({
-            isStaff: true,
-            warningCounts: res.warningCounts || {},
-            canModerateIds: res.canModerateIds || [],
-          });
-        }
-      })
-      .catch(() => {});
-  }, [isSignedIn]);
 
   // Filter & Search Logic
   useEffect(() => {
@@ -874,25 +858,6 @@ const Community = () => {
                         <h3 className="member-name">
                           {member.name || 'Tactician'}
                         </h3>
-                        {warningSummary.isStaff && !isSelf && (warningSummary.canModerateIds || []).includes(String(member._id)) && (
-                          <Link
-                            to={`/member-reviews/${member._id}`}
-                            onClick={(e) => e.stopPropagation()}
-                            className="member-admin-chip"
-                            style={{
-                              background: (warningSummary.warningCounts[String(member._id)] || 0) > 0
-                                ? "rgba(239, 68, 68, 0.16)"
-                                : "rgba(243, 193, 68, 0.14)",
-                              color: (warningSummary.warningCounts[String(member._id)] || 0) > 0 ? "#fca5a5" : "#f3c144",
-                              borderColor: (warningSummary.warningCounts[String(member._id)] || 0) > 0
-                                ? "rgba(239, 68, 68, 0.35)"
-                                : "rgba(243, 193, 68, 0.3)"
-                            }}
-                            title="Open Member Feedback & Warnings"
-                          >
-                            ⚠ Warnings: {warningSummary.warningCounts[String(member._id)] || 0}
-                          </Link>
-                        )}
                         {isAdmin && !isSelf && (
                           <Link 
                             to={`/profile?name=${encodeURIComponent(member.name || '')}`}
