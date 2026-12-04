@@ -8,6 +8,7 @@ import {
   TableSkeleton,
   LiveTournamentSkeleton,
   ProfileSkeleton,
+  ChessRookLoader,
   RoutePageSkeleton,
   HistoryArchiveSkeleton,
   PuzzleArenaSkeleton,
@@ -46,7 +47,7 @@ describe("Loading skeletons, LazyImage, and DataErrorBanner", () => {
   test("renders shape-matched skeletons for routes, history, puzzles, bracket, and list rows", () => {
     render(
       <div>
-        <RoutePageSkeleton />
+        <ChessRookLoader />
         <HistoryArchiveSkeleton count={2} />
         <PuzzleArenaSkeleton />
         <BracketSkeleton />
