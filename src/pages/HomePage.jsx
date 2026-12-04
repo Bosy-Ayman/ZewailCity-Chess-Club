@@ -11,9 +11,13 @@ import {
 import Confetti from "react-confetti";
 import { useWindowSize } from "react-use";
 import { getPlayerAvatarUrl, safeFetchJson } from "../utils/api";
+import { useSWRData } from "../utils/swrCache";
 import { getCurrentTournamentRound, getLiveTournamentMatches } from "../utils/liveTournamentMatches";
 import { HISTORICAL_TOURNAMENT_COUNT } from "../utils/historicalTournamentCount";
 import { withAuthHeader } from "../utils/authHeaders";
+import { CardGridSkeleton, LiveTournamentSkeleton } from "../components/Skeleton";
+import LazyImage from "../components/LazyImage";
+import DataErrorBanner from "../components/DataErrorBanner";
 import "./HomePage.css";
 
 const CountUp = ({ end, duration = 2000, suffix = "" }) => {
@@ -186,46 +190,7 @@ const HomePage = () => {
   const [clockNow, setClockNow] = useState(() => new Date());
   const [tournamentsList, setTournamentsList] = useState([]);
   const [puzzleTournamentsList, setPuzzleTournamentsList] = useState([]);
-  const [registeredUsers, setRegisteredUsers] = useState([
-    {
-      email: "s-bosy.mohamed@zewailcity.edu.eg",
-      name: "Bosy Ayman",
-      role: "hr",
-      fideRating: 1845,
-      chessComRating: 1980,
-      major: "Computer Science & AI (CSAI)",
-      batch: "2026",
-      verified: true
-    },
-    {
-      email: "ezzomar123ahmed@gmail.com",
-      name: "Omar Ezz",
-      role: "member",
-      fideRating: 1810,
-      chessComRating: 1960,
-      major: "Communications & Info Eng (CIE)",
-      batch: "2025",
-      verified: true
-    },
-    {
-      email: "s-youssef.elkha@zewailcity.edu.eg",
-      name: "Youssef Tarek",
-      role: "member",
-      fideRating: 1680,
-      chessComRating: 1795,
-      major: "Environmental Engineering (ENV)",
-      batch: "2027",
-      verified: true
-    },
-    {
-      email: "chesszc@zewailcity.edu.eg",
-      name: "ZC Chess Club Admin",
-      role: "admin",
-      major: "Board & Governance",
-      batch: "Faculty / Board",
-      verified: true
-    }
-  ]);
+  const [registeredUsers, setRegisteredUsers] = useState([]);
 
   // Campus Tacticians Community Network State
   const [selectedTactician, setSelectedTactician] = useState(null);
@@ -254,122 +219,168 @@ const HomePage = () => {
     return () => window.clearInterval(timerId);
   }, []);
 
-  useEffect(() => {
-    const fetchLiveAndAvatars = async () => {
-      safeFetchJson(`${API_BASE}/api/tournaments/live`)
-        .then(tournament => { if (tournament) setLiveTournament(tournament); })
-        .catch(() => { /* The full tournament list below remains a fallback. */ });
-      try {
-        try {
-          const tList = await safeFetchJson(`${API_BASE}/api/tournaments`);
-
-          // Live stats: tournament count
-          if (Array.isArray(tList)) {
-            setTournamentsList(tList);
-            const completedTournaments = tList.filter((t) => t.status === "Completed");
-            // Count total matches across all tournaments
-            let totalMatches = 0;
-            tList.forEach(t => { totalMatches += (t.matches?.length || 0); });
-            setLiveStats(prev => ({
-              ...prev,
-              tournaments: completedTournaments.length,
-              matches: Math.max(totalMatches, 100)
-            }));
-
-            const now = new Date();
-            const chessEvents = tList
-              .filter((t) => t.startDate && ["Upcoming", "Ongoing", "In Progress"].includes(t.status))
-              .map((t) => ({
-                ...t,
-                eventKind: "tournament",
-                eventState: t.status === "Upcoming" ? "upcoming" : "live"
-              }));
-            let puzzleList = [];
-            try { puzzleList = await safeFetchJson(`${API_BASE}/api/puzzle-tournaments`); } catch (error) { /* Keep the home page usable while puzzles are unavailable. */ }
-            if (Array.isArray(puzzleList)) {
-              setPuzzleTournamentsList(puzzleList);
-            }
-            const puzzleEvents = (Array.isArray(puzzleList) ? puzzleList : [])
-              .filter((p) => p.startDate)
-              .map((p) => {
-                const start = new Date(`${p.startDate}T${p.startTime || "00:00"}:00`);
-                const end = p.endDate ? new Date(`${p.endDate}T${p.endTime || "23:59"}:59`) : null;
-                return {
-                  ...p,
-                  eventKind: "puzzle",
-                  eventState: start > now ? "upcoming" : (!end || end >= now ? "live" : "completed")
-                };
-              })
-              .filter((p) => p.eventState !== "completed");
-            const featuredEvent = [...chessEvents, ...puzzleEvents]
-              .sort((a, b) => {
-                if (a.eventState !== b.eventState) return a.eventState === "live" ? -1 : 1;
-                return new Date(a.startDate) - new Date(b.startDate);
-              })[0];
-            if (featuredEvent) setFeaturedLiveEvent(featuredEvent);
-
-          }
-
-          const ongoing = tList
-            .filter((t) => t.status === "Ongoing" || t.status === "In Progress")
-            .sort((left, right) => new Date(right.startDate || 0) - new Date(left.startDate || 0))[0];
-          if (ongoing) {
-            setLiveTournament(current => current || ongoing);
-            safeFetchJson(`${API_BASE}/api/tournaments/${ongoing._id}`)
-              .then(detData => {
-                setLiveTournament(detData);
-                if (detData.playerAvatars) {
-                  setCustomAvatars((prev) => ({ ...prev, ...detData.playerAvatars }));
-                }
-              })
-              .catch(() => {});
-          }
-        } catch (error) { /* Other dashboard sections can still load if tournaments are unavailable. */ }
-
-        try {
-          const aData = await safeFetchJson(`${API_BASE}/api/players/avatars`);
-          if (aData.avatars) {
-            setCustomAvatars((prev) => ({ ...prev, ...aData.avatars }));
-          }
-        } catch (error) { /* Avatars fall back to local placeholders while offline. */ }
-
-        try {
-          const uList = await safeFetchJson(`${API_BASE}/api/users`, { headers: withAuthHeader() });
-          if (Array.isArray(uList)) {
-            setLiveStats(prev => ({ ...prev, members: uList.length }));
-            const valid = uList.filter(u => u._id);
-            if (valid.length > 0) {
-              setRegisteredUsers(valid);
-              // Initialize cheer counts from real DB values
-              const cheerMap = {};
-              valid.forEach(u => {
-                const c = u.cheers || 0;
-                if (u.name) {
-                  cheerMap[u.name] = c;
-                  cheerMap[u.name.trim()] = c;
-                }
-              });
-              setTacticianCheers(prev => ({ ...prev, ...cheerMap }));
-
-              // Initialize follow state for logged-in user
-              if (loggedInEmail) {
-                const followMap = {};
-                valid.forEach(u => {
-                  followMap[u._id] = Boolean(u.isFollowing);
-                });
-
-                setFollowingState(followMap);
-              }
-            }
-          }
-        } catch (error) { /* Keep server-provided page content available if the directory is offline. */ }
-
-      } catch (err) {
-        console.log("Could not fetch live tournament / avatars / registered users / activity:", err);
+  const fetchHomepagePayload = useCallback(async () => {
+    try {
+      const data = await safeFetchJson(`${API_BASE}/api/homepage`, { headers: withAuthHeader() });
+      if (data && typeof data === "object" && (Array.isArray(data.tournaments) || Array.isArray(data.users))) {
+        return data;
       }
+    } catch (err) {
+      // Fallback to parallel individual endpoints if combined endpoint is unavailable
+    }
+
+    const [liveRes, tournamentsRes, puzzlesRes, usersRes] = await Promise.allSettled([
+      safeFetchJson(`${API_BASE}/api/tournaments/live`),
+      safeFetchJson(`${API_BASE}/api/tournaments`),
+      safeFetchJson(`${API_BASE}/api/puzzle-tournaments`),
+      safeFetchJson(`${API_BASE}/api/users`, { headers: withAuthHeader() }),
+    ]);
+
+    const allRejected = [liveRes, tournamentsRes, puzzlesRes, usersRes].every((r) => r.status === "rejected");
+    if (allRejected) {
+      throw new Error(tournamentsRes.reason?.message || "Unable to reach the server. Please try again.");
+    }
+
+    const tournaments = tournamentsRes.status === "fulfilled" && Array.isArray(tournamentsRes.value) ? tournamentsRes.value : [];
+    const puzzleTournaments = puzzlesRes.status === "fulfilled" && Array.isArray(puzzlesRes.value) ? puzzlesRes.value : [];
+    const users = usersRes.status === "fulfilled" && Array.isArray(usersRes.value) ? usersRes.value : [];
+    const liveTournamentData = liveRes.status === "fulfilled" ? liveRes.value : null;
+
+    return {
+      liveTournament: liveTournamentData,
+      tournaments,
+      puzzleTournaments,
+      users,
+      profile: null,
     };
-    fetchLiveAndAvatars();
-  }, [API_BASE, loggedInEmail]);
+  }, [API_BASE]);
+
+  const homepageCacheKey = `homepage:${loggedInEmail ? loggedInEmail.toLowerCase() : "guest"}`;
+  const {
+    data: homepageData,
+    error: homepageError,
+    isLoading: homepageLoading,
+    isValidating: homepageValidating,
+    retry: retryHomepage,
+  } = useSWRData(homepageCacheKey, fetchHomepagePayload, {
+    staleTimeMs: 30000,
+  });
+
+  // Apply homepage payload into component state whenever cached or fresh data arrives
+  useEffect(() => {
+    if (!homepageData) return;
+
+    const tList = Array.isArray(homepageData.tournaments) ? homepageData.tournaments : [];
+    const puzzleList = Array.isArray(homepageData.puzzleTournaments) ? homepageData.puzzleTournaments : [];
+    const uList = Array.isArray(homepageData.users) ? homepageData.users : [];
+
+    setTournamentsList(tList);
+    setPuzzleTournamentsList(puzzleList);
+
+    const completedTournaments = tList.filter((t) => t.status === "Completed");
+    let totalMatches = 0;
+    tList.forEach((t) => {
+      totalMatches += t.matchesCount ?? t.matches?.length ?? 0;
+    });
+    setLiveStats({
+      tournaments: completedTournaments.length,
+      matches: Math.max(totalMatches, 100),
+      members: uList.length > 0 ? uList.length : null,
+    });
+
+    const now = new Date();
+    const chessEvents = tList
+      .filter((t) => t.startDate && ["Upcoming", "Ongoing", "In Progress"].includes(t.status))
+      .map((t) => ({
+        ...t,
+        eventKind: "tournament",
+        eventState: t.status === "Upcoming" ? "upcoming" : "live",
+      }));
+
+    const puzzleEvents = puzzleList
+      .filter((p) => p.startDate)
+      .map((p) => {
+        const start = new Date(`${p.startDate}T${p.startTime || "00:00"}:00`);
+        const end = p.endDate ? new Date(`${p.endDate}T${p.endTime || "23:59"}:59`) : null;
+        return {
+          ...p,
+          eventKind: "puzzle",
+          eventState: start > now ? "upcoming" : !end || end >= now ? "live" : "completed",
+        };
+      })
+      .filter((p) => p.eventState !== "completed");
+
+    const featuredEvent = [...chessEvents, ...puzzleEvents].sort((a, b) => {
+      if (a.eventState !== b.eventState) return a.eventState === "live" ? -1 : 1;
+      return new Date(a.startDate) - new Date(b.startDate);
+    })[0];
+    if (featuredEvent) setFeaturedLiveEvent(featuredEvent);
+
+    const ongoingFromList = tList
+      .filter((t) => t.status === "Ongoing" || t.status === "In Progress")
+      .sort((left, right) => new Date(right.startDate || 0) - new Date(left.startDate || 0))[0];
+    if (homepageData.liveTournament) {
+      setLiveTournament(homepageData.liveTournament);
+    } else if (ongoingFromList) {
+      setLiveTournament((current) => current || ongoingFromList);
+    }
+
+    const valid = uList.filter((u) => u._id);
+    if (valid.length > 0) {
+      setRegisteredUsers(valid);
+      const cheerMap = {};
+      valid.forEach((u) => {
+        const c = u.cheers || 0;
+        if (u.name) {
+          cheerMap[u.name] = c;
+          cheerMap[u.name.trim()] = c;
+        }
+      });
+      setTacticianCheers((prev) => ({ ...prev, ...cheerMap }));
+
+      if (loggedInEmail) {
+        const followMap = {};
+        valid.forEach((u) => {
+          followMap[u._id] = Boolean(u.isFollowing);
+        });
+        setFollowingState(followMap);
+      }
+    }
+  }, [homepageData, loggedInEmail]);
+
+  // Load avatars AFTER main homepage content has rendered so heavy base64 strings never block initial paint
+  const [avatarsReadyToLoad, setAvatarsReadyToLoad] = useState(false);
+  useEffect(() => {
+    if (homepageLoading) return undefined;
+    let cancelled = false;
+    const trigger = () => {
+      if (!cancelled) setAvatarsReadyToLoad(true);
+    };
+    if (typeof window !== "undefined" && "requestIdleCallback" in window) {
+      const idleId = window.requestIdleCallback(trigger, { timeout: 300 });
+      return () => {
+        cancelled = true;
+        window.cancelIdleCallback(idleId);
+      };
+    }
+    const timer = window.setTimeout(trigger, 60);
+    return () => {
+      cancelled = true;
+      window.clearTimeout(timer);
+    };
+  }, [homepageLoading]);
+
+  const { data: avatarsPayload } = useSWRData(
+    avatarsReadyToLoad ? "players_avatars" : null,
+    () => safeFetchJson(`${API_BASE}/api/players/avatars`),
+    { staleTimeMs: 60000, enabled: avatarsReadyToLoad }
+  );
+
+  useEffect(() => {
+    if (avatarsPayload?.avatars) {
+      setCustomAvatars((prev) => ({ ...prev, ...avatarsPayload.avatars }));
+    }
+  }, [avatarsPayload]);
 
   const handleCopyEmail = (email, e) => {
     if (e) e.stopPropagation();
@@ -735,7 +746,22 @@ const HomePage = () => {
       </section>
 
       {/* 🔴 Live Running Tournament Banner */}
-      {liveTournament && (
+      {homepageError && (
+        <div style={{ maxWidth: "1240px", margin: "16px auto 0", padding: "0 16px" }}>
+          <DataErrorBanner
+            message={homepageError.message}
+            hasCachedData={Boolean(homepageData)}
+            onRetry={retryHomepage}
+            isRetrying={homepageValidating}
+          />
+        </div>
+      )}
+
+      {homepageLoading && !liveTournament ? (
+        <section className="live-tourney-banner-section" aria-label="Loading live tournament">
+          <LiveTournamentSkeleton />
+        </section>
+      ) : liveTournament && (
         <section className="live-tourney-banner-section">
           <div className="live-tourney-container">
             <div className="live-tourney-left">
@@ -793,11 +819,13 @@ const HomePage = () => {
                           <div className="live-board-players-row">
                             <div className="live-player-cell live-player-white">
                               <div className="live-avatar-frame">
-                                <img
+                                <LazyImage
                                   src={getPlayerAvatarUrl(match.white, customAvatars)}
                                   alt={match.white}
+                                  width={48}
+                                  height={48}
+                                  circle
                                   className="live-avatar-img"
-                                  onError={(e) => { e.target.src = "/Icons/unknown.png"; }}
                                 />
                                 <span className="live-color-indicator white-indicator" title="Playing White">⚪</span>
                               </div>
@@ -812,11 +840,13 @@ const HomePage = () => {
                             </div>
                             <div className="live-player-cell live-player-black">
                               <div className="live-avatar-frame">
-                                <img
+                                <LazyImage
                                   src={getPlayerAvatarUrl(match.black, customAvatars)}
                                   alt={match.black}
+                                  width={48}
+                                  height={48}
+                                  circle
                                   className="live-avatar-img"
-                                  onError={(e) => { e.target.src = "/Icons/unknown.png"; }}
                                 />
                                 <span className="live-color-indicator black-indicator" title="Playing Black">⚫</span>
                               </div>
@@ -978,7 +1008,11 @@ const HomePage = () => {
           <a href="/community">Explore <span aria-hidden="true">›</span></a>
         </div>
         <div className="tacticians-grid">
-          {displayedTacticians.length > 0 ? (
+          {homepageLoading && displayedTacticians.length === 0 ? (
+            <div style={{ gridColumn: "1 / -1" }}>
+              <CardGridSkeleton count={3} minHeight={240} />
+            </div>
+          ) : displayedTacticians.length > 0 ? (
             displayedTacticians.map((player, idx) => {
               const isSelf = Boolean(player.isSelf);
               return (
@@ -989,11 +1023,13 @@ const HomePage = () => {
                 >
                   <div className="tactician-card-header">
                     <div className="tactician-avatar-wrap">
-                      <img
+                      <LazyImage
                         src={player.profileImage || getPlayerAvatarUrl(player.name, customAvatars)}
                         alt={player.name}
+                        width={56}
+                        height={56}
+                        circle
                         className="tactician-avatar-img"
-                        onError={(e) => { e.target.src = "/Icons/unknown.png"; }}
                       />
                     </div>
                     <div className="tactician-header-meta">
@@ -1045,10 +1081,12 @@ const HomePage = () => {
             aria-label="View the 2018 History event featuring Adham Fawzy and Shahenda Wafa"
           >
             <div className="gm-legacy-feature-image">
-              <img
+              <LazyImage
                 src="/Images/Tournaments/2018-2019/shahenda-adham.jpg"
                 alt="Adham Fawzy and Shahenda Wafa visiting Zewail City Chess Club"
-                loading="lazy"
+                width={640}
+                height={380}
+                fallbackSrc="/Images/Tournaments/2018-2019/shahenda-adham.jpg"
               />
               <div className="gm-legacy-image-caption">
                 <span>Zewail City · 2018</span>
@@ -1059,7 +1097,14 @@ const HomePage = () => {
 
           <div className="gm-legacy-guests">
             <article className="gm-guest-card gm-guest-card--adham">
-              <img src="/Images/Tournaments/2018-2019/adham-fawzy-profile.png" alt="Adham Fawzy" loading="lazy" />
+              <LazyImage
+                src="/Images/Tournaments/2018-2019/adham-fawzy-profile.png"
+                alt="Adham Fawzy"
+                width={76}
+                height={76}
+                circle
+                fallbackSrc="/Icons/unknown.png"
+              />
               <div>
                 <span className="gm-guest-role">Grandmaster · GM</span>
                 <h3>Adham Fawzy</h3>
@@ -1070,7 +1115,14 @@ const HomePage = () => {
               </div>
             </article>
             <article className="gm-guest-card gm-guest-card--shahenda">
-              <img src="/Images/Tournaments/2018-2019/shahenda-wafa-profile.png" alt="Shahenda Wafa" loading="lazy" />
+              <LazyImage
+                src="/Images/Tournaments/2018-2019/shahenda-wafa-profile.png"
+                alt="Shahenda Wafa"
+                width={76}
+                height={76}
+                circle
+                fallbackSrc="/Icons/unknown.png"
+              />
               <div>
                 <span className="gm-guest-role">Woman Grandmaster · WGM</span>
                 <h3>Shahenda Wafa</h3>
@@ -1107,11 +1159,14 @@ const HomePage = () => {
 
             <div className="tactician-modal-header">
               <div className="tactician-modal-avatar-frame">
-                <img
+                <LazyImage
                   src={selectedTactician.profileImage || getPlayerAvatarUrl(selectedTactician.name, customAvatars)}
                   alt={selectedTactician.name}
+                  width={88}
+                  height={88}
+                  circle
+                  eager
                   className="tactician-modal-avatar"
-                  onError={(e) => { e.target.src = "/Icons/unknown.png"; }}
                 />
                 <span className="tactician-modal-glow"></span>
               </div>

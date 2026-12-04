@@ -8,7 +8,11 @@ import {
   Mail, Sparkles, User
 } from "lucide-react";
 import { safeFetchJson } from "../utils/api";
+import { useSWRData } from "../utils/swrCache";
 import { withAuthHeader } from "../utils/authHeaders";
+import { CardGridSkeleton } from "../components/Skeleton";
+import LazyImage from "../components/LazyImage";
+import DataErrorBanner from "../components/DataErrorBanner";
 import "./Community.css";
 import "./HomePage.css";
 
@@ -34,7 +38,7 @@ const Community = () => {
   const [searchQuery, setSearchQuery] = useState("");
   const [activeFilter, setActiveFilter] = useState("all"); // 'all' | 'champions' | 'officers' | 'following' | 'active'
   const [sortBy, setSortBy] = useState("rating"); // 'rating' | 'cheers' | 'name'
-  const [isLoading, setIsLoading] = useState(true);
+  const [avatarsReady, setAvatarsReady] = useState(false);
 
   // Social & Auth State
   const loggedInEmail = localStorage.getItem("adminEmail") || "";
@@ -63,54 +67,75 @@ const Community = () => {
   const [modalCheered, setModalCheered] = useState(false);
 
 
-  // Fetch registered users & my profile
-  useEffect(() => {
-    const loadCommunity = async () => {
-      setIsLoading(true);
-      try {
-        // Fetch all registered users
-        const uList = await safeFetchJson(`${API_BASE}/api/users`);
-        if (Array.isArray(uList)) {
-        const validUsers = uList.filter(u => u._id);
-          setUsers(validUsers);
-          // Seed cheer counts from real DB values
-          const cMap = {};
-          validUsers.forEach(u => {
-            const count = u.cheers || 0;
-            if (u.name) {
-              cMap[u.name] = count;
-              cMap[u.name.trim()] = count;
-            }
-          });
-          setCheersMap(cMap);
-        }
-
-        // Fetch custom avatars
-        const aData = await safeFetchJson(`${API_BASE}/api/players/avatars`);
-        if (aData?.avatars) {
-          setCustomAvatars(aData.avatars);
-        }
-
-        // Fetch current user profile if logged in
-        if (loggedInEmail) {
-          const myData = await safeFetchJson(`${API_BASE}/api/profile?me=1`, { headers: withAuthHeader() });
-          if (myData) {
-            setMyProfile(myData);
-            // Map following state
-            const fMap = {};
-            (uList || []).forEach(user => { if (user.isFollowing) fMap[user._id] = true; });
-            setFollowingMap(fMap);
-          }
-        }
-      } catch (err) {
-        console.error("Error loading community:", err);
-      } finally {
-        setIsLoading(false);
+  // Fetch registered users & my profile in parallel with SWR caching
+  const communityCacheKey = `community:${loggedInEmail ? loggedInEmail.toLowerCase() : "guest"}`;
+  const {
+    data: communityData,
+    error: communityError,
+    isLoading,
+    isValidating: communityValidating,
+    retry: retryCommunity,
+  } = useSWRData(
+    communityCacheKey,
+    async () => {
+      const [uList, myData] = await Promise.all([
+        safeFetchJson(`${API_BASE}/api/users`, { headers: withAuthHeader() }),
+        loggedInEmail
+          ? safeFetchJson(`${API_BASE}/api/profile?me=1`, { headers: withAuthHeader() }).catch(() => null)
+          : Promise.resolve(null),
+      ]);
+      if (!Array.isArray(uList)) {
+        throw new Error("Unable to load the community directory.");
       }
-    };
+      return { users: uList, myProfile: myData };
+    },
+    { staleTimeMs: 30000 }
+  );
 
-    loadCommunity();
-  }, [loggedInEmail]);
+  useEffect(() => {
+    if (!communityData) return;
+    const validUsers = (communityData.users || []).filter((u) => u._id);
+    setUsers(validUsers);
+    const cMap = {};
+    validUsers.forEach((u) => {
+      const count = u.cheers || 0;
+      if (u.name) {
+        cMap[u.name] = count;
+        cMap[u.name.trim()] = count;
+      }
+    });
+    setCheersMap(cMap);
+
+    if (communityData.myProfile) {
+      setMyProfile(communityData.myProfile);
+    }
+    if (loggedInEmail) {
+      const fMap = {};
+      validUsers.forEach((user) => {
+        if (user.isFollowing) fMap[user._id] = true;
+      });
+      setFollowingMap(fMap);
+    }
+  }, [communityData, loggedInEmail]);
+
+  // Load avatars after main community roster has rendered
+  useEffect(() => {
+    if (isLoading) return undefined;
+    const timer = window.setTimeout(() => setAvatarsReady(true), 60);
+    return () => window.clearTimeout(timer);
+  }, [isLoading]);
+
+  const { data: avatarPayload } = useSWRData(
+    avatarsReady ? "players_avatars" : null,
+    () => safeFetchJson(`${API_BASE}/api/players/avatars`),
+    { staleTimeMs: 60000, enabled: avatarsReady }
+  );
+
+  useEffect(() => {
+    if (avatarPayload?.avatars) {
+      setCustomAvatars(avatarPayload.avatars);
+    }
+  }, [avatarPayload]);
 
   // Filter & Search Logic
   useEffect(() => {
@@ -662,11 +687,17 @@ const Community = () => {
                 <span className="sort-count">{filteredUsers.length} member{filteredUsers.length !== 1 ? 's' : ''}</span>
               </div>
 
-              {isLoading ? (
-                <div className="community-loading-box site-loading-state">
-                  <div className="loading-spinner site-loading-spinner" />
-                  <p>Loading ZC Chess Club Community...</p>
-                </div>
+              {communityError && (
+                <DataErrorBanner
+                  message={communityError.message}
+                  hasCachedData={users.length > 0}
+                  onRetry={retryCommunity}
+                  isRetrying={communityValidating}
+                />
+              )}
+
+              {isLoading && users.length === 0 ? (
+                <CardGridSkeleton count={6} minHeight={230} />
               ) : filteredUsers.length > 0 ? (
                 <div className="community-members-grid">
               {filteredUsers.map((member, idx) => {
@@ -692,11 +723,13 @@ const Community = () => {
                     {/* Top Identity Row */}
                     <div className="member-card-header">
                       <div className="member-avatar-box">
-                        <img 
+                        <LazyImage 
                           src={avatar} 
                           alt={member.name}
+                          width={56}
+                          height={56}
+                          circle
                           className="member-avatar-img"
-                          onError={(e) => { e.target.src = "/Icons/unknown.png"; }}
                         />
                       </div>
 

@@ -2,9 +2,13 @@ import React, { useState, useEffect, useRef } from "react";
 import Header from "../components/Header";
 import Footer from "../components/Footer";
 import { safeFetchJson } from "../utils/api";
+import { useSWRData } from "../utils/swrCache";
 import { withAuthHeader } from "../utils/authHeaders";
 import { createKnockoutAvailabilityWalkthroughUrl } from "../utils/availabilityGuidance";
 import { isKnockoutTournament } from "../utils/tournamentRegistration";
+import { TableSkeleton } from "../components/Skeleton";
+import LazyImage from "../components/LazyImage";
+import DataErrorBanner from "../components/DataErrorBanner";
 import "./Tournaments.css";
 
 const API_BASE = process.env.REACT_APP_API_URL || (process.env.NODE_ENV === "production" ? "" : "http://localhost:5000");
@@ -13,15 +17,12 @@ export default function Tournaments() {
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const toggleSidebar = () => setSidebarOpen(!sidebarOpen);
 
-  const [tournaments, setTournaments] = useState([]);
-  const [isLoading, setIsLoading] = useState(true);
-  const [loadError, setLoadError] = useState("");
   const [activeFilter, setActiveFilter] = useState("all");
   const [searchQuery, setSearchQuery] = useState("");
   const [notice, setNotice] = useState(null);
   const noticeTimerRef = useRef(null);
   const [expandedRow, setExpandedRow] = useState(null);
-  const [avatarMap, setAvatarMap] = useState({});
+  const [avatarsReady, setAvatarsReady] = useState(false);
 
   const userEmail = localStorage.getItem("adminEmail") || localStorage.getItem("userEmail");
   const isLoggedIn = !!localStorage.getItem("adminToken") || !!userEmail;
@@ -42,29 +43,38 @@ export default function Tournaments() {
     if (noticeTimerRef.current) clearTimeout(noticeTimerRef.current);
   }, []);
 
-  // Fetch player avatars once
-  useEffect(() => {
-    safeFetchJson(`${API_BASE}/api/players/avatars`)
-      .then(data => data || {})
-      .then(data => { if (data.avatars) setAvatarMap(data.avatars); })
-      .catch(() => {});
-  }, []);
+  const {
+    data: tournamentsData,
+    error: tournamentsError,
+    isLoading,
+    isValidating,
+    retry: fetchTournaments,
+  } = useSWRData(
+    "tournaments_list",
+    async () => {
+      const data = await safeFetchJson(`${API_BASE}/api/tournaments`, {}, { retries: 2 });
+      if (!Array.isArray(data)) throw new Error("The server returned an invalid tournament list.");
+      return data;
+    },
+    { staleTimeMs: 30000 }
+  );
 
-  const fetchTournaments = () => {
-    setIsLoading(true);
-    setLoadError("");
-    safeFetchJson(`${API_BASE}/api/tournaments`, {}, { retries: 2 })
-      .then(data => {
-        if (!Array.isArray(data)) throw new Error("The server returned an invalid tournament list.");
-        setTournaments(data);
-      })
-      .catch(err => setLoadError(err.message))
-      .finally(() => setIsLoading(false));
-  };
+  const tournaments = Array.isArray(tournamentsData) ? tournamentsData : [];
+  const loadError = tournamentsError ? tournamentsError.message : "";
 
+  // Load avatars after main tournament list has rendered
   useEffect(() => {
-    fetchTournaments();
-  }, []);
+    if (isLoading) return undefined;
+    const timer = window.setTimeout(() => setAvatarsReady(true), 60);
+    return () => window.clearTimeout(timer);
+  }, [isLoading]);
+
+  const { data: avatarPayload } = useSWRData(
+    avatarsReady ? "players_avatars" : null,
+    () => safeFetchJson(`${API_BASE}/api/players/avatars`),
+    { staleTimeMs: 60000, enabled: avatarsReady }
+  );
+  const avatarMap = avatarPayload?.avatars || {};
 
   const handleJoinTournament = async (tId) => {
     if (!isLoggedIn || !userEmail) {
@@ -148,7 +158,7 @@ export default function Tournaments() {
             <div className="reg-chip" key={i}>
               <div className="reg-chip-avatar">
                 {avatar
-                  ? <img src={avatar} alt={reg.name} className="reg-chip-img" />
+                  ? <LazyImage src={avatar} alt={reg.name} width={28} height={28} circle className="reg-chip-img" />
                   : <span className="reg-chip-initials">{initials}</span>
                 }
               </div>
@@ -245,12 +255,17 @@ export default function Tournaments() {
 
             {/* Card Grid Section */}
             <div className="tournaments-table-section">
-              {isLoading ? (
-                <div className="tournaments-loading site-loading-state">
-                  <div className="loading-spinner site-loading-spinner"></div>
-                  <p>Loading tournaments…</p>
-                </div>
-              ) : loadError ? (
+              {loadError && (
+                <DataErrorBanner
+                  message={loadError}
+                  hasCachedData={tournaments.length > 0}
+                  onRetry={fetchTournaments}
+                  isRetrying={isValidating}
+                />
+              )}
+              {isLoading && tournaments.length === 0 ? (
+                <TableSkeleton rows={5} />
+              ) : loadError && tournaments.length === 0 ? (
                 <div className="tournaments-empty-state" role="alert">
                   <div className="empty-icon">⚠️</div>
                   <p>{loadError}</p>
