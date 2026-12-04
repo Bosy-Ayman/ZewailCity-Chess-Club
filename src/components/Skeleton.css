@@ -341,12 +341,15 @@
 
 /* Route Suspense Spinning Chess Rook Loader */
 .zc-rook-loader {
-  min-height: 70vh;
+  position: fixed;
+  inset: 0;
+  min-height: 100dvh;
   width: 100%;
+  z-index: 800;
   display: flex;
   align-items: center;
   justify-content: center;
-  background: var(--background, #181611);
+  background: var(--page-surface, var(--background, #181611));
 }
 
 .zc-rook-spinner {
