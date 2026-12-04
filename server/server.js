@@ -4735,6 +4735,26 @@ app.put('/api/admin/manage-user', requireAdmin, async (req, res) => {
       updateFields.role = derivedRole;
     }
 
+    const profileFieldLabels = {
+      name: 'Name',
+      idNumber: 'Student ID',
+      phone: 'Phone',
+      major: 'Major',
+      batch: 'Batch',
+      fideRating: 'FIDE Rating',
+      fideId: 'FIDE ID',
+      favOpening: 'Favorite Opening',
+      chessTitle: 'Chess Title',
+      bio: 'Bio',
+      playstyle: 'Playstyle',
+      linkedHistoricalName: 'Linked Historical Name',
+      verified: 'Verification Status',
+      profileImage: 'Profile Photo'
+    };
+    const changedProfileFields = Object.entries(profileFieldLabels)
+      .filter(([key]) => updateFields[key] !== undefined && (!existingUser || String(existingUser[key] ?? '') !== String(updateFields[key] ?? '')))
+      .map(([, label]) => label);
+
     const isRoleChanged = role !== undefined && (!existingUser || existingUser.role !== (updateFields.role || role));
     const isClubRolesChanged = (clubRoles !== undefined || updateFields.clubRoles !== undefined) && (
       !existingUser || JSON.stringify(existingUser.clubRoles || []) !== JSON.stringify(updateFields.clubRoles || clubRoles || [])
@@ -4753,8 +4773,8 @@ app.put('/api/admin/manage-user', requireAdmin, async (req, res) => {
       { returnDocument: 'after', upsert: true, setDefaultsOnInsert: true }
     );
 
-    // Dispatch instant In-App Notification and Queued Email whenever roles are assigned, updated, or removed
-    if (isRoleChanged || isClubRolesChanged) {
+    // Dispatch instant In-App Notification and Queued Email whenever roles or profile fields are updated
+    if (isRoleChanged || isClubRolesChanged || changedProfileFields.length > 0) {
       const prevRoles = Array.isArray(existingUser?.clubRoles) ? existingUser.clubRoles : [];
       const nextRoles = Array.isArray(updatedUser.clubRoles) ? updatedUser.clubRoles : [];
       const sameRoleEntry = (a, b) => a.department === b.department && a.position === b.position;
@@ -4769,20 +4789,32 @@ app.put('/api/admin/manage-user', requireAdmin, async (req, res) => {
         ? removedRoles.map(r => `• ${r.department} — ${r.position}`).join('\n')
         : '';
 
-      const onlyRemoved = removedRoles.length > 0 && addedRoles.length === 0;
-      const emailTitle = onlyRemoved ? 'Club Role Removed' : '✨ Official Club Role Updated';
-      const emailSubject = onlyRemoved
-        ? '[ZC Chess Club] Club Role Removed'
-        : '[ZC Chess Club] ✨ Official Club Role Assigned';
-      const notifMessage = onlyRemoved
-        ? `Club Role Update: ${removedRoles.map(r => `${r.position} (${r.department})`).join(', ')} removed by ${admin.name || 'Club Leadership'}.`
-        : `✨ Club Role Update: You have been assigned ${appointedRoleTitle} by ${admin.name || 'Club Leadership'}.`;
+      const onlyRemoved = (isRoleChanged || isClubRolesChanged) && removedRoles.length > 0 && addedRoles.length === 0;
+      const onlyProfileEdited = !isRoleChanged && !isClubRolesChanged && changedProfileFields.length > 0;
+      const emailTitle = onlyProfileEdited
+        ? 'Profile Updated by Club Administration'
+        : onlyRemoved ? 'Club Role Removed' : '✨ Official Club Role Updated';
+      const emailSubject = onlyProfileEdited
+        ? '[ZC Chess Club] Your Profile Was Updated'
+        : onlyRemoved
+          ? '[ZC Chess Club] Club Role Removed'
+          : '[ZC Chess Club] ✨ Official Club Role Assigned';
+      const notifMessage = onlyProfileEdited
+        ? `Profile Update: Your profile (${changedProfileFields.join(', ')}) was updated by ${admin.name || 'Club Leadership'}.`
+        : onlyRemoved
+          ? `Club Role Update: ${removedRoles.map(r => `${r.position} (${r.department})`).join(', ')} removed by ${admin.name || 'Club Leadership'}.`
+          : `✨ Club Role Update: You have been assigned ${appointedRoleTitle} by ${admin.name || 'Club Leadership'}.`;
 
-      let appointmentDetails = `Dear ${updatedUser.name || 'Tactician'},\n\nYour club role has been updated by the Zewail City Chess Club Leadership.\n\n`;
+      let appointmentDetails = `Dear ${updatedUser.name || 'Tactician'},\n\nYour club account has been updated by the Zewail City Chess Club Leadership.\n\n`;
+      if (changedProfileFields.length > 0) {
+        appointmentDetails += `• Updated Profile Fields: ${changedProfileFields.join(', ')}\n\n`;
+      }
       if (removedList) {
         appointmentDetails += `• Removed Role(s):\n${removedList}\n\n`;
       }
-      appointmentDetails += `• Current Club Role: ${appointedRoleTitle}\n• Current Department Assignments:\n${departmentList}\n`;
+      if (isRoleChanged || isClubRolesChanged) {
+        appointmentDetails += `• Current Club Role: ${appointedRoleTitle}\n• Current Department Assignments:\n${departmentList}\n`;
+      }
       appointmentDetails += `• Updated By: ${admin.name || adminEmail} (Executive High Board)`;
 
       // 1. Direct In-App Notification
@@ -4795,7 +4827,7 @@ app.put('/api/admin/manage-user', requireAdmin, async (req, res) => {
         link: updatedUser.role === 'admin' ? '/admin' : '/profile'
       });
 
-      // 2. Queued Branded HTML Email
+      // 2. Queued Branded HTML Email + immediate queue pass
       const emailHtml = generateClubEmailHtml({
         title: emailTitle,
         recipientName: updatedUser.name || 'Member',
@@ -4805,13 +4837,14 @@ app.put('/api/admin/manage-user', requireAdmin, async (req, res) => {
         senderName: 'ZC Chess Club Executive Board'
       });
 
-      sendEmail({
+      await sendEmail({
         to: updatedUser.email,
         subject: emailSubject,
         html: emailHtml,
         text: appointmentDetails,
         emailType: 'club_role_update'
       }).catch(err => console.warn('Direct role update email error:', err.message));
+      await processEmailQueue(2, 0).catch(() => {});
     }
 
     clearCache('homepage_public_v1');
@@ -9606,11 +9639,12 @@ app.post('/api/members/:id/feedback', moderationRateLimit, async (req, res) => {
           recipientName: target.name || 'Member',
           message: emailMessage,
           actionLabel: 'View Your Feedback →',
-          actionUrl: '/profile',
+          actionUrl: '/profile?tab=reviews',
           senderName: actor.name || 'ZC Chess Club Staff'
         }),
         emailType: 'member_feedback'
       });
+      await processEmailQueue(2, 0).catch(() => {});
     }
 
     return res.status(actionType === 'feedback_created' ? 201 : 200).json({
@@ -9718,11 +9752,12 @@ app.post('/api/members/:id/warnings', moderationRateLimit, async (req, res) => {
           recipientName: target.name || 'Member',
           message: emailMessage,
           actionLabel: 'View Your Warnings →',
-          actionUrl: '/profile',
+          actionUrl: '/profile?tab=reviews',
           senderName: actor.name || 'ZC Chess Club Staff'
         }),
         emailType: 'member_warning'
       });
+      await processEmailQueue(3, 0).catch(() => {});
     }
 
     return res.status(201).json({
@@ -9774,6 +9809,33 @@ app.post('/api/warnings/:warningId/revoke', moderationRateLimit, async (req, res
       summary: `Revoked Warning #${warning.warningNumber}: ${parsed.value}`,
       details: { warningId: String(warning._id) }
     });
+
+    if (target.email) {
+      await Notification.create({
+        recipientEmail: String(target.email).trim().toLowerCase(),
+        type: 'club_announcement',
+        actorName: actor.name || 'ZC Chess Club Staff',
+        actorEmail: actor.email || '',
+        message: `Warning #${warning.warningNumber} was revoked. Reason: ${parsed.value}`,
+        link: '/profile?tab=reviews'
+      }).catch(() => {});
+
+      await sendEmail({
+        to: target.email,
+        subject: `ZC Chess Club Notice: Warning #${warning.warningNumber} Revoked`,
+        text: `Your Warning #${warning.warningNumber} has been revoked.\nReason: ${parsed.value}`,
+        html: generateClubEmailHtml({
+          title: `Warning #${warning.warningNumber} Revoked`,
+          recipientName: target.name || 'Member',
+          message: `Your Warning #${warning.warningNumber} has been revoked.\nReason: ${parsed.value}`,
+          actionLabel: 'View Your Warnings →',
+          actionUrl: '/profile?tab=reviews',
+          senderName: actor.name || 'ZC Chess Club Staff'
+        }),
+        emailType: 'member_warning_revoked'
+      }).catch(() => {});
+      await processEmailQueue(2, 0).catch(() => {});
+    }
 
     return res.json({ warning: warning.toObject() });
   } catch (error) {
@@ -9853,11 +9915,12 @@ app.post('/api/members/:id/restore-roles', moderationRateLimit, async (req, res)
           recipientName: target.name || 'Member',
           message: `Your club department roles have been restored.\nReason: ${parsed.value}`,
           actionLabel: 'View Your Profile →',
-          actionUrl: '/profile',
+          actionUrl: '/profile?tab=reviews',
           senderName: actor.name || 'ZC Chess Club Leadership'
         }),
         emailType: 'member_roles_restored'
       });
+      await processEmailQueue(2, 0).catch(() => {});
     }
 
     return res.json({
