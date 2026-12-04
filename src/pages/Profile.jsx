@@ -8,7 +8,7 @@ import { getUserTournamentAchievements, getHistoricalTournamentsForUser, ALL_HIS
 import { findCommonFreeSlots, timeStringToMinutes, minutesToTimeString } from "../utils/availabilityMatcher";
 import { generateWinnerCertificate } from "../utils/certificateGenerator";
 import { withAuthHeader } from "../utils/authHeaders";
-import { ProfileSkeleton } from "../components/Skeleton";
+import { ProfileSkeleton, ListRowsSkeleton } from "../components/Skeleton";
 import { 
   Trophy, 
   Award, 
@@ -2491,7 +2491,7 @@ const deriveAuthorityRoleFromClubRoles = (roles) => {
               <a href="/puzzlechallenge" className="btn-browse-tournaments">Practice weekly puzzles</a>
             </div>
 
-            {progressLoading && <div className="empty-state-card glass-panel">Loading progress history…</div>}
+            {progressLoading && <ListRowsSkeleton rows={3} showAvatar={false} />}
             {progressError && <div className="progress-error" role="alert">{progressError}</div>}
 
             {!progressLoading && !progressError && progressHistory && (
@@ -4441,9 +4441,8 @@ const deriveAuthorityRoleFromClubRoles = (roles) => {
               {/* List */}
               <div className="network-members-list">
                 {isNetworkLoading ? (
-                  <div className="network-empty-box" style={{ padding: "36px 12px" }}>
-                    <div className="loading-spinner" style={{ width: "30px", height: "30px", margin: "0 auto 12px", border: "3px solid rgba(243, 193, 68, 0.2)", borderTopColor: "#f3c144", borderRadius: "50%", animation: "spin 0.8s linear infinite" }} />
-                    <p style={{ margin: 0, color: "#cbd5e1", fontSize: "0.88rem" }}>Loading network roster...</p>
+                  <div style={{ padding: "12px 4px" }}>
+                    <ListRowsSkeleton rows={4} />
                   </div>
                 ) : (() => {
                   const targetList = networkModalTab === 'followers' ? followersList : followingList;

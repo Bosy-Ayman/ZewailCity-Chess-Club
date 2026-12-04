@@ -5,6 +5,7 @@ import Footer from "../components/Footer";
 import { findRegisteredUserForHistoricalPlayer } from "../utils/tournamentWinners";
 import { compressImage, safeFetchJson } from "../utils/api";
 import { HISTORICAL_TOURNAMENT_COUNT } from "../utils/historicalTournamentCount";
+import { HistoryArchiveSkeleton } from "../components/Skeleton";
 import "./History.css";
 
 const API_BASE = process.env.REACT_APP_API_URL || (process.env.NODE_ENV === "production" ? "" : "http://localhost:5000");
@@ -1277,10 +1278,7 @@ export default function EventHistory() {
             </div>
 
             {isLoading ? (
-              <div className="history-loading-container site-loading-state">
-                <div className="spinner-ring site-loading-spinner"></div>
-                <span>Loading Club Archives...</span>
-              </div>
+              <HistoryArchiveSkeleton count={4} />
             ) : years.length === 0 ? (
               <div className="history-empty-state">
                 <span className="empty-icon">♟️</span>

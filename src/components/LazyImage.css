@@ -4,7 +4,8 @@
   align-items: center;
   justify-content: center;
   overflow: hidden;
-  background: radial-gradient(circle at 30% 30%, rgba(243, 193, 68, 0.14), rgba(18, 22, 32, 0.92));
+  background: var(--zc-skeleton-base, rgba(255, 255, 255, 0.06));
+  border-radius: var(--zc-skeleton-radius, 10px);
   flex-shrink: 0;
 }
 
@@ -16,15 +17,15 @@
   position: absolute;
   inset: 0;
   background: linear-gradient(
-    110deg,
-    rgba(255, 255, 255, 0.04) 25%,
-    rgba(243, 193, 68, 0.12) 50%,
-    rgba(255, 255, 255, 0.04) 75%
+    90deg,
+    var(--zc-skeleton-base, rgba(255, 255, 255, 0.06)) 25%,
+    var(--zc-skeleton-highlight, rgba(243, 193, 68, 0.12)) 50%,
+    var(--zc-skeleton-base, rgba(255, 255, 255, 0.06)) 75%
   );
   background-size: 200% 100%;
   filter: blur(8px);
   transform: scale(1.08);
-  animation: zc-blur-shimmer 1.4s ease-in-out infinite;
+  animation: zc-blur-shimmer var(--zc-skeleton-speed, 1.45s) ease-in-out infinite;
   transition: opacity 0.25s ease;
   pointer-events: none;
 }
@@ -54,5 +55,16 @@
   }
   100% {
     background-position: -200% 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .zc-lazy-image-placeholder {
+    animation: none;
+    transition: none;
+  }
+
+  .zc-lazy-image-img {
+    transition: none;
   }
 }

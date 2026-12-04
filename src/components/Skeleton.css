@@ -1,8 +1,8 @@
 .zc-skeleton-shimmer {
   position: relative;
   overflow: hidden;
-  background: rgba(255, 255, 255, 0.06);
-  border-radius: 8px;
+  background: var(--zc-skeleton-base, rgba(255, 255, 255, 0.06));
+  border-radius: var(--zc-skeleton-radius, 10px);
 }
 
 .zc-skeleton-shimmer::after {
@@ -12,11 +12,11 @@
   transform: translateX(-100%);
   background: linear-gradient(
     90deg,
-    rgba(255, 255, 255, 0) 0%,
-    rgba(243, 193, 68, 0.1) 50%,
-    rgba(255, 255, 255, 0) 100%
+    transparent 0%,
+    var(--zc-skeleton-highlight, rgba(243, 193, 68, 0.12)) 50%,
+    transparent 100%
   );
-  animation: zc-skeleton-wave 1.5s infinite ease-in-out;
+  animation: zc-skeleton-wave var(--zc-skeleton-speed, 1.45s) infinite ease-in-out;
 }
 
 @keyframes zc-skeleton-wave {
@@ -31,23 +31,24 @@
 }
 
 .zc-skeleton-avatar--rounded {
-  border-radius: 14px;
+  border-radius: var(--zc-skeleton-radius, 10px);
 }
 
-/* Card Grid Skeleton (Tacticians / Community / Challenges) */
+/* Card Grid Skeleton (Tacticians / Community / Challenges / Puzzles) */
 .zc-skeleton-card-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(250px, 1fr));
   gap: 18px;
   width: 100%;
+  box-sizing: border-box;
 }
 
 .zc-skeleton-card {
   min-height: 224px;
   padding: 18px;
-  border-radius: 16px;
-  background: rgba(20, 22, 30, 0.72);
-  border: 1px solid rgba(255, 255, 255, 0.08);
+  border-radius: var(--zc-skeleton-radius-lg, 16px);
+  background: var(--zc-skeleton-surface, rgba(31, 29, 24, 0.78));
+  border: 1px solid var(--zc-skeleton-border, rgba(243, 193, 68, 0.14));
   display: flex;
   flex-direction: column;
   justify-content: space-between;
@@ -66,6 +67,7 @@
   flex-direction: column;
   gap: 8px;
   flex: 1;
+  min-width: 0;
 }
 
 .zc-skeleton-card-body {
@@ -77,10 +79,11 @@
 /* Table & Mobile Card Skeletons (Tournaments / Applications) */
 .zc-skeleton-table-wrap {
   width: 100%;
-  border-radius: 16px;
-  background: rgba(18, 20, 28, 0.75);
-  border: 1px solid rgba(255, 255, 255, 0.08);
+  border-radius: var(--zc-skeleton-radius-lg, 16px);
+  background: var(--zc-skeleton-surface, rgba(31, 29, 24, 0.78));
+  border: 1px solid var(--zc-skeleton-border, rgba(243, 193, 68, 0.14));
   overflow: hidden;
+  box-sizing: border-box;
 }
 
 .zc-skeleton-table-header {
@@ -89,7 +92,7 @@
   gap: 16px;
   padding: 16px 20px;
   background: rgba(255, 255, 255, 0.03);
-  border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+  border-bottom: 1px solid var(--zc-skeleton-border, rgba(243, 193, 68, 0.14));
 }
 
 .zc-skeleton-table-row {
@@ -111,28 +114,31 @@
   flex-direction: column;
   gap: 14px;
   width: 100%;
+  box-sizing: border-box;
 }
 
 .zc-skeleton-mobile-card {
   min-height: 158px;
   padding: 16px;
-  border-radius: 14px;
-  background: rgba(20, 22, 30, 0.78);
-  border: 1px solid rgba(255, 255, 255, 0.08);
+  border-radius: var(--zc-skeleton-radius-lg, 16px);
+  background: var(--zc-skeleton-surface, rgba(31, 29, 24, 0.78));
+  border: 1px solid var(--zc-skeleton-border, rgba(243, 193, 68, 0.14));
   display: flex;
   flex-direction: column;
   gap: 12px;
+  box-sizing: border-box;
 }
 
 /* Live Tournament & Match List Skeleton */
 .zc-skeleton-live-banner {
   max-width: 1240px;
+  width: 100%;
   margin: 0 auto;
   min-height: 228px;
   padding: 24px 28px;
-  border-radius: 20px;
-  background: rgba(22, 24, 34, 0.78);
-  border: 1px solid rgba(243, 193, 68, 0.16);
+  border-radius: var(--zc-skeleton-radius-lg, 16px);
+  background: var(--zc-skeleton-surface, rgba(31, 29, 24, 0.78));
+  border: 1px solid var(--zc-skeleton-border, rgba(243, 193, 68, 0.14));
   display: grid;
   grid-template-columns: 1.1fr 1.4fr 0.9fr;
   gap: 24px;
@@ -149,13 +155,14 @@
 .zc-skeleton-match-item {
   min-height: 82px;
   padding: 12px 14px;
-  border-radius: 12px;
+  border-radius: var(--zc-skeleton-radius, 10px);
   background: rgba(255, 255, 255, 0.035);
-  border: 1px solid rgba(255, 255, 255, 0.07);
+  border: 1px solid var(--zc-skeleton-border, rgba(243, 193, 68, 0.14));
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 12px;
+  box-sizing: border-box;
 }
 
 .zc-skeleton-match-player {
@@ -169,29 +176,139 @@
 /* Profile Skeleton */
 .zc-skeleton-profile-shell {
   max-width: 1080px;
+  width: 100%;
   margin: 24px auto;
   padding: 0 16px;
   display: flex;
   flex-direction: column;
   gap: 20px;
+  box-sizing: border-box;
 }
 
 .zc-skeleton-profile-hero {
   min-height: 180px;
   padding: 24px;
-  border-radius: 20px;
-  background: rgba(20, 22, 30, 0.78);
-  border: 1px solid rgba(255, 255, 255, 0.08);
+  border-radius: var(--zc-skeleton-radius-lg, 16px);
+  background: var(--zc-skeleton-surface, rgba(31, 29, 24, 0.78));
+  border: 1px solid var(--zc-skeleton-border, rgba(243, 193, 68, 0.14));
   display: flex;
   align-items: center;
   gap: 20px;
+  box-sizing: border-box;
+}
+
+/* Route Suspense Shell Skeleton */
+.zc-skeleton-route-shell {
+  max-width: 1180px;
+  width: 100%;
+  margin: 28px auto;
+  padding: 0 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+  box-sizing: border-box;
+}
+
+/* History Archive Timeline Skeleton */
+.zc-skeleton-history-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
+  gap: 18px;
+  width: 100%;
+  box-sizing: border-box;
+}
+
+.zc-skeleton-history-card {
+  min-height: 290px;
+  border-radius: var(--zc-skeleton-radius-lg, 16px);
+  background: var(--zc-skeleton-surface, rgba(31, 29, 24, 0.78));
+  border: 1px solid var(--zc-skeleton-border, rgba(243, 193, 68, 0.14));
+  padding: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  box-sizing: border-box;
+}
+
+/* Puzzle Arena Skeleton */
+.zc-skeleton-puzzle-shell {
+  max-width: 1120px;
+  width: 100%;
+  margin: 0 auto;
+  padding: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+  box-sizing: border-box;
+}
+
+/* Bracket Tree Skeleton */
+.zc-skeleton-bracket {
+  width: 100%;
+  min-height: 320px;
+  padding: 20px;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 20px;
+  box-sizing: border-box;
+}
+
+.zc-skeleton-bracket-col {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-around;
+  gap: 16px;
+}
+
+.zc-skeleton-bracket-match {
+  height: 76px;
+  border-radius: var(--zc-skeleton-radius, 10px);
+  background: var(--zc-skeleton-surface, rgba(31, 29, 24, 0.78));
+  border: 1px solid var(--zc-skeleton-border, rgba(243, 193, 68, 0.14));
+  padding: 10px 12px;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  box-sizing: border-box;
+}
+
+/* Compact List Rows Skeleton (Modals / Notifications / Sub-panels) */
+.zc-skeleton-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  width: 100%;
+  box-sizing: border-box;
+}
+
+.zc-skeleton-list-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 48px;
+  padding: 10px 12px;
+  border-radius: var(--zc-skeleton-radius, 10px);
+  background: var(--zc-skeleton-surface, rgba(31, 29, 24, 0.78));
+  border: 1px solid var(--zc-skeleton-border, rgba(243, 193, 68, 0.14));
+  box-sizing: border-box;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .zc-skeleton-shimmer::after {
+    animation: none;
+    display: none;
+  }
 }
 
 @media (max-width: 900px) {
   .zc-skeleton-live-banner {
     grid-template-columns: 1fr;
-    min-height: 320px;
-    padding: 20px 16px;
+    min-height: 300px;
+    padding: 18px 16px;
+  }
+
+  .zc-skeleton-bracket {
+    grid-template-columns: 1fr;
   }
 }
 
@@ -204,7 +321,8 @@
     display: flex;
   }
 
-  .zc-skeleton-card-grid {
+  .zc-skeleton-card-grid,
+  .zc-skeleton-history-grid {
     grid-template-columns: 1fr;
     gap: 14px;
   }
@@ -212,6 +330,12 @@
   .zc-skeleton-profile-hero {
     flex-direction: column;
     align-items: flex-start;
-    min-height: 220px;
+    min-height: 210px;
+    padding: 18px 16px;
+  }
+
+  .zc-skeleton-match-item {
+    gap: 8px;
+    padding: 10px;
   }
 }

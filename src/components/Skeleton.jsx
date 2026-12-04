@@ -4,7 +4,7 @@ import "./Skeleton.css";
 export const SkeletonBox = ({
   width = "100%",
   height = "16px",
-  borderRadius = "8px",
+  borderRadius = "var(--zc-skeleton-radius, 10px)",
   className = "",
   style = {},
 }) => (
@@ -25,7 +25,7 @@ export const SkeletonAvatar = ({ size = 48, rounded = false, className = "" }) =
   <SkeletonBox
     width={`${size}px`}
     height={`${size}px`}
-    borderRadius={rounded ? "14px" : "50%"}
+    borderRadius={rounded ? "var(--zc-skeleton-radius, 10px)" : "50%"}
     className={`zc-skeleton-avatar ${rounded ? "zc-skeleton-avatar--rounded" : ""} ${className}`.trim()}
   />
 );
@@ -44,9 +44,9 @@ export const CardGridSkeleton = ({ count = 4, minHeight = 224 }) => (
         <div className="zc-skeleton-card-body">
           <SkeletonBox width="82%" height="18px" />
           <SkeletonBox width="60%" height="13px" />
-          <SkeletonBox width="100%" height="32px" borderRadius="10px" />
+          <SkeletonBox width="100%" height="32px" />
         </div>
-        <SkeletonBox width="100%" height="36px" borderRadius="10px" />
+        <SkeletonBox width="100%" height="36px" />
       </div>
     ))}
   </div>
@@ -70,7 +70,7 @@ export const TableSkeleton = ({ rows = 5 }) => (
           <SkeletonBox width="65%" height="14px" />
           <SkeletonBox width="72%" height="24px" borderRadius="999px" />
           <SkeletonBox width="42%" height="14px" />
-          <SkeletonBox width="88%" height="34px" borderRadius="8px" />
+          <SkeletonBox width="88%" height="34px" />
         </div>
       ))}
     </div>
@@ -83,7 +83,7 @@ export const TableSkeleton = ({ rows = 5 }) => (
           </div>
           <SkeletonBox width="84%" height="13px" />
           <SkeletonBox width="52%" height="13px" />
-          <SkeletonBox width="100%" height="38px" borderRadius="10px" />
+          <SkeletonBox width="100%" height="38px" />
         </div>
       ))}
     </div>
@@ -101,17 +101,17 @@ export const LiveTournamentSkeleton = () => (
       <div className="zc-skeleton-match-item">
         <div className="zc-skeleton-match-player">
           <SkeletonAvatar size={40} />
-          <SkeletonBox width="96px" height="14px" />
+          <SkeletonBox width="78px" height="14px" />
         </div>
-        <SkeletonBox width="32px" height="16px" />
+        <SkeletonBox width="28px" height="16px" />
         <div className="zc-skeleton-match-player" style={{ justifyContent: "flex-end" }}>
-          <SkeletonBox width="96px" height="14px" />
+          <SkeletonBox width="78px" height="14px" />
           <SkeletonAvatar size={40} />
         </div>
       </div>
     </div>
     <div style={{ display: "flex", flexDirection: "column", gap: "10px", alignItems: "stretch" }}>
-      <SkeletonBox width="100%" height="44px" borderRadius="12px" />
+      <SkeletonBox width="100%" height="44px" />
       <SkeletonBox width="70%" height="14px" style={{ margin: "0 auto" }} />
     </div>
   </div>
@@ -128,5 +128,64 @@ export const ProfileSkeleton = () => (
       </div>
     </div>
     <CardGridSkeleton count={3} minHeight={170} />
+  </div>
+);
+
+export const RoutePageSkeleton = () => (
+  <div className="zc-skeleton-route-shell" role="status" aria-label="Loading page">
+    <SkeletonBox width="180px" height="24px" borderRadius="999px" />
+    <SkeletonBox width="60%" height="34px" />
+    <SkeletonBox width="82%" height="16px" />
+    <CardGridSkeleton count={3} minHeight={210} />
+  </div>
+);
+
+export const HistoryArchiveSkeleton = ({ count = 4 }) => (
+  <div className="zc-skeleton-history-grid" role="status" aria-label="Loading club archives">
+    {Array.from({ length: count }).map((_, idx) => (
+      <div key={idx} className="zc-skeleton-history-card">
+        <SkeletonBox width="100%" height="150px" />
+        <SkeletonBox width="40%" height="14px" />
+        <SkeletonBox width="80%" height="20px" />
+        <SkeletonBox width="65%" height="14px" />
+      </div>
+    ))}
+  </div>
+);
+
+export const PuzzleArenaSkeleton = () => (
+  <div className="zc-skeleton-puzzle-shell" role="status" aria-label="Loading puzzle arenas">
+    <SkeletonBox width="210px" height="28px" />
+    <SkeletonBox width="68%" height="16px" />
+    <CardGridSkeleton count={3} minHeight={230} />
+  </div>
+);
+
+export const BracketSkeleton = () => (
+  <div className="zc-skeleton-bracket" role="status" aria-label="Loading tournament bracket">
+    {[4, 2, 1].map((matchesInRound, colIdx) => (
+      <div key={colIdx} className="zc-skeleton-bracket-col">
+        {Array.from({ length: matchesInRound }).map((_, mIdx) => (
+          <div key={mIdx} className="zc-skeleton-bracket-match">
+            <SkeletonBox width="75%" height="14px" />
+            <SkeletonBox width="62%" height="14px" />
+          </div>
+        ))}
+      </div>
+    ))}
+  </div>
+);
+
+export const ListRowsSkeleton = ({ rows = 4, showAvatar = true }) => (
+  <div className="zc-skeleton-list" role="status" aria-label="Loading list">
+    {Array.from({ length: rows }).map((_, idx) => (
+      <div key={idx} className="zc-skeleton-list-row">
+        {showAvatar && <SkeletonAvatar size={34} />}
+        <div style={{ flex: 1, display: "flex", flexDirection: "column", gap: "6px", minWidth: 0 }}>
+          <SkeletonBox width="65%" height="14px" />
+          <SkeletonBox width="42%" height="11px" />
+        </div>
+      </div>
+    ))}
   </div>
 );

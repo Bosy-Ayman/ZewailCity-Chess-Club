@@ -9,6 +9,7 @@ import { safeFetchJson, getPlayerAvatarUrl } from "../utils/api";
 import { chessAudio } from "../utils/chessAudio";
 import { generateWinnerCertificate } from "../utils/certificateGenerator";
 import { withAuthHeader } from "../utils/authHeaders";
+import { PuzzleArenaSkeleton } from "../components/Skeleton";
 import "./PuzzleChallenge.css";
 
 const API_BASE = process.env.REACT_APP_API_URL || (process.env.NODE_ENV === "production" ? "" : "http://localhost:5000");
@@ -1310,11 +1311,8 @@ export default function PuzzleChallenge() {
     return (
       <div className="puzzle-challenge-root">
         <Header sidebarOpen={sidebarOpen} toggleSidebar={toggleSidebar} />
-        <main className="puzzle-layout-container loading-centered">
-          <div className="puzzle-loading-card site-loading-state">
-            <div className="spinner-ring site-loading-spinner"></div>
-            <span>Loading Arenas...</span>
-          </div>
+        <main className="puzzle-layout-container">
+          <PuzzleArenaSkeleton />
         </main>
         <Footer />
       </div>

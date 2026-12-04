@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { X } from 'lucide-react';
 import Header from '../components/Header';
 import Footer from '../components/Footer';
+import { TableSkeleton } from '../components/Skeleton';
 import './ApplicationsTable.css';
 
 const ApplicationsTable = () => {
@@ -97,7 +98,8 @@ const ApplicationsTable = () => {
         <div className="layout-container">
           <div className="content-wrapper">
             <div className="layout-content-container">
-              <h1 className="page-title site-page-title">Loading Applications...</h1>
+              <h1 className="page-title site-page-title">Applications</h1>
+              <TableSkeleton rows={5} />
             </div>
           </div>
         </div>
