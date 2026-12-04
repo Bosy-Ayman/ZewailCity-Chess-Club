@@ -1,0 +1,217 @@
+.zc-skeleton-shimmer {
+  position: relative;
+  overflow: hidden;
+  background: rgba(255, 255, 255, 0.06);
+  border-radius: 8px;
+}
+
+.zc-skeleton-shimmer::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  transform: translateX(-100%);
+  background: linear-gradient(
+    90deg,
+    rgba(255, 255, 255, 0) 0%,
+    rgba(243, 193, 68, 0.1) 50%,
+    rgba(255, 255, 255, 0) 100%
+  );
+  animation: zc-skeleton-wave 1.5s infinite ease-in-out;
+}
+
+@keyframes zc-skeleton-wave {
+  100% {
+    transform: translateX(100%);
+  }
+}
+
+.zc-skeleton-avatar {
+  flex-shrink: 0;
+  border-radius: 50%;
+}
+
+.zc-skeleton-avatar--rounded {
+  border-radius: 14px;
+}
+
+/* Card Grid Skeleton (Tacticians / Community / Challenges) */
+.zc-skeleton-card-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+  gap: 18px;
+  width: 100%;
+}
+
+.zc-skeleton-card {
+  min-height: 224px;
+  padding: 18px;
+  border-radius: 16px;
+  background: rgba(20, 22, 30, 0.72);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 14px;
+  box-sizing: border-box;
+}
+
+.zc-skeleton-card-head {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.zc-skeleton-card-meta {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  flex: 1;
+}
+
+.zc-skeleton-card-body {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+/* Table & Mobile Card Skeletons (Tournaments / Applications) */
+.zc-skeleton-table-wrap {
+  width: 100%;
+  border-radius: 16px;
+  background: rgba(18, 20, 28, 0.75);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  overflow: hidden;
+}
+
+.zc-skeleton-table-header {
+  display: grid;
+  grid-template-columns: 2.2fr 1.1fr 1.1fr 1.1fr 0.9fr 1.3fr;
+  gap: 16px;
+  padding: 16px 20px;
+  background: rgba(255, 255, 255, 0.03);
+  border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+}
+
+.zc-skeleton-table-row {
+  display: grid;
+  grid-template-columns: 2.2fr 1.1fr 1.1fr 1.1fr 0.9fr 1.3fr;
+  gap: 16px;
+  align-items: center;
+  min-height: 64px;
+  padding: 14px 20px;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.05);
+}
+
+.zc-skeleton-table-row:last-child {
+  border-bottom: none;
+}
+
+.zc-skeleton-mobile-cards {
+  display: none;
+  flex-direction: column;
+  gap: 14px;
+  width: 100%;
+}
+
+.zc-skeleton-mobile-card {
+  min-height: 158px;
+  padding: 16px;
+  border-radius: 14px;
+  background: rgba(20, 22, 30, 0.78);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+/* Live Tournament & Match List Skeleton */
+.zc-skeleton-live-banner {
+  max-width: 1240px;
+  margin: 0 auto;
+  min-height: 228px;
+  padding: 24px 28px;
+  border-radius: 20px;
+  background: rgba(22, 24, 34, 0.78);
+  border: 1px solid rgba(243, 193, 68, 0.16);
+  display: grid;
+  grid-template-columns: 1.1fr 1.4fr 0.9fr;
+  gap: 24px;
+  align-items: center;
+  box-sizing: border-box;
+}
+
+.zc-skeleton-match-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.zc-skeleton-match-item {
+  min-height: 82px;
+  padding: 12px 14px;
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.035);
+  border: 1px solid rgba(255, 255, 255, 0.07);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.zc-skeleton-match-player {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex: 1;
+  min-width: 0;
+}
+
+/* Profile Skeleton */
+.zc-skeleton-profile-shell {
+  max-width: 1080px;
+  margin: 24px auto;
+  padding: 0 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+}
+
+.zc-skeleton-profile-hero {
+  min-height: 180px;
+  padding: 24px;
+  border-radius: 20px;
+  background: rgba(20, 22, 30, 0.78);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  display: flex;
+  align-items: center;
+  gap: 20px;
+}
+
+@media (max-width: 900px) {
+  .zc-skeleton-live-banner {
+    grid-template-columns: 1fr;
+    min-height: 320px;
+    padding: 20px 16px;
+  }
+}
+
+@media (max-width: 768px) {
+  .zc-skeleton-table-wrap {
+    display: none;
+  }
+
+  .zc-skeleton-mobile-cards {
+    display: flex;
+  }
+
+  .zc-skeleton-card-grid {
+    grid-template-columns: 1fr;
+    gap: 14px;
+  }
+
+  .zc-skeleton-profile-hero {
+    flex-direction: column;
+    align-items: flex-start;
+    min-height: 220px;
+  }
+}

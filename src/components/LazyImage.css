@@ -1,0 +1,58 @@
+.zc-lazy-image-wrap {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  background: radial-gradient(circle at 30% 30%, rgba(243, 193, 68, 0.14), rgba(18, 22, 32, 0.92));
+  flex-shrink: 0;
+}
+
+.zc-lazy-image-wrap--circle {
+  border-radius: 50%;
+}
+
+.zc-lazy-image-placeholder {
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(
+    110deg,
+    rgba(255, 255, 255, 0.04) 25%,
+    rgba(243, 193, 68, 0.12) 50%,
+    rgba(255, 255, 255, 0.04) 75%
+  );
+  background-size: 200% 100%;
+  filter: blur(8px);
+  transform: scale(1.08);
+  animation: zc-blur-shimmer 1.4s ease-in-out infinite;
+  transition: opacity 0.25s ease;
+  pointer-events: none;
+}
+
+.zc-lazy-image-wrap.is-loaded .zc-lazy-image-placeholder {
+  opacity: 0;
+}
+
+.zc-lazy-image-img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  filter: blur(8px);
+  opacity: 0.35;
+  transition: filter 0.28s ease, opacity 0.28s ease;
+}
+
+.zc-lazy-image-wrap.is-loaded .zc-lazy-image-img {
+  filter: blur(0);
+  opacity: 1;
+}
+
+@keyframes zc-blur-shimmer {
+  0% {
+    background-position: 200% 0;
+  }
+  100% {
+    background-position: -200% 0;
+  }
+}

@@ -5328,6 +5328,147 @@ app.get('/api/tournaments/live', async (req, res) => {
   }
 });
 
+// Combined lightweight homepage payload: returns only the fields HomePage needs
+// in parallel, while heavy avatar payloads load separately after main content.
+app.get('/api/homepage', async (req, res) => {
+  try {
+    const requestUser = await getVerifiedRequestUser(req);
+    const cacheKey = requestUser ? null : 'homepage_public_v1';
+    if (cacheKey) {
+      const cached = getCached(cacheKey);
+      if (cached) {
+        return res.set('Cache-Control', 'public, max-age=15, stale-while-revalidate=30').json(cached);
+      }
+    }
+
+    const userQuery = { email: { $ne: 'chesszc@zewailcity.edu.eg' } };
+    const userProjection = 'name role fideRating chessComRating chessComProfileLinked lichessRating lichessUserId major batch bio favOpening verified cheers xpPoints clubRoles lastSeen followers following';
+
+    const [tournamentsRaw, puzzleRaw, usersRaw] = await Promise.all([
+      Tournament.find()
+        .select('title name type status startDate location image winner podium playersList.name matches rounds currentRound')
+        .sort({ startDate: 1 })
+        .lean(),
+      PuzzleTournament.find()
+        .select('title startDate startTime endDate endTime image leaderboard')
+        .sort({ startDate: -1 })
+        .limit(20)
+        .lean(),
+      User.find(userQuery)
+        .select(userProjection)
+        .sort({ _id: 1 })
+        .limit(120)
+        .lean(),
+    ]);
+
+    const tournaments = tournamentsRaw.map((t) => {
+      const sanitized = sanitizeTournamentNames({
+        ...t,
+        players: t.playersList
+          ? new Set(t.playersList.map((player) => stripStudentIdFromName(player.name).toLowerCase()).filter(Boolean)).size
+          : 0,
+      });
+      return {
+        _id: sanitized._id,
+        title: sanitized.title,
+        name: sanitized.name,
+        type: sanitized.type,
+        status: sanitized.status,
+        startDate: sanitized.startDate,
+        location: sanitized.location,
+        image: sanitized.image,
+        winner: sanitized.winner,
+        podium: sanitized.podium,
+        players: sanitized.players,
+        playersCount: sanitized.players,
+        matchesCount: Array.isArray(sanitized.matches) ? sanitized.matches.length : 0,
+        currentRound: sanitized.currentRound,
+      };
+    });
+
+    const liveRaw = tournamentsRaw
+      .filter((t) => t.status === 'Ongoing' || t.status === 'In Progress')
+      .sort((left, right) => new Date(right.startDate || 0) - new Date(left.startDate || 0))[0] || null;
+    const liveTournament = liveRaw ? sanitizeTournamentNames({
+      _id: liveRaw._id,
+      title: liveRaw.title,
+      name: liveRaw.name,
+      type: liveRaw.type,
+      status: liveRaw.status,
+      startDate: liveRaw.startDate,
+      location: liveRaw.location,
+      players: liveRaw.playersList
+        ? new Set(liveRaw.playersList.map((player) => stripStudentIdFromName(player.name).toLowerCase()).filter(Boolean)).size
+        : 0,
+      matches: liveRaw.matches || [],
+      rounds: liveRaw.rounds || [],
+      currentRound: liveRaw.currentRound,
+    }) : null;
+
+    const twoMinsAgo = new Date(Date.now() - 2 * 60 * 1000);
+    const users = usersRaw.map((u) => {
+      const uObj = { ...u };
+      if (!uObj.chessComProfileLinked) {
+        uObj.chessComRating = 0;
+      }
+      if (!uObj.lichessUserId) {
+        uObj.lichessRating = 0;
+      }
+      delete uObj.lichessUserId;
+      const isOnline = Boolean(uObj.lastSeen && new Date(uObj.lastSeen) >= twoMinsAgo);
+      return toPublicUser(uObj, {
+        isOnline,
+        isFollowing: Boolean(requestUser && (uObj.followers || []).some((email) => String(email).toLowerCase() === String(requestUser.email).toLowerCase())),
+        followsViewer: Boolean(requestUser && (uObj.following || []).some((email) => String(email).toLowerCase() === String(requestUser.email).toLowerCase())),
+        isSelf: Boolean(requestUser && String(uObj._id) === String(requestUser._id)),
+      });
+    });
+
+    const puzzleTournaments = puzzleRaw.map((pt) => ({
+      _id: pt._id,
+      title: pt.title,
+      startDate: pt.startDate,
+      startTime: pt.startTime,
+      endDate: pt.endDate,
+      endTime: pt.endTime,
+      image: pt.image,
+      leaderboard: Array.isArray(pt.leaderboard) ? pt.leaderboard.slice(0, 3) : [],
+    }));
+
+    const profile = requestUser
+      ? {
+          _id: requestUser._id,
+          name: requestUser.name,
+          email: requestUser.email,
+          role: requestUser.role,
+          clubRoles: requestUser.clubRoles || [],
+          fideRating: requestUser.fideRating || 0,
+          chessComRating: requestUser.chessComRating || 0,
+          lichessRating: requestUser.lichessRating || 0,
+        }
+      : null;
+
+    const payload = {
+      liveTournament,
+      tournaments,
+      puzzleTournaments,
+      users,
+      profile,
+    };
+
+    if (cacheKey) {
+      setCached(cacheKey, payload, 5000);
+      res.set('Cache-Control', 'public, max-age=15, stale-while-revalidate=30');
+    } else {
+      res.set('Cache-Control', 'private, no-store');
+    }
+
+    return res.json(payload);
+  } catch (error) {
+    return res.status(500).json({ error: 'Failed to load homepage summary' });
+  }
+});
+
 // GET: fetch a single tournament by ID (with dynamic player avatars and profiles)
 app.get('/api/tournaments/:id', async (req, res) => {
   try {

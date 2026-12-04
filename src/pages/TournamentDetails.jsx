@@ -16,6 +16,7 @@ import {
   getCrowdPredictionComparison,
   summarizeCrowdPredictionResults
 } from "../utils/tournamentPredictionResults";
+import { LiveTournamentSkeleton, TableSkeleton } from "../components/Skeleton";
 import './TournamentDetails.css';
 
 export default function TournamentDetails() {
@@ -2640,9 +2641,9 @@ const isPredictionMatch = (match) => {
             </div>
           )}
           {isLoading ? (
-            <div className="details-loading-container site-loading-state">
-              <div className="spinner-ring site-loading-spinner"></div>
-              <span>Loading tournament details...</span>
+            <div style={{ display: "flex", flexDirection: "column", gap: "20px", padding: "12px 0" }}>
+              <LiveTournamentSkeleton />
+              <TableSkeleton rows={5} />
             </div>
           ) : error || !tournament ? (
             <div className="details-error-state">

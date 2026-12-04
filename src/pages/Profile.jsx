@@ -8,6 +8,7 @@ import { getUserTournamentAchievements, getHistoricalTournamentsForUser, ALL_HIS
 import { findCommonFreeSlots, timeStringToMinutes, minutesToTimeString } from "../utils/availabilityMatcher";
 import { generateWinnerCertificate } from "../utils/certificateGenerator";
 import { withAuthHeader } from "../utils/authHeaders";
+import { ProfileSkeleton } from "../components/Skeleton";
 import { 
   Trophy, 
   Award, 
@@ -1544,10 +1545,11 @@ const deriveAuthorityRoleFromClubRoles = (roles) => {
 
   if (isLoading) return (
     <div className="profile">
-      <div className="page-loading site-loading-state">
-        <div className="loading-spinner lg site-loading-spinner"></div>
-        <p>Loading your dashboard…</p>
-      </div>
+      <Header toggleSidebar={toggleSidebar} sidebarOpen={sidebarOpen} />
+      <main className="profile-wrapper profile-main">
+        <ProfileSkeleton />
+      </main>
+      <Footer />
     </div>
   );
 
