@@ -9557,6 +9557,15 @@ app.post('/api/members/:id/feedback', moderationRateLimit, async (req, res) => {
     });
 
     if (target.email) {
+      await Notification.create({
+        recipientEmail: String(target.email).trim().toLowerCase(),
+        type: 'club_announcement',
+        actorName: actor.name || 'ZC Chess Club Staff',
+        actorEmail: actor.email || '',
+        message: `${actionType === 'feedback_updated' ? 'Updated' : 'New'} performance feedback for ${period} (Avg: ${averageRating}/5).`,
+        link: `/member-reviews/${target._id}`
+      }).catch(() => {});
+
       const emailMessage = [
         `Review Period: ${period}`,
         `Average Rating: ${averageRating} / 5`,
@@ -9668,6 +9677,17 @@ app.post('/api/members/:id/warnings', moderationRateLimit, async (req, res) => {
     }
 
     if (target.email) {
+      await Notification.create({
+        recipientEmail: String(target.email).trim().toLowerCase(),
+        type: 'club_announcement',
+        actorName: actor.name || 'ZC Chess Club Staff',
+        actorEmail: actor.email || '',
+        message: transition.rolesRemoved
+          ? `Official Warning #${warningNumber}: All department roles were automatically removed.`
+          : `Official Warning #${warningNumber} issued: ${parsed.value.reason}`,
+        link: `/member-reviews/${target._id}`
+      }).catch(() => {});
+
       const emailMessage = transition.rolesRemoved
         ? `This is an official notice that you have received Warning #${warningNumber}.\n\nReason: ${parsed.value.reason}${parsed.value.eventDate ? `\nEvent Date: ${parsed.value.eventDate}` : ''}\n\nBecause this is your 3rd active warning, all of your club department roles have been automatically removed and your account is now a general ZC Student account.`
         : `This is an official notice that you have received Warning #${warningNumber}.\n\nReason: ${parsed.value.reason}${parsed.value.eventDate ? `\nEvent Date: ${parsed.value.eventDate}` : ''}\n\nPlease note that reaching 3 active warnings results in automatic removal of department roles.`;
@@ -9800,6 +9820,15 @@ app.post('/api/members/:id/restore-roles', moderationRateLimit, async (req, res)
     });
 
     if (target.email) {
+      await Notification.create({
+        recipientEmail: String(target.email).trim().toLowerCase(),
+        type: 'club_announcement',
+        actorName: actor.name || 'ZC Chess Club Leadership',
+        actorEmail: actor.email || '',
+        message: `Your club department roles have been restored. Reason: ${parsed.value}`,
+        link: `/member-reviews/${target._id}`
+      }).catch(() => {});
+
       await sendEmail({
         to: target.email,
         subject: 'ZC Chess Club Notice: Department Roles Restored',
