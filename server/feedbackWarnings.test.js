@@ -97,6 +97,12 @@ test('Regular members can only view their own history and cannot review or warn 
   assert.equal(canWarnMember(student, ocMember).allowed, false);
 });
 
+test('General ZC Students with no club role cannot be reviewed or warned', () => {
+  assert.equal(canReviewMember(admin, student).allowed, false);
+  assert.equal(canReviewMember(hrMember, student).allowed, false);
+  assert.equal(canWarnMember(president, student).allowed, false);
+});
+
 test('Revoke permissions follow HR/Exec global vs Head/Vice Head department rules', () => {
   const ocWarning = { _id: 'w1', removedRolesSnapshot: null };
   assert.equal(canRevokeWarning(hrMember, ocMember, ocWarning).allowed, true);

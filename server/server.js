@@ -4753,25 +4753,37 @@ app.put('/api/admin/manage-user', requireAdmin, async (req, res) => {
       { returnDocument: 'after', upsert: true, setDefaultsOnInsert: true }
     );
 
-    // If role or executive department roles were directly granted/changed, dispatch instant In-App Notification and Branded Email!
-    if (isRoleChanged || (isClubRolesChanged && (updatedUser.clubRoles || []).length > 0)) {
+    // Dispatch instant In-App Notification and Queued Email whenever roles are assigned, updated, or removed
+    if (isRoleChanged || isClubRolesChanged) {
+      const prevRoles = Array.isArray(existingUser?.clubRoles) ? existingUser.clubRoles : [];
+      const nextRoles = Array.isArray(updatedUser.clubRoles) ? updatedUser.clubRoles : [];
+      const sameRoleEntry = (a, b) => a.department === b.department && a.position === b.position;
+      const removedRoles = prevRoles.filter(pr => !nextRoles.some(nr => sameRoleEntry(pr, nr)));
+      const addedRoles = nextRoles.filter(nr => !prevRoles.some(pr => sameRoleEntry(pr, nr)));
+
       const appointedRoleTitle = roleLabels[updatedUser.role] || `🎖️ ${String(updatedUser.role).toUpperCase()} Role`;
-      const departmentList = Array.isArray(updatedUser.clubRoles) && updatedUser.clubRoles.length > 0
-        ? updatedUser.clubRoles.map(r => `• ${r.department} — ${r.position}`).join('\n')
+      const departmentList = nextRoles.length > 0
+        ? nextRoles.map(r => `• ${r.department} — ${r.position}`).join('\n')
+        : '• None (General ZC Student)';
+      const removedList = removedRoles.length > 0
+        ? removedRoles.map(r => `• ${r.department} — ${r.position}`).join('\n')
         : '';
 
-      let appointmentDetails = `Dear ${updatedUser.name || 'Tactician'},\n\nYour club role has been updated by the Zewail City Chess Club Leadership.\n\n• Assigned Club Role: ${appointedRoleTitle}\n`;
-      
-      if (departmentList) {
-        appointmentDetails += `• Department & Position Assignments:\n${departmentList}\n`;
+      const onlyRemoved = removedRoles.length > 0 && addedRoles.length === 0;
+      const emailTitle = onlyRemoved ? 'Club Role Removed' : '✨ Official Club Role Updated';
+      const emailSubject = onlyRemoved
+        ? '[ZC Chess Club] Club Role Removed'
+        : '[ZC Chess Club] ✨ Official Club Role Assigned';
+      const notifMessage = onlyRemoved
+        ? `Club Role Update: ${removedRoles.map(r => `${r.position} (${r.department})`).join(', ')} removed by ${admin.name || 'Club Leadership'}.`
+        : `✨ Club Role Update: You have been assigned ${appointedRoleTitle} by ${admin.name || 'Club Leadership'}.`;
+
+      let appointmentDetails = `Dear ${updatedUser.name || 'Tactician'},\n\nYour club role has been updated by the Zewail City Chess Club Leadership.\n\n`;
+      if (removedList) {
+        appointmentDetails += `• Removed Role(s):\n${removedList}\n\n`;
       }
-      if (updatedUser.chessTitle) {
-        appointmentDetails += `• Official Chess Title: ${updatedUser.chessTitle}\n`;
-      }
-      if (updatedUser.batch) {
-        appointmentDetails += `• Academic Batch: ${updatedUser.batch}\n`;
-      }
-      appointmentDetails += `• Assigned By: ${admin.name || adminEmail} (Executive High Board)\n• Effective Status: Active ✅\n\nYour account access reflects your assigned club role and department. You can sign in to view the tools available to you.\n\nCongratulations on your appointment, and thank you for supporting the club!`;
+      appointmentDetails += `• Current Club Role: ${appointedRoleTitle}\n• Current Department Assignments:\n${departmentList}\n`;
+      appointmentDetails += `• Updated By: ${admin.name || adminEmail} (Executive High Board)`;
 
       // 1. Direct In-App Notification
       await createNotification({
@@ -4779,14 +4791,14 @@ app.put('/api/admin/manage-user', requireAdmin, async (req, res) => {
         type: 'general',
         actorName: admin.name || 'Executive High Board',
         actorEmail: adminEmail,
-        message: `✨ Club Role Update: You have been assigned ${appointedRoleTitle} by ${admin.name || 'Club Leadership'}.`,
+        message: notifMessage,
         link: updatedUser.role === 'admin' ? '/admin' : '/profile'
       });
 
-      // 2. Direct Branded HTML Email
+      // 2. Queued Branded HTML Email
       const emailHtml = generateClubEmailHtml({
-        title: `✨ Official Club Role Assigned`,
-        recipientName: updatedUser.name || 'Club Leader',
+        title: emailTitle,
+        recipientName: updatedUser.name || 'Member',
         message: appointmentDetails,
         actionLabel: updatedUser.role === 'admin' ? 'Open Executive Dashboard →' : 'View Your Member Profile →',
         actionUrl: updatedUser.role === 'admin' ? '/admin' : '/profile',
@@ -4795,11 +4807,14 @@ app.put('/api/admin/manage-user', requireAdmin, async (req, res) => {
 
       sendEmail({
         to: updatedUser.email,
-        subject: `[ZC Chess Club] ✨ Official Club Role Assigned`,
+        subject: emailSubject,
         html: emailHtml,
-        text: appointmentDetails
-      }).catch(err => console.warn('Direct role appointment email error:', err.message));
+        text: appointmentDetails,
+        emailType: 'club_role_update'
+      }).catch(err => console.warn('Direct role update email error:', err.message));
     }
+
+    clearCache('homepage_public_v1');
 
     res.json({
       success: true,
