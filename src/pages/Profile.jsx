@@ -141,12 +141,14 @@ export default function Profile() {
   const [activeTab, setActiveTab] = useState(() => (
     queryParams.get("tab") === "settings"
       ? "settings"
+      : queryParams.get("tab") === "reviews" && isOwnProfile
+      ? "reviews"
       : queryParams.get("tab") === "availability"
       ? "availability"
       : queryParams.get("tab") === "progress" && canViewProgress
         ? "progress"
         : "overview"
-  )); // 'overview' | 'progress' | 'tournaments' | 'challenges' | 'settings' | 'admin'
+  )); // 'overview' | 'progress' | 'reviews' | 'tournaments' | 'challenges' | 'settings' | 'admin'
   const availabilityWalkthroughRef = useRef(null);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
 
