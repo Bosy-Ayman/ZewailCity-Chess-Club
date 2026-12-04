@@ -10,11 +10,12 @@ const API_BASE = process.env.REACT_APP_API_URL || (process.env.NODE_ENV === "pro
 // Helper to derive a clean session ID for guest or logged in user
 function getOrCreateSessionId() {
   try {
-    let sid = sessionStorage.getItem("zc_session_id");
+    let sid = localStorage.getItem("zc_session_id") || sessionStorage.getItem("zc_session_id");
     if (!sid) {
       sid = "sess_" + Math.random().toString(36).substring(2, 9) + Date.now().toString(36);
-      sessionStorage.setItem("zc_session_id", sid);
     }
+    localStorage.setItem("zc_session_id", sid);
+    sessionStorage.setItem("zc_session_id", sid);
     return sid;
   } catch (e) {
     return "sess_" + Math.random().toString(36).substring(2, 9);
@@ -113,8 +114,7 @@ export default function OnlinePresenceWidget() {
 
   // Heartbeat & polling lifecycle
   useEffect(() => {
-    sendHeartbeat();
-    fetchOnlineUsers();
+    sendHeartbeat().then(fetchOnlineUsers);
 
     heartbeatTimerRef.current = setInterval(() => {
       if (!document.hidden) sendHeartbeat();
