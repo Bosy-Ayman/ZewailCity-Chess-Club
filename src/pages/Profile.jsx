@@ -9,6 +9,7 @@ import { findCommonFreeSlots, timeStringToMinutes, minutesToTimeString } from ".
 import { generateWinnerCertificate } from "../utils/certificateGenerator";
 import { withAuthHeader } from "../utils/authHeaders";
 import { ProfileSkeleton, ListRowsSkeleton } from "../components/Skeleton";
+import MemberReviewsModal from "../components/MemberReviewsModal";
 import { 
   Trophy, 
   Award, 
@@ -176,6 +177,7 @@ export default function Profile() {
   const [isLoading, setIsLoading] = useState(!profile);
   const [error, setError] = useState("");
   const [copiedField, setCopiedField] = useState(null);
+  const [showReviewsModal, setShowReviewsModal] = useState(false);
 
   // Social Following & Challenge State
   const [isFollowing, setIsFollowing] = useState(false);
@@ -1550,6 +1552,9 @@ const deriveAuthorityRoleFromClubRoles = (roles) => {
         <ProfileSkeleton />
       </main>
       <Footer />
+      {showReviewsModal && profile?._id && (
+        <MemberReviewsModal userId={profile._id} onClose={() => setShowReviewsModal(false)} />
+      )}
     </div>
   );
 
@@ -1812,14 +1817,14 @@ const deriveAuthorityRoleFromClubRoles = (roles) => {
                     </button>
 
                     {profile?._id && (
-                      <a
-                        href={`/member-reviews/${profile._id}`}
+                      <button
+                        type="button"
                         className="btn-hero-action secondary"
-                        style={{ textDecoration: "none" }}
+                        onClick={() => setShowReviewsModal(true)}
                       >
                         <Award size={16} />
                         <span>Feedback &amp; Warnings</span>
-                      </a>
+                      </button>
                     )}
                   </>
                 ) : (
@@ -4604,6 +4609,9 @@ const deriveAuthorityRoleFromClubRoles = (roles) => {
 
       </main>
       <Footer />
+      {showReviewsModal && profile?._id && (
+        <MemberReviewsModal userId={profile._id} onClose={() => setShowReviewsModal(false)} />
+      )}
     </div>
   );
 }

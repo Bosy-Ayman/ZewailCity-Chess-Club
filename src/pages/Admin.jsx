@@ -10,6 +10,7 @@ import { safeFetchJson, compressImage } from "../utils/api";
 import { withAuthHeader } from "../utils/authHeaders";
 import TrainingTracksGraph, { inferTraineeSkillAssessment } from "../components/TrainingTracksGraph";
 import TraineeAttendanceTable from "../components/TraineeAttendanceTable";
+import MemberReviewsModal from "../components/MemberReviewsModal";
 import { canEditPuzzleContent, canManagePuzzleChallenges, canViewTrainingAnalytics, getAccessibleAdminTabs } from "../utils/adminAccess";
 
 // API Base URL - works for both local and production
@@ -212,6 +213,7 @@ export default function AdminDashboard() {
   const [applications, setApplications] = useState([]);
   const [users, setUsers] = useState([]);
   const [warningSummary, setWarningSummary] = useState({ isStaff: false, warningCounts: {}, canModerateIds: [] });
+  const [reviewModalUserId, setReviewModalUserId] = useState(null);
   const [roleModal, setRoleModal] = useState({ isOpen: false, user: null, selectedKeys: [] });
   const [userSearch, setUserSearch] = useState("");
   const [userRoleFilter, setUserRoleFilter] = useState("all");
@@ -3127,7 +3129,7 @@ const PrettyRoleData = ({ data }) => {
                                         : "rgba(243, 193, 68, 0.35)",
                                       color: (warningSummary.warningCounts[String(u._id)] || 0) > 0 ? "#fca5a5" : "#f3c144"
                                     }}
-                                    onClick={() => navigate(`/member-reviews/${u._id}`)}
+                                    onClick={() => setReviewModalUserId(u._id)}
                                   >
                                     <span>⚠ Reviews &amp; Warnings ({warningSummary.warningCounts[String(u._id)] || 0})</span>
                                   </button>
@@ -3190,7 +3192,7 @@ const PrettyRoleData = ({ data }) => {
                             {warningSummary.isStaff && (warningSummary.canModerateIds || []).includes(String(u._id)) && (
                               <button
                                 type="button"
-                                onClick={() => navigate(`/member-reviews/${u._id}`)}
+                                onClick={() => setReviewModalUserId(u._id)}
                                 style={{
                                   marginTop: "8px",
                                   width: "100%",
@@ -5009,6 +5011,13 @@ const PrettyRoleData = ({ data }) => {
       </main>
 
       <Footer />
+      {reviewModalUserId && (
+        <MemberReviewsModal
+          userId={reviewModalUserId}
+          onClose={() => setReviewModalUserId(null)}
+          onUpdated={fetchData}
+        />
+      )}
     </div>
   );
 }
