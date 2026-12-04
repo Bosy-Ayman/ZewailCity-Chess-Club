@@ -10,6 +10,7 @@ import { getPlayerAvatarUrl, compressImage } from "../utils/api";
 import { findCommonFreeSlots, findNearOverlapSlots, UNIVERSAL_CAMPUS_SLOTS } from "../utils/availabilityMatcher";
 import { createKnockoutAvailabilityWalkthroughUrl } from "../utils/availabilityGuidance";
 import { isKnockoutTournament } from "../utils/tournamentRegistration";
+import { withAuthHeader } from "../utils/authHeaders";
 import { generateWinnerCertificate } from "../utils/certificateGenerator";
 import {
   getCrowdPredictionComparison,
@@ -529,7 +530,7 @@ const isPredictionMatch = (match) => {
     try {
       const res = await fetch(`${API_BASE}/api/tournaments/${tournamentId}/matches/${schedulingMatchData.matchId}/schedule-notice`, {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: withAuthHeader({ "Content-Type": "application/json" }),
         body: JSON.stringify({
           senderName: isArbiterOverride ? "Tournament Arbiter" : (localStorage.getItem("userName") || "Competitor"),
           senderEmail: localStorage.getItem("userEmail") || "",
@@ -559,7 +560,8 @@ const isPredictionMatch = (match) => {
     setIsSubmittingSchedule(true);
     try {
       const res = await fetch(`${API_BASE}/api/tournaments/${tournamentId}/matches/${schedulingMatchData.matchId}/send-15min-reminder`, {
-        method: "POST"
+        method: "POST",
+        headers: withAuthHeader()
       });
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || "Failed to send 15-minute reminder");
@@ -634,7 +636,7 @@ const isPredictionMatch = (match) => {
     try {
       const res = await fetch(`${API_BASE}/api/tournaments/${tournamentId}`, {
         method: "PUT",
-        headers: { "Content-Type": "application/json" },
+        headers: withAuthHeader({ "Content-Type": "application/json" }),
         body: JSON.stringify(editForm)
       });
       const text = await res.text();
@@ -656,7 +658,7 @@ const isPredictionMatch = (match) => {
     }
 
     try {
-      const userRes = await fetch(`${API_BASE}/api/profile?email=${encodeURIComponent(loggedInUserEmail)}`);
+      const userRes = await fetch(`${API_BASE}/api/profile?me=1`, { headers: withAuthHeader() });
       const userData = await userRes.json();
       const name = userData.name || loggedInUserEmail.split("@")[0];
 
@@ -672,7 +674,7 @@ const isPredictionMatch = (match) => {
 
       const res = await fetch(`${API_BASE}/api/tournaments/${tournamentId}/register`, {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: withAuthHeader({ "Content-Type": "application/json" }),
         body: JSON.stringify({ email: loggedInUserEmail, name }),
       });
 
@@ -712,7 +714,7 @@ const isPredictionMatch = (match) => {
     try {
       const res = await fetch(`${API_BASE}/api/tournaments/${tournamentId}/leave`, {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: withAuthHeader({ "Content-Type": "application/json" }),
         body: JSON.stringify({ email: loggedInUserEmail, name: playerName }),
       });
       const data = await res.json();
@@ -761,7 +763,7 @@ const isPredictionMatch = (match) => {
     try {
       const res = await fetch(`${API_BASE}/api/tournaments/${tournamentId}/players`, {
         method: "PUT",
-        headers: { "Content-Type": "application/json" },
+        headers: withAuthHeader({ "Content-Type": "application/json" }),
         body: JSON.stringify({
           name: playerForm.name.trim(),
           rating: Number(playerForm.rating) || 1200,
@@ -795,7 +797,7 @@ const isPredictionMatch = (match) => {
     try {
       const res = await fetch(`${API_BASE}/api/tournaments/${tournamentId}/matches`, {
         method: "PUT",
-        headers: { "Content-Type": "application/json" },
+        headers: withAuthHeader({ "Content-Type": "application/json" }),
         body: JSON.stringify(matchForm)
       });
       const text = await res.text();
@@ -816,7 +818,7 @@ const isPredictionMatch = (match) => {
     try {
       const res = await fetch(`${API_BASE}/api/tournaments/${tournamentId}/matches/${matchId}`, {
         method: "PUT",
-        headers: { "Content-Type": "application/json" },
+        headers: withAuthHeader({ "Content-Type": "application/json" }),
         body: JSON.stringify(updateData)
       });
       const text = await res.text();
@@ -857,7 +859,7 @@ const isPredictionMatch = (match) => {
     try {
       const res = await fetch(`${API_BASE}/api/tournaments/${tournamentId}/generate-swiss-round`, {
         method: "POST",
-        headers: { "Content-Type": "application/json" }
+        headers: withAuthHeader({ "Content-Type": "application/json" })
       });
       const text = await res.text();
       let data;
@@ -874,7 +876,7 @@ const isPredictionMatch = (match) => {
     try {
       const res = await fetch(`${API_BASE}/api/tournaments/${tournamentId}/generate-knockout-round`, {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: withAuthHeader({ "Content-Type": "application/json" }),
         body: JSON.stringify({ shuffle })
       });
       const text = await res.text();
@@ -898,7 +900,7 @@ const isPredictionMatch = (match) => {
     try {
       const res = await fetch(`${API_BASE}/api/tournaments/${tournamentId}/generate-knockout-round`, {
         method: "POST",
-        headers: { "Content-Type": "application/json" }
+        headers: withAuthHeader({ "Content-Type": "application/json" })
       });
       const text = await res.text();
       let data;
@@ -917,7 +919,8 @@ const isPredictionMatch = (match) => {
     }
     try {
       const res = await fetch(`${API_BASE}/api/tournaments/${tournamentId}/matches`, {
-        method: "DELETE"
+        method: "DELETE",
+        headers: withAuthHeader()
       });
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || "Failed to reset bracket");
@@ -935,7 +938,8 @@ const isPredictionMatch = (match) => {
 
     try {
       const res = await fetch(`${API_BASE}/api/tournaments/${tournamentId}/rounds/last`, {
-        method: "DELETE"
+        method: "DELETE",
+        headers: withAuthHeader()
       });
       const text = await res.text();
       let data;
@@ -955,7 +959,8 @@ const isPredictionMatch = (match) => {
 
     try {
       const res = await fetch(`${API_BASE}/api/tournaments/${tournamentId}/players/${encodeURIComponent(playerName)}`, {
-        method: "DELETE"
+        method: "DELETE",
+        headers: withAuthHeader()
       });
       const text = await res.text();
       let data;
@@ -2499,7 +2504,7 @@ const isPredictionMatch = (match) => {
     const fetchFreshProfile = async () => {
       try {
         const queryUrl = profileFromDb.email
-          ? `${API_BASE}/api/profile?email=${encodeURIComponent(profileFromDb.email)}`
+          ? `${API_BASE}/api/profile?name=${encodeURIComponent(profileFromDb.name || '')}`
           : `${API_BASE}/api/profile?name=${encodeURIComponent(clean)}`;
         const res = await fetch(queryUrl);
         if (res.ok) {
@@ -3498,6 +3503,7 @@ const isPredictionMatch = (match) => {
                                       />
                                     </div>
                                     <span className="player-name-text">{p.name}</span>
+                                    {Number(p.eligibleFromRound) > 1 && <small className="player-round-eligibility">Joins from Round {p.eligibleFromRound}</small>}
                                     {isMe && (
                                       <span style={{ marginLeft: "6px", fontSize: "0.7rem", padding: "1px 6px", borderRadius: "4px", background: "linear-gradient(135deg, #f7ce68, #f3c144)", color: "#12100d", fontWeight: "900" }}>YOU</span>
                                     )}
@@ -3545,6 +3551,7 @@ const isPredictionMatch = (match) => {
                                 onError={(e) => { e.target.onerror = null; e.target.src = "/Icons/unknown.png"; }}
                               />
                               <h3 className="mobile-card-title" style={{ margin: 0 }}>{p.name}</h3>
+                              {Number(p.eligibleFromRound) > 1 && <small className="player-round-eligibility">Joins from Round {p.eligibleFromRound}</small>}
                               {isMe && <span style={{ marginLeft: "6px", fontSize: "0.7rem", padding: "1px 6px", borderRadius: "4px", background: "linear-gradient(135deg,#f7ce68,#f3c144)", color: "#12100d", fontWeight: "900" }}>YOU</span>}
                             </div>
                             <div className="mobile-card-details">

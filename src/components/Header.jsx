@@ -7,6 +7,7 @@ import GlobalWinnerAlert from "./GlobalWinnerAlert";
 import WinnerCelebrationModal from "./WinnerCelebrationModal";
 import { safeFetchJson, safeSetLocalStorage, compressBase64Image } from "../utils/api";
 import { chessAudio } from "../utils/chessAudio";
+import { withAuthHeader } from "../utils/authHeaders";
 
 const API_BASE = process.env.REACT_APP_API_URL || (process.env.NODE_ENV === "production" ? "" : window.location.origin);
 
@@ -125,8 +126,8 @@ const Header = ({ sidebarOpen: externalSidebarOpen, toggleSidebar: externalToggl
     try {
       setNotifLoading(true);
       const data = await safeFetchJson(
-        `${API_BASE}/api/notifications?email=${encodeURIComponent(targetEmail)}`,
-        {},
+        `${API_BASE}/api/notifications`,
+        { headers: withAuthHeader() },
         { retries: 1, retryDelayMs: 350 }
       );
       if (Array.isArray(data)) {
@@ -152,8 +153,8 @@ const Header = ({ sidebarOpen: externalSidebarOpen, toggleSidebar: externalToggl
     try {
       await fetch(`${API_BASE}/api/notifications/mark-read`, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ email })
+        headers: withAuthHeader({ 'Content-Type': 'application/json' }),
+        body: JSON.stringify({})
       });
     } catch (e) {}
   };
@@ -163,7 +164,7 @@ const Header = ({ sidebarOpen: externalSidebarOpen, toggleSidebar: externalToggl
     try {
       await fetch(`${API_BASE}/api/notifications/mark-one-read`, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: withAuthHeader({ 'Content-Type': 'application/json' }),
         body: JSON.stringify({ id })
       });
     } catch (e) {}
@@ -176,7 +177,8 @@ const Header = ({ sidebarOpen: externalSidebarOpen, toggleSidebar: externalToggl
     }
     try {
       await fetch(`${API_BASE}/api/notifications/${id}`, {
-        method: 'DELETE'
+        method: 'DELETE',
+        headers: withAuthHeader()
       });
     } catch (e) {}
   };
@@ -322,7 +324,7 @@ const Header = ({ sidebarOpen: externalSidebarOpen, toggleSidebar: externalToggl
 
     if (email) {
       try {
-        const data = await safeFetchJson(`${API_BASE}/api/profile?email=${email}`);
+        const data = await safeFetchJson(`${API_BASE}/api/profile?me=1`, { headers: withAuthHeader() });
         if (data) {
           if (data.profileImage && data.profileImage !== "null" && data.profileImage !== "undefined") {
             let imgToUse = data.profileImage;

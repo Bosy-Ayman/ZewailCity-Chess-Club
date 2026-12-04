@@ -8,6 +8,7 @@ import WinnerCelebrationModal from "../components/WinnerCelebrationModal";
 import { safeFetchJson, getPlayerAvatarUrl } from "../utils/api";
 import { chessAudio } from "../utils/chessAudio";
 import { generateWinnerCertificate } from "../utils/certificateGenerator";
+import { withAuthHeader } from "../utils/authHeaders";
 import "./PuzzleChallenge.css";
 
 const API_BASE = process.env.REACT_APP_API_URL || (process.env.NODE_ENV === "production" ? "" : "http://localhost:5000");
@@ -310,7 +311,7 @@ export default function PuzzleChallenge() {
 
       const res = await fetch(`${API_BASE}/api/certificates/send-email`, {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: withAuthHeader({ "Content-Type": "application/json" }),
         body: JSON.stringify({
           recipientEmail: targetEmail,
           recipientName: targetName,
@@ -378,7 +379,7 @@ export default function PuzzleChallenge() {
 
           const res = await fetch(`${API_BASE}/api/certificates/send-email`, {
             method: "POST",
-            headers: { "Content-Type": "application/json" },
+            headers: withAuthHeader({ "Content-Type": "application/json" }),
             body: JSON.stringify({
               recipientEmail: targetEmail,
               recipientName: pName,

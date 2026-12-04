@@ -1,4 +1,4 @@
-import { getLiveTournamentMatches } from "./liveTournamentMatches";
+import { getCurrentTournamentRound, getLiveTournamentMatches } from "./liveTournamentMatches";
 
 describe("getLiveTournamentMatches", () => {
   const now = new Date(2026, 11, 1, 14, 11);
@@ -42,5 +42,18 @@ describe("getLiveTournamentMatches", () => {
     }, now);
 
     expect(result).toEqual({ matches: [], phase: "none" });
+  });
+});
+
+describe("getCurrentTournamentRound", () => {
+  it("uses the active pending match round instead of a stale configured round", () => {
+    const tournament = {
+      currentRound: 3,
+      matches: [
+        { round: 1, white: "Player One", black: "Player Two", result: "Pending" },
+        { round: 2, white: "Winner of R1-M1", black: "Winner of R1-M2", result: "Pending" }
+      ]
+    };
+    expect(getCurrentTournamentRound(tournament, new Date(2026, 11, 1, 14, 11))).toBe(1);
   });
 });

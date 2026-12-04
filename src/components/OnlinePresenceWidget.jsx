@@ -3,6 +3,7 @@ import { useLocation, Link } from "react-router-dom";
 import { X } from "lucide-react";
 import "./OnlinePresenceWidget.css";
 import { safeFetchJson } from "../utils/api";
+import { withAuthHeader } from "../utils/authHeaders";
 
 const API_BASE = process.env.REACT_APP_API_URL || (process.env.NODE_ENV === "production" ? "" : "http://localhost:5000");
 
@@ -79,7 +80,7 @@ export default function OnlinePresenceWidget() {
 
       await fetch(`${API_BASE}/api/heartbeat`, {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: { ...withAuthHeader(), "Content-Type": "application/json" },
         body: JSON.stringify({
           sessionId,
           email: userEmail || "",

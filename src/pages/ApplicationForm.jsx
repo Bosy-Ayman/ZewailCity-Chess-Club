@@ -2,6 +2,7 @@ import React, { useState, useEffect } from "react";
 import { useNavigate } from "react-router-dom";
 import Header from "../components/Header";
 import Footer from "../components/Footer";
+import { withAuthHeader } from "../utils/authHeaders";
 import './ApplicationForm.css'; // Import the new CSS
 
 // A reusable component for the application forms
@@ -34,7 +35,7 @@ const ApplicationForm = ({ title, department, roleDescription, roleSpecificConte
     }
 
     const API_BASE = process.env.REACT_APP_API_URL || (process.env.NODE_ENV === "production" ? "" : "http://localhost:5000");
-    fetch(`${API_BASE}/api/profile?email=${email}&viewerEmail=${email}`)
+    fetch(`${API_BASE}/api/profile?me=1`, { headers: withAuthHeader() })
       .then(res => res.json())
       .then(data => {
         setProfile(data);

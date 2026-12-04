@@ -10,9 +10,10 @@ import {
 } from "lucide-react";
 import Confetti from "react-confetti";
 import { useWindowSize } from "react-use";
-import { getPlayerAvatarUrl } from "../utils/api";
-import { getLiveTournamentMatches } from "../utils/liveTournamentMatches";
+import { getPlayerAvatarUrl, safeFetchJson } from "../utils/api";
+import { getCurrentTournamentRound, getLiveTournamentMatches } from "../utils/liveTournamentMatches";
 import { HISTORICAL_TOURNAMENT_COUNT } from "../utils/historicalTournamentCount";
+import { withAuthHeader } from "../utils/authHeaders";
 import "./HomePage.css";
 
 const CountUp = ({ end, duration = 2000, suffix = "" }) => {
@@ -256,10 +257,8 @@ const HomePage = () => {
   useEffect(() => {
     const fetchLiveAndAvatars = async () => {
       try {
-        const cleanLoggedIn = (loggedInEmail || "").trim().toLowerCase();
-        const tRes = await fetch(`${API_BASE}/api/tournaments`);
-        if (tRes.ok) {
-          const tList = await tRes.json();
+        try {
+          const tList = await safeFetchJson(`${API_BASE}/api/tournaments`);
 
           // Live stats: tournament count
           if (Array.isArray(tList)) {
@@ -282,8 +281,8 @@ const HomePage = () => {
                 eventKind: "tournament",
                 eventState: t.status === "Upcoming" ? "upcoming" : "live"
               }));
-            const puzzleRes = await fetch(`${API_BASE}/api/puzzle-tournaments`);
-            const puzzleList = puzzleRes.ok ? await puzzleRes.json() : [];
+            let puzzleList = [];
+            try { puzzleList = await safeFetchJson(`${API_BASE}/api/puzzle-tournaments`); } catch (error) { /* Keep the home page usable while puzzles are unavailable. */ }
             if (Array.isArray(puzzleList)) {
               setPuzzleTournamentsList(puzzleList);
             }
@@ -308,35 +307,34 @@ const HomePage = () => {
 
           }
 
-          const ongoing = tList.find((t) => t.status === "Ongoing" || t.status === "In Progress");
+          const ongoing = tList
+            .filter((t) => t.status === "Ongoing" || t.status === "In Progress")
+            .sort((left, right) => new Date(right.startDate || 0) - new Date(left.startDate || 0))[0];
           if (ongoing) {
-            const detRes = await fetch(`${API_BASE}/api/tournaments/${ongoing._id}`);
-            if (detRes.ok) {
-              const detData = await detRes.json();
+            try {
+              const detData = await safeFetchJson(`${API_BASE}/api/tournaments/${ongoing._id}`);
               setLiveTournament(detData);
               if (detData.playerAvatars) {
                 setCustomAvatars((prev) => ({ ...prev, ...detData.playerAvatars }));
               }
-            } else {
+            } catch (error) {
               setLiveTournament(ongoing);
             }
           }
-        }
+        } catch (error) { /* Other dashboard sections can still load if tournaments are unavailable. */ }
 
-        const aRes = await fetch(`${API_BASE}/api/players/avatars`);
-        if (aRes.ok) {
-          const aData = await aRes.json();
+        try {
+          const aData = await safeFetchJson(`${API_BASE}/api/players/avatars`);
           if (aData.avatars) {
             setCustomAvatars((prev) => ({ ...prev, ...aData.avatars }));
           }
-        }
+        } catch (error) { /* Avatars fall back to local placeholders while offline. */ }
 
-        const uRes = await fetch(`${API_BASE}/api/users`);
-        if (uRes.ok) {
-          const uList = await uRes.json();
+        try {
+          const uList = await safeFetchJson(`${API_BASE}/api/users`, { headers: withAuthHeader() });
           if (Array.isArray(uList)) {
-            setLiveStats(prev => ({ ...prev, members: uList.filter(u => u.email && u.email.toLowerCase() !== 'chesszc@zewailcity.edu.eg').length }));
-            const valid = uList.filter(u => u.email && u.email.toLowerCase() !== "chesszc@zewailcity.edu.eg");
+            setLiveStats(prev => ({ ...prev, members: uList.length }));
+            const valid = uList.filter(u => u._id);
             if (valid.length > 0) {
               setRegisteredUsers(valid);
               // Initialize cheer counts from real DB values
@@ -347,43 +345,21 @@ const HomePage = () => {
                   cheerMap[u.name] = c;
                   cheerMap[u.name.trim()] = c;
                 }
-                if (u.email) cheerMap[u.email.toLowerCase()] = c;
               });
               setTacticianCheers(prev => ({ ...prev, ...cheerMap }));
 
               // Initialize follow state for logged-in user
-              if (cleanLoggedIn) {
+              if (loggedInEmail) {
                 const followMap = {};
                 valid.forEach(u => {
-                  const isFollowed = (u.followers || []).some(
-                    f => (f || "").trim().toLowerCase() === cleanLoggedIn
-                  );
-                  if (u.email) {
-                    followMap[u.email.trim().toLowerCase()] = isFollowed;
-                  }
+                  followMap[u._id] = Boolean(u.isFollowing);
                 });
-
-                // Authoritative sync from my own profile's following list
-                fetch(`${API_BASE}/api/profile?email=${encodeURIComponent(cleanLoggedIn)}`)
-                  .then(r => r.ok ? r.json() : null)
-                  .then(myProf => {
-                    if (myProf && Array.isArray(myProf.following)) {
-                      setFollowingState(prev => {
-                        const updated = { ...prev };
-                        myProf.following.forEach(fEmail => {
-                          if (fEmail) updated[fEmail.trim().toLowerCase()] = true;
-                        });
-                        return updated;
-                      });
-                    }
-                  })
-                  .catch(() => { });
 
                 setFollowingState(followMap);
               }
             }
           }
-        }
+        } catch (error) { /* Keep server-provided page content available if the directory is offline. */ }
 
       } catch (err) {
         console.log("Could not fetch live tournament / avatars / registered users / activity:", err);
@@ -406,7 +382,7 @@ const HomePage = () => {
       window.location.href = "/?login=true";
       return;
     }
-    const cleanTarget = (targetEmail || "").trim().toLowerCase();
+    const cleanTarget = String(targetEmail || '').trim();
     if (!cleanTarget) return;
 
     const current = !!followingState[cleanTarget];
@@ -415,20 +391,16 @@ const HomePage = () => {
     try {
       const res = await fetch(`${API_BASE}/api/users/follow`, {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ followerEmail: loggedInEmail, targetEmail: cleanTarget })
+        headers: withAuthHeader({ "Content-Type": "application/json" }),
+        body: JSON.stringify({ targetUserId: cleanTarget })
       });
       if (res.ok) {
         const data = await res.json();
         if (typeof data.isFollowing === "boolean") {
           setFollowingState(prev => ({ ...prev, [cleanTarget]: data.isFollowing }));
           setRegisteredUsers(prev => prev.map(u => {
-            if ((u.email || '').trim().toLowerCase() === cleanTarget) {
-              const prevFollowers = (u.followers || []).map(f => (f || '').trim().toLowerCase());
-              const newFollowers = data.isFollowing
-                ? Array.from(new Set([...prevFollowers, loggedInEmail.trim().toLowerCase()]))
-                : prevFollowers.filter(f => f !== loggedInEmail.trim().toLowerCase());
-              return { ...u, followers: newFollowers };
+            if (u._id === cleanTarget) {
+              return { ...u, isFollowing: data.isFollowing };
             }
             return u;
           }));
@@ -462,15 +434,14 @@ const HomePage = () => {
     setTimeout(() => setModalCheered(false), 2000);
 
     // Persist to server
-    if (email || name) {
+    if (selectedTactician._id || email || name) {
       try {
         const res = await fetch(`${API_BASE}/api/users/cheer`, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
-            targetEmail: email || '',
+            targetUserId: selectedTactician._id,
             targetName: name || '',
-            cheererEmail: loggedInEmail || '',
             cheererName: localStorage.getItem('userName') || ''
           })
         });
@@ -493,15 +464,14 @@ const HomePage = () => {
   const handleSendChallenge = async (e) => {
     e.preventDefault();
     setChallengeSent(true);
-    if (selectedTactician?.email) {
+    if (selectedTactician?._id) {
       try {
         await fetch(`${API_BASE}/api/challenges`, {
           method: "POST",
-          headers: { "Content-Type": "application/json" },
+          headers: withAuthHeader({ "Content-Type": "application/json" }),
           body: JSON.stringify({
-            fromEmail: loggedInEmail || "chesszc@zewailcity.edu.eg",
             fromName: localStorage.getItem("userName") || (loggedInEmail ? loggedInEmail.split("@")[0] : "Campus Visitor"),
-            targetEmail: selectedTactician.email,
+            targetUserId: selectedTactician._id,
             timeControl: challengeTimeControl,
             location: challengeLocation,
             message: `Challenge dispatched from Home Page showcase for a ${challengeTimeControl} match at ${challengeLocation}.`
@@ -524,7 +494,7 @@ const HomePage = () => {
 
 
   const campusTacticians = registeredUsers.map((u) => {
-    const emailKey = (u.email || "").toLowerCase().trim();
+    const emailKey = "";
     const fideRating = u.fideRating || 0;
     const chessComRating = u.chessComRating || 0;
     const lichessRating = u.lichessRating || 0;
@@ -596,7 +566,9 @@ const HomePage = () => {
 
     return {
       name: u.name || emailKey.split("@")[0],
-      email: u.email,
+      _id: u._id,
+      isSelf: u.isSelf,
+      isFollowing: u.isFollowing,
       role: u.role || "member",
       clubRoles: u.clubRoles || [],
       title,
@@ -614,17 +586,14 @@ const HomePage = () => {
       favOpening: u.favOpening || "",
       bio: u.bio || "",
       cheers: (u.email && tacticianCheers[u.email.toLowerCase()] !== undefined) ? tacticianCheers[u.email.toLowerCase()] : (tacticianCheers[u.name] ?? u.cheers ?? 0),
-      followers: u.followers || [],
-      following: u.following || [],
       verified: u.verified !== undefined ? u.verified : true,
       profileImage: u.profileImage || ""
     };
   });
 
   // Show follow recommendations, not the current user's own profile card.
-  const loggedInEmailKey = (loggedInEmail || "").trim().toLowerCase();
   const displayedTacticians = campusTacticians
-    .filter(player => !loggedInEmailKey || (player.email || "").trim().toLowerCase() !== loggedInEmailKey)
+    .filter(player => !player.isSelf)
     .slice(0, 3);
 
   const featuredAnnouncement = featuredLiveEvent
@@ -679,7 +648,11 @@ const HomePage = () => {
       <section className="hero-section" id="hero">
         <div className="hero-slideshow" aria-hidden="true">
           {heroSlides.map((src, i) => (
-            <div key={src} className={`hero-slide${i === heroIndex ? " active" : ""}`} style={{ backgroundImage: `url('${src}')` }} />
+            <div
+              key={src}
+              className={`hero-slide${i === heroIndex ? " active" : ""}`}
+              style={{ backgroundImage: i === heroIndex || i === (heroIndex + 1) % heroSlides.length ? `url('${src}')` : "none" }}
+            />
           ))}
         </div>
         <div className="hero-overlay" />
@@ -774,7 +747,7 @@ const HomePage = () => {
               </h2>
               <div className="live-tourney-submeta">
                 <span className="live-round-badge">
-                  ⚔️ Round {liveTournament.currentRound || 3} Active
+                  ⚔️ Round {getCurrentTournamentRound(liveTournament, clockNow) || "—"} Active
                 </span>
                 <span className="live-system-badge">
                   {liveTournament.type || "Swiss System"}
@@ -1004,10 +977,10 @@ const HomePage = () => {
         <div className="tacticians-grid">
           {displayedTacticians.length > 0 ? (
             displayedTacticians.map((player, idx) => {
-              const isSelf = loggedInEmail && player.email && player.email.toLowerCase() === loggedInEmail.toLowerCase();
+              const isSelf = Boolean(player.isSelf);
               return (
                 <div
-                  key={player.email || idx}
+                  key={player._id || idx}
                   className={`tactician-card premium-card ${isSelf ? "is-self-card" : ""}`}
                   onClick={() => handleOpenTacticianModal(player)}
                 >
@@ -1032,13 +1005,13 @@ const HomePage = () => {
                     </div>
                   </div>
                   <div className="tactician-body">
-                    <div className="tactician-title-row"><h3 className="tactician-name">{player.name}</h3>{isAdmin && <a href={`/profile?email=${encodeURIComponent(player.email)}`} className="tactician-card-admin-pill" onClick={(e) => e.stopPropagation()} title="Admin Controls"><Crown size={11} /> Admin</a>}</div>
+                    <div className="tactician-title-row"><h3 className="tactician-name">{player.name}</h3>{isAdmin && <a href={`/profile?name=${encodeURIComponent(player.name || '')}`} className="tactician-card-admin-pill" onClick={(e) => e.stopPropagation()} title="Admin Controls"><Crown size={11} /> Admin</a>}</div>
                     <p className="tactician-title">{player.title}</p>
                     {Array.isArray(player.clubRoles) && player.clubRoles.length > 0 && <div className="tactician-club-roles-row">{player.clubRoles.map((cr, cIdx) => <span key={cIdx} className="tactician-club-role-chip" title={`${cr.position} of ${cr.department}`}>{cr.position === "President" || cr.position === "Head" ? "👑" : "✨"} {cr.position} ({cr.department.replace("Executive High Board", "High Board").replace("Tournament Organizing Committee", "OC").replace("Human Resources", "HR").replace("Public Relations", "PR").replace("Multimedia & Design", "Media").replace("Training & Masterclasses", "Trainer").replace("Trainee Development Pathway", "Trainee")})</span>)}</div>}
                     {(player.fideRating > 0 || player.chessComRating > 0 || player.lichessRating > 0) && <div className="tactician-ratings-row" style={{ display: 'flex', gap: '5px', flexWrap: 'wrap', margin: '4px 0 2px' }}>{player.fideRating > 0 && <span className="admin-rating-chip fide" style={{ fontSize: '0.72rem', padding: '1px 6px', borderRadius: '4px', background: 'rgba(59, 130, 246, 0.15)', color: '#60a5fa', border: '1px solid rgba(59, 130, 246, 0.3)' }}>FIDE {player.fideRating}</span>}{player.chessComRating > 0 && <span className="admin-rating-chip chesscom" style={{ fontSize: '0.72rem', padding: '1px 6px', borderRadius: '4px', background: 'rgba(34, 197, 94, 0.15)', color: '#4ade80', border: '1px solid rgba(34, 197, 94, 0.3)' }}>C.com {player.chessComRating}</span>}{player.lichessRating > 0 && <span className="admin-rating-chip lichess" style={{ fontSize: '0.72rem', padding: '1px 6px', borderRadius: '4px', background: 'rgba(245, 158, 11, 0.15)', color: '#fbbf24', border: '1px solid rgba(245, 158, 11, 0.3)' }}>Lichess {player.lichessRating}</span>}</div>}
                     <div className="tactician-opening-box"><span className="opening-label">Fav. Opening:</span><span className="opening-val">{player.favOpening || player.opening || "Flexible"}</span></div>
                   </div>
-                  {isSelf ? <div className="tactician-card-footer" onClick={(e) => e.stopPropagation()}><a href="/profile" className="tactician-self-profile-btn" title="Manage your profile and view your challenge invitations"><User size={14} /><span>Manage My Profile</span></a></div> : <div className="tactician-card-footer follow-card-footer" onClick={(e) => e.stopPropagation()}><button type="button" aria-pressed={Boolean(followingState[(player.email || '').trim().toLowerCase()])} aria-label={`${followingState[(player.email || '').trim().toLowerCase()] ? "Unfollow" : "Follow"} ${player.name}`} className={`tactician-suggestion-follow ${followingState[(player.email || '').trim().toLowerCase()] ? "active" : ""}`} onClick={(e) => handleToggleFollow(player.email, player.name, e)}>{followingState[(player.email || '').trim().toLowerCase()] ? <><UserCheck size={15} /> Following</> : <><UserPlus size={15} /> Follow</>}</button></div>}
+                  {isSelf ? <div className="tactician-card-footer" onClick={(e) => e.stopPropagation()}><a href="/profile" className="tactician-self-profile-btn" title="Manage your profile and view your challenge invitations"><User size={14} /><span>Manage My Profile</span></a></div> : <div className="tactician-card-footer follow-card-footer" onClick={(e) => e.stopPropagation()}><button type="button" aria-pressed={Boolean(followingState[player._id] ?? player.isFollowing)} aria-label={`${(followingState[player._id] ?? player.isFollowing) ? "Unfollow" : "Follow"} ${player.name}`} className={`tactician-suggestion-follow ${(followingState[player._id] ?? player.isFollowing) ? "active" : ""}`} onClick={(e) => handleToggleFollow(player._id, player.name, e)}>{(followingState[player._id] ?? player.isFollowing) ? <><UserCheck size={15} /> Following</> : <><UserPlus size={15} /> Follow</>}</button></div>}
                 </div>
               );
             })
@@ -1072,6 +1045,7 @@ const HomePage = () => {
               <img
                 src="/Images/Tournaments/2018-2019/shahenda-adham.jpg"
                 alt="Adham Fawzy and Shahenda Wafa visiting Zewail City Chess Club"
+                loading="lazy"
               />
               <div className="gm-legacy-image-caption">
                 <span>Zewail City · 2018</span>
@@ -1082,7 +1056,7 @@ const HomePage = () => {
 
           <div className="gm-legacy-guests">
             <article className="gm-guest-card gm-guest-card--adham">
-              <img src="/Images/Tournaments/2018-2019/adham-fawzy-profile.png" alt="Adham Fawzy" />
+              <img src="/Images/Tournaments/2018-2019/adham-fawzy-profile.png" alt="Adham Fawzy" loading="lazy" />
               <div>
                 <span className="gm-guest-role">Grandmaster · GM</span>
                 <h3>Adham Fawzy</h3>
@@ -1093,7 +1067,7 @@ const HomePage = () => {
               </div>
             </article>
             <article className="gm-guest-card gm-guest-card--shahenda">
-              <img src="/Images/Tournaments/2018-2019/shahenda-wafa-profile.png" alt="Shahenda Wafa" />
+              <img src="/Images/Tournaments/2018-2019/shahenda-wafa-profile.png" alt="Shahenda Wafa" loading="lazy" />
               <div>
                 <span className="gm-guest-role">Woman Grandmaster · WGM</span>
                 <h3>Shahenda Wafa</h3>
@@ -1170,7 +1144,7 @@ const HomePage = () => {
             {/* Direct Profile Link Row */}
             <div className="tactician-modal-links-bar">
               <a
-                href={`/profile?email=${encodeURIComponent(selectedTactician.email)}`}
+                href={`/profile?name=${encodeURIComponent(selectedTactician.name || '')}`}
                 className="btn-modal-full-profile"
               >
                 <span>View Full Profile, Tournaments &amp; Accolades ➔</span>
@@ -1178,7 +1152,7 @@ const HomePage = () => {
 
               {isAdmin && (
                 <a
-                  href={`/profile?email=${encodeURIComponent(selectedTactician.email)}`}
+                  href={`/profile?name=${encodeURIComponent(selectedTactician.name || '')}`}
                   className="btn-modal-admin-ctrl"
                 >
                   <Crown size={14} />
@@ -1233,13 +1207,13 @@ const HomePage = () => {
                   <Heart size={16} className={modalCheered ? "fill-heart" : ""} />
                   <span>Cheer for {selectedTactician.name.split(' ')[0]} ({(selectedTactician.email && tacticianCheers[selectedTactician.email.toLowerCase()] !== undefined) ? tacticianCheers[selectedTactician.email.toLowerCase()] : (tacticianCheers[selectedTactician.name] || selectedTactician.cheers || 0)})</span>
                 </button>
-                {loggedInEmail && selectedTactician.email && selectedTactician.email.trim().toLowerCase() !== loggedInEmail.trim().toLowerCase() && (
+                {loggedInEmail && selectedTactician._id && !selectedTactician.isSelf && (
                   <button
-                    className={`tactician-follow-btn ${followingState[(selectedTactician.email || '').trim().toLowerCase()] ? "active" : ""}`}
+                    className={`tactician-follow-btn ${(followingState[selectedTactician._id] ?? selectedTactician.isFollowing) ? "active" : ""}`}
                     style={{ padding: "8px 16px", borderRadius: "10px", fontSize: "0.85rem", fontWeight: 700 }}
-                    onClick={(e) => handleToggleFollow(selectedTactician.email, selectedTactician.name, e)}
+                    onClick={(e) => handleToggleFollow(selectedTactician._id, selectedTactician.name, e)}
                   >
-                    {followingState[(selectedTactician.email || '').trim().toLowerCase()] ? (
+                    {(followingState[selectedTactician._id] ?? selectedTactician.isFollowing) ? (
                       <>
                         <UserCheck size={14} />
                         <span>Following</span>

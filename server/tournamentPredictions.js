@@ -1,6 +1,10 @@
 const normalizePlayerName = (name) => String(name || '').trim();
-const isPredictionAdminRole = (role) =>
-  ['admin', 'president', 'vice_president'].includes(String(role || '').trim().toLowerCase());
+const normalizePublicPlayerName = (name) => normalizePlayerName(name)
+  .replace(/\b(?:student\s*id|id(?:\s*(?:number|no\.?))?)\s*[:#-]?\s*\d{5,}\b/gi, ' ')
+  .replace(/[[(]\s*#?\d{5,}\s*[)\]]/g, ' ')
+  .replace(/\b\d{7,}\b/g, ' ')
+  .replace(/\s+/g, ' ')
+  .trim();
 
 const toPlainPredictionMatch = (match) =>
   typeof match?.toObject === 'function' ? match.toObject() : match;
@@ -100,14 +104,12 @@ const buildPredictionLeaderboard = (matches, predictions, userNames = new Map())
 
   if (scoresByEmail.size === 0) return [];
   const leaderboard = Array.from(scoresByEmail, ([email, correctPredictions]) => ({
-    email,
-    name: String(userNames.get(email) || 'Club member').trim() || 'Club member',
+    privateSortKey: email,
     correctPredictions
   })).sort((left, right) =>
     right.correctPredictions - left.correctPredictions ||
-    left.name.localeCompare(right.name) ||
-    left.email.localeCompare(right.email)
-  );
+    left.privateSortKey.localeCompare(right.privateSortKey)
+  ).map((entry, index) => ({ ...entry, name: `Predictor ${index + 1}` }));
   let rank = 0;
   let previousScore = null;
   return leaderboard.reduce((topThree, entry, index) => {
@@ -161,7 +163,7 @@ const buildPredictionPersonalStats = (matches, predictions, voterEmail, userName
   const standings = Array.from(participantEmails, (email) => ({
     email,
     correctPredictions: correctByEmail.get(email) || 0,
-    name: String(userNames.get(email) || 'Club member').trim() || 'Club member'
+    name: normalizePublicPlayerName(userNames.get(email) || 'Club member') || 'Club member'
   })).sort((left, right) =>
     right.correctPredictions - left.correctPredictions ||
     left.name.localeCompare(right.name) ||
@@ -197,36 +199,6 @@ const buildPredictionPersonalStats = (matches, predictions, voterEmail, userName
   };
 };
 
-const buildPredictionVoterAudit = (matches, predictions, userNames = new Map()) => {
-  const matchesById = new Map(
-    getPredictionMatches(matches).map((match) => [String(match._id), match])
-  );
-  return (Array.isArray(predictions) ? predictions : [])
-    .map((prediction) => {
-      const matchId = String(prediction.matchId || '');
-      const match = matchesById.get(matchId);
-      const voterEmail = String(prediction.voterEmail || '').trim().toLowerCase();
-      if (!match || !voterEmail) return null;
-      return {
-        matchId,
-        round: Number(match.round) || 1,
-        white: normalizePlayerName(match.white),
-        black: normalizePlayerName(match.black),
-        voterName: String(userNames.get(voterEmail) || 'Club member').trim() || 'Club member',
-        voterEmail,
-        winnerName: normalizePlayerName(prediction.winnerName),
-        updatedAt: prediction.updatedAt || prediction.createdAt || null
-      };
-    })
-    .filter(Boolean)
-    .sort((left, right) =>
-      left.round - right.round ||
-      left.matchId.localeCompare(right.matchId) ||
-      left.voterName.localeCompare(right.voterName) ||
-      left.voterEmail.localeCompare(right.voterEmail)
-    );
-};
-
 const isPredictionRoundReady = (matches) => {
   if (!Array.isArray(matches) || matches.length === 0) return false;
 
@@ -247,12 +219,12 @@ const buildPredictionSummaries = (matches, votes, voterEmail) => {
   return getPredictionMatches(matches).map((match) => {
     const matchId = String(match._id);
     const matchVotes = (votes || []).filter((vote) => String(vote.matchId) === matchId);
-    const whiteName = normalizePlayerName(match.white);
-    const blackName = normalizePlayerName(match.black);
+    const whiteName = normalizePublicPlayerName(match.white);
+    const blackName = normalizePublicPlayerName(match.black);
     const whiteKey = whiteName.toLowerCase();
     const blackKey = blackName.toLowerCase();
     const countVotesFor = (winnerKey) => matchVotes.reduce((total, vote) => {
-      if (String(vote.winnerName || '').trim().toLowerCase() !== winnerKey) return total;
+      if (normalizePublicPlayerName(vote.winnerName).toLowerCase() !== winnerKey) return total;
       const count = Number(vote.count);
       return total + (Number.isFinite(count) ? count : 1);
     }, 0);
@@ -274,7 +246,7 @@ const buildPredictionSummaries = (matches, votes, voterEmail) => {
       blackVotes,
       whitePercent,
       blackPercent: totalVotes ? 100 - whitePercent : 0,
-      myVote,
+      myVote: myVote ? normalizePublicPlayerName(myVote) : null,
       isOpen: match.isOpen !== false
     };
   });
@@ -284,7 +256,6 @@ module.exports = {
   buildPredictionSummaries,
   buildPredictionLeaderboard,
   buildPredictionPersonalStats,
-  buildPredictionVoterAudit,
   toPlainPredictionMatch,
   getOpenPredictionMatches,
   getPredictionMatchWinner,
@@ -292,5 +263,4 @@ module.exports = {
   isPredictionAnnouncementDue,
   isPredictionBeforeCutoff,
   isPredictionRoundReady,
-  isPredictionAdminRole
 };

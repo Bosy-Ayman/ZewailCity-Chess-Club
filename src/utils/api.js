@@ -1,22 +1,29 @@
-export const safeFetchJson = async (url, options = {}, config = {}) => {
-  const { retries = 0, retryDelayMs = 500 } = config;
+const inFlightRequests = new Map();
+
+const performSafeFetchJson = async (url, options = {}, config = {}) => {
+  const method = String(options.method || 'GET').toUpperCase();
+  const { retries = (method === 'GET' ? 1 : 0), retryDelayMs = 400, timeoutMs = 12000 } = config;
   let res;
-  let lastError;
 
   for (let attempt = 0; attempt <= retries; attempt += 1) {
     try {
-      res = await fetch(url, options);
+      const controller = new AbortController();
+      const timeout = setTimeout(() => controller.abort(), timeoutMs);
+      try {
+        res = await fetch(url, { ...options, signal: options.signal || controller.signal });
+      } finally {
+        clearTimeout(timeout);
+      }
       break;
     } catch (error) {
-      lastError = error;
       if (attempt < retries) {
-        await new Promise((resolve) => setTimeout(resolve, retryDelayMs * (attempt + 1)));
+        await new Promise((resolve) => setTimeout(resolve, retryDelayMs * (2 ** attempt)));
       }
     }
   }
 
   if (!res) {
-    throw new Error(`Unable to reach the server. Please check that the API is running and try again.${lastError?.message ? ` (${lastError.message})` : ""}`);
+    throw new Error(`Unable to reach the server after ${retries + 1} attempt${retries === 0 ? '' : 's'}. Check your connection and try again.`);
   }
 
   const text = await res.text();
@@ -43,6 +50,17 @@ export const safeFetchJson = async (url, options = {}, config = {}) => {
   }
 
   return data;
+};
+
+export const safeFetchJson = (url, options = {}, config = {}) => {
+  const method = String(options.method || 'GET').toUpperCase();
+  let bodyKey = '';
+  if (typeof options.body === 'string') bodyKey = options.body;
+  const key = `${method}:${url}:${bodyKey}`;
+  if (inFlightRequests.has(key)) return inFlightRequests.get(key);
+  const pending = performSafeFetchJson(url, options, config).finally(() => inFlightRequests.delete(key));
+  inFlightRequests.set(key, pending);
+  return pending;
 };
 
 export const safeSetLocalStorage = (key, value) => {
