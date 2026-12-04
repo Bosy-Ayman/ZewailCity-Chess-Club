@@ -2410,17 +2410,38 @@ app.get('/api/cron/puzzle-notifications', async (req, res) => {
   }
 });
 
+const isValidCronSecret = (req, expectedSecret) => {
+  if (!expectedSecret) return false;
+  const authHeader = typeof req.headers.authorization === 'string' ? req.headers.authorization : '';
+  const bearerToken = authHeader.startsWith('Bearer ') ? authHeader.slice(7).trim() : '';
+  const querySecret = typeof req.query?.secret === 'string' ? req.query.secret.trim() : '';
+  const provided = bearerToken || querySecret;
+  if (!provided || provided.length !== expectedSecret.length) return false;
+  return crypto.timingSafeEqual(Buffer.from(provided), Buffer.from(expectedSecret));
+};
+
+let emailQueueInFlight = null;
+
 app.get('/api/cron/email-queue', async (req, res) => {
   const cronSecret = process.env.CRON_SECRET;
-  if (!cronSecret || req.headers.authorization !== `Bearer ${cronSecret}`) {
+  if (!cronSecret) {
+    return res.status(503).json({ error: 'CRON_SECRET is not configured' });
+  }
+  if (!isValidCronSecret(req, cronSecret)) {
     return res.status(401).json({ error: 'Unauthorized cron request' });
   }
+  if (emailQueueInFlight) {
+    return res.json({ processed: 0, succeeded: 0, skipped: 'already_running' });
+  }
   try {
-    const outcomes = await processEmailQueue(1);
+    emailQueueInFlight = processEmailQueue(1);
+    const outcomes = await emailQueueInFlight;
     return res.json({ processed: outcomes.length, succeeded: outcomes.filter(item => item.success).length });
   } catch (error) {
     console.error('[Email Queue] Worker failed:', error.message);
     return res.status(500).json({ error: 'Email queue processing failed.' });
+  } finally {
+    emailQueueInFlight = null;
   }
 });
 
