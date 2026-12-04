@@ -1810,6 +1810,17 @@ const deriveAuthorityRoleFromClubRoles = (roles) => {
                       {copiedField === 'share' ? <Check size={16} /> : <Share2 size={16} />}
                       <span>{copiedField === 'share' ? "Link Copied!" : "Share Profile"}</span>
                     </button>
+
+                    {profile?._id && (
+                      <a
+                        href={`/member-reviews/${profile._id}`}
+                        className="btn-hero-action secondary"
+                        style={{ textDecoration: "none" }}
+                      >
+                        <Award size={16} />
+                        <span>Feedback &amp; Warnings</span>
+                      </a>
+                    )}
                   </>
                 ) : (
                   <>

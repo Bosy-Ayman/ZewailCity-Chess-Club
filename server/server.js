@@ -23,6 +23,18 @@ const {
   stripStudentIdFromName,
   validateEmailAddress
 } = require('./emailDelivery');
+const {
+  canRestoreRoles,
+  canReviewMember,
+  canRevokeWarning,
+  canViewMemberHistory,
+  canWarnMember,
+  computeThirdWarningTransition,
+  sanitizeFeedbackForMember,
+  validateFeedbackPayload,
+  validateReasonPayload,
+  validateWarningPayload
+} = require('./feedbackWarnings');
 const { getEntrantEligibilityRound, getNewlyCreatedPairings, getPairingIdentity } = require('./tournamentPairings');
 const {
   buildPredictionLeaderboard,
@@ -9254,6 +9266,563 @@ app.post('/api/puzzle-tournaments/:id/broadcast-winner', requireTournamentStaff,
     res.json({ success: true, message: `Champion alert for ${p1.name} broadcast to all members!` });
   } catch (err) {
     res.status(500).json({ error: "Failed to broadcast puzzle winner" });
+  }
+});
+
+// ============================================================
+// MEMBER FEEDBACK & WARNINGS SYSTEM
+// ============================================================
+const MemberFeedbackSchema = new mongoose.Schema({
+  memberId: { type: mongoose.Schema.Types.ObjectId, ref: 'User', required: true, index: true },
+  authorId: { type: mongoose.Schema.Types.ObjectId, ref: 'User', required: true },
+  authorName: { type: String, required: true },
+  authorRoleSnapshot: { type: String, default: '' },
+  period: { type: String, required: true, trim: true },
+  ratings: {
+    attendance: { type: Number, min: 1, max: 5, required: true },
+    taskCommitment: { type: Number, min: 1, max: 5, required: true },
+    teamwork: { type: Number, min: 1, max: 5, required: true },
+    initiative: { type: Number, min: 1, max: 5, required: true },
+    communication: { type: Number, min: 1, max: 5, required: true }
+  },
+  averageRating: { type: Number, required: true },
+  strength: { type: String, required: true },
+  improvement: { type: String, required: true },
+  extraNotes: { type: String, default: '' },
+  internalNote: { type: String, default: '' }
+}, { timestamps: true, collection: 'member_feedbacks' });
+MemberFeedbackSchema.index({ memberId: 1, authorId: 1, period: 1 }, { unique: true });
+const MemberFeedback = mongoose.model('MemberFeedback', MemberFeedbackSchema);
+
+const MemberWarningSchema = new mongoose.Schema({
+  memberId: { type: mongoose.Schema.Types.ObjectId, ref: 'User', required: true, index: true },
+  issuedById: { type: mongoose.Schema.Types.ObjectId, ref: 'User', required: true },
+  issuedByName: { type: String, required: true },
+  reason: { type: String, required: true },
+  eventDate: { type: String, default: '' },
+  warningNumber: { type: Number, default: 1 },
+  status: { type: String, enum: ['active', 'revoked'], default: 'active' },
+  revokedById: { type: mongoose.Schema.Types.ObjectId, ref: 'User', default: null },
+  revokedByName: { type: String, default: '' },
+  revokeReason: { type: String, default: '' },
+  revokedAt: { type: Date, default: null },
+  removedRolesSnapshot: {
+    role: { type: String, default: null },
+    clubRoles: [{
+      department: { type: String },
+      position: { type: String },
+      assignedAt: { type: Date }
+    }]
+  }
+}, { timestamps: true, collection: 'member_warnings' });
+MemberWarningSchema.index({ memberId: 1, status: 1, createdAt: -1 });
+const MemberWarning = mongoose.model('MemberWarning', MemberWarningSchema);
+
+const MemberModerationAuditLogSchema = new mongoose.Schema({
+  memberId: { type: mongoose.Schema.Types.ObjectId, ref: 'User', required: true, index: true },
+  actorId: { type: mongoose.Schema.Types.ObjectId, ref: 'User', required: true },
+  actorName: { type: String, required: true },
+  action: {
+    type: String,
+    enum: ['feedback_created', 'feedback_updated', 'warning_issued', 'third_warning_roles_removed', 'warning_revoked', 'roles_restored'],
+    required: true
+  },
+  summary: { type: String, required: true },
+  details: { type: mongoose.Schema.Types.Mixed, default: {} }
+}, { timestamps: true, collection: 'member_moderation_audit_logs' });
+const MemberModerationAuditLog = mongoose.model('MemberModerationAuditLog', MemberModerationAuditLogSchema);
+
+const moderationRateLimit = createRateLimiter({ windowMs: 60_000, max: 30 });
+
+const notifyAdminsAndPresident = async ({ actorName, actorEmail, member, title, message, link }) => {
+  const configuredAdmins = String(process.env.ADMIN_EMAILS || '').split(',').map(e => e.trim().toLowerCase()).filter(Boolean);
+  const recipients = await User.find({
+    $or: [
+      { role: { $in: ['admin', 'president'] } },
+      { clubRoles: { $elemMatch: { department: 'Executive High Board', position: 'President' } } },
+      ...(configuredAdmins.length ? [{ email: { $in: configuredAdmins } }] : [])
+    ]
+  }).select('name email').lean();
+
+  const seenEmails = new Set();
+  const tasks = [];
+  for (const recipient of recipients) {
+    const email = String(recipient.email || '').trim().toLowerCase();
+    if (!email || seenEmails.has(email)) continue;
+    seenEmails.add(email);
+
+    tasks.push(
+      Notification.create({
+        recipientEmail: email,
+        type: 'club_announcement',
+        actorName: actorName || 'ZC Chess Club Moderation',
+        actorEmail: actorEmail || '',
+        message: `${title}: ${message}`,
+        link: link || `/member-reviews/${member._id}`
+      }).catch(() => {})
+    );
+
+    tasks.push(
+      sendEmail({
+        to: email,
+        subject: title,
+        text: `${message}\n\nMember: ${member.name}\nView history: ${(process.env.PUBLIC_URL || 'https://zc-chess-club.vercel.app')}/member-reviews/${member._id}`,
+        html: generateOfficialEmailTemplate({
+          title,
+          recipientName: recipient.name || 'Executive',
+          message,
+          actionLabel: 'Open Member History →',
+          actionUrl: `/member-reviews/${member._id}`,
+          senderName: 'ZC Chess Club Governance'
+        }),
+        emailType: 'club_moderation_alert'
+      }).catch(() => {})
+    );
+  }
+  await Promise.allSettled(tasks);
+};
+
+// GET: active warning counts for staff badges on Community member cards
+app.get('/api/staff/warnings-summary', moderationRateLimit, async (req, res) => {
+  try {
+    const actor = await getVerifiedRequestUser(req);
+    if (!actor) return res.status(401).json({ error: 'Authentication required.' });
+
+    const allUsers = await User.find().select('_id role email clubRoles').lean();
+    const visibleIds = [];
+    const canModerateIds = [];
+    for (const target of allUsers) {
+      const view = canViewMemberHistory(actor, target, isAdminEmail);
+      if (view.allowed && view.scope !== 'self') {
+        visibleIds.push(target._id);
+        if (canReviewMember(actor, target, isAdminEmail).allowed) {
+          canModerateIds.push(String(target._id));
+        }
+      }
+    }
+
+    if (visibleIds.length === 0) {
+      return res.json({ isStaff: false, warningCounts: {}, canModerateIds: [], canRestore: false });
+    }
+
+    const counts = await MemberWarning.aggregate([
+      { $match: { memberId: { $in: visibleIds }, status: 'active' } },
+      { $group: { _id: '$memberId', count: { $sum: 1 } } }
+    ]);
+    const warningCounts = {};
+    for (const row of counts) {
+      warningCounts[String(row._id)] = row.count;
+    }
+
+    return res.json({
+      isStaff: true,
+      warningCounts,
+      canModerateIds,
+      canRestore: canRestoreRoles(actor, isAdminEmail).allowed
+    });
+  } catch (error) {
+    return res.status(500).json({ error: 'Failed to load warning summary.' });
+  }
+});
+
+// GET: feedback & warning history for a member (staff or self)
+app.get('/api/members/:id/feedback-warnings', moderationRateLimit, async (req, res) => {
+  try {
+    const actor = await getVerifiedRequestUser(req);
+    if (!actor) return res.status(401).json({ error: 'Authentication required.' });
+    if (!mongoose.Types.ObjectId.isValid(req.params.id)) {
+      return res.status(404).json({ error: 'Member not found.' });
+    }
+
+    const target = await User.findById(req.params.id).select('name role email profileImage major batch clubRoles').lean();
+    if (!target) return res.status(404).json({ error: 'Member not found.' });
+
+    const viewCheck = canViewMemberHistory(actor, target, isAdminEmail);
+    if (!viewCheck.allowed) {
+      return res.status(403).json({ error: 'You do not have permission to view this member history.' });
+    }
+
+    const [feedbacksRaw, warnings, auditLogsRaw] = await Promise.all([
+      MemberFeedback.find({ memberId: target._id }).sort({ createdAt: -1 }).lean(),
+      MemberWarning.find({ memberId: target._id }).sort({ createdAt: -1 }).lean(),
+      viewCheck.scope === 'self'
+        ? Promise.resolve([])
+        : MemberModerationAuditLog.find({ memberId: target._id }).sort({ createdAt: -1 }).limit(100).lean()
+    ]);
+
+    const feedbacks = viewCheck.scope === 'self'
+      ? feedbacksRaw.map(sanitizeFeedbackForMember)
+      : feedbacksRaw;
+
+    const activeWarningCount = warnings.filter((w) => w.status === 'active').length;
+    const restorableWarning = warnings.find(
+      (w) => w.status === 'active' && w.removedRolesSnapshot && Array.isArray(w.removedRolesSnapshot.clubRoles) && w.removedRolesSnapshot.clubRoles.length > 0
+    ) || warnings.find(
+      (w) => w.removedRolesSnapshot && Array.isArray(w.removedRolesSnapshot.clubRoles) && w.removedRolesSnapshot.clubRoles.length > 0
+    );
+    const hasRemovedRolesToRestore = Boolean(
+      restorableWarning &&
+      (!Array.isArray(target.clubRoles) || target.clubRoles.length === 0) &&
+      canRestoreRoles(actor, isAdminEmail).allowed
+    );
+
+    const warnPerms = {};
+    for (const w of warnings) {
+      warnPerms[String(w._id)] = canRevokeWarning(actor, target, w, isAdminEmail).allowed;
+    }
+
+    return res.json({
+      member: {
+        _id: target._id,
+        name: target.name,
+        role: target.role,
+        major: target.major || '',
+        batch: target.batch || '',
+        profileImage: target.profileImage || '',
+        clubRoles: target.clubRoles || []
+      },
+      scope: viewCheck.scope,
+      feedbacks,
+      warnings,
+      activeWarningCount,
+      auditLogs: auditLogsRaw,
+      permissions: {
+        canReview: canReviewMember(actor, target, isAdminEmail).allowed,
+        canWarn: canWarnMember(actor, target, isAdminEmail).allowed,
+        canRestore: hasRemovedRolesToRestore,
+        canRevokeById: warnPerms
+      }
+    });
+  } catch (error) {
+    return res.status(500).json({ error: 'Failed to load member feedback and warnings.' });
+  }
+});
+
+// POST: create or update feedback for a member (one per author per member per period)
+app.post('/api/members/:id/feedback', moderationRateLimit, async (req, res) => {
+  try {
+    const actor = await getVerifiedRequestUser(req);
+    if (!actor) return res.status(401).json({ error: 'Authentication required.' });
+    if (!mongoose.Types.ObjectId.isValid(req.params.id)) {
+      return res.status(404).json({ error: 'Member not found.' });
+    }
+
+    const target = await User.findById(req.params.id).select('name email role clubRoles').lean();
+    if (!target) return res.status(404).json({ error: 'Member not found.' });
+
+    const perm = canReviewMember(actor, target, isAdminEmail);
+    if (!perm.allowed) return res.status(403).json({ error: perm.reason });
+
+    const parsed = validateFeedbackPayload(req.body);
+    if (!parsed.valid) return res.status(400).json({ error: parsed.error });
+
+    const { period, ratings, averageRating, strength, improvement, extraNotes, internalNote } = parsed.value;
+    const existing = await MemberFeedback.findOne({ memberId: target._id, authorId: actor._id, period });
+
+    let saved;
+    let actionType = 'feedback_created';
+    if (existing) {
+      actionType = 'feedback_updated';
+      existing.ratings = ratings;
+      existing.averageRating = averageRating;
+      existing.strength = strength;
+      existing.improvement = improvement;
+      existing.extraNotes = extraNotes;
+      existing.internalNote = internalNote;
+      existing.authorName = actor.name || actor.email;
+      saved = await existing.save();
+    } else {
+      saved = await MemberFeedback.create({
+        memberId: target._id,
+        authorId: actor._id,
+        authorName: actor.name || actor.email,
+        authorRoleSnapshot: actor.role || 'staff',
+        period,
+        ratings,
+        averageRating,
+        strength,
+        improvement,
+        extraNotes,
+        internalNote
+      });
+    }
+
+    await MemberModerationAuditLog.create({
+      memberId: target._id,
+      actorId: actor._id,
+      actorName: actor.name || actor.email,
+      action: actionType,
+      summary: `${actionType === 'feedback_updated' ? 'Updated' : 'Submitted'} feedback for ${period} (Avg: ${averageRating}/5).`,
+      details: { period, averageRating, feedbackId: String(saved._id) }
+    });
+
+    if (target.email) {
+      const emailMessage = [
+        `Review Period: ${period}`,
+        `Average Rating: ${averageRating} / 5`,
+        ``,
+        `Ratings:`,
+        `- Attendance: ${ratings.attendance}/5`,
+        `- Task commitment: ${ratings.taskCommitment}/5`,
+        `- Teamwork: ${ratings.teamwork}/5`,
+        `- Initiative: ${ratings.initiative}/5`,
+        `- Communication: ${ratings.communication}/5`,
+        ``,
+        `Key Strength: ${strength}`,
+        `Area to Improve: ${improvement}`,
+        ...(extraNotes ? ['', `Additional Notes: ${extraNotes}`] : [])
+      ].join('\n');
+
+      await sendEmail({
+        to: target.email,
+        subject: `ZC Chess Club Performance Feedback (${period})`,
+        text: emailMessage,
+        html: generateOfficialEmailTemplate({
+          title: `Performance Feedback — ${period}`,
+          recipientName: target.name || 'Member',
+          message: emailMessage,
+          actionLabel: 'View Your Feedback →',
+          actionUrl: '/profile',
+          senderName: actor.name || 'ZC Chess Club Staff'
+        }),
+        emailType: 'member_feedback'
+      });
+    }
+
+    return res.status(actionType === 'feedback_created' ? 201 : 200).json({
+      feedback: saved.toObject(),
+      updated: actionType === 'feedback_updated'
+    });
+  } catch (error) {
+    return res.status(500).json({ error: 'Failed to save member feedback.' });
+  }
+});
+
+// POST: issue an official warning (auto-removes all department roles on 3rd active warning)
+app.post('/api/members/:id/warnings', moderationRateLimit, async (req, res) => {
+  try {
+    const actor = await getVerifiedRequestUser(req);
+    if (!actor) return res.status(401).json({ error: 'Authentication required.' });
+    if (!mongoose.Types.ObjectId.isValid(req.params.id)) {
+      return res.status(404).json({ error: 'Member not found.' });
+    }
+
+    const target = await User.findById(req.params.id).select('name email role clubRoles');
+    if (!target) return res.status(404).json({ error: 'Member not found.' });
+
+    const perm = canWarnMember(actor, target, isAdminEmail);
+    if (!perm.allowed) return res.status(403).json({ error: perm.reason });
+
+    const parsed = validateWarningPayload(req.body);
+    if (!parsed.valid) return res.status(400).json({ error: parsed.error });
+
+    const activeCountBefore = await MemberWarning.countDocuments({ memberId: target._id, status: 'active' });
+    const warningNumber = activeCountBefore + 1;
+    const transition = computeThirdWarningTransition({ activeCountAfterIssue: warningNumber, targetUser: target });
+
+    const warning = await MemberWarning.create({
+      memberId: target._id,
+      issuedById: actor._id,
+      issuedByName: actor.name || actor.email,
+      reason: parsed.value.reason,
+      eventDate: parsed.value.eventDate,
+      warningNumber,
+      status: 'active',
+      ...(transition.rolesRemoved ? { removedRolesSnapshot: transition.removedRolesSnapshot } : {})
+    });
+
+    await MemberModerationAuditLog.create({
+      memberId: target._id,
+      actorId: actor._id,
+      actorName: actor.name || actor.email,
+      action: 'warning_issued',
+      summary: `Issued Warning #${warningNumber}${parsed.value.eventDate ? ` (Event date: ${parsed.value.eventDate})` : ''}.`,
+      details: { warningId: String(warning._id), warningNumber }
+    });
+
+    if (transition.rolesRemoved) {
+      target.clubRoles = [];
+      target.role = 'member';
+      await target.save();
+
+      await MemberModerationAuditLog.create({
+        memberId: target._id,
+        actorId: actor._id,
+        actorName: actor.name || actor.email,
+        action: 'third_warning_roles_removed',
+        summary: '3rd active warning reached: automatically removed all department roles (converted to ZC Student).',
+        details: {
+          warningId: String(warning._id),
+          removedRoles: transition.removedRolesSnapshot.clubRoles
+        }
+      });
+
+      await notifyAdminsAndPresident({
+        actorName: actor.name || actor.email,
+        actorEmail: actor.email,
+        member: target,
+        title: `3rd Warning Reached: ${target.name} Roles Removed`,
+        message: `${target.name} received their 3rd active warning (issued by ${actor.name || actor.email}). All department roles were automatically removed. Reason: ${parsed.value.reason}`,
+        link: `/member-reviews/${target._id}`
+      });
+    }
+
+    if (target.email) {
+      const emailMessage = transition.rolesRemoved
+        ? `This is an official notice that you have received Warning #${warningNumber}.\n\nReason: ${parsed.value.reason}${parsed.value.eventDate ? `\nEvent Date: ${parsed.value.eventDate}` : ''}\n\nBecause this is your 3rd active warning, all of your club department roles have been automatically removed and your account is now a general ZC Student account.`
+        : `This is an official notice that you have received Warning #${warningNumber}.\n\nReason: ${parsed.value.reason}${parsed.value.eventDate ? `\nEvent Date: ${parsed.value.eventDate}` : ''}\n\nPlease note that reaching 3 active warnings results in automatic removal of department roles.`;
+
+      await sendEmail({
+        to: target.email,
+        subject: transition.rolesRemoved
+          ? 'ZC Chess Club Notice: 3rd Active Warning & Department Role Removal'
+          : `ZC Chess Club Official Notice: Warning #${warningNumber}`,
+        text: emailMessage,
+        html: generateOfficialEmailTemplate({
+          title: transition.rolesRemoved ? '3rd Warning & Role Removal Notice' : `Official Warning #${warningNumber}`,
+          recipientName: target.name || 'Member',
+          message: emailMessage,
+          actionLabel: 'View Your Warnings →',
+          actionUrl: '/profile',
+          senderName: actor.name || 'ZC Chess Club Staff'
+        }),
+        emailType: 'member_warning'
+      });
+    }
+
+    return res.status(201).json({
+      warning: warning.toObject(),
+      activeWarningCount: warningNumber,
+      rolesRemoved: transition.rolesRemoved
+    });
+  } catch (error) {
+    return res.status(500).json({ error: 'Failed to issue warning.' });
+  }
+});
+
+// POST: revoke an active warning with a logged reason
+app.post('/api/warnings/:warningId/revoke', moderationRateLimit, async (req, res) => {
+  try {
+    const actor = await getVerifiedRequestUser(req);
+    if (!actor) return res.status(401).json({ error: 'Authentication required.' });
+    if (!mongoose.Types.ObjectId.isValid(req.params.warningId)) {
+      return res.status(404).json({ error: 'Warning not found.' });
+    }
+
+    const warning = await MemberWarning.findById(req.params.warningId);
+    if (!warning) return res.status(404).json({ error: 'Warning not found.' });
+    if (warning.status === 'revoked') {
+      return res.status(400).json({ error: 'This warning is already revoked.' });
+    }
+
+    const target = await User.findById(warning.memberId).select('name email role clubRoles').lean();
+    if (!target) return res.status(404).json({ error: 'Member not found.' });
+
+    const perm = canRevokeWarning(actor, target, warning, isAdminEmail);
+    if (!perm.allowed) return res.status(403).json({ error: perm.reason });
+
+    const parsed = validateReasonPayload(req.body, 'Revoke reason');
+    if (!parsed.valid) return res.status(400).json({ error: parsed.error });
+
+    warning.status = 'revoked';
+    warning.revokedById = actor._id;
+    warning.revokedByName = actor.name || actor.email;
+    warning.revokeReason = parsed.value;
+    warning.revokedAt = new Date();
+    await warning.save();
+
+    await MemberModerationAuditLog.create({
+      memberId: target._id,
+      actorId: actor._id,
+      actorName: actor.name || actor.email,
+      action: 'warning_revoked',
+      summary: `Revoked Warning #${warning.warningNumber}: ${parsed.value}`,
+      details: { warningId: String(warning._id) }
+    });
+
+    return res.json({ warning: warning.toObject() });
+  } catch (error) {
+    return res.status(500).json({ error: 'Failed to revoke warning.' });
+  }
+});
+
+// POST: restore department roles removed on 3rd warning (Admin or President only; revokes the 3rd warning)
+app.post('/api/members/:id/restore-roles', moderationRateLimit, async (req, res) => {
+  try {
+    const actor = await getVerifiedRequestUser(req);
+    if (!actor) return res.status(401).json({ error: 'Authentication required.' });
+    if (!mongoose.Types.ObjectId.isValid(req.params.id)) {
+      return res.status(404).json({ error: 'Member not found.' });
+    }
+
+    const perm = canRestoreRoles(actor, isAdminEmail);
+    if (!perm.allowed) return res.status(403).json({ error: perm.reason });
+
+    const parsed = validateReasonPayload(req.body, 'Restore reason');
+    if (!parsed.valid) return res.status(400).json({ error: parsed.error });
+
+    const target = await User.findById(req.params.id).select('name email role clubRoles');
+    if (!target) return res.status(404).json({ error: 'Member not found.' });
+
+    const warningWithSnapshot = await MemberWarning.findOne({
+      memberId: target._id,
+      'removedRolesSnapshot.clubRoles.0': { $exists: true }
+    }).sort({ createdAt: -1 });
+
+    if (!warningWithSnapshot || !warningWithSnapshot.removedRolesSnapshot) {
+      return res.status(400).json({ error: 'No removed department roles snapshot found for this member.' });
+    }
+
+    target.clubRoles = warningWithSnapshot.removedRolesSnapshot.clubRoles.map((r) => ({
+      department: r.department,
+      position: r.position,
+      assignedAt: r.assignedAt || new Date()
+    }));
+    target.role = warningWithSnapshot.removedRolesSnapshot.role || 'member';
+    await target.save();
+
+    if (warningWithSnapshot.status === 'active') {
+      warningWithSnapshot.status = 'revoked';
+      warningWithSnapshot.revokedById = actor._id;
+      warningWithSnapshot.revokedByName = actor.name || actor.email;
+      warningWithSnapshot.revokeReason = `Restored roles: ${parsed.value}`;
+      warningWithSnapshot.revokedAt = new Date();
+      await warningWithSnapshot.save();
+    }
+
+    await MemberModerationAuditLog.create({
+      memberId: target._id,
+      actorId: actor._id,
+      actorName: actor.name || actor.email,
+      action: 'roles_restored',
+      summary: `Restored all department roles (${target.clubRoles.length} role(s)) and revoked 3rd warning. Reason: ${parsed.value}`,
+      details: { warningId: String(warningWithSnapshot._id), restoredCount: target.clubRoles.length }
+    });
+
+    if (target.email) {
+      await sendEmail({
+        to: target.email,
+        subject: 'ZC Chess Club Notice: Department Roles Restored',
+        text: `Your club department roles have been restored by ${actor.name || actor.email}.\nReason: ${parsed.value}`,
+        html: generateOfficialEmailTemplate({
+          title: 'Department Roles Restored',
+          recipientName: target.name || 'Member',
+          message: `Your club department roles have been restored.\nReason: ${parsed.value}`,
+          actionLabel: 'View Your Profile →',
+          actionUrl: '/profile',
+          senderName: actor.name || 'ZC Chess Club Leadership'
+        }),
+        emailType: 'member_roles_restored'
+      });
+    }
+
+    return res.json({
+      success: true,
+      clubRoles: target.clubRoles,
+      role: target.role
+    });
+  } catch (error) {
+    return res.status(500).json({ error: 'Failed to restore member roles.' });
   }
 });
 
