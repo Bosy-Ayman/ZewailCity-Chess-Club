@@ -30,6 +30,105 @@ export const SkeletonAvatar = ({ size = 48, rounded = false, className = "" }) =
   />
 );
 
+/**
+ * 1:1 match for Community.jsx .community-member-card
+ */
+export const CommunityMemberGridSkeleton = ({ count = 6 }) => (
+  <div className="zc-skeleton-community-grid" role="status" aria-label="Loading community members">
+    {Array.from({ length: count }).map((_, idx) => (
+      <div key={idx} className="zc-skeleton-community-card">
+        <div className="zc-skeleton-community-header">
+          <SkeletonAvatar size={64} />
+          <div className="zc-skeleton-community-badges">
+            <SkeletonBox width="88px" height="22px" borderRadius="999px" />
+            <SkeletonBox width="108px" height="20px" borderRadius="999px" />
+          </div>
+        </div>
+        <div className="zc-skeleton-community-body">
+          <SkeletonBox width="58%" height="20px" />
+          <SkeletonBox width="86%" height="13px" />
+          <SkeletonBox width="54%" height="13px" />
+          <div className="zc-skeleton-chips-row">
+            <SkeletonBox width="74px" height="22px" borderRadius="6px" />
+            <SkeletonBox width="82px" height="22px" borderRadius="6px" />
+          </div>
+          <SkeletonBox width="100%" height="34px" borderRadius="10px" />
+        </div>
+        <div className="zc-skeleton-community-footer">
+          <SkeletonBox width="100%" height="34px" borderRadius="8px" />
+          <SkeletonBox width="100%" height="34px" borderRadius="8px" />
+          <SkeletonBox width="100%" height="34px" borderRadius="8px" />
+          <SkeletonBox width="100%" height="34px" borderRadius="8px" />
+        </div>
+      </div>
+    ))}
+  </div>
+);
+
+/**
+ * 1:1 match for HomePage.jsx .tactician-card
+ */
+export const TacticianGridSkeleton = ({ count = 3 }) => (
+  <div className="zc-skeleton-tacticians-grid" role="status" aria-label="Loading tacticians">
+    {Array.from({ length: count }).map((_, idx) => (
+      <div key={idx} className="zc-skeleton-tactician-card">
+        <div className="zc-skeleton-community-header">
+          <SkeletonAvatar size={56} />
+          <div className="zc-skeleton-community-badges">
+            <SkeletonBox width="84px" height="20px" borderRadius="999px" />
+            <SkeletonBox width="96px" height="18px" borderRadius="999px" />
+          </div>
+        </div>
+        <div className="zc-skeleton-community-body">
+          <SkeletonBox width="62%" height="19px" />
+          <SkeletonBox width="82%" height="13px" />
+          <div className="zc-skeleton-chips-row">
+            <SkeletonBox width="68px" height="20px" borderRadius="4px" />
+            <SkeletonBox width="72px" height="20px" borderRadius="4px" />
+          </div>
+          <SkeletonBox width="100%" height="32px" borderRadius="10px" />
+        </div>
+        <div className="zc-skeleton-tactician-footer">
+          <SkeletonBox width="100%" height="36px" borderRadius="10px" />
+        </div>
+      </div>
+    ))}
+  </div>
+);
+
+/**
+ * 1:1 match for Tournaments.jsx .t-card
+ */
+export const TournamentCardGridSkeleton = ({ count = 3 }) => (
+  <div className="zc-skeleton-tournaments-grid" role="status" aria-label="Loading tournaments">
+    {Array.from({ length: count }).map((_, idx) => (
+      <div key={idx} className="zc-skeleton-tournament-card">
+        <div className="zc-skeleton-tournament-banner">
+          <div className="zc-skeleton-chips-row">
+            <SkeletonBox width="88px" height="24px" borderRadius="999px" />
+            <SkeletonBox width="76px" height="24px" borderRadius="999px" />
+          </div>
+        </div>
+        <div className="zc-skeleton-tournament-body">
+          <SkeletonBox width="76%" height="22px" />
+          <div className="zc-skeleton-tournament-meta">
+            <SkeletonBox width="100%" height="38px" />
+            <SkeletonBox width="100%" height="38px" />
+            <SkeletonBox width="100%" height="38px" />
+            <SkeletonBox width="100%" height="38px" />
+          </div>
+          <SkeletonBox width="92%" height="14px" />
+          <SkeletonBox width="64%" height="14px" />
+        </div>
+        <div className="zc-skeleton-tournament-actions">
+          <SkeletonBox width="100%" height="40px" borderRadius="10px" />
+          <SkeletonBox width="44px" height="40px" borderRadius="10px" />
+        </div>
+      </div>
+    ))}
+  </div>
+);
+
 export const CardGridSkeleton = ({ count = 4, minHeight = 224 }) => (
   <div className="zc-skeleton-card-grid" role="status" aria-label="Loading cards">
     {Array.from({ length: count }).map((_, idx) => (
@@ -125,9 +224,13 @@ export const ProfileSkeleton = () => (
         <SkeletonBox width="220px" height="26px" />
         <SkeletonBox width="160px" height="14px" />
         <SkeletonBox width="75%" height="14px" />
+        <div className="zc-skeleton-chips-row">
+          <SkeletonBox width="88px" height="24px" borderRadius="999px" />
+          <SkeletonBox width="96px" height="24px" borderRadius="999px" />
+        </div>
       </div>
     </div>
-    <CardGridSkeleton count={3} minHeight={170} />
+    <CardGridSkeleton count={3} minHeight={180} />
   </div>
 );
 

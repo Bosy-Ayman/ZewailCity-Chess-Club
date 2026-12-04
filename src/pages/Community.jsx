@@ -10,7 +10,7 @@ import {
 import { safeFetchJson } from "../utils/api";
 import { useSWRData } from "../utils/swrCache";
 import { withAuthHeader } from "../utils/authHeaders";
-import { CardGridSkeleton } from "../components/Skeleton";
+import { CommunityMemberGridSkeleton } from "../components/Skeleton";
 import LazyImage from "../components/LazyImage";
 import DataErrorBanner from "../components/DataErrorBanner";
 import "./Community.css";
@@ -697,7 +697,7 @@ const Community = () => {
               )}
 
               {isLoading && users.length === 0 ? (
-                <CardGridSkeleton count={6} minHeight={230} />
+                <CommunityMemberGridSkeleton count={6} />
               ) : filteredUsers.length > 0 ? (
                 <div className="community-members-grid">
               {filteredUsers.map((member, idx) => {
@@ -726,8 +726,8 @@ const Community = () => {
                         <LazyImage 
                           src={avatar} 
                           alt={member.name}
-                          width={56}
-                          height={56}
+                          width={64}
+                          height={64}
                           circle
                           className="member-avatar-img"
                         />

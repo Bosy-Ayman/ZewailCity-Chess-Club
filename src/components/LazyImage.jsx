@@ -1,9 +1,19 @@
-import React, { useState, useEffect } from "react";
+import React, { useState, useEffect, useRef } from "react";
 import "./LazyImage.css";
+
+const isDefaultOrEmptySrc = (src, fallbackSrc) => {
+  if (!src || typeof src !== "string") return true;
+  const trimmed = src.trim();
+  if (!trimmed) return true;
+  if (fallbackSrc && trimmed === fallbackSrc) return true;
+  if (trimmed.endsWith("/Icons/unknown.png")) return true;
+  return false;
+};
 
 /**
  * Lazy-loaded image with explicit width/height and a blurred placeholder
- * to avoid cumulative layout shift (CLS) on slow connections.
+ * while a real image URL is loading. Default/missing avatars render sharp
+ * immediately without any blur or shimmer.
  */
 const LazyImage = ({
   src,
@@ -19,12 +29,26 @@ const LazyImage = ({
   onError,
   ...rest
 }) => {
-  const [resolvedSrc, setResolvedSrc] = useState(src || fallbackSrc);
-  const [loaded, setLoaded] = useState(false);
+  const isDefault = isDefaultOrEmptySrc(src, fallbackSrc);
+  const [resolvedSrc, setResolvedSrc] = useState(isDefault ? fallbackSrc : src);
+  const [loaded, setLoaded] = useState(isDefault);
+  const imgRef = useRef(null);
 
   useEffect(() => {
-    setResolvedSrc(src || fallbackSrc);
-    setLoaded(false);
+    const nextIsDefault = isDefaultOrEmptySrc(src, fallbackSrc);
+    const nextSrc = nextIsDefault ? fallbackSrc : src;
+    setResolvedSrc(nextSrc);
+
+    if (nextIsDefault) {
+      setLoaded(true);
+      return;
+    }
+
+    if (imgRef.current && imgRef.current.complete && imgRef.current.naturalWidth > 0) {
+      setLoaded(true);
+    } else {
+      setLoaded(false);
+    }
   }, [src, fallbackSrc]);
 
   const handleLoad = () => {
@@ -34,9 +58,8 @@ const LazyImage = ({
   const handleError = (e) => {
     if (fallbackSrc && resolvedSrc !== fallbackSrc) {
       setResolvedSrc(fallbackSrc);
-    } else {
-      setLoaded(true);
     }
+    setLoaded(true);
     if (typeof onError === "function") {
       onError(e);
     }
@@ -54,8 +77,9 @@ const LazyImage = ({
       } ${wrapperClassName}`.trim()}
       style={dimensionStyle}
     >
-      <span className="zc-lazy-image-placeholder" aria-hidden="true" />
+      {!loaded && <span className="zc-lazy-image-placeholder" aria-hidden="true" />}
       <img
+        ref={imgRef}
         src={resolvedSrc}
         alt={alt}
         width={width}

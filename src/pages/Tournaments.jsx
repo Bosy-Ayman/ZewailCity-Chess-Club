@@ -6,7 +6,7 @@ import { useSWRData } from "../utils/swrCache";
 import { withAuthHeader } from "../utils/authHeaders";
 import { createKnockoutAvailabilityWalkthroughUrl } from "../utils/availabilityGuidance";
 import { isKnockoutTournament } from "../utils/tournamentRegistration";
-import { TableSkeleton } from "../components/Skeleton";
+import { TournamentCardGridSkeleton } from "../components/Skeleton";
 import LazyImage from "../components/LazyImage";
 import DataErrorBanner from "../components/DataErrorBanner";
 import "./Tournaments.css";
@@ -264,7 +264,7 @@ export default function Tournaments() {
                 />
               )}
               {isLoading && tournaments.length === 0 ? (
-                <TableSkeleton rows={5} />
+                <TournamentCardGridSkeleton count={3} />
               ) : loadError && tournaments.length === 0 ? (
                 <div className="tournaments-empty-state" role="alert">
                   <div className="empty-icon">⚠️</div>
