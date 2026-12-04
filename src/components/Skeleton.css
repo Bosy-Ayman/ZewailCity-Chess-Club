@@ -339,6 +339,46 @@
   box-sizing: border-box;
 }
 
+/* Route Suspense Spinning Chess Rook Loader */
+.zc-rook-loader {
+  min-height: 70vh;
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--background, #181611);
+}
+
+.zc-rook-spinner {
+  width: 64px;
+  height: 64px;
+  border-radius: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 2rem;
+  color: var(--accent, #f3c144);
+  background: rgba(243, 193, 68, 0.08);
+  border: 2px solid rgba(243, 193, 68, 0.25);
+  box-shadow: 0 0 24px rgba(243, 193, 68, 0.16);
+  animation: zc-rook-spin 1.1s linear infinite;
+}
+
+@keyframes zc-rook-spin {
+  from {
+    transform: rotate(0deg);
+  }
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .zc-rook-spinner {
+    animation: none;
+  }
+}
+
 /* Route Suspense Shell Skeleton */
 .zc-skeleton-route-shell {
   max-width: 1180px;

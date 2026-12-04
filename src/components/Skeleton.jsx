@@ -234,6 +234,12 @@ export const ProfileSkeleton = () => (
   </div>
 );
 
+export const ChessRookLoader = () => (
+  <div className="zc-rook-loader" role="status" aria-label="Loading page">
+    <div className="zc-rook-spinner" aria-hidden="true">♜</div>
+  </div>
+);
+
 export const RoutePageSkeleton = () => (
   <div className="zc-skeleton-route-shell" role="status" aria-label="Loading page">
     <SkeletonBox width="180px" height="24px" borderRadius="999px" />
