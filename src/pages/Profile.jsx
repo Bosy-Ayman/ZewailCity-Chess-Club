@@ -178,6 +178,9 @@ export default function Profile() {
   const [error, setError] = useState("");
   const [copiedField, setCopiedField] = useState(null);
   const [showReviewsModal, setShowReviewsModal] = useState(false);
+  const [myReviewsData, setMyReviewsData] = useState(null);
+  const [myReviewsLoading, setMyReviewsLoading] = useState(false);
+  const [myReviewsError, setMyReviewsError] = useState("");
 
   // Social Following & Challenge State
   const [isFollowing, setIsFollowing] = useState(false);
@@ -1545,6 +1548,26 @@ const deriveAuthorityRoleFromClubRoles = (roles) => {
     );
   };
 
+  const loadMyReviews = useCallback(async () => {
+    if (!isOwnProfile || !profile?._id) return;
+    setMyReviewsLoading(true);
+    setMyReviewsError("");
+    try {
+      const res = await safeFetchJson(`${API_BASE}/api/members/${profile._id}/feedback-warnings`, {
+        headers: withAuthHeader(),
+      });
+      setMyReviewsData(res);
+    } catch (err) {
+      setMyReviewsError(err.message || "Could not load your reviews and warnings.");
+    } finally {
+      setMyReviewsLoading(false);
+    }
+  }, [isOwnProfile, profile?._id]);
+
+  useEffect(() => {
+    loadMyReviews();
+  }, [loadMyReviews]);
+
   if (isLoading) return (
     <div className="profile">
       <Header toggleSidebar={toggleSidebar} sidebarOpen={sidebarOpen} />
@@ -1819,8 +1842,8 @@ const deriveAuthorityRoleFromClubRoles = (roles) => {
                     {profile?._id && (
                       <button
                         type="button"
-                        className="btn-hero-action secondary"
-                        onClick={() => setShowReviewsModal(true)}
+                        className={`btn-hero-action secondary ${activeTab === 'reviews' ? 'active' : ''}`}
+                        onClick={() => setActiveTab('reviews')}
                       >
                         <Award size={16} />
                         <span>Feedback &amp; Warnings</span>
@@ -2106,6 +2129,15 @@ const deriveAuthorityRoleFromClubRoles = (roles) => {
               badge: availability.length > 0 ? availability.length : null
             },
             ...(isOwnProfile ? [{
+              id: "reviews",
+              label: "Reviews & Warnings",
+              icon: <Award size={18} />,
+              desc: "Performance feedback from club staff and your warning status",
+              badge: (myReviewsData?.activeWarningCount || 0) > 0
+                ? myReviewsData.activeWarningCount
+                : ((myReviewsData?.feedbacks || []).length > 0 ? (myReviewsData.feedbacks || []).length : null)
+            }] : []),
+            ...(isOwnProfile ? [{
               id: "settings",
               label: "Account Settings",
               icon: <Settings size={18} />,
@@ -2270,6 +2302,20 @@ const deriveAuthorityRoleFromClubRoles = (roles) => {
                   <span>Free Hours &amp; Match Schedule</span>
                   {availability.length > 0 && <span className="tab-badge-count gold">{availability.length}</span>}
                 </button>
+
+                {isOwnProfile && (
+                  <button
+                    type="button"
+                    className={`dashboard-tab-btn ${activeTab === 'reviews' ? 'active' : ''}`}
+                    onClick={() => setActiveTab('reviews')}
+                  >
+                    <Award size={16} />
+                    <span>Reviews &amp; Warnings</span>
+                    {(myReviewsData?.activeWarningCount || 0) > 0 && (
+                      <span className="tab-badge-count gold">{myReviewsData.activeWarningCount}</span>
+                    )}
+                  </button>
+                )}
 
                 {isOwnProfile && (
                   <button 
@@ -2493,6 +2539,79 @@ const deriveAuthorityRoleFromClubRoles = (roles) => {
               </div>
 
             </div>
+          </div>
+        )}
+
+        {activeTab === 'reviews' && isOwnProfile && (
+          <div className="dashboard-tab-content" style={{ display: "flex", flexDirection: "column", gap: "18px" }}>
+            <div className="glass-panel" style={{ padding: "20px", borderRadius: "16px", display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: "12px" }}>
+              <div>
+                <h2 style={{ margin: 0, fontSize: "1.2rem", color: "#f3c144" }}>My Reviews &amp; Warnings</h2>
+                <p style={{ margin: "4px 0 0", fontSize: "0.88rem", color: "#bab19c" }}>
+                  Active Warnings: <strong>{myReviewsData?.activeWarningCount || 0}</strong> • Feedback Received: <strong>{(myReviewsData?.feedbacks || []).length}</strong>
+                </p>
+              </div>
+              <button type="button" className="btn-hero-action secondary" onClick={loadMyReviews} disabled={myReviewsLoading}>
+                <span>{myReviewsLoading ? "Refreshing..." : "Refresh"}</span>
+              </button>
+            </div>
+
+            {myReviewsError && (
+              <div className="progress-error" role="alert">{myReviewsError}</div>
+            )}
+
+            {myReviewsLoading && !myReviewsData ? (
+              <ListRowsSkeleton rows={4} showAvatar={false} />
+            ) : (
+              <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(290px, 1fr))", gap: "18px" }}>
+                <div className="glass-panel" style={{ padding: "20px", borderRadius: "16px" }}>
+                  <h3 style={{ marginTop: 0, color: "#f3c144" }}>Performance Feedback ({(myReviewsData?.feedbacks || []).length})</h3>
+                  {(myReviewsData?.feedbacks || []).length === 0 ? (
+                    <p style={{ color: "#bab19c", fontSize: "0.9rem" }}>No feedback recorded yet.</p>
+                  ) : (
+                    <div style={{ display: "flex", flexDirection: "column", gap: "12px" }}>
+                      {myReviewsData.feedbacks.map((fb) => (
+                        <article key={fb._id} style={{ background: "rgba(255,255,255,0.03)", border: "1px solid rgba(255,255,255,0.09)", borderRadius: "12px", padding: "14px", display: "flex", flexDirection: "column", gap: "6px" }}>
+                          <div style={{ display: "flex", justifyContent: "space-between", flexWrap: "wrap", gap: "6px" }}>
+                            <strong>{fb.period} — Avg {fb.averageRating}/5</strong>
+                            <span style={{ fontSize: "0.78rem", color: "#9c9484" }}>By {fb.authorName} • {new Date(fb.createdAt).toLocaleDateString()}</span>
+                          </div>
+                          <div style={{ fontSize: "0.8rem", color: "#bab19c" }}>
+                            Attendance {fb.ratings?.attendance}/5 • Commitment {fb.ratings?.taskCommitment}/5 • Teamwork {fb.ratings?.teamwork}/5 • Initiative {fb.ratings?.initiative}/5 • Comm {fb.ratings?.communication}/5
+                          </div>
+                          <div><strong>Strength:</strong> {fb.strength}</div>
+                          <div><strong>To Improve:</strong> {fb.improvement}</div>
+                          {fb.extraNotes && <div><strong>Notes:</strong> {fb.extraNotes}</div>}
+                        </article>
+                      ))}
+                    </div>
+                  )}
+                </div>
+
+                <div className="glass-panel" style={{ padding: "20px", borderRadius: "16px" }}>
+                  <h3 style={{ marginTop: 0, color: "#f3c144" }}>Warnings ({(myReviewsData?.warnings || []).length})</h3>
+                  {(myReviewsData?.warnings || []).length === 0 ? (
+                    <p style={{ color: "#bab19c", fontSize: "0.9rem" }}>No warnings on record.</p>
+                  ) : (
+                    <div style={{ display: "flex", flexDirection: "column", gap: "12px" }}>
+                      {myReviewsData.warnings.map((w) => (
+                        <article key={w._id} style={{ background: "rgba(255,255,255,0.03)", border: "1px solid rgba(255,255,255,0.09)", borderRadius: "12px", padding: "14px", opacity: w.status === "revoked" ? 0.72 : 1, display: "flex", flexDirection: "column", gap: "6px" }}>
+                          <div style={{ display: "flex", justifyContent: "space-between", flexWrap: "wrap", gap: "6px" }}>
+                            <strong>Warning #{w.warningNumber} ({w.status === "revoked" ? "Revoked" : "Active"})</strong>
+                            <span style={{ fontSize: "0.78rem", color: "#9c9484" }}>By {w.issuedByName} • {new Date(w.createdAt).toLocaleDateString()}</span>
+                          </div>
+                          <div><strong>Reason:</strong> {w.reason}</div>
+                          {w.eventDate && <div style={{ fontSize: "0.8rem", color: "#9c9484" }}>Event Date: {w.eventDate}</div>}
+                          {w.status === "revoked" && (
+                            <div style={{ fontSize: "0.8rem", color: "#9c9484" }}>Revoked by {w.revokedByName}: {w.revokeReason}</div>
+                          )}
+                        </article>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              </div>
+            )}
           </div>
         )}
 
