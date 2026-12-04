@@ -98,11 +98,14 @@ export default function MemberReviewsModal({ userId, onClose, onUpdated }) {
         headers: withAuthHeader({ "Content-Type": "application/json" }),
         body: JSON.stringify({ period, ratings, strength, improvement, extraNotes, internalNote }),
       });
+      const emailNote = res.emailStatus?.sent
+        ? "Email delivered."
+        : res.emailStatus?.error
+          ? `Saved, but email failed: ${res.emailStatus.error}`
+          : "Notification & queued email created.";
       setNotice({
-        tone: "success",
-        message: res.updated
-          ? `Updated feedback for ${period} and queued notification email.`
-          : `Submitted feedback for ${period} and queued notification email.`,
+        tone: res.emailStatus?.error && !res.emailStatus?.deferred ? "error" : "success",
+        message: `${res.updated ? `Updated feedback for ${period}` : `Submitted feedback for ${period}`}. ${emailNote}`,
       });
       setStrength("");
       setImprovement("");
