@@ -1008,7 +1008,7 @@ const HomePage = () => {
           <a href="/community">Explore <span aria-hidden="true">›</span></a>
         </div>
         <div className="tacticians-grid">
-          {homepageLoading && displayedTacticians.length === 0 ? (
+          {(homepageLoading || (homepageData?.users?.length > 0 && registeredUsers.length === 0)) ? (
             <div style={{ gridColumn: "1 / -1" }}>
               <TacticianGridSkeleton count={3} />
             </div>
