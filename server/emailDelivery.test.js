@@ -2,7 +2,9 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const {
   deliverOnce,
+  getNextUtcDayStart,
   isHardBounce,
+  runEmailQueueBatch,
   sendWithRetry,
   stripStudentIdFromName,
   validateEmailAddress
@@ -70,4 +72,50 @@ test('email validation catches known domain typos and IP-address domains', () =>
 test('student ID digits are removed from display names', () => {
   assert.equal(stripStudentIdFromName('Ayman Fouda (202301234)'), 'Ayman Fouda');
   assert.equal(stripStudentIdFromName('Mona Student ID: 202309876'), 'Mona');
+});
+
+test('daily cap defers job to next UTC day without incrementing attempts and stops batch', async () => {
+  const fixedNow = new Date('2026-12-04T15:30:00.000Z');
+  const jobs = [
+    { _id: 'job-1', state: 'queued', attempts: 0, maxAttempts: 3, runAt: new Date('2026-12-04T15:00:00.000Z') },
+    { _id: 'job-2', state: 'queued', attempts: 0, maxAttempts: 3, runAt: new Date('2026-12-04T15:01:00.000Z') },
+    { _id: 'job-3', state: 'queued', attempts: 0, maxAttempts: 3, runAt: new Date('2026-12-04T15:02:00.000Z') }
+  ];
+
+  const MockEmailQueueJob = {
+    updateMany: async () => {},
+    findOneAndUpdate: async (query, update) => {
+      const candidate = jobs.find((j) => j.state === query.state && j.runAt <= query.runAt.$lte);
+      if (!candidate) return null;
+      Object.assign(candidate, update.$set);
+      return { ...candidate };
+    },
+    updateOne: async (query, update) => {
+      const target = jobs.find((j) => j._id === query._id && j.state === query.state);
+      if (target) Object.assign(target, update.$set);
+    }
+  };
+
+  let deliverCalls = 0;
+  const outcomes = await runEmailQueueBatch({
+    EmailQueueJob: MockEmailQueueJob,
+    limit: 5,
+    delayMs: 0,
+    nowFn: () => fixedNow,
+    deliver: async (job) => {
+      deliverCalls += 1;
+      if (job._id === 'job-1') return { success: true };
+      return { success: false, dailyCapReached: true, code: 'EMAIL_DAILY_CAP', error: 'Daily email send cap reached.' };
+    }
+  });
+
+  assert.equal(deliverCalls, 2);
+  assert.equal(outcomes.length, 2);
+  assert.equal(jobs[0].state, 'sent');
+  assert.equal(jobs[0].attempts, 1);
+  assert.equal(jobs[1].state, 'queued');
+  assert.equal(jobs[1].attempts, 0);
+  assert.equal(jobs[1].runAt.getTime(), getNextUtcDayStart(fixedNow).getTime());
+  assert.equal(jobs[2].state, 'queued');
+  assert.equal(jobs[2].attempts, 0);
 });

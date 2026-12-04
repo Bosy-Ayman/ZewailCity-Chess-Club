@@ -18,6 +18,7 @@ const {
 const {
   deliverOnce,
   isHardBounce,
+  runEmailQueueBatch,
   sendWithRetry,
   stripStudentIdFromName,
   validateEmailAddress
@@ -1713,65 +1714,12 @@ const sendEmail = async (payload) => {
   }
 };
 
-const processEmailQueue = async (limit = 5, delayMs = 600) => {
-  const now = new Date();
-  await EmailQueueJob.updateMany(
-    { state: 'processing', lockedUntil: { $lte: now } },
-    { $set: { state: 'queued', lockedUntil: null, runAt: now } }
-  );
-  const outcomes = [];
-  for (let i = 0; i < limit; i += 1) {
-    const job = await EmailQueueJob.findOneAndUpdate(
-      { state: 'queued', runAt: { $lte: new Date() } },
-      { $set: { state: 'processing', lockedUntil: new Date(Date.now() + 2 * 60 * 1000) } },
-      { sort: { runAt: 1, createdAt: 1 }, new: true }
-    ).lean();
-    if (!job) break;
-    if (i > 0 && delayMs > 0) {
-      await new Promise((resolve) => setTimeout(resolve, delayMs));
-    }
-    const result = await deliverEmailNow({ ...job.payload, deliveryLogId: job.deliveryLogId || job.payload.deliveryLogId });
-    const success = Boolean(result.success);
-    const nextAttempt = (job.attempts || 0) + 1;
-    const maxAttempts = job.maxAttempts || 3;
-    const permanentFailure = Boolean(result.hardBounce || result.code === 'INVALID_EMAIL');
-
-    if (success) {
-      await EmailQueueJob.updateOne(
-        { _id: job._id, state: 'processing' },
-        { $set: { state: 'sent', attempts: nextAttempt, error: '', lockedUntil: null } }
-      );
-    } else if (!permanentFailure && nextAttempt < maxAttempts) {
-      const backoffMs = nextAttempt * 5 * 60 * 1000;
-      await EmailQueueJob.updateOne(
-        { _id: job._id, state: 'processing' },
-        {
-          $set: {
-            state: 'queued',
-            attempts: nextAttempt,
-            runAt: new Date(Date.now() + backoffMs),
-            error: String(result.error || 'Delivery failed').slice(0, 1000),
-            lockedUntil: null
-          }
-        }
-      );
-    } else {
-      await EmailQueueJob.updateOne(
-        { _id: job._id, state: 'processing' },
-        {
-          $set: {
-            state: 'failed',
-            attempts: nextAttempt,
-            error: String(result.error || 'Delivery failed').slice(0, 1000),
-            lockedUntil: null
-          }
-        }
-      );
-    }
-    outcomes.push({ id: String(job._id), success, attempts: nextAttempt });
-  }
-  return outcomes;
-};
+const processEmailQueue = async (limit = 5, delayMs = 600) => runEmailQueueBatch({
+  EmailQueueJob,
+  deliver: (job) => deliverEmailNow({ ...job.payload, deliveryLogId: job.deliveryLogId || job.payload.deliveryLogId }),
+  limit,
+  delayMs
+});
 
 const sendUniqueMatchEmail = async ({ playerId, matchId, emailType, ...mail }) => {
   let log = null;
