@@ -1,6 +1,7 @@
 import React, { Suspense, lazy } from "react";
 import { BrowserRouter as Router, Routes, Route, Navigate } from "react-router-dom";
 import OnlinePresenceWidget from './components/OnlinePresenceWidget';
+import { ChessRookLoader } from './components/Skeleton';
 const HomePage = lazy(() => import('./pages/HomePage'));
 const Signup = lazy(() => import('./pages/SignUp'));
 const ContactUs = lazy(() => import('./pages/ContactUs'));
@@ -34,7 +35,7 @@ function App() {
   return (
     <Router>
       <OnlinePresenceWidget />
-      <Suspense fallback={<div role="status" className="route-loading">Loading page…</div>}>
+      <Suspense fallback={<ChessRookLoader />}>
       <Routes>
         <Route path="/" element={<HomePage />} />
         <Route path="/community" element={<Community />} />
