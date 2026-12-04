@@ -1,4 +1,4 @@
-import React, { Suspense, lazy } from "react";
+import React from "react";
 import { BrowserRouter as Router, Routes, Route, Navigate } from "react-router-dom";
 import OnlinePresenceWidget from './components/OnlinePresenceWidget';
 import HomePage from './pages/HomePage';
@@ -15,18 +15,18 @@ import Community from './pages/Community';
 import NotFound from './pages/NotFound.jsx';
 import PrivacyPolicy from './pages/PrivacyPolicy';
 import TermsOfService from './pages/TermsOfService';
-const TournamentDetails = lazy(() => import('./pages/TournamentDetails'));
-const TournamentDetailsKnockout = lazy(() => import('./pages/TournamentDetailsKnockout'));
-const CalendarEdit = lazy(() => import('./pages/CalendarEdit.jsx'));
-const MultimediaForm = lazy(() => import('./pages/MultimediaForm'));
-const HRForm = lazy(() => import('./pages/HRForm'));
-const OCMemberForm = lazy(() => import('./pages/OCMemberForm'));
-const OCHeadForm = lazy(() => import('./pages/OCHeadForm'));
-const TrainerForm = lazy(() => import('./pages/TrainerForm'));
-const TraineeForm = lazy(() => import('./pages/TraineeForm'));
-const PRForm = lazy(() => import('./pages/PRForm'));
-const SoftwareDevForm = lazy(() => import('./pages/SoftwareDevForm'));
-const Admin = lazy(() => import('./pages/Admin'));
+import TournamentDetails from './pages/TournamentDetails';
+import TournamentDetailsKnockout from './pages/TournamentDetailsKnockout';
+import CalendarEdit from './pages/CalendarEdit.jsx';
+import MultimediaForm from './pages/MultimediaForm';
+import HRForm from './pages/HRForm';
+import OCMemberForm from './pages/OCMemberForm';
+import OCHeadForm from './pages/OCHeadForm';
+import TrainerForm from './pages/TrainerForm';
+import TraineeForm from './pages/TraineeForm';
+import PRForm from './pages/PRForm';
+import SoftwareDevForm from './pages/SoftwareDevForm';
+import Admin from './pages/Admin';
 // API Base URL - works for both local and production
 export const API_URL = process.env.REACT_APP_API_URL || (process.env.NODE_ENV === 'production' ? '' : 'http://localhost:5000');
 
@@ -34,7 +34,6 @@ function App() {
   return (
     <Router>
       <OnlinePresenceWidget />
-      <Suspense fallback={null}>
       <Routes>
         <Route path="/" element={<HomePage />} />
         <Route path="/community" element={<Community />} />
@@ -74,7 +73,6 @@ function App() {
         {/* 404 Catch-all */}
         <Route path="*" element={<NotFound />} />
       </Routes>
-      </Suspense>
     </Router>
   );
 }
