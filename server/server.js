@@ -9367,7 +9367,7 @@ const notifyAdminsAndPresident = async ({ actorName, actorEmail, member, title, 
         to: email,
         subject: title,
         text: `${message}\n\nMember: ${member.name}\nView history: ${(process.env.PUBLIC_URL || 'https://zc-chess-club.vercel.app')}/member-reviews/${member._id}`,
-        html: generateOfficialEmailTemplate({
+        html: generateClubEmailHtml({
           title,
           recipientName: recipient.name || 'Executive',
           message,
@@ -9577,7 +9577,7 @@ app.post('/api/members/:id/feedback', moderationRateLimit, async (req, res) => {
         to: target.email,
         subject: `ZC Chess Club Performance Feedback (${period})`,
         text: emailMessage,
-        html: generateOfficialEmailTemplate({
+        html: generateClubEmailHtml({
           title: `Performance Feedback — ${period}`,
           recipientName: target.name || 'Member',
           message: emailMessage,
@@ -9678,7 +9678,7 @@ app.post('/api/members/:id/warnings', moderationRateLimit, async (req, res) => {
           ? 'ZC Chess Club Notice: 3rd Active Warning & Department Role Removal'
           : `ZC Chess Club Official Notice: Warning #${warningNumber}`,
         text: emailMessage,
-        html: generateOfficialEmailTemplate({
+        html: generateClubEmailHtml({
           title: transition.rolesRemoved ? '3rd Warning & Role Removal Notice' : `Official Warning #${warningNumber}`,
           recipientName: target.name || 'Member',
           message: emailMessage,
@@ -9804,7 +9804,7 @@ app.post('/api/members/:id/restore-roles', moderationRateLimit, async (req, res)
         to: target.email,
         subject: 'ZC Chess Club Notice: Department Roles Restored',
         text: `Your club department roles have been restored by ${actor.name || actor.email}.\nReason: ${parsed.value}`,
-        html: generateOfficialEmailTemplate({
+        html: generateClubEmailHtml({
           title: 'Department Roles Restored',
           recipientName: target.name || 'Member',
           message: `Your club department roles have been restored.\nReason: ${parsed.value}`,

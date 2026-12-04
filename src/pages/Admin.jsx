@@ -3124,14 +3124,18 @@ const PrettyRoleData = ({ data }) => {
                                     type="button"
                                     className="admin-message-user-btn"
                                     style={{
+                                      background: (warningSummary.warningCounts[String(u._id)] || 0) > 0
+                                        ? "rgba(239, 68, 68, 0.14)"
+                                        : "rgba(243, 193, 68, 0.12)",
                                       borderColor: (warningSummary.warningCounts[String(u._id)] || 0) > 0
                                         ? "rgba(239, 68, 68, 0.45)"
                                         : "rgba(243, 193, 68, 0.35)",
-                                      color: (warningSummary.warningCounts[String(u._id)] || 0) > 0 ? "#fca5a5" : "#f3c144"
+                                      color: (warningSummary.warningCounts[String(u._id)] || 0) > 0 ? "#fca5a5" : "#f3c144",
+                                      padding: "8px 12px"
                                     }}
                                     onClick={() => setReviewModalUserId(u._id)}
                                   >
-                                    <span>⚠ Reviews &amp; Warnings ({warningSummary.warningCounts[String(u._id)] || 0})</span>
+                                    <span>⚠ Reviews ({warningSummary.warningCounts[String(u._id)] || 0})</span>
                                   </button>
                                 )}
                                 <button type="button" className="admin-message-user-btn" onClick={() => { setBroadcastRecipientType("specific"); setBroadcastTargetEmail(u.email); setActiveTab("broadcast"); }}><Mail size={14} /><span>Message</span></button>
