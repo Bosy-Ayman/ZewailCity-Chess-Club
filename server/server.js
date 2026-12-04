@@ -18,6 +18,7 @@ const {
 const {
   deliverOnce,
   isHardBounce,
+  runEmailQueueBatch,
   sendWithRetry,
   stripStudentIdFromName,
   validateEmailAddress
@@ -695,6 +696,8 @@ const EmailQueueJobSchema = new mongoose.Schema({
   payload: { type: mongoose.Schema.Types.Mixed, required: true },
   deliveryLogId: { type: mongoose.Schema.Types.ObjectId, default: null },
   state: { type: String, enum: ['queued', 'processing', 'sent', 'failed'], default: 'queued' },
+  attempts: { type: Number, default: 0 },
+  maxAttempts: { type: Number, default: 3 },
   runAt: { type: Date, default: Date.now },
   lockedUntil: { type: Date, default: null },
   error: { type: String, default: '' }
@@ -1370,11 +1373,11 @@ async function broadcastWinnerNotification({
 // --- Email Service & SMTP Transporter ---
 const getEmailTransporter = () => {
   if (!nodemailer) return null;
-  const host = String(process.env.SMTP_HOST || '').trim();
+  const host = String(process.env.SMTP_HOST || 'smtp.gmail.com').trim();
   const user = String(process.env.SMTP_USER || '').trim();
   const pass = (process.env.SMTP_PASS || '').trim();
 
-  if (!host || !user || !pass || /(^|\.)gmail\.com$/i.test(host)) {
+  if (!host || !user || !pass) {
     return null;
   }
 
@@ -1509,8 +1512,8 @@ const generateClubEmailHtml = ({ title, recipientName, message, actionLabel, act
 };
 
 const getDailyEmailCap = () => {
-  const configuredCap = Number.parseInt(process.env.EMAIL_DAILY_SEND_CAP || '1000', 10);
-  return Number.isFinite(configuredCap) && configuredCap > 0 ? configuredCap : 1000;
+  const configuredCap = Number.parseInt(process.env.EMAIL_DAILY_SEND_CAP || '150', 10);
+  return Number.isFinite(configuredCap) && configuredCap > 0 ? configuredCap : 150;
 };
 
 const reserveDailyEmailCapacity = async () => {
@@ -1609,7 +1612,7 @@ const deliverEmailNow = async ({
       ? String(process.env.RESEND_FROM || '').trim()
       : process.env.SMTP_FROM || (process.env.SMTP_USER ? `"Zewail City Chess Club" <${process.env.SMTP_USER}>` : '');
     if (!fromAddress || (!resendConfigured && !transporter)) {
-      const error = 'No transactional email provider is configured. Set RESEND_API_KEY and RESEND_FROM, or a non-Gmail SMTP_HOST/SMTP_USER/SMTP_PASS.';
+      const error = 'No transactional email provider is configured. Set RESEND_API_KEY and RESEND_FROM, or SMTP_USER and SMTP_PASS (with optional SMTP_HOST, defaulting to smtp.gmail.com).';
       await updateEmailSendLog(logId, { status: 'failed', attempts: 0, lastError: error });
       return { success: false, error };
     }
@@ -1711,30 +1714,12 @@ const sendEmail = async (payload) => {
   }
 };
 
-const processEmailQueue = async (limit = 10) => {
-  const now = new Date();
-  await EmailQueueJob.updateMany(
-    { state: 'processing', lockedUntil: { $lte: now } },
-    { $set: { state: 'queued', lockedUntil: null, runAt: now } }
-  );
-  const outcomes = [];
-  for (let i = 0; i < limit; i += 1) {
-    const job = await EmailQueueJob.findOneAndUpdate(
-      { state: 'queued', runAt: { $lte: new Date() } },
-      { $set: { state: 'processing', lockedUntil: new Date(Date.now() + 2 * 60 * 1000) } },
-      { sort: { runAt: 1, createdAt: 1 }, new: true }
-    ).lean();
-    if (!job) break;
-    const result = await deliverEmailNow({ ...job.payload, deliveryLogId: job.deliveryLogId || job.payload.deliveryLogId });
-    const success = Boolean(result.success);
-    await EmailQueueJob.updateOne(
-      { _id: job._id, state: 'processing' },
-      { $set: { state: success ? 'sent' : 'failed', error: success ? '' : String(result.error || 'Delivery failed').slice(0, 1000), lockedUntil: null } }
-    );
-    outcomes.push({ id: String(job._id), success });
-  }
-  return outcomes;
-};
+const processEmailQueue = async (limit = 5, delayMs = 600) => runEmailQueueBatch({
+  EmailQueueJob,
+  deliver: (job) => deliverEmailNow({ ...job.payload, deliveryLogId: job.deliveryLogId || job.payload.deliveryLogId }),
+  limit,
+  delayMs
+});
 
 const sendUniqueMatchEmail = async ({ playerId, matchId, emailType, ...mail }) => {
   let log = null;
@@ -2410,17 +2395,38 @@ app.get('/api/cron/puzzle-notifications', async (req, res) => {
   }
 });
 
+const isValidCronSecret = (req, expectedSecret) => {
+  if (!expectedSecret) return false;
+  const authHeader = typeof req.headers.authorization === 'string' ? req.headers.authorization : '';
+  const bearerToken = authHeader.startsWith('Bearer ') ? authHeader.slice(7).trim() : '';
+  const querySecret = typeof req.query?.secret === 'string' ? req.query.secret.trim() : '';
+  const provided = bearerToken || querySecret;
+  if (!provided || provided.length !== expectedSecret.length) return false;
+  return crypto.timingSafeEqual(Buffer.from(provided), Buffer.from(expectedSecret));
+};
+
+let emailQueueInFlight = null;
+
 app.get('/api/cron/email-queue', async (req, res) => {
   const cronSecret = process.env.CRON_SECRET;
-  if (!cronSecret || req.headers.authorization !== `Bearer ${cronSecret}`) {
+  if (!cronSecret) {
+    return res.status(503).json({ error: 'CRON_SECRET is not configured' });
+  }
+  if (!isValidCronSecret(req, cronSecret)) {
     return res.status(401).json({ error: 'Unauthorized cron request' });
   }
+  if (emailQueueInFlight) {
+    return res.json({ processed: 0, succeeded: 0, skipped: 'already_running' });
+  }
   try {
-    const outcomes = await processEmailQueue(1);
+    emailQueueInFlight = processEmailQueue(5, 600);
+    const outcomes = await emailQueueInFlight;
     return res.json({ processed: outcomes.length, succeeded: outcomes.filter(item => item.success).length });
   } catch (error) {
     console.error('[Email Queue] Worker failed:', error.message);
     return res.status(500).json({ error: 'Email queue processing failed.' });
+  } finally {
+    emailQueueInFlight = null;
   }
 });
 

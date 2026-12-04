@@ -3,6 +3,7 @@ import { FileText, Image as ImageIcon, X } from "lucide-react";
 import { PDFDocument } from "pdf-lib";
 import { getPlayerAvatarUrl } from "../utils/api";
 import { findCommonFreeSlots, findNearOverlapSlots, getNextDateForDay, UNIVERSAL_CAMPUS_SLOTS } from "../utils/availabilityMatcher";
+import { BracketSkeleton } from "./Skeleton";
 import "./ChallongeBracket.css";
 
 const API_BASE = process.env.REACT_APP_API_URL || (process.env.NODE_ENV === "production" ? "" : "http://localhost:5000");
@@ -1031,10 +1032,7 @@ export default function ChallongeBracket({
         onMouseLeave={handleMouseUp}
       >
         {isLoading ? (
-          <div className="bracket-empty-state">
-            <div className="spinner-gold" />
-            <p style={{ color: "#f3c144", marginTop: "12px", fontWeight: "700" }}>Loading tournament tree from database...</p>
-          </div>
+          <BracketSkeleton />
         ) : error ? (
           <div className="bracket-empty-state error">
             <p style={{ color: "#e74c3c", fontWeight: "700" }}>Database Error: {error}</p>

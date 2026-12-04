@@ -15,7 +15,7 @@ import { useSWRData } from "../utils/swrCache";
 import { getCurrentTournamentRound, getLiveTournamentMatches } from "../utils/liveTournamentMatches";
 import { HISTORICAL_TOURNAMENT_COUNT } from "../utils/historicalTournamentCount";
 import { withAuthHeader } from "../utils/authHeaders";
-import { CardGridSkeleton, LiveTournamentSkeleton } from "../components/Skeleton";
+import { TacticianGridSkeleton, LiveTournamentSkeleton } from "../components/Skeleton";
 import LazyImage from "../components/LazyImage";
 import DataErrorBanner from "../components/DataErrorBanner";
 import "./HomePage.css";
@@ -1010,7 +1010,7 @@ const HomePage = () => {
         <div className="tacticians-grid">
           {homepageLoading && displayedTacticians.length === 0 ? (
             <div style={{ gridColumn: "1 / -1" }}>
-              <CardGridSkeleton count={3} minHeight={240} />
+              <TacticianGridSkeleton count={3} />
             </div>
           ) : displayedTacticians.length > 0 ? (
             displayedTacticians.map((player, idx) => {

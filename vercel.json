@@ -35,19 +35,5 @@
     "api/index.js": {
       "includeFiles": "server/assets/fonts/**"
     }
-  },
-  "crons": [
-    {
-      "path": "/api/cron/puzzle-notifications",
-      "schedule": "0 18 * * *"
-    },
-    {
-      "path": "/api/cron/profile-ratings",
-      "schedule": "30 18 * * *"
-    },
-    {
-      "path": "/api/cron/email-queue",
-      "schedule": "*/5 * * * *"
-    }
-  ]
+  }
 }

@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useState } from "react";
+import { ListRowsSkeleton } from "./Skeleton";
 import "./TraineeAttendanceTable.css";
 
 const API_BASE = process.env.REACT_APP_API_URL || (process.env.NODE_ENV === "production" ? "" : "http://localhost:5000");
@@ -221,7 +222,9 @@ export default function TraineeAttendanceTable() {
       )}
 
       {loading ? (
-        <div className="trainee-attendance-empty">Loading trainee group…</div>
+        <div style={{ padding: "8px 0" }}>
+          <ListRowsSkeleton rows={4} showAvatar={false} />
+        </div>
       ) : loadFailed ? (
         <div className="trainee-attendance-empty">
           <strong>Attendance roster unavailable</strong>
