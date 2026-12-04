@@ -1711,19 +1711,65 @@ const sendEmail = async (payload) => {
   const deliveryLogId = payload.deliveryLogId || null;
   const idempotencyKey = deliveryLogId ? `send-log:${String(deliveryLogId)}` : undefined;
   try {
-    await EmailQueueJob.create({
+    const createdJob = await EmailQueueJob.create({
       ...(idempotencyKey ? { idempotencyKey } : {}),
       payload,
       deliveryLogId,
       state: 'queued',
       runAt: new Date()
     });
-    return { success: true, queued: true };
+    return { success: true, queued: true, jobId: String(createdJob._id) };
   } catch (error) {
     if (error.code === 11000 && idempotencyKey) return { success: true, queued: true, duplicate: true };
     console.error('[Email Queue] Could not enqueue email:', error.message);
     return { success: false, error: 'Email could not be queued.' };
   }
+};
+
+const processSpecificEmailJob = async (jobId) => {
+  if (!jobId || !mongoose.Types.ObjectId.isValid(jobId)) {
+    return { attempted: false, sent: false, error: 'Invalid queue job id.' };
+  }
+  const now = new Date();
+  const job = await EmailQueueJob.findOneAndUpdate(
+    { _id: jobId, state: 'queued' },
+    { $set: { state: 'processing', lockedUntil: new Date(now.getTime() + 2 * 60 * 1000) } },
+    { new: true }
+  ).lean();
+  if (!job) {
+    return { attempted: false, sent: false, error: 'Job already claimed or processed.' };
+  }
+  const result = await deliverEmailNow({ ...job.payload, deliveryLogId: job.deliveryLogId || job.payload.deliveryLogId });
+  const success = Boolean(result?.success);
+  const nextAttempt = (job.attempts || 0) + 1;
+  if (success) {
+    await EmailQueueJob.updateOne(
+      { _id: job._id, state: 'processing' },
+      { $set: { state: 'sent', attempts: nextAttempt, error: '', lockedUntil: null } }
+    );
+    return { attempted: true, sent: true };
+  }
+  if (result?.dailyCapReached || result?.code === 'EMAIL_DAILY_CAP') {
+    const { getNextUtcDayStart } = require('./emailDelivery');
+    await EmailQueueJob.updateOne(
+      { _id: job._id, state: 'processing' },
+      { $set: { state: 'queued', runAt: getNextUtcDayStart(new Date()), lockedUntil: null, error: 'Daily email cap reached; deferred until next UTC day reset.' } }
+    );
+    return { attempted: true, sent: false, deferred: true, error: result.error || 'Daily email cap reached.' };
+  }
+  await EmailQueueJob.updateOne(
+    { _id: job._id, state: 'processing' },
+    {
+      $set: {
+        state: nextAttempt < (job.maxAttempts || 3) && !result?.hardBounce ? 'queued' : 'failed',
+        attempts: nextAttempt,
+        runAt: new Date(Date.now() + nextAttempt * 5 * 60 * 1000),
+        error: String(result?.error || 'Delivery failed').slice(0, 1000),
+        lockedUntil: null
+      }
+    }
+  );
+  return { attempted: true, sent: false, error: String(result?.error || 'Email delivery failed.') };
 };
 
 const processEmailQueue = async (limit = 5, delayMs = 600) => runEmailQueueBatch({
@@ -4837,14 +4883,16 @@ app.put('/api/admin/manage-user', requireAdmin, async (req, res) => {
         senderName: 'ZC Chess Club Executive Board'
       });
 
-      await sendEmail({
+      const queued = await sendEmail({
         to: updatedUser.email,
         subject: emailSubject,
         html: emailHtml,
         text: appointmentDetails,
         emailType: 'club_role_update'
-      }).catch(err => console.warn('Direct role update email error:', err.message));
-      await processEmailQueue(2, 0).catch(() => {});
+      }).catch(err => ({ success: false, error: err.message }));
+      if (queued?.jobId) {
+        await processSpecificEmailJob(queued.jobId).catch(() => {});
+      }
     }
 
     clearCache('homepage_public_v1');
@@ -9604,6 +9652,7 @@ app.post('/api/members/:id/feedback', moderationRateLimit, async (req, res) => {
       details: { period, averageRating, feedbackId: String(saved._id) }
     });
 
+    let emailStatus = { attempted: false, sent: false };
     if (target.email) {
       await Notification.create({
         recipientEmail: String(target.email).trim().toLowerCase(),
@@ -9630,7 +9679,7 @@ app.post('/api/members/:id/feedback', moderationRateLimit, async (req, res) => {
         ...(extraNotes ? ['', `Additional Notes: ${extraNotes}`] : [])
       ].join('\n');
 
-      await sendEmail({
+      const queued = await sendEmail({
         to: target.email,
         subject: `ZC Chess Club Performance Feedback (${period})`,
         text: emailMessage,
@@ -9644,12 +9693,15 @@ app.post('/api/members/:id/feedback', moderationRateLimit, async (req, res) => {
         }),
         emailType: 'member_feedback'
       });
-      await processEmailQueue(2, 0).catch(() => {});
+      if (queued?.jobId) {
+        emailStatus = await processSpecificEmailJob(queued.jobId).catch((e) => ({ attempted: true, sent: false, error: e.message }));
+      }
     }
 
     return res.status(actionType === 'feedback_created' ? 201 : 200).json({
       feedback: saved.toObject(),
-      updated: actionType === 'feedback_updated'
+      updated: actionType === 'feedback_updated',
+      emailStatus
     });
   } catch (error) {
     return res.status(500).json({ error: 'Failed to save member feedback.' });
@@ -9741,7 +9793,7 @@ app.post('/api/members/:id/warnings', moderationRateLimit, async (req, res) => {
         ? `This is an official notice that you have received Warning #${warningNumber}.\n\nReason: ${parsed.value.reason}${parsed.value.eventDate ? `\nEvent Date: ${parsed.value.eventDate}` : ''}\n\nBecause this is your 3rd active warning, all of your club department roles have been automatically removed and your account is now a general ZC Student account.`
         : `This is an official notice that you have received Warning #${warningNumber}.\n\nReason: ${parsed.value.reason}${parsed.value.eventDate ? `\nEvent Date: ${parsed.value.eventDate}` : ''}\n\nPlease note that reaching 3 active warnings results in automatic removal of department roles.`;
 
-      await sendEmail({
+      const queued = await sendEmail({
         to: target.email,
         subject: transition.rolesRemoved
           ? 'ZC Chess Club Notice: 3rd Active Warning & Department Role Removal'
@@ -9757,7 +9809,9 @@ app.post('/api/members/:id/warnings', moderationRateLimit, async (req, res) => {
         }),
         emailType: 'member_warning'
       });
-      await processEmailQueue(3, 0).catch(() => {});
+      if (queued?.jobId) {
+        await processSpecificEmailJob(queued.jobId).catch(() => {});
+      }
     }
 
     return res.status(201).json({
