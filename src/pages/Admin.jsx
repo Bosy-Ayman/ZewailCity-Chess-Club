@@ -353,7 +353,7 @@ export default function AdminDashboard() {
       // Fetch Users
       if (["admin", "president", "vice_president", "oc", "vice_head_hr", "hr", "pr", "media"].includes(userRole)) {
         try {
-          const userData = await safeFetchJson(`${API_BASE}/api/users`);
+          const userData = await safeFetchJson(`${API_BASE}/api/users`, { headers: withAuthHeader() });
           if (Array.isArray(userData)) setUsers(userData);
           const warnRes = await safeFetchJson(`${API_BASE}/api/staff/warnings-summary`, { headers: withAuthHeader() }).catch(() => null);
           if (warnRes && warnRes.isStaff) {

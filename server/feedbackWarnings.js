@@ -108,10 +108,15 @@ const canViewMemberHistory = (actor, target, isAdminEmailFn = () => false) => {
   return { allowed: false, scope: 'none' };
 };
 
+const hasClubDepartmentRole = (user) => getNormalizedClubRoles(user).length > 0;
+
 const canReviewMember = (actor, target, isAdminEmailFn = () => false) => {
   if (!actor || !target) return { allowed: false, reason: 'User not found.' };
   if (isSameUser(actor, target)) {
     return { allowed: false, reason: 'You cannot rate or review yourself.' };
+  }
+  if (!hasClubDepartmentRole(target)) {
+    return { allowed: false, reason: 'General ZC Students with no club role cannot receive reviews or warnings.' };
   }
   if (isFullModerationStaff(actor, isAdminEmailFn)) {
     return { allowed: true };
