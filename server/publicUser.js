@@ -18,6 +18,9 @@ const PRIVATE_PUBLIC_KEYS = new Set([
 const sanitizePublicPersonalData = (value) => {
   if (Array.isArray(value)) return value.map(sanitizePublicPersonalData);
   if (!value || typeof value !== 'object' || value instanceof Date) return value;
+  if (typeof value.toHexString === 'function' || value._bsontype === 'ObjectId' || value._bsontype === 'ObjectID') {
+    return value.toString();
+  }
   return Object.entries(value).reduce((safe, [key, entry]) => {
     if (PRIVATE_PUBLIC_KEYS.has(key.toLowerCase())) return safe;
     safe[key] = key.toLowerCase() === 'name' && typeof entry === 'string'
