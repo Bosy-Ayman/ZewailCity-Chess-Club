@@ -9406,7 +9406,7 @@ const notifyAdminsAndPresident = async ({ actorName, actorEmail, member, title, 
         actorName: actorName || 'ZC Chess Club Moderation',
         actorEmail: actorEmail || '',
         message: `${title}: ${message}`,
-        link: link || `/member-reviews/${member._id}`
+        link: link || '/admin?tab=manage-users'
       }).catch(() => {})
     );
 
@@ -9414,13 +9414,13 @@ const notifyAdminsAndPresident = async ({ actorName, actorEmail, member, title, 
       sendEmail({
         to: email,
         subject: title,
-        text: `${message}\n\nMember: ${member.name}\nView history: ${(process.env.PUBLIC_URL || 'https://zc-chess-club.vercel.app')}/member-reviews/${member._id}`,
+        text: `${message}\n\nMember: ${member.name}\nOpen Manage Users: ${(process.env.PUBLIC_URL || 'https://zc-chess-club.vercel.app')}/admin?tab=manage-users`,
         html: generateClubEmailHtml({
           title,
           recipientName: recipient.name || 'Executive',
           message,
-          actionLabel: 'Open Member History →',
-          actionUrl: `/member-reviews/${member._id}`,
+          actionLabel: 'Open Manage Users →',
+          actionUrl: '/admin?tab=manage-users',
           senderName: 'ZC Chess Club Governance'
         }),
         emailType: 'club_moderation_alert'
@@ -9611,7 +9611,7 @@ app.post('/api/members/:id/feedback', moderationRateLimit, async (req, res) => {
         actorName: actor.name || 'ZC Chess Club Staff',
         actorEmail: actor.email || '',
         message: `${actionType === 'feedback_updated' ? 'Updated' : 'New'} performance feedback for ${period} (Avg: ${averageRating}/5).`,
-        link: `/member-reviews/${target._id}`
+        link: '/profile?tab=reviews'
       }).catch(() => {});
 
       const emailMessage = [
@@ -9721,7 +9721,7 @@ app.post('/api/members/:id/warnings', moderationRateLimit, async (req, res) => {
         member: target,
         title: `3rd Warning Reached: ${target.name} Roles Removed`,
         message: `${target.name} received their 3rd active warning (issued by ${actor.name || actor.email}). All department roles were automatically removed. Reason: ${parsed.value.reason}`,
-        link: `/member-reviews/${target._id}`
+        link: '/profile?tab=reviews'
       });
     }
 
@@ -9734,7 +9734,7 @@ app.post('/api/members/:id/warnings', moderationRateLimit, async (req, res) => {
         message: transition.rolesRemoved
           ? `Official Warning #${warningNumber}: All department roles were automatically removed.`
           : `Official Warning #${warningNumber} issued: ${parsed.value.reason}`,
-        link: `/member-reviews/${target._id}`
+        link: '/profile?tab=reviews'
       }).catch(() => {});
 
       const emailMessage = transition.rolesRemoved
@@ -9903,7 +9903,7 @@ app.post('/api/members/:id/restore-roles', moderationRateLimit, async (req, res)
         actorName: actor.name || 'ZC Chess Club Leadership',
         actorEmail: actor.email || '',
         message: `Your club department roles have been restored. Reason: ${parsed.value}`,
-        link: `/member-reviews/${target._id}`
+        link: '/profile?tab=reviews'
       }).catch(() => {});
 
       await sendEmail({
