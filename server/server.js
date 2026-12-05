@@ -8787,14 +8787,14 @@ app.post('/api/admin/broadcast-notification', requireAdmin, async (req, res) => 
           senderName: 'ZC Chess Club Administration'
         });
 
-        const mailResult = await sendEmail({
+        const mailResult = await deliverDirectOrQueueEmail({
           to: r.email,
           subject: `[ZC Chess Club] ${title}`,
           html,
           text: `${title}\n\n${message}\n\nVisit: ${appBaseUrl}${link || '/'}`
         });
 
-        if (mailResult.success) {
+        if (mailResult.sent || mailResult.simulated) {
           emailSuccessCount++;
         }
       }
