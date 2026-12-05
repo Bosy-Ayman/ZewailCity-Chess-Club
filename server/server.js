@@ -8775,6 +8775,7 @@ app.post('/api/admin/broadcast-notification', requireAdmin, async (req, res) => 
     }
 
     // 2. Email Notifications
+    let lastEmailError = '';
     if (shouldSendEmail) {
       const appBaseUrl = getAppBaseUrl();
       for (const r of recipients) {
@@ -8796,6 +8797,8 @@ app.post('/api/admin/broadcast-notification', requireAdmin, async (req, res) => 
 
         if (mailResult.sent || mailResult.simulated) {
           emailSuccessCount++;
+        } else if (mailResult.error) {
+          lastEmailError = mailResult.error;
         }
       }
     }
@@ -8825,7 +8828,9 @@ app.post('/api/admin/broadcast-notification', requireAdmin, async (req, res) => 
 
     if (inAppCount === 0 && emailSuccessCount === 0) {
       return res.status(502).json({
-        error: 'No notifications were delivered. Check email delivery configuration and retry.',
+        error: lastEmailError
+          ? `No notifications were delivered: ${lastEmailError}`
+          : 'No notifications were delivered. Check email delivery configuration and retry.',
         inAppCount,
         emailSuccessCount,
         totalRecipients: recipients.length
