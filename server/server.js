@@ -1533,8 +1533,8 @@ const generateClubEmailHtml = ({ title, recipientName, message, actionLabel, act
 };
 
 const getDailyEmailCap = () => {
-  const configuredCap = Number.parseInt(process.env.EMAIL_DAILY_SEND_CAP || '150', 10);
-  return Number.isFinite(configuredCap) && configuredCap > 0 ? configuredCap : 150;
+  const configuredCap = Number.parseInt(process.env.EMAIL_DAILY_SEND_CAP || '500', 10);
+  return Number.isFinite(configuredCap) && configuredCap > 0 ? configuredCap : 500;
 };
 
 const reserveDailyEmailCapacity = async () => {
@@ -9214,14 +9214,21 @@ app.delete('/api/puzzle-tournaments/:id/participants/:email', requireTournamentS
     const tournament = await PuzzleTournament.findById(req.params.id);
     if (!tournament) return res.status(404).json({ error: 'Tournament not found' });
 
-    const participantEmail = decodeURIComponent(req.params.email).trim().toLowerCase();
+    const identifier = decodeURIComponent(req.params.email || '').trim().toLowerCase();
+    const matchesIdentifier = (doc) => {
+      if (!doc) return false;
+      if (doc._id && String(doc._id).toLowerCase() === identifier) return true;
+      if (doc.email && String(doc.email).trim().toLowerCase() === identifier) return true;
+      if (doc.name && String(doc.name).trim().toLowerCase() === identifier) return true;
+      return false;
+    };
     const originalParticipantCount = (tournament.participants || []).length;
     const originalLeaderboardCount = (tournament.leaderboard || []).length;
     tournament.participants = (tournament.participants || []).filter(
-      (participant) => participant.email.trim().toLowerCase() !== participantEmail
+      (participant) => !matchesIdentifier(participant)
     );
     tournament.leaderboard = (tournament.leaderboard || []).filter(
-      (entry) => entry.email.trim().toLowerCase() !== participantEmail
+      (entry) => !matchesIdentifier(entry)
     );
     if (tournament.participants.length === originalParticipantCount && tournament.leaderboard.length === originalLeaderboardCount) {
       return res.status(404).json({ error: 'Player is not registered or scored in this tournament' });
