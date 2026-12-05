@@ -1,5 +1,5 @@
 import React from "react";
-import { render, screen } from "@testing-library/react";
+import { fireEvent, render, screen } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
 import ClubTopPlayers from "./ClubTopPlayers";
 
@@ -51,6 +51,9 @@ describe("ClubTopPlayers", () => {
     expect(screen.getByText("Top Player")).toBeInTheDocument();
     expect(screen.getByText("1950")).toBeInTheDocument();
     expect(screen.getByAltText("Salma").getAttribute("src")).toBe("/Icons/unknown.png");
+    expect(screen.getAllByText("No connected players yet")).toHaveLength(2);
+
+    fireEvent.click(screen.getByRole("tab", { name: "All (6)" }));
     expect(screen.getAllByText("No connected players yet")).toHaveLength(5);
   });
 });

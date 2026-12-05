@@ -1,4 +1,4 @@
-import React from "react";
+import React, { useState } from "react";
 import { Link } from "react-router-dom";
 import { Crown, Trophy, Zap, Flame, Clock } from "lucide-react";
 import { ClubTopPlayersSkeleton } from "./Skeleton";
@@ -38,6 +38,13 @@ export default function ClubTopPlayers({
   isRetrying = false,
   onRetry,
 }) {
+  const [platformTab, setPlatformTab] = useState("chesscom");
+
+  const visibleBoardDefs =
+    platformTab === "all"
+      ? TOP_PLAYER_BOARD_DEFS
+      : TOP_PLAYER_BOARD_DEFS.filter((b) => b.accent === platformTab);
+
   return (
     <section className="ctp-section" aria-labelledby="club-top-players-heading">
       <div className="ctp-container">
@@ -55,6 +62,25 @@ export default function ClubTopPlayers({
               </p>
             </div>
           </div>
+
+          <div className="ctp-platform-tabs" role="tablist" aria-label="Filter leaderboards by platform">
+            {[
+              { id: "chesscom", label: "Chess.com" },
+              { id: "lichess", label: "Lichess" },
+              { id: "all", label: "All (6)" },
+            ].map((tab) => (
+              <button
+                key={tab.id}
+                type="button"
+                role="tab"
+                aria-selected={platformTab === tab.id}
+                className={`ctp-platform-tab ${platformTab === tab.id ? "active" : ""}`}
+                onClick={() => setPlatformTab(tab.id)}
+              >
+                {tab.label}
+              </button>
+            ))}
+          </div>
         </div>
 
         {error && (
@@ -67,10 +93,10 @@ export default function ClubTopPlayers({
         )}
 
         {isLoading && !boards ? (
-          <ClubTopPlayersSkeleton boards={6} rowsPerBoard={3} />
+          <ClubTopPlayersSkeleton boards={platformTab === "all" ? 6 : 3} rowsPerBoard={3} />
         ) : (
           <div className="ctp-grid">
-            {TOP_PLAYER_BOARD_DEFS.map((boardDef) => {
+            {visibleBoardDefs.map((boardDef) => {
               const entries = Array.isArray(boards?.[boardDef.key]) ? boards[boardDef.key] : [];
               return (
                 <article
