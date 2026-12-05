@@ -686,6 +686,7 @@ export default function AdminDashboard() {
     try {
       const response = await safeFetchJson(`${API_BASE}/api/admin/broadcast-notification`, {
         method: "POST",
+        timeoutMs: 30000,
         headers: withAuthHeader({ "Content-Type": "application/json" }),
         body: JSON.stringify({
           adminEmail,
