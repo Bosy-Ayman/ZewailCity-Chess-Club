@@ -479,7 +479,9 @@ export default function PuzzleChallenge() {
       setIsLoading(true);
     }
     try {
-      const data = await safeFetchJson(`${API_BASE}/api/puzzle-tournaments`);
+      const data = await safeFetchJson(`${API_BASE}/api/puzzle-tournaments`, {
+        headers: withAuthHeader(),
+      });
       if (Array.isArray(data)) {
         setTournaments((prev) => {
           if (JSON.stringify(prev) === JSON.stringify(data)) return prev;
@@ -535,20 +537,22 @@ export default function PuzzleChallenge() {
 
   const isUserRegistered = (tournament) => {
     if (!tournament || !userEmail) return false;
+    if (tournament.viewerHasJoined) return true;
     const norm = userEmail.trim().toLowerCase();
     return (tournament.participants || []).some(
-      (p) => p.email && p.email.trim().toLowerCase() === norm
+      (p) => p.isSelf || (p.email && p.email.trim().toLowerCase() === norm)
     );
   };
 
   const hasUserCompleted = (tournament) => {
     if (!tournament || !userEmail) return false;
+    if (tournament.viewerHasCompleted) return true;
     const norm = userEmail.trim().toLowerCase();
     const inLeaderboard = (tournament.leaderboard || []).some(
-      (e) => e.email && e.email.trim().toLowerCase() === norm
+      (e) => e.isSelf || (e.email && e.email.trim().toLowerCase() === norm)
     );
     const inParticipants = (tournament.participants || []).some(
-      (p) => p.email && p.email.trim().toLowerCase() === norm
+      (p) => p.isSelf || (p.email && p.email.trim().toLowerCase() === norm)
     );
 
     const localAttemptKey = `puzzle_attempted_${tournament._id}_${norm}`;
@@ -678,8 +682,9 @@ export default function PuzzleChallenge() {
       : null;
     if (startAt && now < startAt) return "upcoming";
     if (endAt && now > endAt) return "closed";
+    if (tournament.viewerInProgress) return "in-progress";
     const currentEntry = (tournament.leaderboard || []).find(
-      (entry) => entry.email && entry.email.trim().toLowerCase() === userEmail
+      (entry) => entry.isSelf || (entry.email && entry.email.trim().toLowerCase() === userEmail)
     );
     if (currentEntry?.completed === false) return "in-progress";
     if (hasUserCompleted(tournament)) return "completed";

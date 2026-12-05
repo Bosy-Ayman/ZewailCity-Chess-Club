@@ -9112,11 +9112,39 @@ app.post('/api/puzzle-tournaments', requireTournamentStaff, async (req, res) => 
 });
 
 // GET: fetch all puzzle tournaments
+const annotatePuzzleTournamentForViewer = (tournament, viewerEmail) => {
+  const safe = sanitizePublicPersonalData(tournament);
+  if (!viewerEmail) return safe;
+  const norm = String(viewerEmail).trim().toLowerCase();
+  const rawParticipants = Array.isArray(tournament?.participants) ? tournament.participants : [];
+  const rawLeaderboard = Array.isArray(tournament?.leaderboard) ? tournament.leaderboard : [];
+  const inParticipants = rawParticipants.some((p) => p?.email && String(p.email).trim().toLowerCase() === norm);
+  const myLeaderboardEntry = rawLeaderboard.find((e) => e?.email && String(e.email).trim().toLowerCase() === norm);
+  safe.viewerHasJoined = Boolean(inParticipants || myLeaderboardEntry);
+  safe.viewerInProgress = Boolean(myLeaderboardEntry && myLeaderboardEntry.completed === false);
+  safe.viewerHasCompleted = Boolean(myLeaderboardEntry && myLeaderboardEntry.completed !== false);
+  if (Array.isArray(safe.participants)) {
+    safe.participants = safe.participants.map((p, idx) => ({
+      ...p,
+      isSelf: Boolean(rawParticipants[idx]?.email && String(rawParticipants[idx].email).trim().toLowerCase() === norm)
+    }));
+  }
+  if (Array.isArray(safe.leaderboard)) {
+    safe.leaderboard = safe.leaderboard.map((e, idx) => ({
+      ...e,
+      isSelf: Boolean(rawLeaderboard[idx]?.email && String(rawLeaderboard[idx].email).trim().toLowerCase() === norm)
+    }));
+  }
+  return safe;
+};
+
 app.get('/api/puzzle-tournaments', async (req, res) => {
   try {
+    const viewer = await getVerifiedRequestUser(req).catch(() => null);
+    const viewerEmail = viewer?.email ? String(viewer.email).trim().toLowerCase() : '';
     const tournaments = await PuzzleTournament.find().sort({ createdAt: -1 }).lean();
-    res.set('Cache-Control', 'public, max-age=30, stale-while-revalidate=60')
-      .json(sanitizePublicPersonalData(tournaments));
+    res.set('Cache-Control', viewerEmail ? 'private, no-store' : 'public, max-age=30, stale-while-revalidate=60')
+      .json(tournaments.map((t) => annotatePuzzleTournamentForViewer(t, viewerEmail)));
   } catch (error) {
     res.status(500).json({ error: 'Failed to fetch puzzle tournaments' });
   }
@@ -9125,10 +9153,12 @@ app.get('/api/puzzle-tournaments', async (req, res) => {
 // GET: fetch a single puzzle tournament
 app.get('/api/puzzle-tournaments/:id', async (req, res) => {
   try {
+    const viewer = await getVerifiedRequestUser(req).catch(() => null);
+    const viewerEmail = viewer?.email ? String(viewer.email).trim().toLowerCase() : '';
     const tournament = await PuzzleTournament.findById(req.params.id).lean();
     if (!tournament) return res.status(404).json({ error: 'Tournament not found' });
-    res.set('Cache-Control', 'public, max-age=30, stale-while-revalidate=60')
-      .json(sanitizePublicPersonalData(tournament));
+    res.set('Cache-Control', viewerEmail ? 'private, no-store' : 'public, max-age=30, stale-while-revalidate=60')
+      .json(annotatePuzzleTournamentForViewer(tournament, viewerEmail));
   } catch (error) {
     res.status(500).json({ error: 'Failed to fetch tournament' });
   }
