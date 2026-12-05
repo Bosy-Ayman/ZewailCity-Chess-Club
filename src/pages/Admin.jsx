@@ -11,6 +11,7 @@ import { withAuthHeader } from "../utils/authHeaders";
 import TrainingTracksGraph, { inferTraineeSkillAssessment } from "../components/TrainingTracksGraph";
 import TraineeAttendanceTable from "../components/TraineeAttendanceTable";
 import MemberReviewsModal from "../components/MemberReviewsModal";
+import { ListRowsSkeleton } from "../components/Skeleton";
 import { canEditPuzzleContent, canManagePuzzleChallenges, canViewTrainingAnalytics, getAccessibleAdminTabs } from "../utils/adminAccess";
 
 // API Base URL - works for both local and production
@@ -221,6 +222,7 @@ export default function AdminDashboard() {
   const [tournamentFeedback, setTournamentFeedback] = useState([]);
   const [feedbackTournamentFilter, setFeedbackTournamentFilter] = useState("all");
   const [isLoading, setIsLoading] = useState(false);
+  const [hasLoadedDashboard, setHasLoadedDashboard] = useState(false);
   const [errorMessage, setErrorMessage] = useState("");
   const [successMessage, setSuccessMessage] = useState("");
 
@@ -404,6 +406,7 @@ export default function AdminDashboard() {
       setErrorMessage("Failed to load dashboard data. Is the server running?");
     } finally {
       setIsLoading(false);
+      setHasLoadedDashboard(true);
     }
   };
 
@@ -1524,16 +1527,16 @@ const PrettyRoleData = ({ data }) => {
 
             <div className="admin-kpi-bar">
               <div className="kpi-pill">
-                <span className="kpi-num">{tournaments.length}</span>
+                <span className="kpi-num">{!hasLoadedDashboard ? "…" : tournaments.length}</span>
                 <span className="kpi-label">Tournaments</span>
               </div>
               <div className="kpi-pill">
-                <span className="kpi-num">{applications.length}</span>
+                <span className="kpi-num">{!hasLoadedDashboard ? "…" : applications.length}</span>
                 <span className="kpi-label">Applications</span>
               </div>
               {['admin', 'president', 'vice_president'].includes(userRole) && (
                 <div className="kpi-pill">
-                  <span className="kpi-num">{users.length}</span>
+                  <span className="kpi-num">{!hasLoadedDashboard ? "…" : users.length}</span>
                   <span className="kpi-label">Members</span>
                 </div>
               )}
@@ -1766,9 +1769,14 @@ const PrettyRoleData = ({ data }) => {
 
         {/* Tab Contents */}
         <div className="tab-content" key={activeTab}>
-          
+          {!hasLoadedDashboard && (
+            <div style={{ padding: "20px 0" }}>
+              <ListRowsSkeleton rows={5} showAvatar={false} />
+            </div>
+          )}
+
           {/* Tab 1: Add Tournament */}
-          {activeTab === "add-tournament" && (
+          {hasLoadedDashboard && activeTab === "add-tournament" && (
             <div className="form-card">
               <h2>Add New Tournament</h2>
               <form onSubmit={handleCreateTournament} className="admin-form">
@@ -1990,7 +1998,7 @@ const PrettyRoleData = ({ data }) => {
           )}
 
           {/* Tab 2: Manage Tournaments */}
-          {activeTab === "tournaments-list" && (
+          {hasLoadedDashboard && activeTab === "tournaments-list" && (
             <div className="table-card">
               <h2>All Tournaments</h2>
               {tournaments.length === 0 ? (
@@ -2223,7 +2231,7 @@ const PrettyRoleData = ({ data }) => {
             </div>
           )}
 
-          {activeTab === "tournament-feedback" && (
+          {hasLoadedDashboard && activeTab === "tournament-feedback" && (
             <div className="table-card">
               <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", flexWrap: "wrap", gap: "12px", marginBottom: "16px" }}>
                 <div>
@@ -2580,7 +2588,7 @@ const PrettyRoleData = ({ data }) => {
           )}
 
           {/* Tab: Club Data & Training Analytics */}
-          {activeTab === "training-tracks" && canViewTrainingAnalytics(userRole) && (
+          {hasLoadedDashboard && activeTab === "training-tracks" && canViewTrainingAnalytics(userRole) && (
             <div style={{ marginTop: "12px" }}>
               <TraineeAttendanceTable />
               <TrainingTracksGraph />
@@ -2588,7 +2596,7 @@ const PrettyRoleData = ({ data }) => {
           )}
 
           {/* Tab 3: Applications */}
-          {activeTab === "applications" && (
+          {hasLoadedDashboard && activeTab === "applications" && (
             <div className="table-card">
               <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: "12px", marginBottom: "16px" }}>
                 <div>
@@ -2974,7 +2982,7 @@ const PrettyRoleData = ({ data }) => {
           )}
 
           {/* Tab 4: Manage Users */}
-          {activeTab === "manage-users" && (() => {
+          {hasLoadedDashboard && activeTab === "manage-users" && (() => {
             const filteredUsers = users.filter((u) => {
               const query = (userSearch || "").trim().toLowerCase();
               const matchesQuery = !query ||
@@ -3280,7 +3288,7 @@ const PrettyRoleData = ({ data }) => {
           })()}
 
           {/* Tab 5: Manage Puzzles */}
-          {activeTab === "manage-puzzles" && (
+          {hasLoadedDashboard && activeTab === "manage-puzzles" && (
             <div style={{ display: "flex", flexDirection: "column", gap: "28px" }}>
               {/* Card 1: Existing Puzzle Challenges List */}
               <div className="table-card">
@@ -4097,7 +4105,7 @@ const PrettyRoleData = ({ data }) => {
           )}
 
           {/* Tab: Broadcast Notification & Email Dispatch */}
-          {activeTab === "broadcast" && (
+          {hasLoadedDashboard && activeTab === "broadcast" && (
             <div className="admin-broadcast-container">
               <div className="form-card admin-broadcast-card">
                 <div className="admin-broadcast-header">
@@ -4700,7 +4708,7 @@ const PrettyRoleData = ({ data }) => {
           )}
 
           {/* Tab 5: Inquiries & Dispatches */}
-          {activeTab === "inquiries" && (
+          {hasLoadedDashboard && activeTab === "inquiries" && (
             <div className="table-card">
               <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "16px", flexWrap: "wrap", gap: "10px" }}>
                 <div>
