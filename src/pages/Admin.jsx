@@ -1253,8 +1253,9 @@ export default function AdminDashboard() {
     if (!window.confirm(`Remove ${participant.name} from "${tournament.title}"?`)) return;
     try {
       const adminEmail = localStorage.getItem("adminEmail") || "";
+      const participantIdentifier = participant?._id || participant?.email || participant?.name || "";
       const updated = await safeFetchJson(
-        `${API_BASE}/api/puzzle-tournaments/${tournament._id}/participants/${encodeURIComponent(participant.email)}`,
+        `${API_BASE}/api/puzzle-tournaments/${tournament._id}/participants/${encodeURIComponent(participantIdentifier)}`,
         {
           method: "DELETE",
           headers: withAuthHeader({
