@@ -15,6 +15,7 @@ const {
   getChessComRating,
   getLichessRating
 } = require('./chessRatings');
+const { buildClubTopPlayers } = require('./topPlayers');
 const {
   deliverOnce,
   isHardBounce,
@@ -594,6 +595,7 @@ const UserSchema = new mongoose.Schema({
   chessComVerificationChallengeHash: { type: String, default: "" },
   chessComVerificationExpiresAt: { type: Date, default: null },
   chessComRatingType: { type: String, default: "" },
+  chessComLastSyncedAt: { type: Date, default: null },
   lichessRating: { type: Number, default: 0 },
   lichessRapidRating: { type: Number, default: 0 },
   lichessBlitzRating: { type: Number, default: 0 },
@@ -602,6 +604,7 @@ const UserSchema = new mongoose.Schema({
   lichessUserId: { type: String, default: undefined },
   lichessProfileLinkedAt: { type: Date, default: null },
   lichessRatingType: { type: String, default: "" },
+  lichessLastSyncedAt: { type: Date, default: null },
   ratingHistory: [{
     recordedAt: { type: Date, default: Date.now },
     weekStart: { type: String, default: '' },
@@ -943,6 +946,7 @@ const syncConnectedProfileRatings = async () => {
         user.chessComBulletRating = profile.bulletRating;
         user.chessComPlayerId = profile.playerId || null;
         user.chessComRatingType = profile.ratingType;
+        user.chessComLastSyncedAt = new Date();
         await user.save();
         summary.chessComSynced += 1;
       } catch (error) {
@@ -964,6 +968,7 @@ const syncConnectedProfileRatings = async () => {
         user.lichessBlitzRating = profile.blitzRating;
         user.lichessBulletRating = profile.bulletRating;
         user.lichessRatingType = profile.ratingType;
+        user.lichessLastSyncedAt = new Date();
         await user.save();
         summary.lichessSynced += 1;
       } catch (error) {
@@ -971,6 +976,10 @@ const syncConnectedProfileRatings = async () => {
         console.warn('[Automatic rating sync] Lichess sync failed:', error.message);
       }
     }
+  }
+
+  if (summary.chessComSynced > 0 || summary.lichessSynced > 0) {
+    clearCache('community_top_players_v1');
   }
 
   return summary;
@@ -3446,7 +3455,9 @@ app.post('/api/profile/chesscom/connect', async (req, res) => {
     user.chessComPendingPlayerId = null;
     user.chessComVerificationChallengeHash = '';
     user.chessComVerificationExpiresAt = null;
+    user.chessComLastSyncedAt = new Date();
     await user.save();
+    clearCache('community_top_players_v1');
 
     res.json({
       success: true,
@@ -3480,7 +3491,9 @@ app.post('/api/profile/chesscom/refresh', async (req, res) => {
     user.chessComBulletRating = chessComProfile.bulletRating;
     user.chessComPlayerId = chessComProfile.playerId || null;
     user.chessComRatingType = chessComProfile.ratingType;
+    user.chessComLastSyncedAt = new Date();
     await user.save();
+    clearCache('community_top_players_v1');
 
     res.json({
       success: true,
@@ -3514,7 +3527,9 @@ app.post('/api/profile/chesscom/disconnect', async (req, res) => {
     user.chessComPendingPlayerId = null;
     user.chessComVerificationChallengeHash = '';
     user.chessComVerificationExpiresAt = null;
+    user.chessComLastSyncedAt = null;
     await user.save();
+    clearCache('community_top_players_v1');
     res.json({ success: true, chessComProfileLinked: false });
   } catch (error) {
     res.status(500).json({ error: 'Could not disconnect Chess.com profile' });
@@ -3632,7 +3647,9 @@ app.get('/api/profile/lichess/callback', async (req, res) => {
     user.lichessBulletRating = rating.bulletRating;
     user.lichessRatingType = rating.ratingType;
     user.lichessProfileLinkedAt = new Date();
+    user.lichessLastSyncedAt = new Date();
     await user.save();
+    clearCache('community_top_players_v1');
     return redirectToSettings('connected');
   } catch (error) {
     console.error('Lichess account connection failed:', error.message);
@@ -3677,7 +3694,9 @@ app.post('/api/profile/lichess/refresh', async (req, res) => {
     user.lichessBlitzRating = lichessProfile.blitzRating;
     user.lichessBulletRating = lichessProfile.bulletRating;
     user.lichessRatingType = lichessProfile.ratingType;
+    user.lichessLastSyncedAt = new Date();
     await user.save();
+    clearCache('community_top_players_v1');
 
     res.json({
       success: true,
@@ -3707,7 +3726,9 @@ app.post('/api/profile/lichess/disconnect', async (req, res) => {
     user.lichessBlitzRating = 0;
     user.lichessBulletRating = 0;
     user.lichessRatingType = '';
+    user.lichessLastSyncedAt = null;
     await user.save();
+    clearCache('community_top_players_v1');
     res.json({ success: true, lichessProfileLinked: false });
   } catch (error) {
     res.status(500).json({ error: 'Could not disconnect Lichess profile' });
@@ -4530,6 +4551,39 @@ app.get('/api/community/stats', async (req, res) => {
     });
   } catch (err) {
     res.status(500).json({ error: 'Failed to fetch stats' });
+  }
+});
+
+// GET: Club Top Players across 6 platform/time-control leaderboards (cached, DB-only, public fields only)
+app.get('/api/community/top-players', async (req, res) => {
+  try {
+    const cacheKey = 'community_top_players_v1';
+    const cached = getCached(cacheKey);
+    if (cached) {
+      return res.json(cached);
+    }
+
+    const users = await User.find({
+      email: { $ne: 'chesszc@zewailcity.edu.eg' },
+      $or: [
+        { chessComProfileLinked: true },
+        { lichessUserId: { $exists: true, $nin: [null, ''] } }
+      ]
+    })
+      .select(
+        'name profileImage email chessComProfileLinked chessComUsername chessComRapidRating chessComBlitzRating chessComBulletRating chessComLastSyncedAt lichessUserId lichessProfileLinked lichessProfileLinkedAt lichessRapidRating lichessBlitzRating lichessBulletRating lichessLastSyncedAt ratingHistory'
+      )
+      .lean();
+
+    const payload = {
+      success: true,
+      boards: buildClubTopPlayers(users, { limit: 3 }),
+      cachedAt: new Date().toISOString()
+    };
+    setCached(cacheKey, payload, 60 * 1000);
+    return res.json(payload);
+  } catch (err) {
+    return res.status(500).json({ error: 'Failed to load club top players' });
   }
 });
 
