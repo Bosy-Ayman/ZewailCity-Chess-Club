@@ -395,7 +395,9 @@ export default function AdminDashboard() {
       // Fetch Dispatched Announcements & Emails History
       if (["admin", "president", "vice_president", "hr", "vice_head_hr", "pr", "vice_head_pr", "media", "vice_head_media"].includes(userRole)) {
         try {
-          const logData = await safeFetchJson(`${API_BASE}/api/admin/broadcast-logs`);
+          const logData = await safeFetchJson(`${API_BASE}/api/admin/broadcast-logs`, {
+            headers: withAuthHeader(),
+          });
           if (Array.isArray(logData)) setBroadcastLogs(logData);
         } catch (e) {
           console.warn("Failed to fetch broadcast logs:", e.message);
@@ -711,7 +713,10 @@ export default function AdminDashboard() {
   const handleDeleteBroadcastLog = async (id) => {
     if (!window.confirm("Delete this broadcast log entry from history?")) return;
     try {
-      await safeFetchJson(`${API_BASE}/api/admin/broadcast-logs/${id}`, { method: "DELETE" });
+      await safeFetchJson(`${API_BASE}/api/admin/broadcast-logs/${id}`, {
+        method: "DELETE",
+        headers: withAuthHeader(),
+      });
       setBroadcastLogs(prev => prev.filter(l => l._id !== id));
       if (selectedLogPreview?._id === id) setSelectedLogPreview(null);
     } catch (err) {
