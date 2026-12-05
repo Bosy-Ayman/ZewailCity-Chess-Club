@@ -13,8 +13,41 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
+  flex-wrap: wrap;
   gap: 12px;
   margin-bottom: 14px;
+}
+
+.ctp-platform-tabs {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.04);
+  border: 1px solid rgba(255, 255, 255, 0.09);
+}
+
+.ctp-platform-tab {
+  border: none;
+  background: transparent;
+  color: #b7afa2;
+  font-size: 0.78rem;
+  font-weight: 700;
+  padding: 6px 12px;
+  border-radius: 999px;
+  cursor: pointer;
+  transition: background 0.18s ease, color 0.18s ease;
+}
+
+.ctp-platform-tab:hover {
+  color: #f5f0e6;
+}
+
+.ctp-platform-tab.active {
+  background: rgba(243, 193, 68, 0.2);
+  color: #f7ce68;
+  box-shadow: inset 0 0 0 1px rgba(243, 193, 68, 0.45);
 }
 
 .ctp-heading-group {
