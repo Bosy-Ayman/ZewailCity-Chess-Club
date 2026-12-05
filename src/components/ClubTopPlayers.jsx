@@ -1,0 +1,164 @@
+import React from "react";
+import { Link } from "react-router-dom";
+import { Crown, Trophy, Zap, Flame, Clock } from "lucide-react";
+import { ClubTopPlayersSkeleton } from "./Skeleton";
+import DataErrorBanner from "./DataErrorBanner";
+import "./ClubTopPlayers.css";
+
+export const TOP_PLAYER_BOARD_DEFS = [
+  { key: "chessComRapid", platform: "Chess.com", timeControl: "Rapid", accent: "chesscom", icon: "rapid" },
+  { key: "chessComBlitz", platform: "Chess.com", timeControl: "Blitz", accent: "chesscom", icon: "blitz" },
+  { key: "chessComBullet", platform: "Chess.com", timeControl: "Bullet", accent: "chesscom", icon: "bullet" },
+  { key: "lichessRapid", platform: "Lichess", timeControl: "Rapid", accent: "lichess", icon: "rapid" },
+  { key: "lichessBlitz", platform: "Lichess", timeControl: "Blitz", accent: "lichess", icon: "blitz" },
+  { key: "lichessBullet", platform: "Lichess", timeControl: "Bullet", accent: "lichess", icon: "bullet" },
+];
+
+const TimeControlIcon = ({ type }) => {
+  if (type === "blitz") return <Zap size={13} aria-hidden="true" />;
+  if (type === "bullet") return <Flame size={13} aria-hidden="true" />;
+  return <Clock size={13} aria-hidden="true" />;
+};
+
+export const formatSyncDate = (isoString) => {
+  if (!isoString) return "Sync date unavailable";
+  const parsed = new Date(isoString);
+  if (Number.isNaN(parsed.getTime())) return "Sync date unavailable";
+  return `Synced ${parsed.toLocaleDateString("en-US", {
+    month: "short",
+    day: "numeric",
+    year: "numeric",
+  })}`;
+};
+
+export default function ClubTopPlayers({
+  boards = null,
+  isLoading = false,
+  error = null,
+  isRetrying = false,
+  onRetry,
+}) {
+  return (
+    <section className="ctp-section" aria-labelledby="club-top-players-heading">
+      <div className="ctp-container">
+        <div className="ctp-section-header">
+          <div className="ctp-heading-group">
+            <span className="ctp-heading-icon" aria-hidden="true">
+              <Trophy size={18} />
+            </span>
+            <div>
+              <h2 id="club-top-players-heading" className="ctp-title">
+                Club Top Players
+              </h2>
+              <p className="ctp-subtitle">
+                Top 3 connected public members per platform and time control
+              </p>
+            </div>
+          </div>
+        </div>
+
+        {error && (
+          <DataErrorBanner
+            message={error.message || "Could not load Club Top Players."}
+            hasCachedData={Boolean(boards)}
+            onRetry={onRetry}
+            isRetrying={isRetrying}
+          />
+        )}
+
+        {isLoading && !boards ? (
+          <ClubTopPlayersSkeleton boards={6} rowsPerBoard={3} />
+        ) : (
+          <div className="ctp-grid">
+            {TOP_PLAYER_BOARD_DEFS.map((boardDef) => {
+              const entries = Array.isArray(boards?.[boardDef.key]) ? boards[boardDef.key] : [];
+              return (
+                <article
+                  key={boardDef.key}
+                  className={`ctp-card ctp-card--${boardDef.accent}`}
+                  aria-label={`${boardDef.platform} ${boardDef.timeControl} leaderboard`}
+                >
+                  <header className="ctp-card-header">
+                    <div className="ctp-card-title-wrap">
+                      <span className={`ctp-platform-dot ctp-platform-dot--${boardDef.accent}`} aria-hidden="true" />
+                      <h3 className="ctp-card-title">
+                        {boardDef.platform} <span className="ctp-card-tc">{boardDef.timeControl}</span>
+                      </h3>
+                    </div>
+                    <span className={`ctp-tc-pill ctp-tc-pill--${boardDef.icon}`}>
+                      <TimeControlIcon type={boardDef.icon} />
+                      <span>{boardDef.timeControl}</span>
+                    </span>
+                  </header>
+
+                  {entries.length === 0 ? (
+                    <div className="ctp-empty-state">
+                      <span>No connected players yet</span>
+                    </div>
+                  ) : (
+                    <ol className="ctp-list">
+                      {entries.map((entry, idx) => {
+                        const rank = entry.rank || idx + 1;
+                        const isRankOne = rank === 1;
+                        const avatarSrc = entry.profileImage || "/Icons/unknown.png";
+                        const profilePath = entry._id ? `/profile/${entry._id}` : null;
+
+                        return (
+                          <li
+                            key={`${boardDef.key}-${entry._id || idx}`}
+                            className={`ctp-row ${isRankOne ? "ctp-row--top" : ""}`}
+                          >
+                            <span className={`ctp-rank ${isRankOne ? "ctp-rank--first" : ""}`}>
+                              #{rank}
+                            </span>
+
+                            <img
+                              src={avatarSrc}
+                              alt={entry.name || "Club member"}
+                              className="ctp-avatar"
+                              loading="lazy"
+                              onError={(e) => {
+                                if (!e.currentTarget.src.endsWith("/Icons/unknown.png")) {
+                                  e.currentTarget.src = "/Icons/unknown.png";
+                                }
+                              }}
+                            />
+
+                            <div className="ctp-player-info">
+                              <div className="ctp-name-line">
+                                {profilePath ? (
+                                  <Link to={profilePath} className="ctp-player-name">
+                                    {entry.name || "Club Member"}
+                                  </Link>
+                                ) : (
+                                  <span className="ctp-player-name">{entry.name || "Club Member"}</span>
+                                )}
+                                {isRankOne && (
+                                  <span className="ctp-top-badge">
+                                    <Crown size={11} aria-hidden="true" />
+                                    <span>Top Player</span>
+                                  </span>
+                                )}
+                              </div>
+                              <span className="ctp-sync-date">
+                                {formatSyncDate(entry.lastSyncedAt)}
+                              </span>
+                            </div>
+
+                            <span className="ctp-rating" title={`${boardDef.platform} ${boardDef.timeControl} rating`}>
+                              {entry.rating}
+                            </span>
+                          </li>
+                        );
+                      })}
+                    </ol>
+                  )}
+                </article>
+              );
+            })}
+          </div>
+        )}
+      </div>
+    </section>
+  );
+}

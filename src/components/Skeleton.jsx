@@ -298,3 +298,32 @@ export const ListRowsSkeleton = ({ rows = 4, showAvatar = true }) => (
     ))}
   </div>
 );
+
+/**
+ * 1:1 match for ClubTopPlayers.jsx 6-board leaderboard grid
+ */
+export const ClubTopPlayersSkeleton = ({ boards = 6, rowsPerBoard = 3 }) => (
+  <div className="zc-skeleton-top-players-grid" role="status" aria-label="Loading club top players">
+    {Array.from({ length: boards }).map((_, boardIdx) => (
+      <div key={boardIdx} className="zc-skeleton-top-players-card">
+        <div className="zc-skeleton-top-players-header">
+          <SkeletonBox width="48%" height="17px" />
+          <SkeletonBox width="66px" height="20px" borderRadius="999px" />
+        </div>
+        <div className="zc-skeleton-top-players-rows">
+          {Array.from({ length: rowsPerBoard }).map((__, rowIdx) => (
+            <div key={rowIdx} className="zc-skeleton-top-players-row">
+              <SkeletonBox width="24px" height="22px" borderRadius="6px" />
+              <SkeletonAvatar size={36} />
+              <div style={{ flex: 1, display: "flex", flexDirection: "column", gap: "5px", minWidth: 0 }}>
+                <SkeletonBox width="68%" height="13px" />
+                <SkeletonBox width="46%" height="10px" />
+              </div>
+              <SkeletonBox width="46px" height="22px" borderRadius="8px" />
+            </div>
+          ))}
+        </div>
+      </div>
+    ))}
+  </div>
+);
