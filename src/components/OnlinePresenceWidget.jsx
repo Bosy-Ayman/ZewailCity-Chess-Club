@@ -102,9 +102,12 @@ export default function OnlinePresenceWidget() {
     try {
       const res = await safeFetchJson(`${API_BASE}/api/users/online`);
       if (res && Array.isArray(res.users)) {
+        const realUsers = res.users.filter(
+          (u) => u && String(u.role || "").toLowerCase() !== "guest" && u.name !== "Guest Tactician"
+        );
         setOnlineData({
-          count: res.count || res.users.length,
-          users: res.users
+          count: realUsers.length,
+          users: realUsers
         });
       }
     } catch (err) {
