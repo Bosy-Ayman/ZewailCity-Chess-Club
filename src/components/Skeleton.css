@@ -546,3 +546,56 @@
     gap: 6px;
   }
 }
+
+/* --------------------------------------------------------------------------
+   Club Top Players 6-Board Skeleton
+   -------------------------------------------------------------------------- */
+.zc-skeleton-top-players-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 14px;
+  width: 100%;
+  box-sizing: border-box;
+}
+
+.zc-skeleton-top-players-card {
+  background: var(--zc-skeleton-surface, rgba(31, 29, 24, 0.78));
+  border: 1px solid var(--zc-skeleton-border, rgba(243, 193, 68, 0.14));
+  border-radius: 14px;
+  padding: 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  box-sizing: border-box;
+}
+
+.zc-skeleton-top-players-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.zc-skeleton-top-players-rows {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.zc-skeleton-top-players-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+@media (max-width: 1024px) {
+  .zc-skeleton-top-players-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 640px) {
+  .zc-skeleton-top-players-grid {
+    grid-template-columns: 1fr;
+  }
+}

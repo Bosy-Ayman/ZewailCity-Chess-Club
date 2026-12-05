@@ -1,0 +1,56 @@
+import React from "react";
+import { render, screen } from "@testing-library/react";
+import { MemoryRouter } from "react-router-dom";
+import ClubTopPlayers from "./ClubTopPlayers";
+
+describe("ClubTopPlayers", () => {
+  test("renders shared skeleton while loading", () => {
+    render(
+      <MemoryRouter>
+        <ClubTopPlayers isLoading boards={null} />
+      </MemoryRouter>
+    );
+
+    expect(screen.getByRole("status", { name: /loading club top players/i })).toBeInTheDocument();
+  });
+
+  test("renders 6 boards with Top Player badge for rank 1, default avatar, and empty state", () => {
+    const boards = {
+      chessComRapid: [
+        {
+          rank: 1,
+          _id: "u1",
+          name: "Salma",
+          profileImage: "",
+          rating: 1950,
+          lastSyncedAt: "2026-12-01T10:00:00.000Z",
+        },
+        {
+          rank: 2,
+          _id: "u2",
+          name: "Omar",
+          profileImage: "https://example.com/omar.png",
+          rating: 1820,
+          lastSyncedAt: null,
+        },
+      ],
+      chessComBlitz: [],
+      chessComBullet: [],
+      lichessRapid: [],
+      lichessBlitz: [],
+      lichessBullet: [],
+    };
+
+    render(
+      <MemoryRouter>
+        <ClubTopPlayers boards={boards} isLoading={false} />
+      </MemoryRouter>
+    );
+
+    expect(screen.getByText("Club Top Players")).toBeInTheDocument();
+    expect(screen.getByText("Top Player")).toBeInTheDocument();
+    expect(screen.getByText("1950")).toBeInTheDocument();
+    expect(screen.getByAltText("Salma").getAttribute("src")).toBe("/Icons/unknown.png");
+    expect(screen.getAllByText("No connected players yet")).toHaveLength(5);
+  });
+});

@@ -11,6 +11,7 @@ import { safeFetchJson } from "../utils/api";
 import { useSWRData } from "../utils/swrCache";
 import { withAuthHeader } from "../utils/authHeaders";
 import { CommunityMemberGridSkeleton } from "../components/Skeleton";
+import ClubTopPlayers from "../components/ClubTopPlayers";
 import LazyImage from "../components/LazyImage";
 import DataErrorBanner from "../components/DataErrorBanner";
 import "./Community.css";
@@ -90,6 +91,18 @@ const Community = () => {
       return { users: uList, myProfile: myData };
     },
     { staleTimeMs: 30000 }
+  );
+
+  const {
+    data: topPlayersData,
+    error: topPlayersError,
+    isLoading: topPlayersLoading,
+    isValidating: topPlayersValidating,
+    retry: retryTopPlayers,
+  } = useSWRData(
+    "community:top-players",
+    () => safeFetchJson(`${API_BASE}/api/community/top-players`),
+    { staleTimeMs: 60000 }
   );
 
   useEffect(() => {
@@ -663,6 +676,15 @@ const Community = () => {
             </div>
           </div>
         </section>
+
+        {/* Club Top Players (6 Platform/Time-Control Leaderboards) */}
+        <ClubTopPlayers
+          boards={topPlayersData?.boards || null}
+          isLoading={topPlayersLoading}
+          error={topPlayersError}
+          isRetrying={topPlayersValidating}
+          onRetry={retryTopPlayers}
+        />
 
         {/* Member Grid Section */}
         <section className="community-grid-section">
