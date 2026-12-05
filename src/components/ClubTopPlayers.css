@@ -1,0 +1,288 @@
+.ctp-section {
+  width: 100%;
+  padding: 6px 20px 18px;
+  box-sizing: border-box;
+}
+
+.ctp-container {
+  max-width: 1300px;
+  margin: 0 auto;
+}
+
+.ctp-section-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 14px;
+}
+
+.ctp-heading-group {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.ctp-heading-icon {
+  width: 38px;
+  height: 38px;
+  border-radius: 11px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(243, 193, 68, 0.14);
+  border: 1px solid rgba(243, 193, 68, 0.35);
+  color: #f3c144;
+  flex-shrink: 0;
+}
+
+.ctp-title {
+  margin: 0;
+  font-size: 1.15rem;
+  font-weight: 800;
+  color: #f5f0e6;
+  letter-spacing: 0.01em;
+}
+
+.ctp-subtitle {
+  margin: 2px 0 0;
+  font-size: 0.84rem;
+  color: #a89f91;
+}
+
+.ctp-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 14px;
+}
+
+.ctp-card {
+  background: rgba(26, 23, 18, 0.86);
+  border: 1px solid rgba(243, 193, 68, 0.18);
+  border-radius: 14px;
+  padding: 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-width: 0;
+  box-sizing: border-box;
+}
+
+.ctp-card--chesscom {
+  border-color: rgba(129, 182, 76, 0.28);
+}
+
+.ctp-card--lichess {
+  border-color: rgba(243, 193, 68, 0.25);
+}
+
+.ctp-card-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.ctp-card-title-wrap {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.ctp-platform-dot {
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  flex-shrink: 0;
+}
+
+.ctp-platform-dot--chesscom {
+  background: #81b64c;
+  box-shadow: 0 0 8px rgba(129, 182, 76, 0.5);
+}
+
+.ctp-platform-dot--lichess {
+  background: #f3c144;
+  box-shadow: 0 0 8px rgba(243, 193, 68, 0.45);
+}
+
+.ctp-card-title {
+  margin: 0;
+  font-size: 0.96rem;
+  font-weight: 700;
+  color: #f5f0e6;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.ctp-card-tc {
+  color: #d6cec0;
+  font-weight: 600;
+}
+
+.ctp-tc-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 0.72rem;
+  font-weight: 700;
+  padding: 3px 8px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.06);
+  color: #d9d1c3;
+  flex-shrink: 0;
+}
+
+.ctp-empty-state {
+  min-height: 112px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  border-radius: 10px;
+  border: 1px dashed rgba(255, 255, 255, 0.12);
+  background: rgba(255, 255, 255, 0.02);
+  color: #8f877b;
+  font-size: 0.84rem;
+  padding: 12px;
+}
+
+.ctp-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.ctp-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 10px;
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.03);
+  border: 1px solid rgba(255, 255, 255, 0.06);
+  min-width: 0;
+}
+
+.ctp-row--top {
+  background: linear-gradient(135deg, rgba(243, 193, 68, 0.14), rgba(243, 193, 68, 0.04));
+  border-color: rgba(243, 193, 68, 0.38);
+}
+
+.ctp-rank {
+  font-size: 0.78rem;
+  font-weight: 800;
+  color: #a89f91;
+  min-width: 22px;
+  text-align: center;
+  flex-shrink: 0;
+}
+
+.ctp-rank--first {
+  color: #f3c144;
+}
+
+.ctp-avatar {
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  object-fit: cover;
+  flex-shrink: 0;
+  border: 1.5px solid rgba(243, 193, 68, 0.3);
+  background: #14120e;
+  filter: none;
+  image-rendering: auto;
+}
+
+.ctp-player-info {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.ctp-name-line {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  flex-wrap: wrap;
+}
+
+.ctp-player-name {
+  font-size: 0.87rem;
+  font-weight: 700;
+  color: #f5f0e6;
+  text-decoration: none;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 100%;
+}
+
+.ctp-player-name:hover {
+  color: #f3c144;
+}
+
+.ctp-top-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 0.66rem;
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
+  padding: 2px 7px;
+  border-radius: 999px;
+  background: rgba(243, 193, 68, 0.2);
+  border: 1px solid rgba(243, 193, 68, 0.5);
+  color: #f7ce68;
+  flex-shrink: 0;
+}
+
+.ctp-sync-date {
+  font-size: 0.72rem;
+  color: #9c9488;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.ctp-rating {
+  font-size: 0.92rem;
+  font-weight: 800;
+  color: #f3c144;
+  background: rgba(243, 193, 68, 0.1);
+  border: 1px solid rgba(243, 193, 68, 0.25);
+  border-radius: 8px;
+  padding: 4px 8px;
+  flex-shrink: 0;
+  font-variant-numeric: tabular-nums;
+}
+
+@media (max-width: 1024px) {
+  .ctp-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 640px) {
+  .ctp-section {
+    padding: 4px 12px 14px;
+  }
+
+  .ctp-grid {
+    grid-template-columns: 1fr;
+    gap: 12px;
+  }
+
+  .ctp-card {
+    padding: 12px;
+  }
+}
