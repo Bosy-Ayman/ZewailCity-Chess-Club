@@ -4026,8 +4026,22 @@ app.post('/api/email/webhooks/resend', async (req, res) => {
 app.post('/api/admin/signup', signupRateLimit, async (req, res) => {
   try {
     const { email, password, name, idNumber, phone, major, batch } = req.body;
-    if (!email || !password) {
-      return res.status(400).json({ error: 'Email and password are required' });
+    const cleanName = String(name || '').trim();
+    const cleanIdNumber = String(idNumber || '').trim();
+    const cleanPhone = String(phone || '').trim();
+    const cleanMajor = String(major || '').trim();
+
+    if (!email || !password || !cleanName || !cleanIdNumber || !cleanPhone || !cleanMajor) {
+      return res.status(400).json({ error: 'All fields (Full Name, Email, Student ID, Phone Number, Major, and Password) are required' });
+    }
+    if (!/^\d+$/.test(cleanIdNumber)) {
+      return res.status(400).json({ error: 'Student ID must contain numbers only' });
+    }
+    if (!/^\d+$/.test(cleanPhone)) {
+      return res.status(400).json({ error: 'Phone Number must contain numbers only' });
+    }
+    if (String(password).length < 8) {
+      return res.status(400).json({ error: 'Password must be at least 8 characters' });
     }
 
     const emailCheck = validateEmailAddress(email);
