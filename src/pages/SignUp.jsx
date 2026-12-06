@@ -82,6 +82,32 @@ export default function SignUp() {
     setErrorMessage("");
     setSuccessMessage("");
 
+    const cleanName = fullName.trim();
+    const cleanEmail = email.trim();
+    const cleanId = id.trim();
+    const cleanPhone = phone.trim();
+    const cleanMajor = major.trim();
+
+    if (!cleanName || !cleanEmail || !cleanId || !cleanPhone || !cleanMajor) {
+      setErrorMessage("All fields are required.");
+      return;
+    }
+
+    if (!/^\d+$/.test(cleanId)) {
+      setErrorMessage("Student ID must contain numbers only.");
+      return;
+    }
+
+    if (!/^\d+$/.test(cleanPhone)) {
+      setErrorMessage("Phone Number must contain numbers only.");
+      return;
+    }
+
+    if (!googleCredential && (!password || password.length < 8)) {
+      setErrorMessage("Password must be at least 8 characters.");
+      return;
+    }
+
     if (!googleCredential && password !== confirmPassword) {
       setErrorMessage("Passwords do not match.");
       return;
@@ -206,10 +232,12 @@ export default function SignUp() {
                   <input
                     id="su-id"
                     type="text"
+                    inputMode="numeric"
+                    pattern="[0-9]*"
                     placeholder="e.g. 202301234"
                     className="signup-input-split"
                     value={id}
-                    onChange={(e) => setId(e.target.value)}
+                    onChange={(e) => setId(e.target.value.replace(/\D/g, ""))}
                     required
                     autoComplete="off"
                   />
@@ -219,10 +247,12 @@ export default function SignUp() {
                   <input
                     id="su-phone"
                     type="tel"
+                    inputMode="numeric"
+                    pattern="[0-9]*"
                     placeholder="e.g. 01012345678"
                     className="signup-input-split"
                     value={phone}
-                    onChange={(e) => setPhone(e.target.value)}
+                    onChange={(e) => setPhone(e.target.value.replace(/\D/g, ""))}
                     required
                     autoComplete="tel"
                   />
