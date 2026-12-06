@@ -4238,6 +4238,7 @@ app.get('/api/profile', async (req, res) => {
         delete safeChallenge.fromEmail;
         return safeChallenge;
       }) : [],
+      availability: Array.isArray(user.availability) ? user.availability : [],
       clubRoles: user.clubRoles || [],
       availability: isOwner ? user.availability || [] : [],
       isFollowing,
