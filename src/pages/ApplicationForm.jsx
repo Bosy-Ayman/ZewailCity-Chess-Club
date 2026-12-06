@@ -228,6 +228,12 @@ const handleSubmit = async (e) => {
                     <option value="Business Informatics">Business Informatics</option>
                   </optgroup>
 
+                  <optgroup label="🎓 Faculty & Academic Staff">
+                    <option value="Teaching Assistant (TA)">Teaching Assistant (TA)</option>
+                    <option value="Research Assistant (RA)">Research Assistant (RA)</option>
+                    <option value="Professor / Faculty">Professor / Faculty</option>
+                  </optgroup>
+
                   <optgroup label="✨ General & Other">
                     <option value="General / Foundation Year">General / Foundation Year</option>
                     <option value="Other">Other</option>
