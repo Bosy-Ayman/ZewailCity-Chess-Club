@@ -680,14 +680,21 @@ const deriveAuthorityRoleFromClubRoles = (roles) => {
   };
 
   useEffect(() => {
-    if (activeTab !== "progress" || !profile?.email || profile.isUnregistered) return undefined;
+    const targetId = profile?.id || profile?._id;
+    if (activeTab !== "progress" || (!targetId && !profile?.email) || profile?.isUnregistered) return undefined;
     let isMounted = true;
     setProgressLoading(true);
     setProgressError("");
     setProgressHistory(null);
 
+    const progressUrl = isOwnProfile
+      ? `${API_BASE}/api/profile/progress?me=1`
+      : targetId
+        ? `${API_BASE}/api/profile/progress?userId=${encodeURIComponent(targetId)}`
+        : `${API_BASE}/api/profile/progress?email=${encodeURIComponent(profile.email)}`;
+
     safeFetchJson(
-      `${API_BASE}/api/profile/progress?me=1`,
+      progressUrl,
       { headers: withAuthHeader() }
     )
       .then((data) => {
@@ -701,7 +708,7 @@ const deriveAuthorityRoleFromClubRoles = (roles) => {
       });
 
     return () => { isMounted = false; };
-  }, [activeTab, profile?.email, profile?.isUnregistered, loggedInEmail]);
+  }, [activeTab, isOwnProfile, profile?.id, profile?._id, profile?.email, profile?.isUnregistered, loggedInEmail]);
 
   const handleSubmitAssessment = async (event) => {
     event.preventDefault();

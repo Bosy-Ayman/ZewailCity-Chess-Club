@@ -8985,31 +8985,36 @@ app.delete('/api/contact/:id', requireAdmin, async (req, res) => {
 // GET: Return a player's puzzle, rating, and coach-assessment history
 app.get('/api/profile/progress', async (req, res) => {
   try {
-    const targetEmail = String(req.query.email || '').trim();
     const requestUser = await getVerifiedRequestUser(req);
-    if (!requestUser || (req.query.me !== '1' && requestUser.email.trim().toLowerCase() !== targetEmail.toLowerCase())) {
-      return res.status(403).json({ error: 'You can only view your own progress.' });
+    if (!requestUser) {
+      return res.status(401).json({ error: 'Sign in to view progress history.' });
     }
-    const ownEmail = requestUser.email.trim().toLowerCase();
 
-    const emailRegex = new RegExp(`^${ownEmail.replace(/[-[\]{}()*+?.,\\^$|#\s]/g, '\\$&')}$`, 'i');
-    const user = await User.findOne({ email: emailRegex });
+    const targetUserId = String(req.query.userId || '').trim();
+    const targetEmail = String(req.query.email || '').trim().toLowerCase();
+    let user = null;
+
+    if (req.query.me === '1' || (!targetUserId && !targetEmail)) {
+      user = await User.findById(requestUser._id);
+    } else if (targetUserId && mongoose.Types.ObjectId.isValid(targetUserId)) {
+      user = await User.findById(targetUserId);
+    } else if (targetEmail) {
+      const emailRegex = new RegExp(`^${targetEmail.replace(/[-[\]{}()*+?.,\\^$|#\s]/g, '\\$&')}$`, 'i');
+      user = await User.findOne({ email: emailRegex });
+    }
+
     if (!user) return res.status(404).json({ error: 'User account not found' });
 
-    const viewerEmail = String(req.query.viewerEmail || '').trim().toLowerCase();
-    const isOwner = true;
-    let viewer = null;
-    if (viewerEmail && !isOwner) {
-      viewer = await User.findOne({
-        email: new RegExp(`^${viewerEmail.replace(/[-[\]{}()*+?.,\\^$|#\s]/g, '\\$&')}$`, 'i')
-      });
-    }
-    const viewerIsAdmin = isAdminEmail(viewerEmail) ||
-      ['admin', 'president', 'vice_president'].includes(String(viewer?.role || '').toLowerCase());
-    const canViewProgress = isOwner || viewerIsAdmin || hasTrainingStaffRole(viewer);
+    const isOwner = String(requestUser._id) === String(user._id);
+    const viewerIsAdmin = isAdminEmail(requestUser.email) ||
+      ADMIN_ROLES.has(String(requestUser.role || '').toLowerCase());
+    const canViewProgress = isOwner || viewerIsAdmin || hasTrainingStaffRole(requestUser);
     if (!canViewProgress) {
       return res.status(403).json({ error: 'Progress history is available to the player and training staff' });
     }
+
+    const cleanTargetEmail = String(user.email || '').trim().toLowerCase();
+    const emailRegex = new RegExp(`^${cleanTargetEmail.replace(/[-[\]{}()*+?.,\\^$|#\s]/g, '\\$&')}$`, 'i');
 
     const currentRatings = {
       fideRating: Number(user.fideRating) || 0,
