@@ -5150,6 +5150,17 @@ const updateAvailabilityHandler = async (req, res) => {
   }
 };
 
+app.get('/api/users/me/availability', async (req, res) => {
+  try {
+    const requestUser = await getVerifiedRequestUser(req);
+    if (!requestUser) return res.status(401).json({ error: 'Authentication required' });
+    const user = await User.findById(requestUser._id).select('availability').lean();
+    return res.json({ availability: Array.isArray(user?.availability) ? user.availability : [] });
+  } catch (error) {
+    return res.status(500).json({ error: 'Failed to load availability' });
+  }
+});
+
 app.post('/api/users/availability', express.json(), updateAvailabilityHandler);
 app.put('/api/users/availability', express.json(), updateAvailabilityHandler);
 
