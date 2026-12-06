@@ -4145,6 +4145,10 @@ app.get('/api/profile', async (req, res) => {
 
     const cleanViewer = String(requestUser?.email || '').trim().toLowerCase();
     const isOwner = Boolean(cleanViewer && cleanViewer === String(user.email || '').trim().toLowerCase());
+    const isAdminViewer = Boolean(
+      requestUser && (ADMIN_ROLES.has(String(requestUser.role || '').toLowerCase()) || isAdminEmail(requestUser.email))
+    );
+    const canViewPrivateContact = isOwner || isAdminViewer;
 
     let isFollowing = false;
     let followsViewer = false;
@@ -4191,7 +4195,7 @@ app.get('/api/profile', async (req, res) => {
     res.json({
       id: user._id,
       name: stripStudentIdFromName(user.name || ""),
-      ...(isOwner ? { email: user.email, idNumber: user.idNumber || "", phone: user.phone || "" } : {}),
+      ...(canViewPrivateContact ? { email: user.email, idNumber: user.idNumber || "", phone: user.phone || "" } : {}),
       major: user.major || "",
       batch: user.batch || "",
       role: user.role || "member",
