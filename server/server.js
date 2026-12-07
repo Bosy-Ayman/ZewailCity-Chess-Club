@@ -96,7 +96,7 @@ async function authorizeStaffRequest(req, res, next, roles) {
     const claims = jwt.verify(header.slice(7), JWT_SECRET);
     const email = String(claims.email || '').trim().toLowerCase();
     if (!claims.userId || !email) return res.status(401).json({ error: 'A valid signed-in account is required.' });
-    const user = await User.findById(claims.userId).select('email role clubRoles').lean();
+    const user = await User.findById(claims.userId).select('email name role clubRoles').lean();
     if (!user || String(user.email || '').trim().toLowerCase() !== email) {
       return res.status(401).json({ error: 'The signed-in account could not be verified.' });
     }
@@ -4856,6 +4856,10 @@ app.put('/api/admin/manage-user', requireAdmin, async (req, res) => {
     } = req.body;
     if (!targetEmail) return res.status(400).json({ error: 'targetEmail is required' });
 
+    // The acting admin comes from the verified token, never from the request body.
+    const admin = req.authUser;
+    const actorEmail = req.authEmail || adminEmail;
+
     const updateFields = {};
     if (name !== undefined) updateFields.name = name;
     if (idNumber !== undefined) updateFields.idNumber = idNumber;
@@ -5037,14 +5041,14 @@ app.put('/api/admin/manage-user', requireAdmin, async (req, res) => {
       if (isRoleChanged || isClubRolesChanged) {
         appointmentDetails += `• Current Club Role: ${appointedRoleTitle}\n• Current Department Assignments:\n${departmentList}\n`;
       }
-      appointmentDetails += `• Updated By: ${admin.name || adminEmail} (Executive High Board)`;
+      appointmentDetails += `• Updated By: ${admin.name || actorEmail} (Executive High Board)`;
 
       // 1. Direct In-App Notification
       await createNotification({
         recipientEmail: updatedUser.email,
         type: 'general',
         actorName: admin.name || 'Executive High Board',
-        actorEmail: adminEmail,
+        actorEmail: actorEmail,
         message: notifMessage,
         link: updatedUser.role === 'admin' ? '/admin' : '/profile'
       });
@@ -5076,6 +5080,7 @@ app.put('/api/admin/manage-user', requireAdmin, async (req, res) => {
       user: updatedUser
     });
   } catch (err) {
+    console.error('manage-user failed:', err.message);
     res.status(500).json({ error: 'Failed to manage user' });
   }
 });
