@@ -2534,6 +2534,12 @@ const isPredictionMatch = (match) => {
               tournament.playerProfiles[clean].cheers = prof.cheers;
               if (prof.email) tournament.playerProfiles[clean].email = prof.email;
               if (prof.favOpening !== undefined) tournament.playerProfiles[clean].favOpening = prof.favOpening;
+              // Keep the card pointed at the account we just resolved: the View Profile
+              // link must not fall back to the shared display name.
+              if (prof._id) {
+                tournament.playerProfiles[clean].id = prof._id;
+                setSelectedPlayerModal(prev => (prev && prev.name === clean ? { ...prev, id: prof._id } : prev));
+              }
             }
           }
           if (prof) {
@@ -2569,7 +2575,9 @@ const isPredictionMatch = (match) => {
     setCheered(true);
 
     const playerName = selectedPlayerModal.name;
-    const playerEmail = selectedPlayerModal.email;
+    // Structured identity only: the plain name is stripped of student IDs on the server
+    // and is NOT a column in the users collection, so it can match the wrong member.
+    const playerEmail = selectedPlayerModal.email || "";
     const loggedInEmail = localStorage.getItem("adminEmail") || localStorage.getItem("userEmail") || "";
     const loggedInName = localStorage.getItem("userName") || "";
 
