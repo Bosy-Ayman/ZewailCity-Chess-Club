@@ -30,10 +30,10 @@ export function getNextDateForDay(dayName, baseDateStr) {
   const dayIndexMap = { 'Sunday': 0, 'Monday': 1, 'Tuesday': 2, 'Wednesday': 3, 'Thursday': 4 };
   const targetDay = dayIndexMap[dayName];
   if (targetDay === undefined) return baseDateStr || new Date().toISOString().split('T')[0];
-  
+
   const base = baseDateStr ? new Date(baseDateStr) : new Date();
   if (isNaN(base.getTime())) return new Date().toISOString().split('T')[0];
-  
+
   const currentDay = base.getDay();
   let diff = targetDay - currentDay;
   if (diff < 0) diff += 7;
@@ -84,7 +84,53 @@ export function minutesToTimeString(totalMinutes) {
 }
 
 /**
+ * Merges one player's availability for a single day into sorted, non-overlapping minute
+ * intervals. Members save blocks that overlap each other or touch end-to-end (10:00–12:00
+ * plus 12:00–14:00 is one continuous 10:00–14:00 window); intersecting the raw blocks
+ * pairwise fragments the real overlap. Unreadable or inverted entries are dropped.
+ */
+function mergedDayIntervals(avail, day) {
+  const intervals = (avail || [])
+    .filter(s => s && s.day === day)
+    .map(s => ({ start: timeStringToMinutes(s.from), end: timeStringToMinutes(s.to) }))
+    .filter(i => i.end > i.start)
+    .sort((a, b) => a.start - b.start || a.end - b.end);
+
+  const merged = [];
+  for (const interval of intervals) {
+    const last = merged[merged.length - 1];
+    if (last && interval.start <= last.end) {
+      last.end = Math.max(last.end, interval.end);
+    } else {
+      merged.push({ ...interval });
+    }
+  }
+  return merged;
+}
+
+const mutualSlot = (day, overlapStart, overlapEnd) => {
+  const duration = overlapEnd - overlapStart;
+  const fromStr = minutesToTimeString(overlapStart);
+  const toStr = minutesToTimeString(overlapEnd);
+  const durationLabel = duration >= 60
+    ? `${Math.floor(duration / 60)}h${duration % 60 > 0 ? ` ${duration % 60}m` : ''}`
+    : `${duration}m`;
+  return {
+    day,
+    fromMinutes: overlapStart,
+    toMinutes: overlapEnd,
+    from: fromStr,
+    to: toStr,
+    durationMinutes: duration,
+    durationLabel,
+    label: `${day}: ${fromStr} – ${toStr} (${durationLabel} mutual free window)`
+  };
+};
+
+/**
  * Compares two players' weekly availability schedules and returns all overlapping mutual free slots on campus (Sunday - Thursday).
+ * Each player's blocks are merged per day first, so overlapping or touching entries count
+ * as one continuous window and cannot split a real overlap into pieces below the minimum.
  * @param {Array} availA - Array of { day, from, to } for Player A
  * @param {Array} availB - Array of { day, from, to } for Player B
  * @param {number} minDurationMinutes - Minimum overlap required (default: 30 mins)
@@ -99,55 +145,44 @@ export function findCommonFreeSlots(availA = [], availB = [], minDurationMinutes
 
   // Exclude Friday and Saturday from tournament synchronization
   TOURNAMENT_DAYS.forEach((day) => {
-    const slotsA = availA.filter(s => s && s.day === day);
-    const slotsB = availB.filter(s => s && s.day === day);
+    const a = mergedDayIntervals(availA, day);
+    const b = mergedDayIntervals(availB, day);
 
-    slotsA.forEach(slotA => {
-      const startA = timeStringToMinutes(slotA.from);
-      const endA = timeStringToMinutes(slotA.to);
-
-      slotsB.forEach(slotB => {
-        const startB = timeStringToMinutes(slotB.from);
-        const endB = timeStringToMinutes(slotB.to);
-
-        const overlapStart = Math.max(startA, startB);
-        const overlapEnd = Math.min(endA, endB);
-
+    for (const intA of a) {
+      for (const intB of b) {
+        const overlapStart = Math.max(intA.start, intB.start);
+        const overlapEnd = Math.min(intA.end, intB.end);
         if (overlapEnd - overlapStart >= minDurationMinutes) {
-          const fromStr = minutesToTimeString(overlapStart);
-          const toStr = minutesToTimeString(overlapEnd);
-          const duration = overlapEnd - overlapStart;
-          const durationLabel = duration >= 60 
-            ? `${Math.floor(duration / 60)}h${duration % 60 > 0 ? ` ${duration % 60}m` : ''}` 
-            : `${duration}m`;
-
-          commonSlots.push({
-            day,
-            fromMinutes: overlapStart,
-            toMinutes: overlapEnd,
-            from: fromStr,
-            to: toStr,
-            durationMinutes: duration,
-            durationLabel,
-            label: `${day}: ${fromStr} – ${toStr} (${durationLabel} mutual free window)`
-          });
+          commonSlots.push(mutualSlot(day, overlapStart, overlapEnd));
         }
-      });
-    });
+      }
+    }
   });
 
-  return commonSlots;
+  // De-duplicate identical spans (only possible via duplicate input entries).
+  const seen = new Set();
+  return commonSlots.filter(slot => {
+    const key = `${slot.day}|${slot.fromMinutes}|${slot.toMinutes}`;
+    if (seen.has(key)) return false;
+    seen.add(key);
+    return true;
+  });
 }
 
 /**
  * Finds near-overlapping / adjacent free slots between two players on campus (Sunday - Thursday).
  * (e.g. Player A free 10:00-11:00 AM, Player B free 11:00-12:00 PM -> gap is 0 mins, boundary is 11:00 AM)
+ * Each player's blocks are merged per day first: a member's own touching blocks are one
+ * window, not a "back-to-back transition" with themselves.
  * @param {Array} availA
  * @param {Array} availB
  * @param {number} maxGapMinutes - Maximum gap between windows to be considered near-overlap (default: 45)
+ * @param {number} minOverlapMinutes - Direct overlaps at least this long are left to
+ *   findCommonFreeSlots (default: 30). A smaller direct overlap would otherwise be
+ *   reported by neither function, so it is surfaced here as a short shared window.
  * @returns {Array} Array of near-overlap suggestions
  */
-export function findNearOverlapSlots(availA = [], availB = [], maxGapMinutes = 45) {
+export function findNearOverlapSlots(availA = [], availB = [], maxGapMinutes = 45, minOverlapMinutes = 30) {
   if (!Array.isArray(availA) || !Array.isArray(availB) || availA.length === 0 || availB.length === 0) {
     return [];
   }
@@ -155,21 +190,37 @@ export function findNearOverlapSlots(availA = [], availB = [], maxGapMinutes = 4
   const nearSlots = [];
 
   TOURNAMENT_DAYS.forEach((day) => {
-    const slotsA = availA.filter(s => s && s.day === day);
-    const slotsB = availB.filter(s => s && s.day === day);
+    const a = mergedDayIntervals(availA, day);
+    const b = mergedDayIntervals(availB, day);
 
-    slotsA.forEach(slotA => {
-      const startA = timeStringToMinutes(slotA.from);
-      const endA = timeStringToMinutes(slotA.to);
+    a.forEach(intA => {
+      b.forEach(intB => {
+        const directOverlap = Math.min(intA.end, intB.end) - Math.max(intA.start, intB.start);
 
-      slotsB.forEach(slotB => {
-        const startB = timeStringToMinutes(slotB.from);
-        const endB = timeStringToMinutes(slotB.to);
+        // A direct overlap long enough for findCommonFreeSlots is not a near-overlap.
+        if (directOverlap >= minOverlapMinutes) return;
 
-        // If there is already direct overlap, skip from near-overlap
-        const overlapStart = Math.max(startA, startB);
-        const overlapEnd = Math.min(endA, endB);
-        if (overlapEnd > overlapStart) return;
+        // A shared window that exists but is too short for the tournament minimum is
+        // still worth showing: neither function would otherwise mention it at all.
+        if (directOverlap > 0) {
+          const overlapStart = Math.max(intA.start, intB.start);
+          const overlapStr = minutesToTimeString(overlapStart);
+          nearSlots.push({
+            day,
+            targetMinutes: overlapStart,
+            time: overlapStr,
+            gapMinutes: 0,
+            gapLabel: `${directOverlap}m shared window`,
+            label: `${day} at ${overlapStr} (${directOverlap}m shared window — below the ${minOverlapMinutes}m minimum)`,
+            detail: `(They are both free ${overlapStr} – ${minutesToTimeString(Math.min(intA.end, intB.end))})`
+          });
+          return;
+        }
+
+        const startA = intA.start;
+        const endA = intA.end;
+        const startB = intB.start;
+        const endB = intB.end;
 
         // Case 1: Slot A finishes before Slot B starts
         if (endA <= startB && (startB - endA) <= maxGapMinutes) {
