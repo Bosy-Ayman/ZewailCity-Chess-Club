@@ -82,3 +82,26 @@ test('stale preference rows are deleted but the survivor row is never touched', 
   const guard = del.filter.$and[0].email;
   assert.equal(guard.$ne, 'new@zewailcity.edu.eg', 'the survivor row is protected');
 });
+const { validateMongoUri } = require('./mergeDuplicateAccounts');
+
+test('every placeholder that was pasted is rejected with a usable reason', () => {
+  const bad = [
+    '',
+    'PASTE HERE',
+    '<Atlas connection string>',
+    'mongodb+srv://<realuser>:<realpass>@<realhost>/<realdb>?retryWrites=true&w=majority',
+    'mongodb+srv://...',
+  ];
+  for (const value of bad) {
+    const result = validateMongoUri(value);
+    assert.equal(result.ok, false, `${JSON.stringify(value)} must be rejected`);
+    assert.ok(result.reason && result.reason.length > 10, 'the reason must explain the fix');
+  }
+});
+
+test('a real connection string is accepted, quotes and padding included', () => {
+  const real = 'mongodb+srv://ahmed:Kx9mQ2vT@cluster0.abc12.mongodb.net/zcchess?retryWrites=true&w=majority';
+  assert.equal(validateMongoUri(real).ok, true);
+  assert.equal(validateMongoUri(`  "${real}"  `).uri, real, 'shell quotes and spaces are stripped');
+  assert.equal(validateMongoUri('mongodb://localhost:27017/zcchess').ok, true, 'plain mongodb:// is valid too');
+});
