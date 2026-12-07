@@ -24,7 +24,8 @@ const {
   stripStudentIdFromName,
   validateEmailAddress
 } = require('./emailDelivery');
-const { emailLookupCandidates } = require('./emailIdentity'); // NOSONAR
+const { emailLookupCandidates } = require('./emailIdentity');
+const { namesMatch, findClosestName } = require('./playerNameMatch');
 const {
   canRestoreRoles,
   canReviewMember,
@@ -7566,11 +7567,13 @@ app.delete('/api/tournaments/:id/players/:playerName', requireTournamentStaff, a
         // Malformed percent-encoding: the raw form is already registered above.
       }
     });
-    const isTargetName = (val) => targetNames.has(normalizePlayerKey(val));
+    const target = req.params.playerName || "";
+    const isTargetName = (val) => targetNames.has(normalizePlayerKey(val)) || namesMatch(val, target);
 
     // 1. Remove from playersList (case-insensitive, whitespace-normalized)
-    const initialPlayersListLen = (tournament.playersList || []).length;
-    tournament.playersList = (tournament.playersList || []).filter(
+    const initialPlayersList = tournament.playersList || [];
+    const initialPlayersListLen = initialPlayersList.length;
+    tournament.playersList = initialPlayersList.filter(
       p => !isTargetName(typeof p === 'string' ? p : p?.name)
     );
     const removedPlayerRows = initialPlayersListLen - tournament.playersList.length;
@@ -7585,8 +7588,16 @@ app.delete('/api/tournaments/:id/players/:playerName', requireTournamentStaff, a
     // Never report a removal that did not happen: this used to answer "Successfully
     // removed player ..." even when the filters above matched nothing.
     if (removedPlayerRows === 0 && removedRegistrationRows === 0) {
+      // Report the stored name instead of leaving the admin to guess why nothing matched.
+      // Staff-only: this route already requires tournament staff.
+      const roster = (initialPlayersList || []).map((p) => (typeof p === 'string' ? p : p?.name));
+      const closest = findClosestName(roster, req.params.playerName);
       return res.status(404).json({
-        error: 'No player matching "' + req.params.playerName + '" is registered in this tournament. The list may be out of date — reload and try again.'
+        error: 'No player matching "' + req.params.playerName + '" is registered in this tournament.'
+          + (closest ? ' The saved name is "' + closest + '". Reload and try again.' : ' The list may be out of date — reload and try again.'),
+        closestMatch: closest,
+        requestedName: req.params.playerName,
+        rosterNames: roster
       });
     }
 
