@@ -340,6 +340,9 @@ const TournamentSchema = new mongoose.Schema({
     location: { type: String, default: '' },
     reminderSent15Min: { type: Boolean, default: false }
   }],
+  // Players a staff member removed. The roster rebuild below recreates any registration
+  // that has no matching row, so without this a removed player reappears on reload.
+  removedPlayers: { type: [String], default: [] },
   predictionsEnabled: { type: Boolean, default: false },
   predictionEmailNoticeKeys: { type: [String], default: [] },
   dailyPairingPngNoticeKeys: { type: [String], default: [] },
@@ -5786,9 +5789,13 @@ app.get('/api/tournaments/:id', async (req, res) => {
       const registeredNames = new Set(
         obj.playersList.map(player => player.name?.trim().toLowerCase()).filter(Boolean)
       );
+      // Never rebuild a row for someone staff removed: deleting the player and their
+      // registration used to leave them visible again after the next reload.
+      const removed = obj.removedPlayers || [];
+      const isTombstoned = (name) => removed.some(entry => namesMatch(entry, name));
       obj.registrations.forEach(registration => {
         const name = registration.name?.trim();
-        if (name && !registeredNames.has(name.toLowerCase())) {
+        if (name && !registeredNames.has(name.toLowerCase()) && !isTombstoned(name)) {
           obj.playersList.push({
             name,
             rating: 0,
@@ -7601,6 +7608,14 @@ app.delete('/api/tournaments/:id/players/:playerName', requireTournamentStaff, a
       });
     }
 
+    // Remember who was removed. The GET below rebuilds roster rows from registrations, so
+    // this is what stops a removed player reappearing with a different name spelling.
+    const removedDisplayNames = initialPlayersList
+      .map(p => (typeof p === 'string' ? p : p?.name))
+      .filter(name => name && isTargetName(name));
+    const tombstones = [...new Set([...(tournament.removedPlayers || []), ...removedDisplayNames])];
+    tournament.removedPlayers = tombstones;
+
     // 3. Keep player count in sync
     tournament.players = tournament.playersList.length;
     
@@ -8665,6 +8680,11 @@ app.post('/api/tournaments/:id/register', async (req, res) => {
     }
 
     const normalizedEmail = emailCheck.email;
+    // Re-registering is a deliberate action: lift any removal marker so the person can join
+    // again and is not silently filtered out of the roster.
+    if ((tournament.removedPlayers || []).length) {
+      tournament.removedPlayers = tournament.removedPlayers.filter((entry) => !namesMatch(entry, name));
+    }
     const existingRegistration = (tournament.registrations || []).find(
       reg => reg.email?.trim().toLowerCase() === normalizedEmail
     );
