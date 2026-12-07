@@ -2493,6 +2493,7 @@ const isPredictionMatch = (match) => {
 
     setSelectedPlayerModal({
       name: clean,
+      id: profileFromDb.id || "",
       email: profileFromDb.email || "",
       avatar: avatarUrl,
       major: profileFromDb.major || extra.major || standing?.major || "Zewail City Tactician",
@@ -2516,9 +2517,13 @@ const isPredictionMatch = (match) => {
     // Fetch fresh profile from database to ensure up-to-date cheer count, email, and favOpening
     const fetchFreshProfile = async () => {
       try {
-        const queryUrl = profileFromDb.email
-          ? `${API_BASE}/api/profile?email=${encodeURIComponent(profileFromDb.email)}&name=${encodeURIComponent(profileFromDb.name || clean)}`
-          : `${API_BASE}/api/profile?name=${encodeURIComponent(clean)}`;
+        // Resolve by the exact account id. Emails are stripped from this payload and
+        // names are shared by duplicate members, so ?name= can return another player.
+        const queryUrl = profileFromDb.id
+          ? `${API_BASE}/api/profile?id=${encodeURIComponent(profileFromDb.id)}`
+          : profileFromDb.email
+            ? `${API_BASE}/api/profile?email=${encodeURIComponent(profileFromDb.email)}&name=${encodeURIComponent(profileFromDb.name || clean)}`
+            : `${API_BASE}/api/profile?name=${encodeURIComponent(clean)}`;
         const res = await fetch(queryUrl);
         if (res.ok) {
           const prof = await res.json();
@@ -6195,9 +6200,11 @@ const isPredictionMatch = (match) => {
                 type="button"
                 className="player-view-profile-btn"
                 onClick={() => {
-                  const target = selectedPlayerModal.email
-                    ? `/profile?email=${encodeURIComponent(selectedPlayerModal.email)}${selectedPlayerModal.name ? `&name=${encodeURIComponent(selectedPlayerModal.name)}` : ''}`
-                    : `/profile?name=${encodeURIComponent(selectedPlayerModal.name)}`;
+                  const target = selectedPlayerModal.id
+                    ? `/profile?id=${encodeURIComponent(selectedPlayerModal.id)}`
+                    : selectedPlayerModal.email
+                      ? `/profile?email=${encodeURIComponent(selectedPlayerModal.email)}${selectedPlayerModal.name ? `&name=${encodeURIComponent(selectedPlayerModal.name)}` : ''}`
+                      : `/profile?name=${encodeURIComponent(selectedPlayerModal.name)}`;
                   setSelectedPlayerModal(null);
                   navigate(target);
                 }}
