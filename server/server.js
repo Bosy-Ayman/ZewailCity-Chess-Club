@@ -27,7 +27,7 @@ const {
 const { emailLookupCandidates } = require('./emailIdentity');
 const { namesMatch, findClosestName } = require('./playerNameMatch');
 const { propagateRename } = require('./namePropagation');
-const { resolveMissingAvailability } = require('./availabilityJoin');
+const { resolveMissingAvailability, sanitizePlayersAvailability } = require('./availabilityJoin');
 
 // Pushes a member's new name into every collection that stores a copy of it, then drops
 // the caches that served the old one. Tournaments key players by name, so without this a
@@ -226,7 +226,12 @@ const sanitizeTournamentNames = (tournament) => {
   }));
   if (Array.isArray(data.podium)) data.podium = data.podium.map(player => ({ ...withoutPersonalContact(player), name: stripStudentIdFromName(player?.name) }));
   if (data.winner) data.winner = stripStudentIdFromName(data.winner);
+  // Availability windows are schedule data, not contact data: ship a key-sanitized copy
+  // so the mutual free-hours panel keeps working (an earlier privacy pass dropped the
+  // map entirely and silently disabled the feature).
+  const safePlayersAvailability = sanitizePlayersAvailability(data.playersAvailability);
   delete data.playersAvailability;
+  if (Object.keys(safePlayersAvailability).length > 0) data.playersAvailability = safePlayersAvailability;
   for (const mapName of ['playerProfiles', 'playerAvatars']) {
     if (!data[mapName] || typeof data[mapName] !== 'object') continue;
     data[mapName] = Object.fromEntries(Object.entries(data[mapName]).map(([key, value]) => {
