@@ -68,13 +68,71 @@ const reportCandidates = (users) => {
   console.log('\nMerge with: node server/mergeDuplicateAccounts.js --apply survivor@x.com,duplicate@x.com');
 };
 
+// A mistyped connection string is the most common way this script fails, and the error is
+// cryptic (querySrv EBADNAME for '<realhost>'). Validate it before connecting so the
+// message says what to fix.
+const validateMongoUri = (value) => {
+  const uri = String(value || '').trim().replace(/^["']|["']$/g, '');
+  if (!uri) return { ok: false, reason: 'Nothing was entered.' };
+  if (!/^mongodb(\+srv)?:\/\//.test(uri)) {
+    return { ok: false, reason: 'The connection string must start with mongodb:// or mongodb+srv://. It currently starts with ' + JSON.stringify(uri.slice(0, 24)) + '.' };
+  }
+  if (/[<>]|PASTE|REALUSER|REALPASS|REALHOST|REALDB|EXAMPLE|\.\.\./i.test(uri)) {
+    return { ok: false, reason: 'The connection string still contains placeholder text. Copy the real value from Vercel -> Settings -> Environment Variables -> MONGO_URI (or Atlas -> Connect -> Drivers).' };
+  }
+  const host = (uri.match(/^mongodb(?:\+srv)?:\/\/(?:[^@/]*@)?([^/?,]+)/i) || [])[1] || '';
+  if (!host || host.includes('...')) {
+    return { ok: false, reason: 'The connection string has no valid host. It should look like mongodb+srv://user:pass@cluster0.xxxxx.mongodb.net/dbname' };
+  }
+  return { ok: true, uri };
+};
+
+// Ask for the URI without echoing it, so a long credential never has to be retyped into
+// the shell (a mistyped paste was the original cause of these failures).
+const promptForUri = () => new Promise((resolve) => {
+  if (!process.stdin.isTTY) return resolve('');
+  process.stdout.write('Paste the MongoDB connection string (input is hidden): ');
+  const stdin = process.stdin;
+  const wasRaw = stdin.isRaw;
+  stdin.setRawMode?.(true);
+  stdin.resume();
+  stdin.setEncoding('utf8');
+  let typed = '';
+  const finish = (value) => {
+    stdin.setRawMode?.(wasRaw ?? false);
+    stdin.pause();
+    stdin.removeListener('data', onData);
+    process.stdout.write('\n');
+    resolve(value);
+  };
+  const onData = (chunk) => {
+    for (const char of chunk) {
+      if (char === '\r' || char === '\n') return finish(typed);
+      if (char === '\u0003') { process.stdout.write('\n'); process.exit(130); }
+      if (char === '\u007f' || char === '\b') { typed = typed.slice(0, -1); continue; }
+      typed += char;
+    }
+  };
+  stdin.on('data', onData);
+});
+
+const resolveUri = async (argv) => {
+  const uriIndex = argv.indexOf('--uri');
+  let candidate = uriIndex >= 0 ? argv[uriIndex + 1] : process.env.MONGO_URI;
+  if (!candidate) candidate = await promptForUri();
+  const { ok, uri, reason } = validateMongoUri(candidate);
+  if (!ok) {
+    console.error('Cannot use that connection string: ' + reason);
+    return null;
+  }
+  return uri;
+};
+
 const main = async () => {
   const { emails, apply } = parseArgs(process.argv.slice(2));
-  // Same variable the API reads (server.js getMongoUri); --uri makes a one-off run easy.
-  const uriIndex = process.argv.indexOf('--uri');
-  const uri = uriIndex >= 0 ? process.argv[uriIndex + 1] : process.env.MONGO_URI;
+  const uri = await resolveUri(process.argv);
   if (!uri) {
-      console.error('Missing MONGO_URI. Set it in .env, or pass --uri <connection string>.');
+    console.error('Missing MONGO_URI. Set it in .env, or pass --uri <connection string>.');
     process.exit(1);
   }
 
@@ -207,7 +265,7 @@ const removeStalePreferenceRows = async (db, retiredEmails, survivorEmail) => {
 };
 
 module.exports = {
-  applyMergePlan, parseArgs, reportCandidates,
+  applyMergePlan, parseArgs, reportCandidates, validateMongoUri, resolveUri,
   repointEmailReferences, removeStalePreferenceRows,
   EMAIL_REFERENCE_COLLECTIONS, EMAIL_INDEXED_COLLECTIONS
 };
