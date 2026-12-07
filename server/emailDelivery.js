@@ -119,6 +119,43 @@ const deliverOnce = async (key, claimUniqueKey, deliver) => {
   return { ...(await deliver()), duplicate: false };
 };
 
+// Unique-send claiming for match emails. The claim row must not outlive a failed
+// delivery: an inserted 'sending' log followed by a send error previously trapped the
+// email forever, every retry answering 'duplicate'. Claims are released by the caller
+// on transient failure; this claimer also recovers a stale claim (older than
+// staleAfterMs, judged by the ObjectId timestamp so no timestamps option is needed)
+// that a crashed or frozen attempt left behind.
+const claimUniqueSendLog = async (EmailSendLog, key, { recipient, subject, nowMs = Date.now(), staleAfterMs = 60000 } = {}) => {
+  try {
+    await EmailSendLog.create({ ...key, recipient, subject, status: 'sending' });
+    return true;
+  } catch (error) {
+    if (error.code !== 11000) throw error;
+    const stale = await EmailSendLog.findOne({
+      playerId: key.playerId, matchId: key.matchId, emailType: key.emailType
+    }).select('_id status').lean();
+    if (!stale || stale.status === 'sent') return false;
+    const claimedAt = new (require('mongoose').Types.ObjectId)(stale._id).getTimestamp().getTime();
+    if (nowMs - claimedAt < staleAfterMs) return false;
+    await EmailSendLog.deleteOne({ _id: stale._id });
+    await EmailSendLog.create({ ...key, recipient, subject, status: 'sending' });
+    return true;
+  }
+};
+
+// Releases a claimed send. keepClaim marks genuine dead ends (hard bounce,
+// unsubscribe, malformed address) so they are not retried; everything else deletes the
+// claim so the next pairing dispatch can try again.
+const releaseUniqueSendLog = async (EmailSendLog, logId, { keep = false, error = '' } = {}) => {
+  if (!logId) return null;
+  if (keep) {
+    await EmailSendLog.updateOne({ _id: logId }, { $set: { status: 'failed', lastError: String(error).slice(0, 1000) } });
+    return 'kept';
+  }
+  await EmailSendLog.deleteOne({ _id: logId });
+  return 'released';
+};
+
 const getNextUtcDayStart = (now = new Date()) => new Date(
   Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate() + 1, 0, 0, 5)
 );
@@ -218,8 +255,10 @@ const runEmailQueueBatch = async ({
 };
 
 module.exports = {
+  claimUniqueSendLog,
   deliverOnce,
   getNextUtcDayStart,
+  releaseUniqueSendLog,
   isHardBounce,
   runEmailQueueBatch,
   sendWithRetry,
