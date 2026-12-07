@@ -24,6 +24,38 @@ export default function SignUp() {
   const [errorMessage, setErrorMessage] = useState("");
   const [successMessage, setSuccessMessage] = useState("");
   const [isLoading, setIsLoading] = useState(false);
+  const [emailTaken, setEmailTaken] = useState(null); // { message, signInProvider }
+
+  // Tell the visitor the email is already used while they are still on the email field,
+  // instead of after they fill in the whole form and submit.
+  useEffect(() => {
+    const candidate = email.trim();
+    // Only ask once it looks like an address, so we do not fire on every keystroke.
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(candidate)) {
+      setEmailTaken(null);
+      return;
+    }
+
+    let cancelled = false;
+    const timer = setTimeout(async () => {
+      try {
+        const res = await fetch(`${API_BASE}/api/admin/signup/check-email`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ email: candidate })
+        });
+        const data = await res.json();
+        if (cancelled) return;
+        setEmailTaken(data.exists
+          ? { message: data.message || "An account with this email already exists.", signInProvider: data.signInProvider || "password" }
+          : null);
+      } catch {
+        if (!cancelled) setEmailTaken(null); // never block sign-up because the check failed
+      }
+    }, 450);
+
+    return () => { cancelled = true; clearTimeout(timer); };
+  }, [email]);
 
   const handleGoogleLoginSuccess = async (response) => {
     try {
@@ -152,6 +184,12 @@ export default function SignUp() {
 
       const data = await res.json();
       if (!res.ok) {
+        if (data.code === 'EMAIL_IN_USE' || data.code === 'EMAIL_EXISTS_UNLINKED') {
+          setEmailTaken({
+            message: data.error,
+            signInProvider: data.signInProvider || "password"
+          });
+        }
         throw new Error(data.error || "Failed to create account.");
       }
 
@@ -215,7 +253,15 @@ export default function SignUp() {
                     required
                     readOnly={!!googleCredential}
                     autoComplete="email"
+                    aria-invalid={emailTaken ? "true" : "false"}
+                    aria-describedby={emailTaken ? "su-email-taken" : undefined}
                   />
+                  {emailTaken && (
+                    <p className="signup-email-taken" id="su-email-taken" role="alert">
+                      <span>⚠️ {emailTaken.message}</span>
+                      <Link to="/admin" className="signup-email-taken-link">Sign in instead →</Link>
+                    </p>
+                  )}
                 </div>
               </div>
 
