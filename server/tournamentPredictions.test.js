@@ -300,3 +300,16 @@ test('personal stats count one vote per voter per match, matching the leaderboar
     break leaderboardless;
   }
 });
+
+test('the vote audit includes votes on undecided matches, not only decided ones', () => {
+  const matches = [
+    { _id: 'decided', round: 1, white: 'White Player', black: 'Black Player', result: '1-0' },
+    { _id: 'pending', round: 2, white: 'White 2', black: 'Black 2', result: 'Pending' }
+  ];
+  const audit = buildPredictionVoterAudit(matches, [
+    { matchId: 'decided', round: 1, voterEmail: 'a@example.com', winnerName: 'White Player' },
+    { matchId: 'pending', round: 2, voterEmail: 'b@example.com', winnerName: 'Black 2' }
+  ]);
+  assert.equal(audit.length, 2, 'votes cast for upcoming matches appear too');
+  assert.ok(audit.some(v => v.matchId === 'pending' && v.voterEmail === 'b@example.com'));
+});

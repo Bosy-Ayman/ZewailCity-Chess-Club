@@ -6182,6 +6182,23 @@ async function getTournamentPredictionLeaderboard(tournamentId, matches, voterEm
   const decidedMatches = getPredictionMatches(matches)
     .filter(match => getPredictionMatchWinner(match));
   if (decidedMatches.length === 0) {
+    if (includeAllVotes) {
+      // Nothing decided yet — the audit is still fully available.
+      const auditPredictions = await TournamentPrediction.find({ tournamentId })
+        .select('matchId voterEmail winnerName round createdAt').lean();
+      const auditEmails = [...new Set(
+        (Array.isArray(auditPredictions) ? auditPredictions : []).map(p => String(p.voterEmail || '').trim().toLowerCase()).filter(Boolean)
+      )];
+      const voters = auditEmails.length > 0
+        ? await User.find({ email: { $in: auditEmails } }).select('name email').lean().catch(() => [])
+        : [];
+      const userNames = new Map(voters.map(v => [String(v.email || '').trim().toLowerCase(), stripStudentIdFromName(v.name || '')]));
+      return {
+        leaders: [],
+        personal: voterEmail ? { correctPredictions: 0, rank: null, participantCount: auditEmails.length, currentStreak: 0 } : null,
+        adminVotes: buildPredictionVoterAudit(matches, auditPredictions, userNames)
+      };
+    }
     return {
       leaders: [],
       personal: voterEmail ? { correctPredictions: 0, rank: null, participantCount: 0, currentStreak: 0 } : null
@@ -6208,7 +6225,18 @@ async function getTournamentPredictionLeaderboard(tournamentId, matches, voterEm
     personal: buildPredictionPersonalStats(decidedMatches, predictions, voterEmail)
   };
   if (includeAllVotes) {
-    response.adminVotes = buildPredictionVoterAudit(matches, predictions, userNames);
+    // The audit covers the whole tournament: votes on upcoming, undecided matches are
+    // just as audit-worthy as votes on decided ones.
+    const auditPredictions = await TournamentPrediction.find({ tournamentId })
+      .select('matchId voterEmail winnerName round createdAt').lean();
+    const auditEmails = [...new Set(
+      (Array.isArray(auditPredictions) ? auditPredictions : []).map(p => String(p.voterEmail || '').trim().toLowerCase()).filter(Boolean)
+    )].filter((email) => !userNames.has(email));
+    if (auditEmails.length > 0) {
+      const moreVoters = await User.find({ email: { $in: auditEmails } }).select('name email').lean().catch(() => []);
+      for (const v of moreVoters) userNames.set(String(v.email || '').trim().toLowerCase(), stripStudentIdFromName(v.name || ''));
+    }
+    response.adminVotes = buildPredictionVoterAudit(matches, auditPredictions, userNames);
   }
   return response;
 }
