@@ -7449,18 +7449,19 @@ app.delete('/api/tournaments/:id/players/:playerName', requireTournamentStaff, a
     const tournament = await Tournament.findById(req.params.id);
     if (!tournament) return res.status(404).json({ error: "Tournament not found" });
 
-    const targetName = decodeURIComponent(req.params.playerName || "").trim().toLowerCase();
+    const normalizePlayerKey = (val) => String(val || "").replace(/\s+/g, " ").trim().toLowerCase();
+    const targetName = normalizePlayerKey(decodeURIComponent(req.params.playerName || ""));
 
-    // 1. Remove from playersList (case-insensitive)
+    // 1. Remove from playersList (case-insensitive, whitespace-normalized)
     const initialPlayersListLen = (tournament.playersList || []).length;
     tournament.playersList = (tournament.playersList || []).filter(
-      p => (typeof p === 'string' ? p : p?.name || '').trim().toLowerCase() !== targetName
+      p => normalizePlayerKey(typeof p === 'string' ? p : p?.name) !== targetName
     );
 
     // 2. Remove from registrations (case-insensitive by name or email)
     tournament.registrations = (tournament.registrations || []).filter(
-      r => (r.name && r.name.trim().toLowerCase() !== targetName) && 
-           (r.email && r.email.trim().toLowerCase() !== targetName)
+      r => normalizePlayerKey(r?.name) !== targetName &&
+           normalizePlayerKey(r?.email) !== targetName
     );
 
     // 3. Keep player count in sync
