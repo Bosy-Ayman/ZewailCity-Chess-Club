@@ -3316,7 +3316,10 @@ const handleGetOnlineUsers = async (req, res) => {
         id: s.sessionId,
         name: s.name || 'Tactician',
         role: s.role || 'member',
-        avatar: s.avatar || ''
+        avatar: s.avatar || '',
+        // The widget's 📍 line and its page-category tabs both come from this field.
+        currentPage: s.currentPage || '',
+        currentPath: s.currentPath || ''
       });
     }
 

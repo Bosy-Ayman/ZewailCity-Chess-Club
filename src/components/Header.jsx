@@ -273,15 +273,11 @@ const Header = ({ sidebarOpen: externalSidebarOpen, toggleSidebar: externalToggl
   }, [isMobile, isLoggedIn, userDrawerOpen, sidebarOpen, externalToggleSidebar]);
 
   useEffect(() => {
-    const sendHeartbeat = () => {
-      const email = localStorage.getItem("adminEmail");
-      if (email) {
-        fetch(`${API_BASE}/api/heartbeat`, {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ email })
-        }).catch(() => {});
-      }
+    // The presence widget (OnlinePresenceWidget) owns heartbeats and reports the page
+    // the member is on. This effect only polls the community stats; a second bare
+    // heartbeat from here overwrote the session's currentPage with 'Online', which is
+    // why "where is everyone" collapsed to a blank location.
+    const pollCommunityStats = () => {
       fetch(`${API_BASE}/api/community/stats`)
         .then(res => res.json())
         .then(data => {
@@ -292,8 +288,8 @@ const Header = ({ sidebarOpen: externalSidebarOpen, toggleSidebar: externalToggl
         .catch(() => {});
     };
 
-    sendHeartbeat();
-    const interval = setInterval(sendHeartbeat, 30000);
+    pollCommunityStats();
+    const interval = setInterval(pollCommunityStats, 30000);
     return () => clearInterval(interval);
   }, []);
 
