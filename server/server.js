@@ -1509,7 +1509,13 @@ const generateClubEmailHtml = ({ title, recipientName, message, actionLabel, act
   const appBaseUrl = getAppBaseUrl();
   title = stripStudentIdFromName(title);
   recipientName = stripStudentIdFromName(recipientName);
-  message = stripStudentIdFromName(message);
+  // stripStudentIdFromName collapses all whitespace, which would turn the message's
+  // intended line breaks into spaces and render the whole body as one crowded line.
+  // Strip identifiers line by line so the line structure survives into the <br> pass.
+  message = String(message || '')
+    .split(/\r?\n/)
+    .map((line) => stripStudentIdFromName(line))
+    .join('\n');
   let targetUrl = appBaseUrl;
   try {
     const parsedActionUrl = new URL(actionUrl || '/', appBaseUrl);
