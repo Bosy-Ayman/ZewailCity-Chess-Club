@@ -1,0 +1,170 @@
+// Chess Hub domain helpers for chess.com club tournaments, their results and
+// featured games. Pure functions only - the mongoose model and routes live in
+// server.js, following this project's convention of separating tested logic.
+
+const { stripStudentIdFromName } = require('./emailDelivery');
+
+// Public fields are either what the Chess.com sync last brought in (syncedName,
+// syncedTimeClass, ...) or an admin override with precedence.
+const resolvePublicTournamentData = (doc) => ({
+  name: doc.nameOverride || doc.syncedName || '',
+  description: doc.description || doc.syncedDescription || '',
+  timeClass: doc.timeClassOverride || doc.syncedTimeClass || '',
+  timeControl: doc.timeControlOverride || doc.syncedTimeControl || '',
+  startsAt: doc.startsAtOverride || doc.syncedStartsAt || null,
+  finishesAt: doc.finishesAtOverride || doc.syncedFinishesAt || null,
+  sourceUrl: doc.sourceUrl || ''
+});
+
+// Admin-editable status wins; otherwise the synced status is re-evaluated against
+// the clock in case the last sync went stale.
+const computeHubStatus = (doc, now = new Date()) => {
+  if (doc.statusOverride) return String(doc.statusOverride).trim().toLowerCase();
+  const startsAt = doc.startsAtOverride || doc.syncedStartsAt;
+  const finishesAt = doc.finishesAtOverride || doc.syncedFinishesAt;
+  if (finishesAt && now > new Date(finishesAt)) return 'completed';
+  if (startsAt && now < new Date(startsAt)) return 'upcoming';
+  return String(doc.syncedStatus || 'unknown');
+};
+
+// Parses an admin-entered standings list such as:
+//   1. hikaru 12.5
+//   2 Maghreb_Chess 11 · negotiable whitespace, optional ordinal and dashes.
+const parseManualStandingsText = (text) => (Array.isArray(text) ? text : String(text || ''))
+  .split(/\r?\n/)
+  .map((row) => row.trim())
+  .filter(Boolean)
+  .map((row) => {
+    const match = row.match(/^(?:\d+\s*[-.):\]]\s*)?([A-Za-z0-9_-]{2,40})\s+(?:[-–]?\s*)?(\d+(?:\.\d+)?)\s*(.*)$/);
+    if (!match) return null;
+    return {
+      username: match[1].trim(),
+      points: Number(match[2]) || 0,
+      note: match[3] ? match[3].replace(/^[-–—·]\s*/, '').trim() : ''
+    };
+  })
+  .filter(Boolean)
+  .map((row, index) => ({ place: index + 1, username: row.username, points: row.points, note: row.note }));
+
+// Links results rows to registered members through their stored chess.com username.
+const linkResultsToMembers = (results, memberDocs) => {
+  const byUsername = new Map(
+    (Array.isArray(memberDocs) ? memberDocs : [])
+      .map((m) => [String(m.chessComUsername || '').trim().toLowerCase(), m])
+      .filter(([username]) => username)
+  );
+  return (Array.isArray(results) ? results : []).map((row) => {
+    const member = byUsername.get(String(row.username || '').trim().toLowerCase());
+    if (!member) return { ...row, memberEmail: '', memberName: '' };
+    return {
+      ...row,
+      memberEmail: String(member.email || '').trim().toLowerCase(),
+      memberName: stripStudentIdFromName(member.name || '')
+    };
+  });
+};
+
+// Merge helper: manual results are the authoritative display when they cover a
+// place; auto rows fill the remaining places underneath.
+const buildPublicStandings = (doc) => {
+  const manual = Array.isArray(doc.manualResults) ? doc.manualResults.filter((r) => r && r.username) : [];
+  const auto = Array.isArray(doc.autoResults) ? doc.autoResults.filter((r) => r && r.username) : [];
+  if (manual.length === 0) return auto;
+  const manualPlaces = new Set(manual.map((r) => Number(r.place)).filter(Number.isFinite));
+  const fill = auto.filter((r) => !manualPlaces.has(Number(r.place)));
+  return [...manual, ...fill].sort((a, b) => (Number(a.place) || 999) - (Number(b.place) || 999));
+};
+
+// The PGN of a candidate game carries the [Tournament "..."] header that chess.com
+// fills in for tournament games - exactly how featured games are matched to a hub
+// tournament without any private data.
+const extractPgnHeader = (pgn, header) => {
+  const match = String(pgn || '').match(new RegExp(`\\[${header}\\s+"([^"]*)"\\]`));
+  return match ? match[1] : '';
+};
+
+const toChessComGameUrl = (headerValue) => {
+  const value = String(headerValue || '').trim();
+  if (!value) return '';
+  // PGN Link headers point at the live page; https://www.chess.com/game/live/<id>
+  // is the canonical public page.
+  const match = value.match(/live\/(\d+)/);
+  return match ? `https://www.chess.com/game/live/${match[1]}` : value;
+};
+
+const toGameCandidate = (game) => {
+  const pgn = String(game?.pgn || '');
+  if (!pgn) return null;
+  const white = extractPgnHeader(pgn, 'White') || String(game?.white || '');
+  const black = extractPgnHeader(pgn, 'Black') || String(game?.black || '');
+  const whiteElo = Number(extractPgnHeader(pgn, 'WhiteElo')) || null;
+  const blackElo = Number(extractPgnHeader(pgn, 'BlackElo')) || null;
+  const result = extractPgnHeader(pgn, 'Result') || ' * ';
+  const endTime = Number(game?.end_time) || null;
+  // The archive entry's own url is the canonical public page; the PGN Link header is
+  // a fallback for PGNs pasted without a full game object (live#r=<id> fragment).
+  const canonicalUrl = String(game?.url || '').trim();
+  const url = canonicalUrl || toChessComGameUrl(extractPgnHeader(pgn, 'Link'));
+  return {
+    url,
+    pgn,
+    white,
+    black,
+    whiteElo,
+    blackElo,
+    result: String(result).trim(),
+    endTime,
+    tournamentUrlHeader: extractPgnHeader(pgn, 'Tournament')
+  };
+};
+
+// Filters archive payloads (pub/player/{user}/games/{Y}/{M} responses) down to the
+// games that belong to one tournament url-ID.
+const extractTournamentGamesFromArchive = (archiveData, urlId) => {
+  const expected = String(urlId || '');
+  return (Array.isArray(archiveData?.games) ? archiveData.games : [])
+    .map(toGameCandidate)
+    .filter(Boolean)
+    .filter((game) => {
+      const header = String(game.tournamentUrlHeader || '');
+      return expected && new RegExp(`(?:^|/)${expected.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}$`).test(header);
+    });
+};
+
+// Deriving a member's achievements from published hub tournaments: the manual
+// results are authoritative, auto rows fill in the remaining places. Only top-3
+// placements count as reportable achievements. XP is intentionally not touched.
+const deriveMemberAchievements = (tournaments, email) => {
+  const targetEmail = String(email || '').trim().toLowerCase();
+  const achievements = [];
+  for (const tournament of Array.isArray(tournaments) ? tournaments : []) {
+    if (!tournament?.published) continue;
+    const standings = buildPublicStandings(tournament);
+    const own = standings.find((row) => String(row.memberEmail || '').trim().toLowerCase() === targetEmail);
+    if (!own || !(Number(own.place) >= 1 && Number(own.place) <= 3)) continue;
+    achievements.push({
+      tournamentSlug: tournament.slug || '',
+      tournamentName: resolvePublicTournamentData(tournament).name,
+      place: Number(own.place),
+      points: Number(own.points) || 0,
+      timeClass: resolvePublicTournamentData(tournament).timeClass,
+      date: tournament.finishesAt || tournament.startsAt || null,
+      featuredGame: Boolean(tournament.featuredGame?.pgn)
+    });
+  }
+  return achievements.sort((a, b) => (a.place || 9) - (b.place || 9))
+    .sort((a, b) => new Date(b.date || 0) - new Date(a.date || 0));
+};
+
+module.exports = {
+  resolvePublicTournamentData,
+  computeHubStatus,
+  parseManualStandingsText,
+  linkResultsToMembers,
+  buildPublicStandings,
+  extractPgnHeader,
+  toChessComGameUrl,
+  toGameCandidate,
+  extractTournamentGamesFromArchive,
+  deriveMemberAchievements
+};
