@@ -16,6 +16,7 @@ const {
   getLichessRating
 } = require('./chessRatings');
 const { buildClubTopPlayers } = require('./topPlayers');
+const { generateOtp, hashOtp, evaluateOtp, otpExpiry, canResendOtp, MAX_ATTEMPTS: OTP_MAX_ATTEMPTS, RESEND_COOLDOWN_MS } = require('./signupOtp');
 const {
   claimUniqueSendLog,
   releaseUniqueSendLog,
@@ -658,6 +659,13 @@ const UserSchema = new mongoose.Schema({
   }],
   verified: { type: Boolean, default: false },
   cheers: { type: Number, default: 0 },
+  // Password signups start unverified; Google accounts arrive with a verified email.
+  // A missing emailVerified field (older accounts) counts as verified.
+  emailVerified: { type: Boolean, default: true },
+  signupOtpHash: { type: String, default: '' },
+  signupOtpExpiresAt: { type: Number, default: 0 },
+  signupOtpAttempts: { type: Number, default: 0 },
+  signupOtpLastSentAt: { type: Date },
   xpPoints: { type: Number, default: 0 },
   clubRoles: [{
     department: { type: String },
@@ -3351,6 +3359,14 @@ app.post('/api/admin/login', loginRateLimit, async (req, res) => {
       return res.status(401).json({ error: 'Invalid email or password' });
     }
 
+    // A password account that has not verified its email does not get a session yet.
+    if (user.emailVerified === false) {
+      return res.status(403).json({
+        error: 'Verify your email first - we sent a 6-digit code there. Request a new one from the sign-up page if it never arrived.',
+        code: 'EMAIL_NOT_VERIFIED'
+      });
+    }
+
     const token = jwt.sign(
       { userId: user._id, email: user.email, role: user.role },
       JWT_SECRET,
@@ -3464,6 +3480,12 @@ app.post('/api/admin/google-login', loginRateLimit, async (req, res) => {
       if (isAdminEmail(user.email) && user.role !== 'admin') {
         user.role = 'admin';
       }
+      // Google issued a verified email: signing in through it also verifies the account,
+      // including one that previously signed up with a password and never confirmed.
+      user.emailVerified = true;
+      user.signupOtpHash = '';
+      user.signupOtpAttempts = 0;
+      user.signupOtpExpiresAt = 0;
       await user.save();
     }
 
@@ -4143,6 +4165,39 @@ app.post('/api/admin/signup/check-email', async (req, res) => {
   }
 });
 
+// Generates a fresh signup OTP for an unverified account, stores only its hash, and
+// emails the plain code. Returns whether the email actually went out.
+async function issueSignupOtp(user) {
+  const code = generateOtp();
+  const filter = { _id: user._id };
+  const update = {
+    signupOtpHash: hashOtp(code, JWT_SECRET),
+    signupOtpExpiresAt: otpExpiry(),
+    signupOtpAttempts: 0,
+    signupOtpLastSentAt: new Date()
+  };
+  await User.updateOne(filter, { $set: update });
+
+  const emailHtml = generateClubEmailHtml({
+    title: 'Verify Your Email',
+    recipientName: user.name || 'Tactician',
+    message: `Welcome to the Zewail City Chess Club!\n\nYour email verification code is:\n\n${code}\n\nIt is valid for 10 minutes and can be used once. If you did not request this account, you can ignore this email.`,
+    actionLabel: 'Open Sign Up page →',
+    actionUrl: '/signup',
+    senderName: 'ZC Chess Club'
+  });
+  const result = await deliverDirectOrQueueEmail({
+    to: user.email,
+    subject: '[ZC Chess Club] Your verification code',
+    html: emailHtml,
+    text: `Your ZC Chess Club verification code is ${code}. It is valid for 10 minutes.`,
+    emailType: 'signup_otp'
+  }).catch((err) => ({ success: false, error: err?.message }));
+  if (!result?.success) console.warn('[Signup OTP] Verification email did not send for', emailLogFingerprint(user.email), '-', result?.error);
+  return Boolean(result?.success);
+}
+
+
 app.post('/api/admin/signup', signupRateLimit, async (req, res) => {
   try {
     const { email, password, name, idNumber, phone, major, batch } = req.body;
@@ -4188,28 +4243,105 @@ app.post('/api/admin/signup', signupRateLimit, async (req, res) => {
       phone: phone || "",
       major: major || "",
       batch: derivedBatch,
-      role: isAdminEmail(cleanEmail) ? 'admin' : 'member'
+      role: isAdminEmail(cleanEmail) ? 'admin' : 'member',
+      emailVerified: false
     });
 
     const savedUser = await newUser.save();
-    
-    const token = jwt.sign(
-      { userId: savedUser._id, email: savedUser.email, role: savedUser.role },
-      JWT_SECRET,
-      { expiresIn: '7d' }
-    );
+    await issueSignupOtp(savedUser);
 
     res.status(201).json({
       success: true,
-      message: 'User registered successfully!',
-      token: token,
-      user: {
-        email: savedUser.email,
-        role: savedUser.role
-      }
+      otpRequired: true,
+      email: savedUser.email,
+      message: 'Account created! A 6-digit verification code was sent to your email.'
     });
   } catch (error) {
     res.status(500).json({ error: 'Server error during signup' });
+  }
+});
+
+// POST: verify the signup OTP; only a verified email gets the session token.
+app.post('/api/admin/signup/verify-otp', signupRateLimit, async (req, res) => {
+  try {
+    const { email, code } = req.body;
+    if (!email || !code) return res.status(400).json({ error: 'Email and verification code are required' });
+
+    const user = await findUserByEmail(email);
+    if (!user) return res.status(404).json({ error: 'No pending account found for this email' });
+
+    // Idempotent: a re-verification of an already-verified account just hands out a session.
+    if (user.emailVerified !== false) {
+      const token = jwt.sign({ userId: user._id, email: user.email, role: user.role }, JWT_SECRET, { expiresIn: '7d' });
+      return res.json({
+        success: true,
+        message: 'Email already verified!',
+        token,
+        user: { email: user.email, role: user.role }
+      });
+    }
+
+    const verdict = evaluateOtp(
+      { storedHash: user.signupOtpHash, code, expiresAt: user.signupOtpExpiresAt, attempts: user.signupOtpAttempts || 0 },
+      { pepper: JWT_SECRET }
+    );
+
+    if (verdict.verdict === 'locked') {
+      return res.status(429).json({ error: 'Too many wrong attempts. Request a new code.', code: 'OTP_LOCKED' });
+    }
+    if (verdict.verdict === 'expired') {
+      return res.status(400).json({ error: 'This code has expired. Request a new one.', code: 'OTP_EXPIRED' });
+    }
+    if (verdict.verdict === 'mismatch') {
+      const attemptsLeft = OTP_MAX_ATTEMPTS - ((user.signupOtpAttempts || 0) + 1);
+      await User.updateOne({ _id: user._id }, { $inc: { signupOtpAttempts: 1 } });
+      if (attemptsLeft <= 0) {
+        return res.status(429).json({ error: 'Too many wrong attempts. Request a new code.', code: 'OTP_LOCKED' });
+      }
+      return res.status(400).json({ error: `Wrong code. ${attemptsLeft} attempt${attemptsLeft === 1 ? '' : 's'} left.` });
+    }
+
+    await User.updateOne(
+      { _id: user._id },
+      { $set: { emailVerified: true }, $unset: { signupOtpHash: '', signupOtpExpiresAt: '', signupOtpAttempts: '' } }
+    );
+
+    const token = jwt.sign({ userId: user._id, email: user.email, role: user.role }, JWT_SECRET, { expiresIn: '7d' });
+    res.json({
+      success: true,
+      message: 'Email verified successfully!',
+      token,
+      user: { email: user.email, role: user.role }
+    });
+  } catch (error) {
+    console.error('verify-otp failed:', error.message);
+    res.status(500).json({ error: 'Server error while verifying the code' });
+  }
+});
+
+// POST: send a fresh verification code, throttled by a per-user cooldown.
+app.post('/api/admin/signup/resend-otp', signupRateLimit, async (req, res) => {
+  try {
+    const { email } = req.body;
+    if (!email) return res.status(400).json({ error: 'Email is required' });
+
+    const user = await findUserByEmail(email);
+    if (!user) return res.status(404).json({ error: 'No pending account found for this email' });
+    if (user.emailVerified !== false) {
+      return res.status(409).json({ error: 'This email is already verified. Sign in instead.' });
+    }
+    if (!canResendOtp(user.signupOtpLastSentAt)) {
+      return res.status(429).json({ error: 'A code was sent recently. Wait a minute and try again.' });
+    }
+
+    const sent = await issueSignupOtp(user);
+    res.json({
+      success: true,
+      message: sent ? 'A new verification code is on its way.' : 'We could not send the email right now — please try again shortly.'
+    });
+  } catch (error) {
+    console.error('resend-otp failed:', error.message);
+    res.status(500).json({ error: 'Server error while resending the code' });
   }
 });
 

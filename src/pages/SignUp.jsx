@@ -25,6 +25,9 @@ export default function SignUp() {
   const [successMessage, setSuccessMessage] = useState("");
   const [isLoading, setIsLoading] = useState(false);
   const [emailTaken, setEmailTaken] = useState(null); // { message, signInProvider }
+  // Email verification: after creating an account, a 6-digit code must be entered.
+  const [otpStage, setOtpStage] = useState(null); // { email }
+  const [otpCode, setOtpCode] = useState("");
 
   // Tell the visitor the email is already used while they are still on the email field,
   // instead of after they fill in the whole form and submit.
@@ -193,6 +196,15 @@ export default function SignUp() {
         throw new Error(data.error || "Failed to create account.");
       }
 
+      // A password account is created unverified: the session only comes after the
+      // emailed 6-digit code is confirmed.
+      if (data.otpRequired && data.token === undefined) {
+        setOtpStage({ email: data.email });
+        setOtpCode("");
+        setSuccessMessage(data.message || "A 6-digit verification code was sent to your email.");
+        return;
+      }
+
       localStorage.setItem("adminToken", data.token);
       localStorage.setItem("adminEmail", data.user.email);
       localStorage.setItem("userRole", data.user.role);
@@ -203,6 +215,55 @@ export default function SignUp() {
       }, 1500);
     } catch (err) {
       setErrorMessage(err.message || "Sign up failed.");
+    } finally {
+      setIsLoading(false);
+    }
+  };
+
+  const handleVerifyOtp = async () => {
+    if (!/^[0-9]{6}$/.test(otpCode.trim())) {
+      setErrorMessage("Enter the 6-digit code from your email.");
+      return;
+    }
+    setIsLoading(true);
+    setErrorMessage("");
+    try {
+      const res = await fetch(`${API_BASE}/api/admin/signup/verify-otp`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ email: otpStage.email, code: otpCode.trim() })
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || "Verification failed.");
+
+      localStorage.setItem("adminToken", data.token);
+      localStorage.setItem("adminEmail", data.user.email);
+      localStorage.setItem("userRole", data.user.role);
+      if (data.user.clubRoles) localStorage.setItem("userClubRoles", JSON.stringify(data.user.clubRoles));
+
+      setSuccessMessage("Email verified successfully!");
+      setTimeout(() => navigate("/admin"), 1200);
+    } catch (err) {
+      setErrorMessage(err.message || "Verification failed.");
+    } finally {
+      setIsLoading(false);
+    }
+  };
+
+  const handleResendOtp = async () => {
+    setIsLoading(true);
+    setErrorMessage("");
+    try {
+      const res = await fetch(`${API_BASE}/api/admin/signup/resend-otp`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ email: otpStage.email })
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || "Could not resend the code.");
+      setSuccessMessage(data.message);
+    } catch (err) {
+      setErrorMessage(err.message || "Could not resend the code.");
     } finally {
       setIsLoading(false);
     }
@@ -225,6 +286,40 @@ export default function SignUp() {
             {errorMessage && <div className="signup-alert-split error">{errorMessage}</div>}
             {successMessage && <div className="signup-alert-split success">{successMessage}</div>}
 
+            {otpStage && (
+              <div className="signup-form-split" style={{ display: "flex", flexDirection: "column", gap: "14px" }}>
+                <p className="signup-subtitle-split" style={{ margin: 0 }}>
+                  We sent a 6-digit code to <strong>{otpStage.email}</strong>. Enter it below to activate your account.
+                </p>
+                <div className="signup-input-wrapper">
+                  <label className="signup-input-label" htmlFor="su-otp">Verification code</label>
+                  <input
+                    id="su-otp"
+                    type="text"
+                    inputMode="numeric"
+                    autoComplete="one-time-code"
+                    placeholder="123456"
+                    maxLength={6}
+                    className="signup-input-split"
+                    value={otpCode}
+                    onChange={(e) => setOtpCode(e.target.value.replace(/[^0-9]/g, ""))}
+                    onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); handleVerifyOtp(); } }}
+                    style={{ letterSpacing: "0.4em", textAlign: "center", fontSize: "1.3rem" }}
+                    autoFocus
+                  />
+                </div>
+                <button type="button" className="premium-btn-primary signup-button-split" onClick={handleVerifyOtp} disabled={isLoading}>
+                  {isLoading ? "Verifying..." : "Verify email"}
+                </button>
+                <button type="button" className="signup-input-label" onClick={handleResendOtp} disabled={isLoading}
+                  style={{ background: "none", border: "none", cursor: "pointer", textAlign: "center", textDecoration: "underline" }}>
+                  Didn't get the code? Resend it
+                </button>
+              </div>
+            )}
+
+            {!otpStage && (
+            <>
             <form className="signup-form-split" onSubmit={handleSignUpSubmit}>
               <div className="signup-form-row">
                 <div className="signup-input-wrapper">
@@ -402,6 +497,8 @@ export default function SignUp() {
             <p className="signup-login-prompt">
               Already have an account? <Link to="/">Log in</Link>
             </p>
+            </>
+            )}
           </div>
         </div>
 
