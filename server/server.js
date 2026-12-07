@@ -6404,7 +6404,9 @@ app.put('/api/tournaments/:id/matches/:matchId', requireTournamentStaff, async (
         return res.status(400).json({ error: "Choose a player registered in this tournament" });
       }
 
-      const replacementName = String(replacement.name).trim();
+      const replacementName = typeof replacement === 'string'
+        ? replacement.trim()
+        : String(replacement.name || '').trim();
       const normalizedReplacement = replacementName.toLowerCase();
       const byeOpponent = updateSide === 'white' ? match.black : match.white;
       const normalizedByeOpponent = String(byeOpponent || '').trim().toLowerCase();
