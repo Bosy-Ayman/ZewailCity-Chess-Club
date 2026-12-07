@@ -8,8 +8,10 @@ import { getUserTournamentAchievements, getHistoricalTournamentsForUser, ALL_HIS
 import { findCommonFreeSlots, timeStringToMinutes, minutesToTimeString } from "../utils/availabilityMatcher";
 import { generateWinnerCertificate } from "../utils/certificateGenerator";
 import { withAuthHeader } from "../utils/authHeaders";
+import { Link as RouterLink } from "react-router-dom";
 import { ProfileSkeleton, ListRowsSkeleton } from "../components/Skeleton";
 import MemberReviewsModal from "../components/MemberReviewsModal";
+import "../components/ChessHub.css";
 import { 
   Trophy, 
   Award, 
@@ -688,6 +690,20 @@ const deriveAuthorityRoleFromClubRoles = (roles) => {
       setIsLoading(false);
     }
   };
+
+  useEffect(() => {
+    // Chess Hub tournament achievements (top-3 in our chess.com club tournaments).
+    // Public endpoint; derived from published hub tournaments only.
+    const profileEmail = String(profile?.email || '').trim().toLowerCase();
+    if (!profileEmail || profile?.isUnregistered) { setChessHubAchievements([]); return undefined; }
+    let achievementsMounted = true;
+    safeFetchJson(`${API_BASE}/api/chesshub/achievements/${encodeURIComponent(profileEmail)}`)
+      .then((data) => {
+        if (achievementsMounted) setChessHubAchievements(Array.isArray(data?.achievements) ? data.achievements : []);
+      })
+      .catch(() => { if (achievementsMounted) setChessHubAchievements([]); });
+    return () => { achievementsMounted = false; };
+  }, [profile?.id, profile?._id, profile?.email, profile?.isUnregistered]);
 
   useEffect(() => {
     const targetId = profile?.id || profile?._id;
@@ -1568,6 +1584,7 @@ const deriveAuthorityRoleFromClubRoles = (roles) => {
   };
 
   const ownProfileId = profile?._id || profile?.id;
+  const [chessHubAchievements, setChessHubAchievements] = useState([]);
   // A shareable link must uniquely identify the profile regardless of how it was
   // reached: the raw location.href can carry transient view state (tabs, walkthrough
   // params) or, on one's own profile, no identity at all. '?id=' is resolved on load
@@ -1966,6 +1983,43 @@ const deriveAuthorityRoleFromClubRoles = (roles) => {
                 <div className="stat-hint" title={dynamicStanding.hint}>{dynamicStanding.hint}</div>
               </div>
             </div>
+          </section>
+        )}
+
+        {/* =========================================================================
+            1b. CHESS HUB — CLUB TOURNAMENT ACHIEVEMENTS (chess.com results)
+           ========================================================================= */}
+        {chessHubAchievements.length > 0 && (
+          <section className="chub-profile-achievements">
+            <h3>⚔️ Chess Hub Tournament Achievements</h3>
+            <ul className="chub-achievement-list">
+              {chessHubAchievements.slice(0, 6).map((achievement) => {
+                const medals = { 1: "🥇 1st", 2: "🥈 2nd", 3: "🥉 3rd" };
+                return (
+                  <li key={`${achievement.tournamentSlug || achievement.tournamentName}-${achievement.place}-${achievement.date || ''}`}>
+                    <span className="chub-achievement-place">{medals[achievement.place] || `#${achievement.place}`}</span>
+                    {achievement.tournamentSlug ? (
+                      <RouterLink
+                        className="chub-achievement-title"
+                        to={`/chesshub/${achievement.tournamentSlug}`}
+                      >
+                        {achievement.tournamentName}
+                      </RouterLink>
+                    ) : (
+                      <span className="chub-achievement-title">{achievement.tournamentName}</span>
+                    )}
+                    <span className="chub-achievement-meta">
+                      {achievement.timeClass ? `${achievement.timeClass} · ` : ""}
+                      {achievement.points ? `${achievement.points} pts` : ""}
+                      {achievement.date ? ` · ${new Date(achievement.date).toLocaleDateString("en-US", { month: "short", year: "numeric" })}` : ""}
+                    </span>
+                  </li>
+                );
+              })}
+              {chessHubAchievements.length > 6 && (
+                <li className="chub-achievement-meta">…and {chessHubAchievements.length - 6} more tournaments</li>
+              )}
+            </ul>
           </section>
         )}
 

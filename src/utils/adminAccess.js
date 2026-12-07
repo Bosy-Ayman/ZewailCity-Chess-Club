@@ -54,12 +54,12 @@ export const getAccessibleAdminTabs = (userRole) => {
   );
 
   if (isExec) {
-    return ["add-tournament", "tournaments-list", "applications", "manage-users", "manage-puzzles", "broadcast", "inquiries", "tournament-feedback", "training-tracks"];
+    return ["chess-hub", "add-tournament", "tournaments-list", "applications", "manage-users", "manage-puzzles", "broadcast", "inquiries", "tournament-feedback", "training-tracks"];
   }
 
   const tabIds = [];
   if (isHeadHR) tabIds.push("manage-users", "applications", "broadcast", "inquiries");
-  if (isHeadOC) tabIds.push("add-tournament", "tournaments-list", "manage-puzzles", "inquiries", "tournament-feedback");
+  if (isHeadOC) tabIds.push("chess-hub", "add-tournament", "tournaments-list", "manage-puzzles", "inquiries", "tournament-feedback");
   else if (isOCMember) tabIds.push("add-tournament", "tournaments-list", "manage-puzzles", "tournament-feedback");
   if (isHeadPR || isPRMember) tabIds.push("broadcast", "inquiries");
   if (isHeadMedia) tabIds.push("broadcast", "inquiries");
