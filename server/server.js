@@ -5785,6 +5785,16 @@ app.get('/api/tournaments/:id', async (req, res) => {
     const playerAvatars = {};
     const playerProfiles = {};
     const playersAvailability = {};
+    // Names are stored with the student ID stripped (see POST /register), so two members
+    // can share one display name. Process the users who actually registered for THIS
+    // tournament last, so they own the name-keyed profile/avatar/availability entries
+    // instead of whichever document MongoDB happened to return last.
+    const isRegisteredEmail = (value) => Boolean(value) && registrationEmails.has(value);
+    users.sort((a, b) => {
+      const aRegistered = isRegisteredEmail(a.email?.trim().toLowerCase()) ? 1 : 0;
+      const bRegistered = isRegisteredEmail(b.email?.trim().toLowerCase()) ? 1 : 0;
+      return aRegistered - bRegistered;
+    });
     users.forEach(u => {
       const email = u.email?.trim().toLowerCase();
       const registrationAliases = email ? (registrationNamesByEmail.get(email) || []) : [];
