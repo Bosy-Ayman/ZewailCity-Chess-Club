@@ -6211,9 +6211,16 @@ app.put('/api/tournaments/:id/players', requireTournamentStaff, async (req, res)
       return res.status(400).json({ error: `Player "${trimmedName}" is already registered in this tournament.` });
     }
 
-    const eligibleFromRound = getEntrantEligibilityRound(tournament);
+    let eligibleFromRound = getEntrantEligibilityRound(tournament);
     if (eligibleFromRound === null) {
-      return res.status(409).json({ error: 'This elimination bracket has started. New players can only be added before Round 1 is generated.' });
+      const byeMatch = (tournament.matches || []).find(
+        (m) => String(m?.white || '').trim().toUpperCase() === 'BYE' || String(m?.black || '').trim().toUpperCase() === 'BYE'
+      );
+      if (byeMatch) {
+        eligibleFromRound = Number(byeMatch.round) || 1;
+      } else {
+        return res.status(409).json({ error: 'This elimination bracket has started. New players can only be added before Round 1 is generated.' });
+      }
     }
     const emailCheck = email ? validateEmailAddress(email) : null;
     if (emailCheck && !emailCheck.valid) return res.status(400).json({ error: emailCheck.reason });
