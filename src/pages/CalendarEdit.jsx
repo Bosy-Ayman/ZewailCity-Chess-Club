@@ -5,6 +5,7 @@ import { useNavigate } from "react-router-dom";
 import { X } from "lucide-react";
 import Header from "../components/Header";
 import Footer from "../components/Footer";
+import { withAuthHeader } from "../utils/authHeaders";
 
 const API_BASE = process.env.REACT_APP_API_URL || (process.env.NODE_ENV === "production" ? "" : "http://localhost:5000");
 
@@ -97,7 +98,7 @@ export default function CalendarEdit() {
     try {
       const res = await fetch(`${API_BASE}/api/tournaments`, {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: withAuthHeader({ "Content-Type": "application/json" }),
         body: JSON.stringify({
           title,
           time,
@@ -128,7 +129,8 @@ export default function CalendarEdit() {
     if (!window.confirm("Are you sure you want to delete this event?")) return;
     try {
       const res = await fetch(`${API_BASE}/api/tournaments/${id}`, {
-        method: "DELETE"
+        method: "DELETE",
+        headers: withAuthHeader()
       });
       if (res.ok) {
         fetchTournaments();

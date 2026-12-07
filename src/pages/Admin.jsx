@@ -372,9 +372,8 @@ export default function AdminDashboard() {
 
       if (["admin", "president", "vice_president", "oc", "vice_head_oc", "member_oc"].includes(userRole)) {
         try {
-          const token = localStorage.getItem("adminToken");
           const feedbackData = await safeFetchJson(`${API_BASE}/api/admin/tournament-feedback`, {
-            headers: token ? { Authorization: `Bearer ${token}` } : {}
+            headers: withAuthHeader()
           });
           if (Array.isArray(feedbackData)) setTournamentFeedback(feedbackData);
         } catch (e) {
@@ -1128,7 +1127,8 @@ export default function AdminDashboard() {
       try {
         const puzzleIdOrIndex = puzzleToDelete._id || index;
         await safeFetchJson(`${API_BASE}/api/puzzle-tournaments/${editingPuzzleTournamentId}/puzzles/${puzzleIdOrIndex}`, {
-          method: "DELETE"
+          method: "DELETE",
+          headers: withAuthHeader()
         });
         setPuzzlesList(prev => prev.filter((_, i) => i !== index));
         setSuccessMessage("Puzzle removed from tournament.");
@@ -1237,7 +1237,8 @@ export default function AdminDashboard() {
     if (!window.confirm(`Are you sure you want to delete the puzzle challenge "${title || 'Tournament'}"? This action cannot be undone.`)) return;
     try {
       await safeFetchJson(`${API_BASE}/api/puzzle-tournaments/${id}`, {
-        method: "DELETE"
+        method: "DELETE",
+        headers: withAuthHeader()
       });
       setSuccessMessage("Puzzle tournament deleted successfully!");
       if (editingPuzzleTournamentId === id) {
@@ -1401,7 +1402,8 @@ export default function AdminDashboard() {
 
     try {
       await safeFetchJson(`${API_BASE}/api/tournaments/${id}`, {
-        method: "DELETE"
+        method: "DELETE",
+        headers: withAuthHeader()
       });
 
       setSuccessMessage("Tournament deleted successfully.");
