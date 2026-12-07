@@ -21,6 +21,12 @@
       ]
     }
   ],
+  "crons": [
+    {
+      "path": "/api/cron/email-queue",
+      "schedule": "0 6 * * *"
+    }
+  ],
   "rewrites": [
     {
       "source": "/api/(.*)",
