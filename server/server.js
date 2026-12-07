@@ -5809,6 +5809,7 @@ app.get('/api/tournaments/:id', async (req, res) => {
                               (u.rating > 0 && u.rating) ||
                               0;
       const profileData = {
+        id: String(u._id),
         name: u.name,
         email: u.email,
         profileImage: u.profileImage || "",
