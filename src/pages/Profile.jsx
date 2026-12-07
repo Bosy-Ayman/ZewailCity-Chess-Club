@@ -1260,7 +1260,7 @@ const deriveAuthorityRoleFromClubRoles = (roles) => {
     try {
       const res = await safeFetchJson(`${API_BASE}/api/admin/manage-user`, {
         method: "PUT",
-        headers: { "Content-Type": "application/json" },
+        headers: withAuthHeader({ "Content-Type": "application/json" }),
         body: JSON.stringify({
           adminEmail: loggedInEmail,
           targetEmail: effectiveTargetEmail,
