@@ -17,7 +17,8 @@ const {
 } = require('./chessRatings');
 const { buildClubTopPlayers } = require('./topPlayers');
 const {
-  deliverOnce,
+  claimUniqueSendLog,
+  releaseUniqueSendLog,
   isHardBounce,
   runEmailQueueBatch,
   sendWithRetry,
@@ -1862,33 +1863,46 @@ const deliverDirectOrQueueEmail = async (payload) => {
 };
 
 const sendUniqueMatchEmail = async ({ playerId, matchId, emailType, ...mail }) => {
-  let log = null;
+  let claim = null;
   const key = { playerId: String(playerId), matchId: String(matchId), emailType };
-  const result = await deliverOnce(key, async (uniqueKey) => {
-    try {
-      log = await EmailSendLog.create({
-        ...uniqueKey,
-        recipient: emailLogFingerprint(mail.to),
-        subject: String(mail.subject || '').slice(0, 500),
-        status: 'sending'
-      });
-      return true;
-    } catch (error) {
-      if (error.code === 11000) return false;
-      throw error;
-    }
-  // Deliver directly first: the queue is only drained by /api/cron/email-queue, which
-  // is not scheduled on serverless deployments - queue-only sends sat there forever.
-  }, () => deliverDirectOrQueueEmail({
-    ...mail,
-    emailType,
-    respectPreferences: true,
-    preferenceEmail: mail.to,
-    deliveryLogId: log?._id
-  }));
 
-  if (result.duplicate) {
+  let claimed = false;
+  try {
+    claimed = await claimUniqueSendLog(EmailSendLog, key, {
+      recipient: emailLogFingerprint(mail.to),
+      subject: String(mail.subject || '').slice(0, 500)
+    });
+  } catch (error) {
+    console.warn('[Email Service] Unique-send claim failed:', error.message);
+    return { success: false, error: 'Unique-send claim failed.' };
+  }
+  if (!claimed) {
     console.log(`[Email Service] Skipped duplicate ${emailType} for player ${playerId}, match ${matchId}`);
+    return { success: false, duplicate: true };
+  }
+  claim = await EmailSendLog.findOne(key).select('_id').lean();
+
+  let result;
+  try {
+    // Deliver directly first: the queue is only drained by /api/cron/email-queue, which
+    // is not scheduled on serverless deployments - queue-only sends sat there forever.
+    result = await deliverDirectOrQueueEmail({
+      ...mail,
+      emailType,
+      respectPreferences: true,
+      preferenceEmail: mail.to,
+      deliveryLogId: claim?._id
+    });
+  } catch (error) {
+    result = { success: false, error: error?.message || 'Delivery failed.' };
+  }
+
+  // Do not let a failed delivery keep its claim: the email would be lost forever with
+  // every retry answered as a duplicate. Permanent dead ends keep the claim marked.
+  if (!result?.success && !result?.queued) {
+    const keepClaim = Boolean(result?.hardBounce || result?.skipped || result?.code === 'INVALID_EMAIL');
+    await releaseUniqueSendLog(EmailSendLog, claim?._id, { keep: keepClaim, error: result?.error }).catch(() => {});
+    return result;
   }
   return result;
 };
