@@ -1871,7 +1871,9 @@ const sendUniqueMatchEmail = async ({ playerId, matchId, emailType, ...mail }) =
       if (error.code === 11000) return false;
       throw error;
     }
-  }, () => sendEmail({
+  // Deliver directly first: the queue is only drained by /api/cron/email-queue, which
+  // is not scheduled on serverless deployments - queue-only sends sat there forever.
+  }, () => deliverDirectOrQueueEmail({
     ...mail,
     emailType,
     respectPreferences: true,
