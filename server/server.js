@@ -6378,7 +6378,8 @@ app.put('/api/tournaments/:id/matches/:matchId', requireTournamentStaff, async (
 
       const expectedByeResult = byeSide === 'black' ? '1-0' : '0-1';
       const normalizedResult = String(match.result || '').replace(/\s/g, '');
-      if (normalizedResult !== expectedByeResult) {
+      const normalizedResultLower = normalizedResult.toLowerCase();
+      if (normalizedResultLower && normalizedResultLower !== 'pending' && normalizedResult !== expectedByeResult) {
         return res.status(400).json({ error: "Only an automatic BYE advance can be replaced" });
       }
 
