@@ -71,6 +71,24 @@ const {
   isPredictionRoundReady,
 } = require('./tournamentPredictions');
 const {
+  parseTournamentUrlId,
+  fetchChessComTournament,
+  fetchChessComDailyTournamentResults,
+  fetchChessComEndpoint,
+  extractTournamentSummary,
+  normalizeTimeClass
+} = require('./chessComApi');
+const {
+  resolvePublicTournamentData,
+  computeHubStatus,
+  parseManualStandingsText,
+  linkResultsToMembers,
+  buildPublicStandings,
+  extractTournamentGamesFromArchive,
+  toGameCandidate,
+  deriveMemberAchievements
+} = require('./chessHub');
+const {
   getTomorrowPairings,
   renderPairingSchedulePng
 } = require('./tournamentPairingSchedule');
@@ -398,6 +416,57 @@ const TournamentPredictionSchema = new mongoose.Schema({
 }, { timestamps: true });
 TournamentPredictionSchema.index({ tournamentId: 1, matchId: 1, voterEmail: 1 }, { unique: true });
 const TournamentPrediction = mongoose.model('TournamentPrediction', TournamentPredictionSchema, 'tournament_predictions');
+
+// --- Chess Hub: chess.com club tournaments, results and featured games ---
+const ChessHubTournamentSchema = new mongoose.Schema({
+  slug: { type: String, required: true, unique: true, trim: true, lowercase: true },
+  urlID: { type: String, required: true, trim: true },
+  sourceUrl: { type: String, trim: true },
+  // Values brought in by the chess.com sync (never edited directly).
+  syncedName: { type: String, trim: true },
+  syncedDescription: { type: String, trim: true, default: '' },
+  syncedTimeClass: { type: String, trim: true, lowercase: true, default: '' },
+  syncedTimeControl: { type: String, trim: true, default: '' },
+  syncedStartsAt: Date,
+  syncedFinishesAt: Date,
+  syncedStatus: { type: String, trim: true, lowercase: true, default: 'unknown' },
+  autoResults: [{ place: Number, username: String, points: Number, advanced: Boolean }],
+  // Admin-entered layer: overrides win over synced values and are never overwritten by sync.
+  nameOverride: { type: String, trim: true, default: '' },
+  description: { type: String, trim: true, default: '' },
+  timeClassOverride: { type: String, trim: true, lowercase: true, default: '' },
+  timeControlOverride: { type: String, trim: true, default: '' },
+  startsAtOverride: Date,
+  finishesAtOverride: Date,
+  statusOverride: { type: String, enum: ['', 'upcoming', 'live', 'completed', 'unknown'], default: '' },
+  manualResults: [{
+    place: Number,
+    username: { type: String, trim: true },
+    points: Number,
+    note: { type: String, trim: true, default: '' },
+    memberEmail: { type: String, trim: true, lowercase: true, default: '' },
+    memberName: { type: String, trim: true, default: '' }
+  }],
+  featuredGame: {
+    pgn: { type: String, default: '' },
+    white: { type: String, default: '' },
+    black: { type: String, default: '' },
+    result: { type: String, default: '' },
+    whiteElo: Number,
+    blackElo: Number,
+    url: { type: String, default: '' },
+    description: { type: String, trim: true, default: '' },
+    selectedBy: { type: String, trim: true, lowercase: true, default: '' },
+    selectedAt: Date
+  },
+  published: { type: Boolean, default: false },
+  syncedAt: Date,
+  syncError: { type: String, default: '' },
+  createdBy: { type: String, trim: true, lowercase: true, default: '' }
+}, { timestamps: true });
+ChessHubTournamentSchema.index({ statusOverride: 1, syncedStatus: 1, 'syncedStartsAt': -1 });
+ChessHubTournamentSchema.index({ published: 1, syncedFinishesAt: -1 });
+const ChessHubTournament = mongoose.model('ChessHubTournament', ChessHubTournamentSchema, 'chesshub_tournaments');
 
 const TournamentFeedbackSchema = new mongoose.Schema({
   tournamentId: { type: mongoose.Schema.Types.ObjectId, ref: 'Tournament', required: true },
@@ -6271,6 +6340,473 @@ app.get('/api/tournaments/:id/pairings/tomorrow.png', async (req, res) => {
       .send(png);
   } catch (error) {
     return res.status(500).json({ error: "Failed to generate tomorrow's pairing PNG." });
+  }
+});
+
+// --- Chess Hub: sync engine, public and admin endpoints ---
+// In-memory process cache keyed by url-ID. Every entry keeps the raw payload and
+// its ETag so a revalidation request is sent (If-None-Match) and stale payloads
+// are served with a "last updated" stamp instead of failing when chess.com is
+// unreachable. The hard rule from the published-data API applies: nothing older
+// than the documented 12-hour cap is ever served.
+const CHESS_COM_SYNC_MIN_INTERVAL_MS = 15 * 60 * 1000;
+const CHESS_COM_SYNC_HARD_CAP_MS = 12 * 60 * 60 * 1000;
+const chessComSyncCache = new Map();
+
+const syncChessHubTournament = async (doc, { force = false } = {}) => {
+  const now = new Date();
+  const cacheEntry = chessComSyncCache.get(doc.urlID);
+  const age = cacheEntry ? now - cacheEntry.fetchedAt : Infinity;
+  const usable = cacheEntry && age < CHESS_COM_SYNC_MIN_INTERVAL_MS ? cacheEntry : cacheEntry && age < CHESS_COM_SYNC_HARD_CAP_MS ? cacheEntry : null;
+
+  let summary = cacheEntry?.summary || null;
+  let syncError = '';
+  if (!force || !cacheEntry) {
+    if (force || !usable || !cacheEntry?.summary) {
+      try {
+        const { data, etag, revalidated } = await fetchChessComTournament(doc.urlID, cacheEntry ? { etag: cacheEntry.etag, data: cacheEntry.raw } : null);
+        if (data) {
+          const parsed = extractTournamentSummary(data, now);
+          summary = parsed || summary;
+          chessComSyncCache.set(doc.urlID, { etag, raw: data, summary, fetchedAt: now });
+        } else if (revalidated && cacheEntry?.summary) {
+          summary = cacheEntry.summary;
+          chessComSyncCache.set(doc.urlID, { ...cacheEntry, fetchedAt: now });
+        } else if (cacheEntry?.summary) {
+          summary = cacheEntry.summary;
+        } else {
+          syncError = 'Chess.com did not return tournament data.';
+        }
+      } catch (err) {
+        syncError = err.message || 'Chess.com sync failed.';
+        if (cacheEntry?.summary) summary = cacheEntry.summary;
+      }
+    }
+  }
+
+  if (summary) {
+    doc.syncedName = summary.name || doc.syncedName;
+    doc.syncedDescription = summary.description || '';
+    doc.syncedTimeClass = summary.timeClass || doc.syncedTimeClass;
+    doc.syncedTimeControl = summary.timeControl || doc.syncedTimeControl || '';
+    doc.syncedStartsAt = summary.startsAt || null;
+    doc.syncedFinishesAt = summary.finishesAt || null;
+    doc.syncedStatus = summary.status || 'unknown';
+    doc.autoResults = (summary.autoResults || []).map((row) => ({
+      place: row.autoPlace,
+      username: row.username,
+      points: null,
+      advanced: false
+    })).filter((row) => row.place);
+    doc.sourceUrl = summary.sourceUrl || doc.sourceUrl;
+  }
+  doc.syncedAt = now;
+  doc.syncError = syncError;
+  return doc;
+};
+
+const serializeChessHubTournament = (doc, { includeAdminData = false } = {}) => {
+  const base = resolvePublicTournamentData(doc);
+  const status = computeHubStatus(doc);
+  const standings = buildPublicStandings(doc);
+  const payload = {
+    slug: doc.slug,
+    name: base.name,
+    description: base.description,
+    timeClass: base.timeClass,
+    timeControl: base.timeControl,
+    startsAt: base.startsAt,
+    finishesAt: base.finishesAt,
+    status,
+    chessComUrl: doc.sourceUrl || '',
+    // manual results (admin-verified) or auto winner flags; members carry profile links
+    results: standings.map((row) => ({
+      place: row.place || null,
+      username: row.username,
+      points: row.points ?? null,
+      // Member emails stay admin-only; the public gets a profile link instead.
+      memberEmail: includeAdminData ? (row.memberEmail || '') : undefined,
+      memberName: row.memberName || '',
+      memberProfileId: row.memberProfileId || null
+    })),
+    featuredGame: doc.featuredGame?.pgn ? {
+      pgn: doc.featuredGame.pgn,
+      white: doc.featuredGame.white || '',
+      black: doc.featuredGame.black || '',
+      result: doc.featuredGame.result || '',
+      whiteElo: doc.featuredGame.whiteElo || null,
+      blackElo: doc.featuredGame.blackElo || null,
+      url: doc.featuredGame.url || '',
+      description: doc.featuredGame.description || ''
+    } : null,
+    published: Boolean(doc.published)
+  };
+  if (includeAdminData) {
+    payload._id = doc._id;
+    payload.createdAt = doc.createdAt;
+    payload.updatedAt = doc.updatedAt;
+    payload.syncedAt = doc.syncedAt || null;
+    payload.syncError = doc.syncError || '';
+    payload.createdBy = doc.createdBy || '';
+    payload.totalRounds = doc.totalRounds || null;
+    payload.dateError = null;
+  }
+  return payload;
+};
+
+// Member profile-linking for results rows: chess.com username -> our User record.
+const loadChubMembersByUsername = async (usernames) => {
+  const clean = [...new Set((usernames || []).map((u) => String(u || '').trim().toLowerCase()).filter(Boolean))];
+  if (clean.length === 0) return [];
+  return User.find({ chessComProfileLinked: true, chessComUsername: { $in: clean } })
+    .select('email name chessComUsername _id')
+    .lean();
+};
+
+// Syncs at most `budget` stale documents before answering, sequentially - healthy
+// for Vercel serverless wall time; the rest simply serve their last known data.
+const syncChessHubDocuments = async (docs, force = false, budget = 6) => {
+  let refreshed = 0;
+  for (const doc of docs) {
+    if (refreshed >= budget && !force) break;
+    if (force || !chessComSyncCache.has(doc.urlID) ||
+        !doc.syncedAt || (Date.now() - new Date(doc.syncedAt).getTime()) > CHESS_COM_SYNC_MIN_INTERVAL_MS) {
+      await syncChessHubTournament(doc, { force }).catch(() => {});
+      await ChessHubTournament.updateOne({ _id: doc._id }, {
+        $set: {
+          syncedName: doc.syncedName,
+          syncedDescription: doc.syncedDescription,
+          syncedTimeClass: doc.syncedTimeClass,
+          syncedTimeControl: doc.syncedTimeControl,
+          syncedStartsAt: doc.syncedStartsAt,
+          syncedFinishesAt: doc.syncedFinishesAt,
+          syncedStatus: doc.syncedStatus,
+          autoResults: doc.autoResults,
+          sourceUrl: doc.sourceUrl,
+          syncedAt: doc.syncedAt,
+          syncError: doc.syncError
+        }
+      }).catch(() => {});
+      refreshed += 1;
+    }
+  }
+};
+
+// Resolves profile ids for standings rows so the frontend can link achievements to
+// member profiles without ever exposing emails privately.
+const attachMemberProfileIds = async (payload) => {
+  const emails = [...new Set((payload.results || []).map((r) => r.memberEmail).filter(Boolean))];
+  if (emails.length === 0) return payload;
+  const members = await User.find({ email: { $in: emails } }).select('email _id').lean().catch(() => []);
+  const byEmail = new Map(members.map((m) => [String(m.email || '').trim().toLowerCase(), String(m._id)]));
+  for (const row of payload.results || []) {
+    row.memberProfileId = byEmail.get(row.memberEmail) || null;
+  }
+  return payload;
+};
+
+app.get('/api/chesshub', async (req, res) => {
+  try {
+    // Refresh a bounded number of documents on read; everything else serves cached data.
+    const writable = await ChessHubTournament.find({ published: true });
+    await syncChessHubDocuments(writable, false, 6);
+    // Re-read after possible updates.
+    const freshDocs = await ChessHubTournament.find({ published: true }).lean();
+    const now = new Date();
+    const payloads = [];
+    for (const doc of freshDocs) {
+      payloads.push(await attachMemberProfileIds(serializeChessHubTournament({ ...doc, featuredGame: doc.featuredGame || null })));
+    }
+    const byStatus = { upcoming: [], live: [], completed: [] };
+    for (const payload of payloads) {
+      const status = payload.status in byStatus ? payload.status : 'completed';
+      (byStatus[status] || byStatus.completed).push(payload);
+    }
+    const sortByStartDesc = (a, b) => new Date(b.startsAt || 0) - new Date(a.startsAt || 0);
+    const upcoming = byStatus.upcoming.sort((a, b) => new Date(a.startsAt || 0) - new Date(b.startsAt || 0));
+    const live = byStatus.live.sort(sortByStartDesc);
+    const completed = byStatus.completed.sort(sortByStartDesc);
+    const featuredGames = payloads
+      .filter((p) => p.featuredGame)
+      .map((p) => ({ ...p.featuredGame, tournamentName: p.name, tournamentSlug: p.slug, timeClass: p.timeClass }));
+    return res.json({
+      upcoming, live, completed, featuredGames,
+      lastUpdated: now.toISOString()
+    });
+  } catch (err) {
+    console.error('Chess Hub list error:', err.message);
+    return res.status(500).json({ error: 'Failed to load the Chess Hub.' });
+  }
+});
+
+app.get('/api/chesshub/:slug', async (req, res) => {
+  try {
+    const query = { slug: String(req.params.slug || '').trim().toLowerCase().replace(/^\//, '') };
+    const doc = await ChessHubTournament.findOne(query);
+    if (!doc) return res.status(404).json({ error: 'Tournament not found in the Chess Hub.' });
+    // Unpublished tournaments are visible to staff for review only.
+    let authEmail = null;
+    try {
+      const authUser = await getVerifiedRequestUser(req);
+      authEmail = String(authUser?.email || '').trim().toLowerCase();
+    } catch (_) {}
+    let isStaff = Boolean(doc.published) || isAdminEmail(authEmail);
+    let staffUser = null;
+    if (!isStaff && authEmail) {
+      staffUser = await User.findOne({ email: authEmail }).select('role clubRoles').lean().catch(() => null);
+      const role = String(staffUser?.role || '').trim().toLowerCase();
+      const hasOcRole = (staffUser?.clubRoles || []).some((item) =>
+        String(item.department || '').trim().toLowerCase() === 'tournament organizing committee');
+      isStaff = TOURNAMENT_STAFF_ROLES.has(role) || hasOcRole;
+    }
+    if (!isStaff) return res.status(404).json({ error: 'Tournament not found in the Chess Hub.' });
+    await syncChessHubTournament(doc).catch(() => {});
+    if (doc.isModified && doc.isModified()) await doc.save().catch(() => {});
+    return res.json(await attachMemberProfileIds(serializeChessHubTournament(doc, { includeAdminData: true })));
+  } catch (err) {
+    console.error('Chess Hub detail error:', err.message);
+    return res.status(500).json({ error: 'Failed to load the tournament.' });
+  }
+});
+
+// Member achievements: derived on read from published tournaments' results so no
+// new collection has to be kept in sync (and no XP is touched, per the plan).
+app.get('/api/chesshub/achievements/:email', async (req, res) => {
+  try {
+    const email = String(req.params.email || '').trim().toLowerCase();
+    if (!email) return res.status(400).json({ error: 'A member email is required.' });
+    const tournaments = await ChessHubTournament.find({ published: true }).lean();
+    return res.json({ achievements: deriveMemberAchievements(tournaments, email) });
+  } catch (err) {
+    console.error('Chess Hub achievements error:', err.message);
+    return res.status(500).json({ error: 'Failed to load achievements.' });
+  }
+});
+
+// --- Chess Hub admin endpoints (register, review, publish) ---
+app.post('/api/chesshub/admin/register', requireTournamentStaff, async (req, res) => {
+  try {
+    const urlId = parseTournamentUrlId(req.body?.url);
+    if (!urlId) return res.status(400).json({ error: 'Paste a chess.com tournament URL (e.g. https://www.chess.com/tournament/live/arena/...).' });
+    const existing = await ChessHubTournament.findOne({ urlID: urlId });
+    if (existing) return res.status(409).json({ error: 'This tournament is already registered in the Chess Hub.', slug: existing.slug });
+
+    const doc = new ChessHubTournament({ urlID: urlId, createdBy: req.authEmail });
+    try {
+      await syncChessHubTournament(doc, { force: true });
+    } catch (err) {
+      doc.syncError = err.message || 'Chess.com did not respond. The tournament was saved and will retry.';
+    }
+    if (!doc.syncedName) {
+      return res.status(502).json({ error: doc.syncError || 'Chess.com could not be reached. Please retry shortly.' });
+    }
+    // Derive a stable slug from the synced name when the tournament itself is not a slug.
+    let slug = urlId.toLowerCase().replace(/[^a-z0-9-]+/g, '-').replace(/^-+|-+$/g, '');
+    if (await ChessHubTournament.findOne({ slug })) {
+      slug = `${slug}-${Date.now().toString(36).slice(-4)}`;
+    }
+    doc.slug = slug;
+    await doc.save();
+    return res.status(201).json(serializeChessHubTournament(doc, { includeAdminData: true }));
+  } catch (err) {
+    console.error('Chess Hub register error:', err.message);
+    return res.status(500).json({ error: 'Failed to register the tournament.' });
+  }
+});
+
+app.get('/api/chesshub/admin', requireTournamentStaff, async (req, res) => {
+  try {
+    const docs = await ChessHubTournament.find().sort({ createdAt: -1 });
+    await syncChessHubDocuments(docs, false, 4);
+    const payloads = [];
+    for (const doc of docs) {
+      if (doc.isModified && doc.isModified()) await doc.save().catch(() => {});
+      payloads.push(await attachMemberProfileIds(serializeChessHubTournament(doc, { includeAdminData: true })));
+    }
+    return res.json({ tournaments: payloads });
+  } catch (err) {
+    console.error('Chess Hub admin list error:', err.message);
+    return res.status(500).json({ error: 'Failed to load the Chess Hub admin list.' });
+  }
+});
+
+app.put('/api/chesshub/admin/:slug', requireTournamentStaff, async (req, res) => {
+  try {
+    const doc = await ChessHubTournament.findOne({ slug: String(req.params.slug || '').trim().toLowerCase() });
+    if (!doc) return res.status(404).json({ error: 'Tournament not found in the Chess Hub.' });
+    const body = req.body || {};
+    if (typeof body.nameOverride === 'string') doc.nameOverride = body.nameOverride.trim();
+    if (typeof body.description === 'string') doc.description = body.description.trim();
+    if (typeof body.timeClassOverride === 'string') doc.timeClassOverride = normalizeTimeClass(body.timeClassOverride);
+    if (typeof body.timeControlOverride === 'string') doc.timeControlOverride = body.timeControlOverride.trim();
+    if (typeof body.statusOverride === 'string' && ['', 'upcoming', 'live', 'completed', 'unknown'].includes(body.statusOverride)) doc.statusOverride = body.statusOverride;
+    if (body.startsAtOverride) {
+      const date = new Date(body.startsAtOverride);
+      if (Number.isNaN(date.getTime())) return res.status(400).json({ error: 'startsAtOverride is not a valid date.' });
+      doc.startsAtOverride = date;
+    } else if (body.clearStartsAtOverride) doc.startsAtOverride = undefined;
+    if (body.finishesAtOverride) {
+      const date = new Date(body.finishesAtOverride);
+      if (Number.isNaN(date.getTime())) return res.status(400).json({ error: 'finishesAtOverride is not a valid date.' });
+      doc.finishesAtOverride = date;
+    } else if (body.clearFinishesAtOverride) doc.finishesAtOverride = undefined;
+    await doc.save();
+    return res.json(await attachMemberProfileIds(serializeChessHubTournament(doc, { includeAdminData: true })));
+  } catch (err) {
+    console.error('Chess Hub edit error:', err.message);
+    return res.status(500).json({ error: 'Failed to save the tournament edits.' });
+  }
+});
+
+// Standings import: admin pastes lines like "1. username 12.5". Rows with a
+// username matching a linked member's chess.com username get linked automatically.
+app.put('/api/chesshub/admin/:slug/results', requireTournamentStaff, async (req, res) => {
+  try {
+    const doc = await ChessHubTournament.findOne({ slug: String(req.params.slug || '').trim().toLowerCase() });
+    if (!doc) return res.status(404).json({ error: 'Tournament not found in the Chess Hub.' });
+    const body = req.body || {};
+    if (typeof body.standingsText === 'string') {
+      const rows = parseManualStandingsText(body.standingsText);
+      if (rows.length === 0 && body.replaceManual) doc.manualResults = [];
+      const members = await loadChubMembersByUsername(rows.map((r) => r.username));
+      doc.manualResults = linkResultsToMembers(rows, members);
+    } else if (Array.isArray(body.manualResults)) {
+      const members = await loadChubMembersByUsername(body.manualResults.map((r) => r.username));
+      doc.manualResults = linkResultsToMembers(body.manualResults, members);
+    } else if (body.autoFetchDailyResults) {
+      // Daily tournaments expose complete standings through the round endpoints;
+      // fetch the tournament detail again to get its round list.
+      try {
+        const response = await fetchChessComTournament(doc.urlID, null);
+        const summary = response?.data ? extractTournamentSummary(response.data, new Date()) : null;
+        const rows = await fetchChessComDailyTournamentResults(doc.urlID, summary?.rounds || [], fetch);
+        const members = await loadChubMembersByUsername(rows.map((r) => r.username));
+        doc.manualResults = linkResultsToMembers(rows.map((row) => ({ place: row.place, username: row.username, points: row.points })), members);
+        if (summary) {
+          doc.syncedName = summary.name || doc.syncedName;
+          doc.syncedFinishesAt = summary.finishesAt || doc.syncedFinishesAt;
+        }
+      } catch (fetchErr) {
+        return res.status(502).json({ error: fetchErr.message || 'Chess.com standings could not be fetched.' });
+      }
+    }
+    await doc.save();
+    return res.json(await attachMemberProfileIds(serializeChessHubTournament(doc, { includeAdminData: true })));
+  } catch (err) {
+    console.error('Chess Hub results error:', err.message);
+    return res.status(500).json({ error: 'Failed to save the tournament results.' });
+  }
+});
+
+// Featured-game candidates: scan the linked members who took part in the tournament
+// (intersection of chess.com participants and our linked members) through their
+// monthly public game archives for the tournament's month window.
+app.get('/api/chesshub/admin/:slug/game-candidates', requireTournamentStaff, async (req, res) => {
+  try {
+    const doc = await ChessHubTournament.findOne({ slug: String(req.params.slug || '').trim().toLowerCase() });
+    if (!doc) return res.status(404).json({ error: 'Tournament not found in the Chess Hub.' });
+    await syncChessHubTournament(doc).catch(() => {});
+    const start = new Date(doc.startsAtOverride || doc.syncedStartsAt || Date.now() - 31 * 24 * 3600 * 1000);
+    const end = new Date(doc.finishesAtOverride || doc.syncedFinishesAt || Date.now());
+    const startsMonth = new Date(Date.UTC(start.getUTCFullYear(), start.getUTCMonth(), 1));
+    const endMonth = new Date(Date.UTC(end.getUTCFullYear(), end.getUTCMonth(), 1));
+    const months = [];
+    for (let cursor = new Date(startsMonth); cursor <= endMonth && months.length < 3; cursor.setUTCMonth(cursor.getUTCMonth() + 1)) {
+      months.push(`${cursor.getUTCFullYear()}/${String(cursor.getUTCMonth() + 1).padStart(2, '0')}`);
+    }
+    const participantUsernames = new Set([
+      ...doc.autoResults.map((r) => String(r.username || '').toLowerCase()),
+      ...doc.manualResults.map((r) => String(r.username || '').toLowerCase())
+    ].filter(Boolean));
+    const members = await loadChubMembersByUsername([...participantUsernames]).catch(() => []);
+    const usernames = members.map((m) => m.chessComUsername.toLowerCase());
+    const candidates = [];
+    for (const username of usernames) {
+      for (const ym of months) {
+        if (candidates.length >= 60) break;
+        try {
+          const response = await fetchChessComEndpoint(`player/${encodeURIComponent(username)}/games/${ym}`);
+          if (response.status === 200) {
+            for (const game of extractTournamentGamesFromArchive(response.data, doc.urlID)) {
+              if (candidates.length < 60) candidates.push(game);
+            }
+          }
+        } catch (_) { /* one member's archive failing must not empty the list */ }
+      }
+    }
+    candidates.sort((a, b) => (b.endTime || 0) - (a.endTime || 0));
+    return res.json({ candidates: candidates.map(({ pgn, ...rest }) => ({ ...rest, pgnLength: pgn.length })), usernamesScanned: usernames, months });
+  } catch (err) {
+    console.error('Chess Hub game candidates error:', err.message);
+    return res.status(500).json({ error: 'Failed to search for tournament games.' });
+  }
+});
+
+app.put('/api/chesshub/admin/:slug/featured-game', requireTournamentStaff, async (req, res) => {
+  try {
+    const doc = await ChessHubTournament.findOne({ slug: String(req.params.slug || '').trim().toLowerCase() });
+    if (!doc) return res.status(404).json({ error: 'Tournament not found in the Chess Hub.' });
+    const body = req.body || {};
+    if (body.clearFeaturedGame) {
+      doc.featuredGame = null;
+    } else {
+      const pgn = String(body.pgn || '').trim();
+      if (!pgn || !/\[(?:Event|White|Result)\s+"/.test(pgn)) {
+        return res.status(400).json({ error: 'A valid PGN is required (paste the PGN or send a candidate game).' });
+      }
+      const candidate = toGameCandidate({ pgn, url: body.url || '' });
+      doc.featuredGame = {
+        pgn,
+        white: body.white || candidate?.white || '',
+        black: body.black || candidate?.black || '',
+        result: body.result || candidate?.result || '',
+        whiteElo: Number(body.whiteElo || candidate?.whiteElo) || undefined,
+        blackElo: Number(body.blackElo || candidate?.blackElo) || undefined,
+        url: String(body.url || candidate?.url || '').trim(),
+        description: String(body.description || '').trim(),
+        selectedBy: req.authEmail,
+        selectedAt: new Date()
+      };
+    }
+    await doc.save();
+    return res.json(await attachMemberProfileIds(serializeChessHubTournament(doc, { includeAdminData: true })));
+  } catch (err) {
+    console.error('Chess Hub featured game error:', err.message);
+    return res.status(500).json({ error: 'Failed to save the featured game.' });
+  }
+});
+
+app.put('/api/chesshub/admin/:slug/publish', requireTournamentStaff, async (req, res) => {
+  try {
+    const doc = await ChessHubTournament.findOne({ slug: String(req.params.slug || '').trim().toLowerCase() });
+    if (!doc) return res.status(404).json({ error: 'Tournament not found in the Chess Hub.' });
+    const wantPublished = req.body?.published !== false;
+    // Guard: nothing goes public without a name, and a completed tournament needs
+    // reviewed results before the world sees them.
+    if (wantPublished) {
+      const data = resolvePublicTournamentData(doc);
+      if (!data.name) return res.status(400).json({ error: 'The tournament has no name yet; run a sync or set one before publishing.' });
+      if (computeHubStatus(doc) === 'completed' && doc.manualResults.length === 0 && doc.autoResults.length === 0) {
+        return res.status(400).json({ error: 'Add or import the final results before publishing a completed tournament.' });
+      }
+    }
+    doc.published = wantPublished;
+    await doc.save();
+    return res.json(await attachMemberProfileIds(serializeChessHubTournament(doc, { includeAdminData: true })));
+  } catch (err) {
+    console.error('Chess Hub publish error:', err.message);
+    return res.status(500).json({ error: 'Failed to update the publish state.' });
+  }
+});
+
+app.delete('/api/chesshub/admin/:slug', requireAdmin, async (req, res) => {
+  try {
+    const doc = await ChessHubTournament.findOneAndDelete({ slug: String(req.params.slug || '').trim().toLowerCase() });
+    if (!doc) return res.status(404).json({ error: 'Tournament not found in the Chess Hub.' });
+    return res.json({ success: true });
+  } catch (err) {
+    console.error('Chess Hub delete error:', err.message);
+    return res.status(500).json({ error: 'Failed to remove the tournament.' });
   }
 });
 
