@@ -134,8 +134,13 @@ export default function Profile() {
     loggedInEmail.toLowerCase().includes("poussyayman")
   ));
   
+  // An explicit identity in the URL (?id / ?email / ?name) always wins. Treating ?id=
+  // as "no target" made /profile?id=... load the signed-in visitor's own profile.
+  const hasExplicitTarget = Boolean(queryId || queryEmail || queryName);
   const targetEmail = queryEmail || (queryName ? null : loggedInEmail);
-  const isOwnProfile = (!queryEmail && !queryName) || (queryEmail && loggedInEmail && queryEmail.toLowerCase() === loggedInEmail.toLowerCase());
+  const isOwnProfile = !hasExplicitTarget ||
+    Boolean(queryEmail && loggedInEmail && queryEmail.toLowerCase() === loggedInEmail.toLowerCase()) ||
+    Boolean(queryId && localStorage.getItem("userId") && queryId === localStorage.getItem("userId"));
   const isTrainingStaff = ['trainer', 'vice_head_trainer', 'member_trainer'].includes(loggedInRole);
   const canViewProgress = isOwnProfile || isTrainingStaff || isAdmin;
 
