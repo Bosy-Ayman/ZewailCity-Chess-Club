@@ -6188,8 +6188,18 @@ async function getTournamentPredictionLeaderboard(tournamentId, matches, voterEm
     tournamentId,
     matchId: { $in: matchIds }
   }).select('matchId voterEmail winnerName').lean();
+
+  // Show the predictors' real member names on the leaderboard instead of 'Predictor N'.
+  const voterEmails = [...new Set(
+    (Array.isArray(predictions) ? predictions : []).map(p => String(p.voterEmail || '').trim().toLowerCase()).filter(Boolean)
+  )];
+  const voters = voterEmails.length > 0
+    ? await User.find({ email: { $in: voterEmails } }).select('name email').lean().catch(() => [])
+    : [];
+  const userNames = new Map(voters.map(v => [String(v.email || '').trim().toLowerCase(), stripStudentIdFromName(v.name || '')]));
+
   return {
-    leaders: buildPredictionLeaderboard(decidedMatches, predictions),
+    leaders: buildPredictionLeaderboard(decidedMatches, predictions, userNames),
     personal: buildPredictionPersonalStats(decidedMatches, predictions, voterEmail)
   };
 }

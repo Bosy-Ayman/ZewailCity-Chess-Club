@@ -109,7 +109,13 @@ const buildPredictionLeaderboard = (matches, predictions, userNames = new Map())
   })).sort((left, right) =>
     right.correctPredictions - left.correctPredictions ||
     left.privateSortKey.localeCompare(right.privateSortKey)
-  ).map((entry, index) => ({ ...entry, name: `Predictor ${index + 1}` }));
+  ).map((entry, index) => ({
+    ...entry,
+    // Real member names when known; 'Predictor N' only as a fallback for an
+    // account that no longer exists.
+    name: (userNames instanceof Map ? userNames.get(entry.privateSortKey) : userNames?.[entry.privateSortKey])
+      || `Predictor ${index + 1}`
+  }));
   let rank = 0;
   let previousScore = null;
   return leaderboard.reduce((topThree, entry, index) => {
