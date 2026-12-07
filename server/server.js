@@ -4092,8 +4092,8 @@ app.post('/api/admin/signup', signupRateLimit, async (req, res) => {
 // GET: Retrieve user profile (supports email or name query)
 app.get('/api/profile', async (req, res) => {
   try {
-    const { email, name } = req.query;
-    if (!email && !name) {
+    const { id, email, name } = req.query;
+    if (!id && !email && !name) {
       if (req.query.me !== '1') return res.status(400).json({ error: 'A profile name or authenticated account is required.' });
     }
 
@@ -4102,6 +4102,8 @@ app.get('/api/profile', async (req, res) => {
     let user = null;
     if (req.query.me === '1') {
       user = await User.findById(requestUser._id);
+    } else if (id && mongoose.Types.ObjectId.isValid(String(id).trim())) {
+      user = await User.findById(String(id).trim());
     } else if (email) {
       const cleanEmail = email.trim();
       const emailRegex = new RegExp(`^${cleanEmail.replace(/[-[\]{}()*+?.,\\^$|#\s]/g, '\\$&')}$`, 'i');
@@ -4111,8 +4113,19 @@ app.get('/api/profile', async (req, res) => {
       const cleanName = name.trim();
       const escapedName = cleanName.replace(/[-[\]{}()*+?.,\\^$|#\s]/g, '\\$&');
       
-      // Stage 1: Exact case-insensitive name match
-      user = await User.findOne({ name: new RegExp(`^${escapedName}$`, 'i') });
+      // Stage 1: Exact case-insensitive name match (prefer account with availability/ratings when duplicate names exist)
+      const exactMatches = await User.find({ name: new RegExp(`^${escapedName}$`, 'i') });
+      if (exactMatches.length > 0) {
+        exactMatches.sort((a, b) => {
+          const aAvail = Array.isArray(a.availability) && a.availability.length > 0 ? 1 : 0;
+          const bAvail = Array.isArray(b.availability) && b.availability.length > 0 ? 1 : 0;
+          if (bAvail !== aAvail) return bAvail - aAvail;
+          const aScore = (a.fideRating || 0) + (a.chessComRating || 0) + (a.lichessRating || 0) + (a.xpPoints || 0);
+          const bScore = (b.fideRating || 0) + (b.chessComRating || 0) + (b.lichessRating || 0) + (b.xpPoints || 0);
+          return bScore - aScore;
+        });
+        user = exactMatches[0];
+      }
 
       // Stage 2: Name contains cleanName substring
       if (!user) {

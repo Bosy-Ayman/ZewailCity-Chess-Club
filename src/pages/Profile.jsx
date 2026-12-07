@@ -113,6 +113,7 @@ export default function Profile() {
   const toggleSidebar = () => setSidebarOpen(!sidebarOpen);
 
   const queryParams = new URLSearchParams(window.location.search);
+  const queryId = queryParams.get("id");
   const queryEmail = queryParams.get("email");
   const queryName = queryParams.get("name");
   const isKnockoutAvailabilityWalkthrough = queryParams.get("walkthrough") === "knockout-availability";
@@ -546,7 +547,9 @@ const deriveAuthorityRoleFromClubRoles = (roles) => {
       const ownProfile = isOwnProfile;
       const fetchUrl = ownProfile
         ? `${API_BASE}/api/profile?me=1`
-        : `${API_BASE}/api/profile?name=${encodeURIComponent(queryName || targetEmail.split('@')[0])}`;
+        : queryId
+          ? `${API_BASE}/api/profile?id=${encodeURIComponent(queryId)}`
+          : `${API_BASE}/api/profile?name=${encodeURIComponent(queryName || targetEmail.split('@')[0])}`;
 
       const profData = await safeFetchJson(fetchUrl, { headers: withAuthHeader() });
       if (!profData) return;
