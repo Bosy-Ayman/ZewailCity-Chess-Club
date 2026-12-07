@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useMemo } from "react";
+import { withAuthHeader } from "../utils/authHeaders";
 import {
   BarChart3,
   Users,
@@ -347,8 +348,8 @@ export default function TrainingTracksGraph({ defaultSelectedTrack = "all" }) {
         setLoading(true);
         // Parallel fetch for applications and users
         const [appsRes, usersRes] = await Promise.allSettled([
-          fetch(`${API_BASE}/api/applications`).then(r => r.ok ? r.json() : []),
-          fetch(`${API_BASE}/api/users`).then(r => r.ok ? r.json() : [])
+          fetch(`${API_BASE}/api/applications`, { headers: withAuthHeader() }).then(r => r.ok ? r.json() : []),
+          fetch(`${API_BASE}/api/users`, { headers: withAuthHeader() }).then(r => r.ok ? r.json() : [])
         ]);
 
         const applications = appsRes.status === "fulfilled" && Array.isArray(appsRes.value) ? appsRes.value : [];

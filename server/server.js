@@ -7448,12 +7448,12 @@ app.delete('/api/tournaments/:id/players/:playerName', requireTournamentStaff, a
     const tournament = await Tournament.findById(req.params.id);
     if (!tournament) return res.status(404).json({ error: "Tournament not found" });
 
-    const targetName = (req.params.playerName || "").trim().toLowerCase();
+    const targetName = decodeURIComponent(req.params.playerName || "").trim().toLowerCase();
 
     // 1. Remove from playersList (case-insensitive)
     const initialPlayersListLen = (tournament.playersList || []).length;
     tournament.playersList = (tournament.playersList || []).filter(
-      p => p.name && p.name.trim().toLowerCase() !== targetName
+      p => (typeof p === 'string' ? p : p?.name || '').trim().toLowerCase() !== targetName
     );
 
     // 2. Remove from registrations (case-insensitive by name or email)
