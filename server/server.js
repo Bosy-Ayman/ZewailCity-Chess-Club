@@ -6539,6 +6539,24 @@ app.get('/api/chesshub', async (req, res) => {
   }
 });
 
+// Registered before /:slug — 'admin' is itself a valid single segment and would otherwise
+// be swallowed by the detail route.
+app.get('/api/chesshub/admin', requireTournamentStaff, async (req, res) => {
+  try {
+    const docs = await ChessHubTournament.find().sort({ createdAt: -1 });
+    await syncChessHubDocuments(docs, false, 4);
+    const payloads = [];
+    for (const doc of docs) {
+      if (doc.isModified && doc.isModified()) await doc.save().catch(() => {});
+      payloads.push(await attachMemberProfileIds(serializeChessHubTournament(doc, { includeAdminData: true })));
+    }
+    return res.json({ tournaments: payloads });
+  } catch (err) {
+    console.error('Chess Hub admin list error:', err.message);
+    return res.status(500).json({ error: 'Failed to load the Chess Hub admin list.' });
+  }
+});
+
 app.get('/api/chesshub/:slug', async (req, res) => {
   try {
     const query = { slug: String(req.params.slug || '').trim().toLowerCase().replace(/^\//, '') };
@@ -6611,22 +6629,6 @@ app.post('/api/chesshub/admin/register', requireTournamentStaff, async (req, res
   } catch (err) {
     console.error('Chess Hub register error:', err.message);
     return res.status(500).json({ error: 'Failed to register the tournament.' });
-  }
-});
-
-app.get('/api/chesshub/admin', requireTournamentStaff, async (req, res) => {
-  try {
-    const docs = await ChessHubTournament.find().sort({ createdAt: -1 });
-    await syncChessHubDocuments(docs, false, 4);
-    const payloads = [];
-    for (const doc of docs) {
-      if (doc.isModified && doc.isModified()) await doc.save().catch(() => {});
-      payloads.push(await attachMemberProfileIds(serializeChessHubTournament(doc, { includeAdminData: true })));
-    }
-    return res.json({ tournaments: payloads });
-  } catch (err) {
-    console.error('Chess Hub admin list error:', err.message);
-    return res.status(500).json({ error: 'Failed to load the Chess Hub admin list.' });
   }
 });
 
