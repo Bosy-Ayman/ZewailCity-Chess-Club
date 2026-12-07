@@ -11,7 +11,8 @@ const {
   isPredictionAnnouncementDue,
   isPredictionAdminRole,
   isPredictionBeforeCutoff,
-  isPredictionRoundReady
+  isPredictionRoundReady,
+  buildPredictionPersonalStats,
 } = require('./tournamentPredictions');
 
 test('converts mongoose match subdocuments to plain prediction data', () => {
@@ -265,4 +266,37 @@ test('closed pairings remain in summaries but are marked unavailable for voting'
   );
 
   assert.equal(summary.isOpen, false);
+});
+
+test('the staff vote audit lists every pick with member names and no rank data leaked', () => {
+  const matches = [
+    { _id: 'm1', round: 1, white: 'White Player', black: 'Black Player', result: '1-0' },
+    { _id: 'm2', round: 2, white: 'White 2', black: 'Black 2', result: '0-1' }
+  ];
+  const audit = buildPredictionVoterAudit(matches, [
+    { matchId: 'm2', voterEmail: 'b@example.com', winnerName: 'Black 2', createdAt: '2026-01-02T00:00:00Z' },
+    { matchId: 'm1', voterEmail: 'a@example.com', winnerName: 'White Player', createdAt: '2026-01-01T00:00:00Z' }
+  ], new Map([['a@example.com', 'Ahmed 20230123'], ['b@example.com', 'Mona Adel']]));
+
+  assert.deepEqual(audit, [
+    { matchId: 'm1', round: 1, white: 'White Player', black: 'Black Player', voterName: 'Ahmed 20230123', voterEmail: 'a@example.com', winnerName: 'White Player', updatedAt: '2026-01-01T00:00:00Z' },
+    { matchId: 'm2', round: 2, white: 'White 2', black: 'Black 2', voterName: 'Mona Adel', voterEmail: 'b@example.com', winnerName: 'Black 2', updatedAt: '2026-01-02T00:00:00Z' }
+  ]);
+});
+
+test('personal stats count one vote per voter per match, matching the leaderboard', () => {
+  const matches = [{ _id: 'm1', white: 'White Player', black: 'Black Player', result: '1-0' }];
+  // Legacy duplicate rows (pre-unique-index): one right, one wrong.
+  const predictions = [
+    { matchId: 'm1', voterEmail: 'v@example.com', winnerName: 'White Player' },
+    { matchId: 'm1', voterEmail: 'v@example.com', winnerName: 'Black Player' }
+  ];
+  const stats = buildPredictionPersonalStats(matches, predictions, 'v@example.com');
+  leaderboardless: {
+    const { buildPredictionLeaderboard } = require('./tournamentPredictions');
+    assert.equal(stats.correctPredictions, 1, 'same number the leaderboard shows');
+    const leaders = buildPredictionLeaderboard(matches, predictions);
+    assert.equal(leaders[0]?.correctPredictions, 1);
+    break leaderboardless;
+  }
 });

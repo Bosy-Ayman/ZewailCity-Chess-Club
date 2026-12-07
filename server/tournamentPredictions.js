@@ -157,13 +157,23 @@ const buildPredictionPersonalStats = (matches, predictions, voterEmail, userName
     return { correctPredictions: 0, rank: null, participantCount: participantEmails.size, currentStreak: 0 };
   }
 
+  // Count exactly the way the leaderboard does: one vote per voter per match, so a
+  // legacy duplicate row (pre-unique-index) cannot make personal stats drift from the
+  // leaderboard. The stored row is authoritative for which pick counted.
   const correctByEmail = new Map(Array.from(participantEmails, (email) => [email, 0]));
+  const countedByVoterMatch = new Set();
   for (const prediction of predictions || []) {
     const email = String(prediction.voterEmail || '').trim().toLowerCase();
-    const actualWinner = winnersByMatchId.get(String(prediction.matchId || ''));
-    if (actualWinner && String(prediction.winnerName || '').trim().toLowerCase() === actualWinner.toLowerCase()) {
-      correctByEmail.set(email, (correctByEmail.get(email) || 0) + 1);
-    }
+    const matchId = String(prediction.matchId || '');
+    const predictionKey = `${email}:${matchId}`;
+    const actualWinner = winnersByMatchId.get(matchId);
+    if (
+      countedByVoterMatch.has(predictionKey) ||
+      !actualWinner ||
+      String(prediction.winnerName || '').trim().toLowerCase() !== actualWinner.toLowerCase()
+    ) continue;
+    countedByVoterMatch.add(predictionKey);
+    correctByEmail.set(email, (correctByEmail.get(email) || 0) + 1);
   }
 
   const standings = Array.from(participantEmails, (email) => ({
@@ -258,7 +268,44 @@ const buildPredictionSummaries = (matches, votes, voterEmail) => {
   });
 };
 
+// Full vote audit for tournament staff: every stored pick with the voter resolved to
+// their member name. Emails are included — this is staff-only data.
+const buildPredictionVoterAudit = (matches, predictions, userNames = new Map()) => {
+  const matchesById = new Map(
+    getPredictionMatches(matches).map((match) => [String(match._id), match])
+  );
+  return (Array.isArray(predictions) ? predictions : [])
+    .map((prediction) => {
+      const matchId = String(prediction.matchId || '');
+      const match = matchesById.get(matchId);
+      const voterEmail = String(prediction.voterEmail || '').trim().toLowerCase();
+      if (!match || !voterEmail) return null;
+      return {
+        matchId,
+        round: Number(match.round) || 1,
+        white: normalizePlayerName(match.white),
+        black: normalizePlayerName(match.black),
+        voterName: String(userNames.get(voterEmail) || 'Club member').trim() || 'Club member',
+        voterEmail,
+        winnerName: normalizePlayerName(prediction.winnerName),
+        updatedAt: prediction.updatedAt || prediction.createdAt || null
+      };
+    })
+    .filter(Boolean)
+    .sort((left, right) =>
+      left.round - right.round ||
+      left.matchId.localeCompare(right.matchId) ||
+      left.voterName.localeCompare(right.voterName) ||
+      left.voterEmail.localeCompare(right.voterEmail)
+    );
+};
+
+const isPredictionAdminRole = (role) =>
+  ['admin', 'president', 'vice_president'].includes(String(role || '').trim().toLowerCase());
+
 module.exports = {
+  buildPredictionVoterAudit,
+  isPredictionAdminRole,
   buildPredictionSummaries,
   buildPredictionLeaderboard,
   buildPredictionPersonalStats,
