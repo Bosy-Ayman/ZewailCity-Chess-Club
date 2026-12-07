@@ -88,7 +88,10 @@ const ADMIN_ROLES = new Set(['admin', 'president', 'vice_president']);
 
 async function authorizeStaffRequest(req, res, next, roles) {
   const header = req.headers.authorization || '';
-  if (!header.startsWith('Bearer ')) return res.status(401).json({ error: 'Authentication required.' });
+  // A client that forgets to attach the token is the most common cause of a 401 here, and
+  // it looks like a permission problem to whoever is signed in. Say which one it is.
+  if (!header) return res.status(401).json({ error: 'Authentication required: this request carried no sign-in token. Sign in again, and report a bug if it persists.', code: 'NO_AUTH_HEADER' });
+  if (!header.startsWith('Bearer ')) return res.status(401).json({ error: 'Authentication required: the sign-in token was sent in an unreadable format.', code: 'BAD_AUTH_HEADER' });
   try {
     const claims = jwt.verify(header.slice(7), JWT_SECRET);
     const email = String(claims.email || '').trim().toLowerCase();
@@ -5224,7 +5227,7 @@ const updateAvailabilityHandler = async (req, res) => {
 app.get('/api/users/me/availability', async (req, res) => {
   try {
     const requestUser = await getVerifiedRequestUser(req);
-    if (!requestUser) return res.status(401).json({ error: 'Authentication required' });
+    if (!requestUser) return res.status(401).json({ error: 'Authentication required: this request carried no sign-in token. Sign in again, and report a bug if it persists.', code: 'NO_AUTH_HEADER' });
     const user = await User.findById(requestUser._id).select('availability').lean();
     return res.json({ availability: Array.isArray(user?.availability) ? user.availability : [] });
   } catch (error) {
@@ -6106,7 +6109,7 @@ app.patch('/api/tournaments/:id/predictions/settings', async (req, res) => {
   try {
     const auth = await getVerifiedRequestUser(req);
     const email = auth?.email?.trim().toLowerCase();
-    if (!email) return res.status(401).json({ error: 'Authentication required.' });
+    if (!email) return res.status(401).json({ error: 'Authentication required: this request carried no sign-in token. Sign in again, and report a bug if it persists.', code: 'NO_AUTH_HEADER' });
 
     const user = await User.findOne({ email }).select('role clubRoles');
     const role = String(user?.role || auth.role || '').toLowerCase();
@@ -6192,7 +6195,7 @@ app.get('/api/admin/tournament-feedback', requireTournamentStaff, async (req, re
   try {
     const auth = await getVerifiedRequestUser(req);
     const email = auth?.email?.trim().toLowerCase();
-    if (!email) return res.status(401).json({ error: 'Authentication required.' });
+    if (!email) return res.status(401).json({ error: 'Authentication required: this request carried no sign-in token. Sign in again, and report a bug if it persists.', code: 'NO_AUTH_HEADER' });
     const user = await User.findOne({ email }).select('role clubRoles');
     const role = String(user?.role || auth.role || '').toLowerCase();
     const hasOcRole = (user?.clubRoles || []).some(r => r.department === 'Tournament Organizing Committee');
@@ -9799,7 +9802,7 @@ const notifyAdminsAndPresident = async ({ actorName, actorEmail, member, title, 
 app.get('/api/staff/warnings-summary', moderationRateLimit, async (req, res) => {
   try {
     const actor = await getVerifiedRequestUser(req);
-    if (!actor) return res.status(401).json({ error: 'Authentication required.' });
+    if (!actor) return res.status(401).json({ error: 'Authentication required: this request carried no sign-in token. Sign in again, and report a bug if it persists.', code: 'NO_AUTH_HEADER' });
 
     const allUsers = await User.find().select('_id role email clubRoles').lean();
     const visibleIds = [];
@@ -9842,7 +9845,7 @@ app.get('/api/staff/warnings-summary', moderationRateLimit, async (req, res) => 
 app.get('/api/members/:id/feedback-warnings', moderationRateLimit, async (req, res) => {
   try {
     const actor = await getVerifiedRequestUser(req);
-    if (!actor) return res.status(401).json({ error: 'Authentication required.' });
+    if (!actor) return res.status(401).json({ error: 'Authentication required: this request carried no sign-in token. Sign in again, and report a bug if it persists.', code: 'NO_AUTH_HEADER' });
     if (!mongoose.Types.ObjectId.isValid(req.params.id)) {
       return res.status(404).json({ error: 'Member not found.' });
     }
@@ -9915,7 +9918,7 @@ app.get('/api/members/:id/feedback-warnings', moderationRateLimit, async (req, r
 app.post('/api/members/:id/feedback', moderationRateLimit, async (req, res) => {
   try {
     const actor = await getVerifiedRequestUser(req);
-    if (!actor) return res.status(401).json({ error: 'Authentication required.' });
+    if (!actor) return res.status(401).json({ error: 'Authentication required: this request carried no sign-in token. Sign in again, and report a bug if it persists.', code: 'NO_AUTH_HEADER' });
     if (!mongoose.Types.ObjectId.isValid(req.params.id)) {
       return res.status(404).json({ error: 'Member not found.' });
     }
@@ -10026,7 +10029,7 @@ app.post('/api/members/:id/feedback', moderationRateLimit, async (req, res) => {
 app.post('/api/members/:id/warnings', moderationRateLimit, async (req, res) => {
   try {
     const actor = await getVerifiedRequestUser(req);
-    if (!actor) return res.status(401).json({ error: 'Authentication required.' });
+    if (!actor) return res.status(401).json({ error: 'Authentication required: this request carried no sign-in token. Sign in again, and report a bug if it persists.', code: 'NO_AUTH_HEADER' });
     if (!mongoose.Types.ObjectId.isValid(req.params.id)) {
       return res.status(404).json({ error: 'Member not found.' });
     }
@@ -10139,7 +10142,7 @@ app.post('/api/members/:id/warnings', moderationRateLimit, async (req, res) => {
 app.post('/api/warnings/:warningId/revoke', moderationRateLimit, async (req, res) => {
   try {
     const actor = await getVerifiedRequestUser(req);
-    if (!actor) return res.status(401).json({ error: 'Authentication required.' });
+    if (!actor) return res.status(401).json({ error: 'Authentication required: this request carried no sign-in token. Sign in again, and report a bug if it persists.', code: 'NO_AUTH_HEADER' });
     if (!mongoose.Types.ObjectId.isValid(req.params.warningId)) {
       return res.status(404).json({ error: 'Warning not found.' });
     }
@@ -10211,7 +10214,7 @@ app.post('/api/warnings/:warningId/revoke', moderationRateLimit, async (req, res
 app.post('/api/members/:id/restore-roles', moderationRateLimit, async (req, res) => {
   try {
     const actor = await getVerifiedRequestUser(req);
-    if (!actor) return res.status(401).json({ error: 'Authentication required.' });
+    if (!actor) return res.status(401).json({ error: 'Authentication required: this request carried no sign-in token. Sign in again, and report a bug if it persists.', code: 'NO_AUTH_HEADER' });
     if (!mongoose.Types.ObjectId.isValid(req.params.id)) {
       return res.status(404).json({ error: 'Member not found.' });
     }
