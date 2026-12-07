@@ -237,15 +237,21 @@ export default function Calendar() {
             });
           }
 
-          // 2. Map scheduled matches for Knockout tournaments (Swiss tournaments do NOT have individual match schedules)
-          const isKnockout = t.type === "Single Elimination" || t.type === "Double Elimination" || t.type === "Knockout" || (t.matches && t.matches.some(m => m.bracket));
-          if (isKnockout && Array.isArray(t.matches)) {
+          // 2. Map scheduled matches for ALL tournament types. The old gate limited this
+          //    to knockout types, so scheduled Swiss pairings (matchTime set through the
+          //    scheduling panel) never reached the calendar.
+          if (Array.isArray(t.matches)) {
             t.matches.forEach((m, mIdx) => {
               if (m.matchTime && m.matchTime !== "TBD" && m.white !== "BYE" && m.black !== "BYE") {
                 const tYear = t.startDate ? parseInt(t.startDate.substring(0, 4), 10) : currentYear;
                 const parsed = parseScheduleToCalendarDate(m.matchTime, tYear);
                 if (parsed) {
-                  const roundLabel = getMatchRoundLabel(m.round || 1, m.bracket, t.type === "Double Elimination");
+                  // Bracket labels (Upper/Lower, Round of 16, ...) only make sense for
+                  // elimination formats; Swiss rounds are numbered plainly.
+                  const isKnockoutType = t.type === "Single Elimination" || t.type === "Double Elimination" || t.type === "Knockout" || Boolean(m.bracket);
+                  const roundLabel = isKnockoutType
+                    ? getMatchRoundLabel(m.round || 1, m.bracket || "upper", t.type === "Double Elimination")
+                    : `Round ${m.round || 1}`;
                   const scoreDetails = parseScoreDetails(m.result, m.white, m.black);
                   allEvents.push({
                     date: parsed.dateKey,
@@ -255,7 +261,7 @@ export default function Calendar() {
                     description: `${t.title} — ${roundLabel}`,
                     type: "match",
                     round: m.round || 1,
-                    bracket: m.bracket || "upper",
+                    bracket: isKnockoutType ? (m.bracket || "upper") : undefined,
                     roundLabel,
                     white: m.white,
                     black: m.black,
