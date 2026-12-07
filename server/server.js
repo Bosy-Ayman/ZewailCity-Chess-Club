@@ -26,6 +26,19 @@ const {
 } = require('./emailDelivery');
 const { emailLookupCandidates } = require('./emailIdentity');
 const { namesMatch, findClosestName } = require('./playerNameMatch');
+const { propagateRename } = require('./namePropagation');
+
+// Pushes a member's new name into every collection that stores a copy of it, then drops
+// the caches that served the old one. Tournaments key players by name, so without this a
+// rename shows on the profile but nowhere else, and the member's own history detaches.
+const applyNameChangeEverywhere = async (oldName, newName, email) => {
+  const summary = await propagateRename(
+    { Tournament, PuzzleTournament, TournamentFeedback, CommunityPost },
+    { oldName, newName, email }
+  );
+  clearCache();
+  return summary;
+};
 const {
   canRestoreRoles,
   canReviewMember,
@@ -4999,6 +5012,17 @@ app.put('/api/admin/manage-user', requireAdmin, async (req, res) => {
       { returnDocument: 'after', upsert: true, setDefaultsOnInsert: true }
     );
 
+    let renameWarning = '';
+    if (name !== undefined && existingUser?.name && name !== existingUser.name) {
+      try {
+        await applyNameChangeEverywhere(existingUser.name, name, updatedUser.email);
+      } catch (renameError) {
+        // The profile itself is already saved; say so rather than reporting a generic failure.
+        console.error('manage-user: name could not be propagated:', renameError.message);
+        renameWarning = ' The profile was saved, but the new name could not be applied to tournament records; please retry.';
+      }
+    }
+
     // Dispatch instant In-App Notification and Queued Email whenever roles or profile fields are updated
     if (isRoleChanged || isClubRolesChanged || changedProfileFields.length > 0) {
       const prevRoles = Array.isArray(existingUser?.clubRoles) ? existingUser.clubRoles : [];
@@ -5076,7 +5100,7 @@ app.put('/api/admin/manage-user', requireAdmin, async (req, res) => {
 
     res.json({
       success: true,
-      message: `Player ${updatedUser?.name || targetEmail} updated successfully by Admin.`,
+      message: `Player ${updatedUser?.name || targetEmail} updated successfully by Admin.${renameWarning}`,
       user: updatedUser
     });
   } catch (err) {
@@ -5148,8 +5172,18 @@ const updateProfileHandler = async (req, res) => {
       return res.status(404).json({ error: 'User account not found. Please register first.' });
     }
 
+    let renameWarning = '';
+    if (name !== undefined && existingUser?.name && name !== existingUser.name) {
+      try {
+        await applyNameChangeEverywhere(existingUser.name, name, user.email);
+      } catch (renameError) {
+        console.error('profile update: name could not be propagated:', renameError.message);
+        renameWarning = ' Your name was saved, but tournament records still show the old one; please retry.';
+      }
+    }
+
     res.json({
-      message: 'Profile updated successfully',
+      message: `Profile updated successfully${renameWarning}`,
       user: {
         name: user.name || "",
         email: user.email,
