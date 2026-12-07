@@ -182,14 +182,17 @@ const isPredictionMatch = (match) => {
   return Boolean(match?._id && isRealPlayer(match.white) && isRealPlayer(match.black));
 };
 
-  const fetchTournamentDetails = async () => {
+  const fetchTournamentDetails = async (forceFresh = false) => {
     if (!tournamentId) {
       setError("No tournament selected.");
       setIsLoading(false);
       return;
     }
     try {
-      const res = await fetch(`${API_BASE}/api/tournaments/${tournamentId}`);
+      const url = forceFresh
+        ? `${API_BASE}/api/tournaments/${tournamentId}?t=${Date.now()}`
+        : `${API_BASE}/api/tournaments/${tournamentId}`;
+      const res = await fetch(url, forceFresh ? { cache: "no-store" } : undefined);
       const text = await res.text();
       let data;
       try { data = JSON.parse(text); } catch (e) { throw new Error("Could not connect to backend server on port 5000."); }
@@ -967,8 +970,17 @@ const isPredictionMatch = (match) => {
       let data;
       try { data = JSON.parse(text); } catch (e) { throw new Error("Invalid response from server."); }
       if (!res.ok) throw new Error(data.error || "Failed to remove player");
+      if (data?.data) {
+        setTournament((prev) => ({
+          ...(prev || {}),
+          ...data.data,
+          playersList: data.data.playersList || [],
+          registrations: data.data.registrations || [],
+          matches: data.data.matches || prev?.matches || []
+        }));
+      }
       notify(data.message || "Player removed successfully!", "success");
-      fetchTournamentDetails();
+      fetchTournamentDetails(true);
     } catch (err) {
       notify("Error removing player: " + err.message, "error");
     }
