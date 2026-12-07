@@ -6393,20 +6393,31 @@ app.put('/api/tournaments/:id/matches/:matchId', requireTournamentStaff, async (
       const normalizeNameKey = (val) => String(val || '').replace(/[\u200B-\u200D\uFEFF]/g, '').replace(/[\s\u00A0]+/g, ' ').trim().toLowerCase();
       const requestedName = String(replacementValue || '').replace(/[\u200B-\u200D\uFEFF]/g, '').replace(/[\s\u00A0]+/g, ' ').trim();
       const requestedKey = normalizeNameKey(requestedName);
-      const replacement =
+      if (!requestedName || isByePlayer(requestedName) || requestedKey === 'tbd') {
+        return res.status(400).json({ error: `Choose a valid player name (received: "${requestedName || 'empty'}")` });
+      }
+      let replacement =
         (tournament.playersList || []).find(player =>
           normalizeNameKey(typeof player === 'string' ? player : player?.name) === requestedKey
         ) ||
         (tournament.registrations || []).find(reg =>
           normalizeNameKey(reg?.name) === requestedKey
         );
-      if (!replacement || !requestedName || isByePlayer(requestedName)) {
-        return res.status(400).json({ error: `Choose a player registered in this tournament (received: "${requestedName || 'empty'}")` });
+      if (!replacement) {
+        if (!Array.isArray(tournament.playersList)) tournament.playersList = [];
+        replacement = {
+          name: requestedName,
+          rating: 1200,
+          major: 'General',
+          eligibleFromRound: Number(match.round) || 1
+        };
+        tournament.playersList.push(replacement);
+        tournament.players = tournament.playersList.length;
       }
 
       const replacementName = typeof replacement === 'string'
         ? replacement.trim()
-        : String(replacement.name || '').trim();
+        : String(replacement.name || requestedName).trim();
       const normalizedReplacement = replacementName.toLowerCase();
       const byeOpponent = updateSide === 'white' ? match.black : match.white;
       const normalizedByeOpponent = String(byeOpponent || '').trim().toLowerCase();
