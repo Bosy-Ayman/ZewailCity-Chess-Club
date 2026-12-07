@@ -549,7 +549,9 @@ const deriveAuthorityRoleFromClubRoles = (roles) => {
         ? `${API_BASE}/api/profile?me=1`
         : queryId
           ? `${API_BASE}/api/profile?id=${encodeURIComponent(queryId)}`
-          : `${API_BASE}/api/profile?name=${encodeURIComponent(queryName || targetEmail.split('@')[0])}`;
+          : targetEmail
+            ? `${API_BASE}/api/profile?email=${encodeURIComponent(targetEmail)}&name=${encodeURIComponent(queryName || targetEmail.split('@')[0])}`
+            : `${API_BASE}/api/profile?name=${encodeURIComponent(queryName || '')}`;
 
       const profData = await safeFetchJson(fetchUrl, { headers: withAuthHeader() });
       if (!profData) return;
