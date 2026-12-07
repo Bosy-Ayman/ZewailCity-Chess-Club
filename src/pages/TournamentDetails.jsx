@@ -1011,7 +1011,7 @@ const isPredictionMatch = (match) => {
       }
       const res = await fetch(`${API_BASE}/api/tournaments/${tournamentId}`, {
         method: "PUT",
-        headers: { "Content-Type": "application/json" },
+        headers: withAuthHeader({ "Content-Type": "application/json" }),
         body: JSON.stringify(payload)
       });
       const data = await res.json();
@@ -1710,7 +1710,7 @@ const isPredictionMatch = (match) => {
 
       const res = await fetch(`${API_BASE}/api/certificates/send-email`, {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: withAuthHeader({ "Content-Type": "application/json" }),
         body: JSON.stringify({
           recipientEmail: playerEmail,
           recipientName: playerName,
@@ -1831,7 +1831,7 @@ const isPredictionMatch = (match) => {
 
           const res = await fetch(`${API_BASE}/api/certificates/send-email`, {
             method: "POST",
-            headers: { "Content-Type": "application/json" },
+            headers: withAuthHeader({ "Content-Type": "application/json" }),
             body: JSON.stringify({
               recipientEmail: pEmail,
               recipientName: pName,
