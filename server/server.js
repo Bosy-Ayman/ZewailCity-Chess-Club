@@ -57,6 +57,8 @@ const {
 } = require('./feedbackWarnings');
 const { getEntrantEligibilityRound, getNewlyCreatedPairings, getPairingIdentity } = require('./tournamentPairings');
 const {
+  buildPredictionVoterAudit,
+  isPredictionAdminRole,
   buildPredictionLeaderboard,
   buildPredictionPersonalStats,
   buildPredictionSummaries,
@@ -6173,7 +6175,7 @@ async function getTournamentPredictionSummaries(tournamentId, matches, voterEmai
   return buildPredictionSummaries(matches, summaryVotes, normalizedVoterEmail);
 }
 
-async function getTournamentPredictionLeaderboard(tournamentId, matches, voterEmail) {
+async function getTournamentPredictionLeaderboard(tournamentId, matches, voterEmail, { includeAllVotes = false } = {}) {
   const decidedMatches = getPredictionMatches(matches)
     .filter(match => getPredictionMatchWinner(match));
   if (decidedMatches.length === 0) {
@@ -6187,7 +6189,7 @@ async function getTournamentPredictionLeaderboard(tournamentId, matches, voterEm
   const predictions = await TournamentPrediction.find({
     tournamentId,
     matchId: { $in: matchIds }
-  }).select('matchId voterEmail winnerName').lean();
+  }).select('matchId voterEmail winnerName round createdAt').lean();
 
   // Show the predictors' real member names on the leaderboard instead of 'Predictor N'.
   const voterEmails = [...new Set(
@@ -6198,10 +6200,14 @@ async function getTournamentPredictionLeaderboard(tournamentId, matches, voterEm
     : [];
   const userNames = new Map(voters.map(v => [String(v.email || '').trim().toLowerCase(), stripStudentIdFromName(v.name || '')]));
 
-  return {
+  const response = {
     leaders: buildPredictionLeaderboard(decidedMatches, predictions, userNames),
     personal: buildPredictionPersonalStats(decidedMatches, predictions, voterEmail)
   };
+  if (includeAllVotes) {
+    response.adminVotes = buildPredictionVoterAudit(matches, predictions, userNames);
+  }
+  return response;
 }
 
 app.get('/api/tournaments/:id/pairings/tomorrow.png', async (req, res) => {
@@ -6251,10 +6257,19 @@ app.get('/api/tournaments/:id/predictions', async (req, res) => {
 
     const auth = await getVerifiedRequestUser(req);
     const authEmail = String(auth?.email || '').trim().toLowerCase();
+    // Tournament staff may audit every stored vote: whitelisted admin emails, the
+    // prediction admin roles, or anyone on the Organizing Committee.
+    const hasOcRole = (auth?.clubRoles || []).some(r => r?.department === 'Tournament Organizing Committee');
+    const canAuditVotes = Boolean(auth) && (
+      isAdminEmail(authEmail) ||
+      ['oc', 'vice_head_oc', 'member_oc'].includes(String(auth.role || '').toLowerCase()) ||
+      isPredictionAdminRole(auth?.role) ||
+      hasOcRole
+    );
     const predictionMatches = getTournamentPredictionMatches(tournament);
     const [matches, leaderboardData] = await Promise.all([
       getTournamentPredictionSummaries(tournament._id, predictionMatches, auth?.email),
-      getTournamentPredictionLeaderboard(tournament._id, predictionMatches, authEmail)
+      getTournamentPredictionLeaderboard(tournament._id, predictionMatches, authEmail, { includeAllVotes: canAuditVotes })
     ]);
     res
       .set('Cache-Control', 'private, no-store')
@@ -6263,6 +6278,7 @@ app.get('/api/tournaments/:id/predictions', async (req, res) => {
         matches,
         leaderboard: leaderboardData.leaders,
         personal: leaderboardData.personal,
+        adminVotes: leaderboardData.adminVotes,
         status: tournament.status
       });
   } catch (error) {
