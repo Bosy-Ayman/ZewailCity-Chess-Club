@@ -2517,7 +2517,7 @@ const isPredictionMatch = (match) => {
     const fetchFreshProfile = async () => {
       try {
         const queryUrl = profileFromDb.email
-          ? `${API_BASE}/api/profile?name=${encodeURIComponent(profileFromDb.name || '')}`
+          ? `${API_BASE}/api/profile?email=${encodeURIComponent(profileFromDb.email)}&name=${encodeURIComponent(profileFromDb.name || clean)}`
           : `${API_BASE}/api/profile?name=${encodeURIComponent(clean)}`;
         const res = await fetch(queryUrl);
         if (res.ok) {
