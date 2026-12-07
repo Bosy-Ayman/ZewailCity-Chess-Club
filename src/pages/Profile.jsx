@@ -1568,6 +1568,13 @@ const deriveAuthorityRoleFromClubRoles = (roles) => {
   };
 
   const ownProfileId = profile?._id || profile?.id;
+  // A shareable link must uniquely identify the profile regardless of how it was
+  // reached: the raw location.href can carry transient view state (tabs, walkthrough
+  // params) or, on one's own profile, no identity at all. '?id=' is resolved on load
+  // for any viewer.
+  const canonicalProfileUrl = (profile?._id || profile?.id)
+    ? `${window.location.origin}/profile?id=${encodeURIComponent(profile._id || profile.id)}`
+    : window.location.href.split('?')[0];
 
   const loadMyReviews = useCallback(async () => {
     if (!isOwnProfile || !ownProfileId) return;
@@ -1854,7 +1861,7 @@ const deriveAuthorityRoleFromClubRoles = (roles) => {
 
                     <button 
                       className="btn-hero-action secondary"
-                      onClick={() => handleCopy(window.location.href, 'share')}
+                      onClick={() => handleCopy(canonicalProfileUrl, 'share')}
                     >
                       {copiedField === 'share' ? <Check size={16} /> : <Share2 size={16} />}
                       <span>{copiedField === 'share' ? "Link Copied!" : "Share Profile"}</span>
@@ -1923,7 +1930,7 @@ const deriveAuthorityRoleFromClubRoles = (roles) => {
 
                     <button 
                       className="btn-hero-action secondary"
-                      onClick={() => handleCopy(window.location.href, 'share')}
+                      onClick={() => handleCopy(canonicalProfileUrl, 'share')}
                     >
                       {copiedField === 'share' ? <Check size={16} /> : <Share2 size={16} />}
                       <span>{copiedField === 'share' ? "Link Copied!" : "Share"}</span>
