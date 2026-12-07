@@ -732,7 +732,8 @@ export default function ChallongeBracket({
     if (!byeSide) return false;
 
     const expectedResult = byeSide === "black" ? "1-0" : "0-1";
-    if (String(match.result || "").replace(/\s/g, "") !== expectedResult) return false;
+    const normalizedResult = String(match.result || "").replace(/\s/g, "").toLowerCase();
+    if (normalizedResult && normalizedResult !== "pending" && normalizedResult !== expectedResult) return false;
 
     if (typeStr.includes("swiss")) {
       const maxRound = dbMatches.reduce((max, existingMatch) => Math.max(max, Number(existingMatch.round) || 1), 0);
