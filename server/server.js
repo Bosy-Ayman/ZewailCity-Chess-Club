@@ -27,6 +27,7 @@ const {
 const { emailLookupCandidates } = require('./emailIdentity');
 const { namesMatch, findClosestName } = require('./playerNameMatch');
 const { propagateRename } = require('./namePropagation');
+const { resolveMissingAvailability } = require('./availabilityJoin');
 
 // Pushes a member's new name into every collection that stores a copy of it, then drops
 // the caches that served the old one. Tournaments key players by name, so without this a
@@ -5947,6 +5948,17 @@ app.get('/api/tournaments/:id', async (req, res) => {
       }
     });
 
+    // Roster names are typed by humans and often differ slightly from the member's stored
+    // name, which silently removes that player from mutual free-hours. For any name the
+    // exact join missed, fall back to the unambiguous tolerant match.
+    const missingNames = nameArray.filter((name) =>
+      name && playersAvailability[name] === undefined && playersAvailability[name.toLowerCase()] === undefined);
+    const coveredNames = nameArray.filter((name) => name && playersAvailability[name] !== undefined);
+    for (const [name, avail] of Object.entries(resolveMissingAvailability(users, missingNames, coveredNames))) {
+      playersAvailability[name] = avail;
+      playersAvailability[name.toLowerCase()] = avail;
+    }
+
     obj.playerAvatars = playerAvatars;
     obj.playerProfiles = playerProfiles;
     obj.playersAvailability = playersAvailability;
@@ -6289,6 +6301,13 @@ app.get('/api/tournaments/:id/players-availability', requireTournamentStaff, asy
         playersAvailability[u.email.trim().toLowerCase()] = avail;
       }
     });
+    const missingNames = Array.from(playerNames).filter((name) =>
+      name && playersAvailability[name] === undefined && playersAvailability[name.toLowerCase()] === undefined);
+    const coveredNames = Array.from(playerNames).filter((name) => name && playersAvailability[name] !== undefined);
+    for (const [name, avail] of Object.entries(resolveMissingAvailability(users, missingNames, coveredNames))) {
+      playersAvailability[name] = avail;
+      playersAvailability[name.toLowerCase()] = avail;
+    }
 
     res.json({ playersAvailability });
   } catch (err) {
