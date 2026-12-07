@@ -12,6 +12,12 @@
 // is used only when exactly one member fits: two members both fitting means the roster
 // name cannot be resolved safely and stays empty rather than guessing.
 const { nameMatchKey } = require('./playerNameMatch');
+const { stripStudentIdFromName } = require('./emailDelivery');
+
+// The tournament detail response ships the availability map so the scheduling panel can
+// show mutual free hours. Availability windows are schedule data, not contact data, but
+// the map's keys are raw player identifiers: student-ID suffixes are stripped and
+// email-keyed entries are dropped, matching how the sanitizer already treats profiles.
 
 const wordsOf = (value) => new Set(String(nameMatchKey(value) || '').split(/\s+/).filter(Boolean));
 
@@ -51,4 +57,12 @@ const resolveMissingAvailability = (users, missingNames, coveredNames = []) => {
   return fallback;
 };
 
-module.exports = { resolveMissingAvailability, rosterNameFits };
+const sanitizePlayersAvailability = (map) => {
+  if (!map || typeof map !== 'object') return {};
+  return Object.fromEntries(Object.entries(map).map(([key, value]) => {
+    if (key.includes('@')) return null; // email-keyed entries never leave the server
+    return [/\d{5,}/.test(key) ? stripStudentIdFromName(key) : key, value];
+  }).filter(Boolean));
+};
+
+module.exports = { resolveMissingAvailability, rosterNameFits, sanitizePlayersAvailability };

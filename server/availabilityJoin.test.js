@@ -1,6 +1,6 @@
 const test = require('node:test');
 const assert = require('node:assert');
-const { resolveMissingAvailability } = require('./availabilityJoin');
+const { resolveMissingAvailability, sanitizePlayersAvailability } = require('./availabilityJoin');
 const { findCommonFreeSlots } = require('../src/utils/availabilityMatcher');
 
 const ahmed = { name: 'Ahmed M. Hassan', email: 'a@x.com', availability: [{ day: 'Sunday', from: '10:00', to: '13:00' }] };
@@ -36,6 +36,31 @@ test('a member already joined under their exact roster name is never reused for 
 
 test('an unknown roster name gets nothing, and junk input is ignored', () => {
   assert.deepStrictEqual(resolveMissingAvailability([ahmed, mona], ['Someone Else', 'TBD', 'BYE', '', null]), {});
+});
+
+test('the shipped availability map is keyed by display names only', () => {
+  const map = sanitizePlayersAvailability({
+    'Ahmed M. Hassan': [{ day: 'Sunday', from: '10:00', to: '11:00' }],
+    'Mona Adel 20230123': [{ day: 'Monday', from: '9:00', to: '10:00' }],
+    'm@x.com': [{ day: 'Monday', from: '9:00', to: '10:00' }],
+  });
+  assert.deepStrictEqual(Object.keys(map).sort(), ['Ahmed M. Hassan', 'Mona Adel']);
+  assert.deepStrictEqual(map['Mona Adel'], [{ day: 'Monday', from: '9:00', to: '10:00' }]);
+  assert.deepStrictEqual(sanitizePlayersAvailability(null), {});
+});
+
+test('the sanitized map answers the exact lookups the client makes from sanitized match names', () => {
+  // This reproduces the Round-2 path end to end: the server strips IDs from match.white,
+  // the client looks the stripped name up in the shipped map.
+  const shipped = sanitizePlayersAvailability({
+    'Ahmed M. Hassan': [{ day: 'Tuesday', from: '14:00', to: '17:00' }],
+    'Mona Adel 20230123': [{ day: 'Tuesday', from: '15:00', to: '18:00' }],
+  });
+  const whiteAvail = shipped['Ahmed M. Hassan'] || shipped['ahmed m. hassan'] || [];
+  const blackAvail = shipped['Mona Adel'] || shipped['mona adel'] || [];
+  const slots = findCommonFreeSlots(whiteAvail, blackAvail);
+  assert.strictEqual(slots.length, 1);
+  assert.match(slots[0].label, /Tuesday: 3:00 PM . 5:00 PM .2h mutual free window/);
 });
 
 test('names that already matched exactly are not part of the fallback; overlap endpoints flow into the real algorithm', () => {
