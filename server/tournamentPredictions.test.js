@@ -102,7 +102,8 @@ test('leaderboard counts correct picks only for decisive resolved matches', () =
       predictions,
       new Map([['leader@example.com', 'Top Predictor'], ['other@example.com', 'Other Player']])
     ),
-    [{ name: 'Predictor 1', correctPredictions: 2, rank: 1 }]
+    [{ name: 'Top Predictor', correctPredictions: 2, rank: 1 }],
+    'the known member shows under their real name'
   );
   assert.equal(
     getPredictionMatchWinner({ white: 'White Player', black: 'Black Player', result: '1-1 (Armageddon: Black Wins)' }),
@@ -110,7 +111,7 @@ test('leaderboard counts correct picks only for decisive resolved matches', () =
   );
 });
 
-test('shows every tied top predictor without exposing voter email addresses', () => {
+test('shows tied top predictors by their real names without exposing voter emails', () => {
   const matches = [{ _id: 'match-1', white: 'White Player', black: 'Black Player', result: '0-1' }];
   const predictions = [
     { matchId: 'match-1', voterEmail: 'first@example.com', winnerName: 'Black Player' },
@@ -125,7 +126,20 @@ test('shows every tied top predictor without exposing voter email addresses', ()
       new Map([['first@example.com', 'First'], ['second@example.com', 'Second']])
     ),
     [
-      { name: 'Predictor 1', correctPredictions: 1, rank: 1 },
+      { name: 'First', correctPredictions: 1, rank: 1 },
+      { name: 'Second', correctPredictions: 1, rank: 1 }
+    ]
+  );
+
+  // A scorer whose account has vanished falls back to the placeholder name.
+  assert.deepEqual(
+    buildPredictionLeaderboard(
+      matches,
+      predictions,
+      new Map([['first@example.com', 'First']])
+    ),
+    [
+      { name: 'First', correctPredictions: 1, rank: 1 },
       { name: 'Predictor 2', correctPredictions: 1, rank: 1 }
     ]
   );
@@ -156,10 +170,10 @@ test('returns the top three leaderboard ranks and includes ties for third place'
   ]);
 
   assert.deepEqual(buildPredictionLeaderboard(matches, predictions, userNames), [
-    { name: 'Predictor 1', correctPredictions: 4, rank: 1 },
-    { name: 'Predictor 2', correctPredictions: 3, rank: 2 },
-    { name: 'Predictor 3', correctPredictions: 2, rank: 3 },
-    { name: 'Predictor 4', correctPredictions: 2, rank: 3 }
+    { name: 'First', correctPredictions: 4, rank: 1 },
+    { name: 'Second', correctPredictions: 3, rank: 2 },
+    { name: 'Third A', correctPredictions: 2, rank: 3 },
+    { name: 'Third B', correctPredictions: 2, rank: 3 }
   ]);
 });
 
