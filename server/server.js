@@ -24,6 +24,7 @@ const {
   stripStudentIdFromName,
   validateEmailAddress
 } = require('./emailDelivery');
+const { emailLookupCandidates } = require('./emailIdentity'); // NOSONAR
 const {
   canRestoreRoles,
   canReviewMember,
@@ -652,6 +653,16 @@ UserSchema.index({ googleId: 1 }, { unique: true, sparse: true });
 UserSchema.index({ name: 1 });
 UserSchema.index({ lichessUserId: 1 }, { unique: true, sparse: true });
 const User = mongoose.model('User', UserSchema, 'users');
+
+// One place that answers "is this email already used?". Exact match first, then the weaker
+// canonical form, so a re-used mailbox cannot slip through as a second account.
+const EMAIL_REGEX_UNSAFE = /[-[\]{}()*+?.,\\^$|#\s]/g;
+const findUserByEmail = async (value) => {
+  const candidates = emailLookupCandidates(value);
+  if (!candidates.length) return null;
+  const pattern = new RegExp('^(' + candidates.map((c) => c.replace(EMAIL_REGEX_UNSAFE, '\\$&')).join('|') + ')$', 'i');
+  return User.findOne({ email: pattern });
+};
 
 async function getVerifiedRequestUser(req) {
   const header = req.headers.authorization || '';
@@ -3253,7 +3264,9 @@ app.post('/api/admin/login', loginRateLimit, async (req, res) => {
       return res.status(400).json({ error: 'Email and password are required' });
     }
 
-    const user = await User.findOne({ email });
+    // Email sign-in is case-insensitive: the address the visitor types need not match the
+    // stored casing exactly (sign-up already normalizes, this tolerates older records).
+    const user = await findUserByEmail(email);
     if (!user) {
       return res.status(401).json({ error: 'Invalid email or password' });
     }
@@ -3320,8 +3333,7 @@ app.post('/api/admin/google-login', loginRateLimit, async (req, res) => {
 
     let user = await User.findOne({ googleId: payload.sub });
     if (!user) {
-      const emailRegex = new RegExp(`^${email.trim().replace(/[-[\]{}()*+?.,\\^$|#\s]/g, '\\$&')}$`, 'i');
-      user = await User.findOne({ email: emailRegex });
+      user = await findUserByEmail(email);
     }
     if (!user) {
       // Prevent auto-register from simple login attempt
@@ -3349,19 +3361,34 @@ app.post('/api/admin/google-login', loginRateLimit, async (req, res) => {
       if (user.googleId && user.googleId !== payload.sub) {
         return res.status(409).json({ error: 'This account is already connected to a different Google account' });
       }
+
+      // A password account that has never been linked must NOT be taken over by whoever
+      // completes this form: that would let any visitor re-write another member's name,
+      // student ID and phone number just by typing their email. The signed-in member
+      // links Google from their own profile (see /auth/google/link), which is proof of
+      // ownership of the session.
+      const hasUnlinkedPassword = Boolean(user.password) && !String(user.password).startsWith('google-auth-') && !user.googleId;
+      if (hasUnlinkedPassword) {
+        return res.status(409).json({
+          error: 'An account with this email already exists. Sign in with your password, then connect Google from your profile.',
+          code: 'EMAIL_EXISTS_UNLINKED',
+          signInProvider: 'password'
+        });
+      }
+
       user.googleId = payload.sub;
-      // Update details if passed during profile completion
-      if (name) user.name = name;
-      if (idNumber) {
+      // Only fill profile fields that are still empty, so returning users keep their data.
+      if (name && !user.name) user.name = name;
+      if (idNumber && !user.idNumber) {
         user.idNumber = idNumber;
         if (!user.batch || user.batch === '2026') {
           const autoB = String(idNumber).trim().slice(0, 4);
           if (/^\d{4}/.test(autoB)) user.batch = autoB;
         }
       }
-      if (phone) user.phone = phone;
-      if (major) user.major = major;
-      if (batch) user.batch = batch;
+      if (phone && !user.phone) user.phone = phone;
+      if (major && !user.major) user.major = major;
+      if (batch && !user.batch) user.batch = batch;
       if (payload.picture && !user.profileImage) {
         user.profileImage = payload.picture;
       }
@@ -4023,6 +4050,30 @@ app.post('/api/email/webhooks/resend', async (req, res) => {
   }
 });
 
+// Lets the sign-up form report an already-used email while the visitor is still typing,
+// instead of after they have filled in every field.
+// Answers only yes/no existence: no names or ids are disclosed by this endpoint.
+app.post('/api/admin/signup/check-email', async (req, res) => {
+  try {
+    const emailCheck = validateEmailAddress(req.body?.email);
+    if (!emailCheck.valid) return res.status(400).json({ error: emailCheck.reason });
+
+    const existingUser = await findUserByEmail(emailCheck.email);
+    if (!existingUser) return res.json({ available: true, exists: false });
+
+    const hasPassword = Boolean(existingUser.password && !String(existingUser.password).startsWith('google-auth-'));
+    return res.json({
+      available: false,
+      exists: true,
+      signInProvider: hasPassword ? 'password' : (existingUser.googleId ? 'google' : 'password'),
+      message: 'An account with this email already exists. Sign in instead.'
+    });
+  } catch (error) {
+    console.error('[POST /api/admin/signup/check-email] Error:', error.message);
+    res.status(500).json({ error: 'Could not check this email right now.' });
+  }
+});
+
 app.post('/api/admin/signup', signupRateLimit, async (req, res) => {
   try {
     const { email, password, name, idNumber, phone, major, batch } = req.body;
@@ -4048,9 +4099,13 @@ app.post('/api/admin/signup', signupRateLimit, async (req, res) => {
     if (!emailCheck.valid) return res.status(400).json({ error: emailCheck.reason });
     const cleanEmail = emailCheck.email;
 
-    const existingUser = await User.findOne({ email: cleanEmail });
+    const existingUser = await findUserByEmail(cleanEmail);
     if (existingUser) {
-      return res.status(409).json({ error: 'Email already registered' });
+      return res.status(409).json({
+        error: 'An account with this email already exists. Sign in instead.',
+        code: 'EMAIL_IN_USE',
+        signInProvider: existingUser.googleId && String(existingUser.password || '').startsWith('google-auth-') ? 'google' : 'password'
+      });
     }
 
     const derivedBatch = batch || (idNumber && /^\d{4}/.test(String(idNumber).trim()) ? String(idNumber).trim().slice(0, 4) : '2026');

@@ -86,6 +86,30 @@
   color: #2ecc71;
 }
 
+/* Already-used email, shown directly under the address field. */
+.signup-email-taken {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: baseline;
+  margin: 8px 0 0;
+  padding: 8px 12px;
+  border-radius: 10px;
+  border: 1px solid #e74c3c;
+  background-color: rgba(231, 76, 60, 0.12);
+  color: #e74c3c;
+  font-size: 0.8rem;
+  font-weight: 600;
+  line-height: 1.4;
+}
+
+.signup-email-taken-link {
+  color: inherit;
+  text-decoration: underline;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
 .signup-form-split {
   display: flex;
   flex-direction: column;
