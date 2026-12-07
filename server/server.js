@@ -6390,8 +6390,8 @@ app.put('/api/tournaments/:id/matches/:matchId', requireTournamentStaff, async (
         return res.status(400).json({ error: "Only an automatic BYE advance can be replaced" });
       }
 
-      const normalizeNameKey = (val) => String(val || '').replace(/\s+/g, ' ').trim().toLowerCase();
-      const requestedName = String(replacementValue || '').replace(/\s+/g, ' ').trim();
+      const normalizeNameKey = (val) => String(val || '').replace(/[\u200B-\u200D\uFEFF]/g, '').replace(/[\s\u00A0]+/g, ' ').trim().toLowerCase();
+      const requestedName = String(replacementValue || '').replace(/[\u200B-\u200D\uFEFF]/g, '').replace(/[\s\u00A0]+/g, ' ').trim();
       const requestedKey = normalizeNameKey(requestedName);
       const replacement =
         (tournament.playersList || []).find(player =>
@@ -6401,7 +6401,7 @@ app.put('/api/tournaments/:id/matches/:matchId', requireTournamentStaff, async (
           normalizeNameKey(reg?.name) === requestedKey
         );
       if (!replacement || !requestedName || isByePlayer(requestedName)) {
-        return res.status(400).json({ error: "Choose a player registered in this tournament" });
+        return res.status(400).json({ error: `Choose a player registered in this tournament (received: "${requestedName || 'empty'}")` });
       }
 
       const replacementName = typeof replacement === 'string'
