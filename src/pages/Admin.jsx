@@ -13,6 +13,7 @@ import TraineeAttendanceTable from "../components/TraineeAttendanceTable";
 import MemberReviewsModal from "../components/MemberReviewsModal";
 import { ListRowsSkeleton } from "../components/Skeleton";
 import { canEditPuzzleContent, canManagePuzzleChallenges, canViewTrainingAnalytics, getAccessibleAdminTabs } from "../utils/adminAccess";
+import ChessHubAdmin from "../components/ChessHubAdmin";
 
 // API Base URL - works for both local and production
 const API_BASE = process.env.REACT_APP_API_URL || (process.env.NODE_ENV === "production" ? "" : "http://localhost:5000");
@@ -1613,6 +1614,14 @@ const PrettyRoleData = ({ data }) => {
               badge: inquiries.filter(m => !m.read).length > 0 ? `${inquiries.filter(m => !m.read).length} new` : inquiries.length
             },
             {
+              id: "chess-hub",
+              label: "Chess Hub",
+              icon: "⚔️",
+              desc: "Register chess.com club tournaments, verify results and feature games",
+              roles: ['admin', 'president', 'vice_president', 'oc', 'member_oc'],
+              badge: null
+            },
+            {
               id: "tournament-feedback",
               label: "Tournament Feedback",
               icon: "💬",
@@ -1654,6 +1663,7 @@ const PrettyRoleData = ({ data }) => {
             if (item.id === "tournaments-list" && (isHeadOC || isOCMember)) return true;
             if (item.id === "manage-puzzles" && (isHeadOC || isOCMember || isTrainer)) return true;
             if (item.id === "tournament-feedback" && (isHeadOC || isOCMember)) return true;
+            if (item.id === "chess-hub" && (isHeadOC || isOCMember)) return true;
             if (item.id === "training-tracks" && canViewTrainingAnalytics(userRole, userClubRoles)) return true;
             return false;
           });
@@ -4114,6 +4124,10 @@ const PrettyRoleData = ({ data }) => {
           )}
 
           {/* Tab: Broadcast Notification & Email Dispatch */}
+          {hasLoadedDashboard && activeTab === "chess-hub" && (
+            <ChessHubAdmin />
+          )}
+
           {hasLoadedDashboard && activeTab === "broadcast" && (
             <div className="admin-broadcast-container">
               <div className="form-card admin-broadcast-card">

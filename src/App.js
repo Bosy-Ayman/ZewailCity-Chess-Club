@@ -27,6 +27,7 @@ import TraineeForm from './pages/TraineeForm';
 import PRForm from './pages/PRForm';
 import SoftwareDevForm from './pages/SoftwareDevForm';
 import Admin from './pages/Admin';
+import ChessHubPage, { ChessHubTournamentDetails } from './pages/ChessHub';
 // API Base URL - works for both local and production
 export const API_URL = process.env.REACT_APP_API_URL || (process.env.NODE_ENV === 'production' ? '' : 'http://localhost:5000');
 
@@ -47,6 +48,9 @@ function App() {
         <Route path="/clubroles" element={<ClubRoles />} />
         <Route path="/tournamentdetails" element={<TournamentDetails />} />
         <Route path="/tournamentdetailsKnockout" element={<TournamentDetailsKnockout />} />
+        <Route path="/chesshub" element={<ChessHubPage />} />
+        <Route path="/chesshub/:slug" element={<ChessHubTournamentDetails />} />
+        <Route path="/chesshub/t/:slug" element={<ChessHubTournamentDetails />} />
         <Route path="/calendar" element={<Calendar />} />
         <Route path="/calendaredit" element={<CalendarEdit />} />
         <Route path="/archive" element={<Navigate to="/history?tab=events" replace />} />

@@ -42,6 +42,7 @@ const NAV_ITEMS = [
   { to: "/", label: "Home", icon: "♟", end: true },
   { to: "/community", label: "Community", icon: "👥" },
   { to: "/tournaments", label: "Tournaments", icon: "🏆" },
+  { to: "/chesshub", label: "Chess Hub", icon: "⚔️" },
   { to: "/puzzlechallenge", label: "Puzzles", icon: "🧩" },
   { to: "/history", label: "History", icon: "📜" },
   { to: "/calendar", label: "Calendar", icon: "📅" },
