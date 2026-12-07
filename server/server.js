@@ -28,6 +28,7 @@ const { emailLookupCandidates } = require('./emailIdentity');
 const { namesMatch, findClosestName } = require('./playerNameMatch');
 const { propagateRename } = require('./namePropagation');
 const { resolveMissingAvailability, sanitizePlayersAvailability } = require('./availabilityJoin');
+const { pickNameMatch } = require('./playerContact');
 
 // Pushes a member's new name into every collection that stores a copy of it, then drops
 // the caches that served the old one. Tournaments key players by name, so without this a
@@ -1923,6 +1924,26 @@ async function findPlayerContact(nameOrEmail, tournament) {
         name: stripStudentIdFromName(user.name || clean),
         email: user.email.toLowerCase()
       };
+    }
+
+    // 3. Tolerant fallback: match spellings drift from the member's stored name
+    // (a dropped middle word, a pasted student ID). Accept only the single unambiguous
+    // member so a look-alike can never receive someone else's match email. ID-like words
+    // and single letters are dropped from the query — the stored name never contains the
+    // student ID, and pickNameMatch ignores them too.
+    const looseWords = String(clean).split(/\s+/)
+      .filter((w) => w && !/^\d+$/.test(w) && w.length > 1)
+      .map((w) => new RegExp(w.replace(/[-[\]{}()*+?.,\\^$|#\s]/g, '\\$&'), 'i'));
+    if (looseWords.length) {
+      const candidates = await User.find({ name: { $all: looseWords } }).select('_id name email').lean();
+      const match = pickNameMatch(candidates, clean);
+      if (match && match.email) {
+        return {
+          playerId: String(match._id),
+          name: stripStudentIdFromName(match.name || clean),
+          email: match.email.toLowerCase()
+        };
+      }
     }
   } catch (err) {
     console.warn('findPlayerContact lookup error:', err.message);
@@ -6835,18 +6856,8 @@ app.post('/api/tournaments/:id/matches/:matchId/schedule-notice', requireTournam
     const seriesDetails = isKnockout ? formatKnockoutSeriesDetails(p1, p2) : '';
     const appUrl = `/tournaments?id=${tournament._id}`;
 
-    // Find user docs for email & notification
-    const playerNames = [p1, p2].filter(isRealMatchPlayerName);
-    const userQueryList = [{ name: { $in: playerNames } }];
-    if (senderEmail) userQueryList.push({ email: new RegExp(`^${senderEmail.trim()}$`, 'i') });
-    if (targetPlayerEmail) userQueryList.push({ email: new RegExp(`^${targetPlayerEmail.trim()}$`, 'i') });
-
-    const matchedUsers = await User.find({ $or: userQueryList });
-
-    const userEmailMap = {};
-    matchedUsers.forEach(u => {
-      if (u.name) userEmailMap[u.name.trim().toLowerCase()] = u.email;
-    });
+    // Resolve both players through the shared contact lookup (registrations, exact
+    // users, then the tolerant unique-name fallback) instead of recomputing it here.
 
     const titlePrefix = isArbiterOverride 
       ? `👑 Arbiter Match Order: Round ${match.round}` 
@@ -6857,8 +6868,14 @@ app.post('/api/tournaments/:id/matches/:matchId/schedule-notice', requireTournam
       : `⚔️ Match Schedule Proposal:\n\n${senderName || 'Your opponent'} proposed playing your Round ${match.round} match on:\n📅 ${matchTime}\nLocation: Zewail Chess Club Lounge\n\nPlease check the tournament page to view or confirm.`;
     const scheduleMessage = `${messageBody}${seriesDetails}`;
 
-    const whiteEmail = userEmailMap[p1.toLowerCase()] || (p1.includes('@') ? p1 : null);
-    const blackEmail = userEmailMap[p2.toLowerCase()] || (p2.includes('@') ? p2 : null);
+    const whiteContact = await findPlayerContact(p1, tournament);
+    const blackContact = await findPlayerContact(p2, tournament);
+    const whiteEmail = (whiteContact && whiteContact.email) || (p1.includes('@') ? p1.toLowerCase() : null);
+    const blackEmail = (blackContact && blackContact.email) || (p2.includes('@') ? p2.toLowerCase() : null);
+    const unresolvedPlayers = [
+      (isRealMatchPlayerName(p1) && !whiteEmail) ? p1 : null,
+      (isRealMatchPlayerName(p2) && !blackEmail) ? p2 : null,
+    ].filter(Boolean);
 
     const recipients = Array.from(new Set([whiteEmail, blackEmail, targetPlayerEmail].filter(Boolean)));
 
@@ -6896,7 +6913,8 @@ app.post('/api/tournaments/:id/matches/:matchId/schedule-notice', requireTournam
     }
 
     res.json({
-      message: isArbiterOverride ? "Official schedule set & players notified" : "Schedule proposed & opponent notified",
+      message: (isArbiterOverride ? "Official schedule set & players notified" : "Schedule proposed & opponent notified")
+        + (unresolvedPlayers.length ? ` — but no account could be matched for: ${unresolvedPlayers.map(n => stripStudentIdFromName(n)).join(', ')}. Check their profile name.` : ''),
       matchTime: match.matchTime
     });
   } catch (err) {
