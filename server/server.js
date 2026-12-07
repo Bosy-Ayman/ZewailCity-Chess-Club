@@ -5126,17 +5126,17 @@ app.get('/api/users/:email/availability', async (req, res) => {
 const updateAvailabilityHandler = async (req, res) => {
   try {
     const { email, availability } = req.body;
-    if (!email) return res.status(400).json({ error: 'Email is required' });
     const requestUser = await getVerifiedRequestUser(req);
-    if (!requestUser || requestUser.email.trim().toLowerCase() !== String(email).trim().toLowerCase()) {
+    if (!requestUser) {
+      return res.status(401).json({ error: 'Please sign in again to update your availability.' });
+    }
+    if (email && requestUser.email.trim().toLowerCase() !== String(email).trim().toLowerCase()) {
       return res.status(403).json({ error: 'You can only update your own availability.' });
     }
     if (!Array.isArray(availability)) return res.status(400).json({ error: 'Availability must be an array of time slots' });
 
-    const cleanEmail = email.trim();
-    const emailRegex = new RegExp(`^${cleanEmail.replace(/[-[\]{}()*+?.,\\^$|#\s]/g, '\\$&')}$`, 'i');
-    const user = await User.findOneAndUpdate(
-      { email: emailRegex },
+    const user = await User.findByIdAndUpdate(
+      requestUser._id,
       { $set: { availability } },
       { returnDocument: 'after' }
     );
