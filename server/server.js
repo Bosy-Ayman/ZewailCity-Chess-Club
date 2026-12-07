@@ -7500,19 +7500,40 @@ app.delete('/api/tournaments/:id/players/:playerName', requireTournamentStaff, a
     if (!tournament) return res.status(404).json({ error: "Tournament not found" });
 
     const normalizePlayerKey = (val) => String(val || "").replace(/\s+/g, " ").trim().toLowerCase();
-    const targetName = normalizePlayerKey(decodeURIComponent(req.params.playerName || ""));
+    // Express already decodes path params, but accept the raw form too so a still-encoded
+    // name (or one containing a literal %) can never silently mismatch.
+    const targetNames = new Set();
+    [req.params.playerName || "", req.query.name || ""].forEach((raw) => {
+      targetNames.add(normalizePlayerKey(raw));
+      try {
+        targetNames.add(normalizePlayerKey(decodeURIComponent(raw)));
+      } catch (e) {
+        // Malformed percent-encoding: the raw form is already registered above.
+      }
+    });
+    const isTargetName = (val) => targetNames.has(normalizePlayerKey(val));
 
     // 1. Remove from playersList (case-insensitive, whitespace-normalized)
     const initialPlayersListLen = (tournament.playersList || []).length;
     tournament.playersList = (tournament.playersList || []).filter(
-      p => normalizePlayerKey(typeof p === 'string' ? p : p?.name) !== targetName
+      p => !isTargetName(typeof p === 'string' ? p : p?.name)
     );
+    const removedPlayerRows = initialPlayersListLen - tournament.playersList.length;
 
     // 2. Remove from registrations (case-insensitive by name or email)
+    const initialRegistrationsLen = (tournament.registrations || []).length;
     tournament.registrations = (tournament.registrations || []).filter(
-      r => normalizePlayerKey(r?.name) !== targetName &&
-           normalizePlayerKey(r?.email) !== targetName
+      r => !isTargetName(r?.name) && !isTargetName(r?.email)
     );
+    const removedRegistrationRows = initialRegistrationsLen - tournament.registrations.length;
+
+    // Never report a removal that did not happen: this used to answer "Successfully
+    // removed player ..." even when the filters above matched nothing.
+    if (removedPlayerRows === 0 && removedRegistrationRows === 0) {
+      return res.status(404).json({
+        error: 'No player matching "' + req.params.playerName + '" is registered in this tournament. The list may be out of date — reload and try again.'
+      });
+    }
 
     // 3. Keep player count in sync
     tournament.players = tournament.playersList.length;
@@ -7522,8 +7543,8 @@ app.delete('/api/tournaments/:id/players/:playerName', requireTournamentStaff, a
     const matches = tournament.matches || [];
     const maxRound = matches.reduce((max, m) => Math.max(max, m.round || 1), 0);
     tournament.matches = matches.filter(m => {
-      const isTargetWhite = (m.white || '').trim().toLowerCase() === targetName;
-      const isTargetBlack = (m.black || '').trim().toLowerCase() === targetName;
+      const isTargetWhite = isTargetName(m.white);
+      const isTargetBlack = isTargetName(m.black);
 
       if (!isTargetWhite && !isTargetBlack) return true;
 
@@ -7551,8 +7572,10 @@ app.delete('/api/tournaments/:id/players/:playerName', requireTournamentStaff, a
       return true;
     });
 
-    // Clear server cache so frontend updates immediately
-    clearCache('tournaments');
+    // Clear server cache so frontend updates immediately. 'tournaments' was a dead key:
+    // the tournaments list is cached as 'tournaments_all', so removals stayed on screen.
+    clearCache('tournaments_all');
+    clearCache('tournament_live');
 
     await tournament.save();
     res.json({ message: `Successfully removed player ${req.params.playerName}!`, data: tournament });
@@ -7727,7 +7750,7 @@ app.post('/api/tournaments', requireTournamentStaff, async (req, res) => {
     });
 
     const savedTournament = await newTournament.save();
-    clearCache('tournaments');
+    clearCache('tournaments_all');
     res.status(201).json({ message: 'Tournament created successfully!', data: savedTournament });
   } catch (error) {
     if (error.name === 'ValidationError') {
@@ -7749,7 +7772,7 @@ app.delete('/api/tournaments/:id', requireTournamentStaff, async (req, res) => {
     if (!deletedTournament) {
       return res.status(404).json({ error: 'Tournament not found' });
     }
-    clearCache('tournaments');
+    clearCache('tournaments_all');
     res.json({ message: 'Tournament deleted successfully!', data: deletedTournament });
   } catch (error) {
     res.status(500).json({ error: 'Server error' });
@@ -7779,7 +7802,7 @@ app.put('/api/tournaments/:id', requireTournamentStaff, async (req, res) => {
     if (!updatedTournament) {
       return res.status(404).json({ error: 'Tournament not found' });
     }
-    clearCache('tournaments');
+    clearCache('tournaments_all');
 
     // 🏆 If tournament was marked Completed or winner was set, dispatch champion alert & emails
     if (
