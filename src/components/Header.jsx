@@ -828,6 +828,9 @@ const Header = ({ sidebarOpen: externalSidebarOpen, toggleSidebar: externalToggl
                 <span className="drawer-link-icon">👤</span> My Profile
               </Link>
               <div className="drawer-section-label">Chess Activities</div>
+              <Link to="/chesshub" onClick={closeUserDrawer} className={`drawer-link ${location.pathname.startsWith("/chesshub") ? "drawer-link--active" : ""}`}>
+                <span className="drawer-link-icon">⚔️</span> Chess Hub
+              </Link>
               <Link to="/puzzlechallenge" onClick={closeUserDrawer} className={`drawer-link ${location.pathname === "/puzzlechallenge" ? "drawer-link--active" : ""}`}>
                 <span className="drawer-link-icon">🧩</span> Puzzles
               </Link>
@@ -874,6 +877,9 @@ const Header = ({ sidebarOpen: externalSidebarOpen, toggleSidebar: externalToggl
 
                     {isExec && (
                       <>
+                        <Link to="/admin?tab=chess-hub" className="drawer-link drawer-link--sub" onClick={closeUserDrawer}>
+                          <span className="drawer-link-icon">⚔️</span> Chess Hub
+                        </Link>
                         <Link to="/admin?tab=add-tournament" className="drawer-link drawer-link--sub" onClick={closeUserDrawer}>
                           <span className="drawer-link-icon">➕</span> Add Tournament
                         </Link>
@@ -917,6 +923,9 @@ const Header = ({ sidebarOpen: externalSidebarOpen, toggleSidebar: externalToggl
 
                     {(isHeadOC || isOCMember) && !isExec && (
                       <>
+                        <Link to="/admin?tab=chess-hub" className="drawer-link drawer-link--sub" onClick={closeUserDrawer}>
+                          <span className="drawer-link-icon">⚔️</span> Chess Hub
+                        </Link>
                         <Link to="/admin?tab=add-tournament" className="drawer-link drawer-link--sub" onClick={closeUserDrawer}>
                           <span className="drawer-link-icon">➕</span> Add Tournament
                         </Link>
