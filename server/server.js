@@ -90,7 +90,9 @@ const {
   toGameCandidate,
   deriveMemberAchievements
 } = require('./chessHub');
+const { fetchTournamentResults, toDraftResults, formatDraftText } = require('./chessHubResults');
 const { createDiscoveryWorker } = require('./chessHubDiscoveryWorker');
+const { createResultsSyncWorker } = require('./chessHubResultsSync');
 const { CLUB_TIME_ZONE, CLUB_TOURNAMENT_DAY_NAMES, getClubDateKey, getClubWeekdayName, isClubTournamentDay } = require('./clubSchedule');
 const {
   scoreCandidate,
@@ -456,6 +458,35 @@ const ChessHubTournamentSchema = new mongoose.Schema({
   syncedFinishesAt: Date,
   syncedStatus: { type: String, trim: true, lowercase: true, default: 'unknown' },
   autoResults: [{ place: Number, username: String, points: Number, advanced: Boolean }],
+  // Automatic results sync. autoResults holds the fetched standings; these fields
+  // describe where they came from. manualResults are never touched by the sync and
+  // still take precedence when both exist.
+  autoResultsFetchStatus: { type: String, enum: ['', 'pending', 'synced', 'partial', 'failed'], default: '' },
+  autoResultsFetchedAt: Date,
+  autoResultsCompletedAt: Date,
+  autoResultsAttemptedAt: Date,
+  autoResultsFetchError: { type: String, trim: true, default: '' },
+  autoResultsDiagnostics: {
+    source: { type: String, trim: true, default: '' },
+    format: { type: String, trim: true, default: '' },
+    formatLabel: { type: String, trim: true, default: '' },
+    completeness: { type: String, trim: true, default: '' },
+    placesComplete: Boolean,
+    placeBasis: { type: String, trim: true, default: '' },
+    playerCount: Number,
+    entrantCount: Number,
+    roundsRead: Number,
+    roundsTotal: Number,
+    roundLimitReached: Boolean,
+    groupCount: Number,
+    gamesSeen: Number,
+    winners: [{ place: Number, username: String }],
+    winnerBasis: { type: String, trim: true, default: '' },
+    warnings: [String],
+    unavailable: [String],
+    savedRows: Boolean,
+    fetchedAt: Date
+  },
   // Admin-entered layer: overrides win over synced values and are never overwritten by sync.
   nameOverride: { type: String, trim: true, default: '' },
   description: { type: String, trim: true, default: '' },
@@ -472,6 +503,9 @@ const ChessHubTournamentSchema = new mongoose.Schema({
     memberEmail: { type: String, trim: true, lowercase: true, default: '' },
     memberName: { type: String, trim: true, default: '' }
   }],
+  // When an admin last wrote standings by hand (or saved a fetched draft). Used to
+  // warn before a freshly fetched draft would replace manual work.
+  manualResultsUpdatedAt: Date,
   featuredGame: {
     pgn: { type: String, default: '' },
     white: { type: String, default: '' },
@@ -6492,12 +6526,19 @@ const syncChessHubTournament = async (doc, { force = false } = {}) => {
     doc.syncedStartsAt = summary.startsAt || null;
     doc.syncedFinishesAt = summary.finishesAt || null;
     doc.syncedStatus = summary.status || 'unknown';
-    doc.autoResults = (summary.autoResults || []).map((row) => ({
+    // The sync's winner-only view must never erase standings produced by the
+    // results sync (which carry points/places). It still refreshes when the stored
+    // rows are the winner-flag view or empty.
+    const syncedAutoResults = (summary.autoResults || []).map((row) => ({
       place: row.autoPlace,
       username: row.username,
       points: null,
       advanced: false
     })).filter((row) => row.place);
+    const hasFetchedStandings = doc.autoResultsFetchStatus === 'synced';
+    if (!hasFetchedStandings || syncedAutoResults.length > 0) {
+      doc.autoResults = syncedAutoResults;
+    }
     doc.sourceUrl = summary.sourceUrl || doc.sourceUrl;
   }
   doc.syncedAt = now;
@@ -6548,6 +6589,29 @@ const serializeChessHubTournament = (doc, { includeAdminData = false } = {}) => 
     payload.syncedAt = doc.syncedAt || null;
     payload.syncError = doc.syncError || '';
     payload.createdBy = doc.createdBy || '';
+    payload.manualResultsUpdatedAt = doc.manualResultsUpdatedAt || null;
+    // Automatic results sync state, so the admin list can show it without a fetch.
+    payload.resultsSync = {
+      status: doc.autoResultsFetchStatus || 'pending',
+      fetchedAt: doc.autoResultsFetchedAt || null,
+      completedAt: doc.autoResultsCompletedAt || null,
+      attemptedAt: doc.autoResultsAttemptedAt || null,
+      error: doc.autoResultsFetchError || '',
+      playerCount: Array.isArray(doc.autoResults) ? doc.autoResults.length : 0,
+      manualRows: Array.isArray(doc.manualResults) ? doc.manualResults.length : 0,
+      diagnostics: doc.autoResultsDiagnostics ? {
+        formatLabel: doc.autoResultsDiagnostics.formatLabel || '',
+        completeness: doc.autoResultsDiagnostics.completeness || '',
+        placesComplete: Boolean(doc.autoResultsDiagnostics.placesComplete),
+        roundsRead: doc.autoResultsDiagnostics.roundsRead || 0,
+        roundsTotal: doc.autoResultsDiagnostics.roundsTotal || 0,
+        roundLimitReached: Boolean(doc.autoResultsDiagnostics.roundLimitReached),
+        winners: (doc.autoResultsDiagnostics.winners || []).map((w) => ({ place: w.place, username: w.username })),
+        warnings: doc.autoResultsDiagnostics.warnings || [],
+        unavailable: doc.autoResultsDiagnostics.unavailable || [],
+        source: doc.autoResultsDiagnostics.source || ''
+      } : null
+    };
     payload.totalRounds = doc.totalRounds || null;
     payload.dateError = null;
   }
@@ -6812,6 +6876,61 @@ app.put('/api/chesshub/admin/:slug', requireTournamentStaff, async (req, res) =>
   }
 });
 
+// Fetch Results from Chess.com: builds a standings DRAFT from the Published Data API
+// for a completed tournament. It never saves or publishes on its own - it returns the
+// draft for the admin to review, edit, and then save through the normal results route.
+app.get('/api/chesshub/admin/:slug/fetch-results', requireTournamentStaff, async (req, res) => {
+  try {
+    const doc = await ChessHubTournament.findOne({ slug: String(req.params.slug || '').trim().toLowerCase() });
+    if (!doc) return res.status(404).json({ error: 'Tournament not found in the Chess Hub.' });
+
+    const result = await fetchTournamentResults(doc.urlID);
+    if (result.error) return res.status(502).json({ error: result.error });
+
+    // Matching reuses the same member lookup as manual import, so a username links
+    // to a club member exactly once that member's Chess.com account is verified.
+    const members = await loadChubMembersByUsername(result.rows.map((row) => row.username));
+    const linked = linkResultsToMembers(toDraftResults(result), members);
+    const matchedMembers = linked.filter((row) => row.memberEmail).length;
+
+    // The draft is only proposed. Saving is an explicit, separate admin action, and
+    // a draft is never written to autoResults, so nothing can surface publicly.
+    return res.json({
+      slug: doc.slug,
+      draft: {
+        results: linked,
+        standingsText: formatDraftText(result),
+        playerCount: result.playerCount,
+        matchedMembers,
+        entrantCount: result.entrantCount,
+        format: result.format,
+        formatLabel: result.formatLabel,
+        completeness: result.completeness,
+        standingsAvailable: result.standingsAvailable,
+        placesComplete: result.placesComplete,
+        placeBasis: result.placeBasis,
+        roundsRead: result.roundsRead,
+        roundsTotal: result.roundsTotal,
+        groupCount: result.groupCount,
+        gamesSeen: result.gamesSeen,
+        winners: result.winners,
+        winnerBasis: result.winnerBasis,
+        warnings: result.warnings,
+        unavailable: result.unavailable,
+        source: result.fetchedFrom,
+        fetchedAt: result.fetchedAt
+      },
+      // The admin must confirm before any manually edited standings are replaced.
+      hasExistingManualResults: Array.isArray(doc.manualResults) && doc.manualResults.length > 0,
+      manualResultsUpdatedAt: doc.manualResultsUpdatedAt || null,
+      published: Boolean(doc.published)
+    });
+  } catch (err) {
+    console.error('Chess Hub fetch-results error:', err.message);
+    return res.status(502).json({ error: 'Chess.com results could not be fetched.' });
+  }
+});
+
 // Standings import: admin pastes lines like "1. username 12.5". Rows with a
 // username matching a linked member's chess.com username get linked automatically.
 app.put('/api/chesshub/admin/:slug/results', requireTournamentStaff, async (req, res) => {
@@ -6844,6 +6963,7 @@ app.put('/api/chesshub/admin/:slug/results', requireTournamentStaff, async (req,
         return res.status(502).json({ error: fetchErr.message || 'Chess.com standings could not be fetched.' });
       }
     }
+    doc.manualResultsUpdatedAt = new Date();
     await doc.save();
     return res.json(await attachMemberProfileIds(serializeChessHubTournament(doc, { includeAdminData: true })));
   } catch (err) {
@@ -7045,6 +7165,45 @@ app.post('/api/chesshub/admin/discovery/run', requireTournamentStaff, async (req
   } catch (err) {
     console.error('Discovery run error:', err.message);
     return res.status(500).json({ error: 'Failed to run the discovery pass.' });
+  }
+});
+
+// --- Automatic results synchronisation --------------------------------------
+// Reuses the same fetchTournamentResults the admin button uses. It only ever writes
+// autoResults and its status fields: it cannot approve, register, or publish.
+const resultsSyncWorker = createResultsSyncWorker({ ChessHubTournament, ChessHubDiscoveryCandidate });
+
+// Admin-triggered historical backfill. Processes the registered backlog oldest-first
+// in bounded batches; repeated calls drain it. It only fills autoResults - approval
+// and publishing stay manual.
+app.post('/api/chesshub/admin/results-backfill', requireTournamentStaff, async (req, res) => {
+  try {
+    const summary = await resultsSyncWorker.runBackfill({
+      limit: Number(req.body?.limit) || undefined
+    });
+    return res.json({ success: true, summary });
+  } catch (err) {
+    console.error('[ResultsSync] Backfill failed:', err.message);
+    return res.status(500).json({ error: 'The results backfill could not run.' });
+  }
+});
+
+// Vercel Hobby allows one run per day per cron, and Vercel cron is UTC-only. A club
+// tournament ends by 23:59 Africa/Cairo, so the pass must land after Cairo midnight.
+// Midnight Cairo is 22:00 UTC in winter (+02:00) and 21:00 UTC in summer (+03:00), so
+// 22:00 UTC is at or after local midnight in BOTH offsets: one schedule is safe
+// year-round and needs no DST special-casing.
+app.get('/api/cron/chesshub-results', async (req, res) => {
+  const cronSecret = process.env.CRON_SECRET;
+  if (!cronSecret) return res.status(503).json({ error: 'CRON_SECRET is not configured' });
+  if (!isValidCronSecret(req, cronSecret)) return res.status(401).json({ error: 'Unauthorized cron request' });
+
+  try {
+    const summary = await resultsSyncWorker.runScheduledPass();
+    return res.json({ success: true, timezone: CLUB_TIME_ZONE, summary });
+  } catch (err) {
+    console.error('[ResultsSync] Scheduled pass failed:', err.message);
+    return res.status(500).json({ error: 'Results sync pass failed.' });
   }
 });
 
