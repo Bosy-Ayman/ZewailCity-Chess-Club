@@ -129,8 +129,14 @@ const createDiscoveryWorker = (deps) => {
   const membersDueForRefresh = async (maxAgeMs = 24 * 60 * 60 * 1000) => {
     const state = await loadState();
     if (!state.membersFetchedAt) return true;
-    return now() - new Date(state.membersFetchedAt).getTime() > maxAgeMs;
+    return now() - new Date(state.membersFetchedAt).getTime() >= maxAgeMs;
   };
+
+  // A finished scan stays finished. Re-scanning is only worthwhile once the member
+  // list itself has been refreshed, which is what membersVersion tracks.
+  const isScanComplete = (state) => Boolean(state.lastScanAt)
+    && !state.scanCursor
+    && (state.membersVersion || 0) <= (state.scannedMembersVersion || 0);
 
   // Step 2: scan linked members' tournament lists, resuming from a cursor.
   const scanMemberTournaments = async () => {
@@ -146,6 +152,11 @@ const createDiscoveryWorker = (deps) => {
       result.error = describeFetchError(error);
       result.requests = api.counters.requests;
       return result;
+    }
+
+    // Already finished for the current member list: nothing to do.
+    if (isScanComplete(state)) {
+      return { ...result, done: true, skipped: 'up_to_date' };
     }
 
     const linkedMembers = state.members.filter((member) => member.linked);
@@ -214,6 +225,9 @@ const createDiscoveryWorker = (deps) => {
       if (result.done) {
         state.scanCursor = '';
         state.lastScanAt = clock();
+        // Records which member list this scan covered, so the next pass does not
+        // repeat it until the member list actually changes.
+        state.scannedMembersVersion = state.membersVersion || 0;
       }
       await state.save();
     }
@@ -365,10 +379,14 @@ const createDiscoveryWorker = (deps) => {
     steps.push(await scanMemberTournaments());
     steps.push(await evaluateCandidates());
     steps.push(await scanArchives());
-    return { durationMs: now() - started, steps };
+    // Keyed by step so an operator (and the cron response) can read a pass at a
+    // glance: one failing step never hides the others' progress.
+    const summary = {};
+    for (const step of steps) summary[step.step] = step;
+    return { durationMs: now() - started, ...summary, steps };
   };
 
-  return { refreshMembers, membersDueForRefresh, scanMemberTournaments, evaluateCandidates, scanArchives, runScheduledPass, loadState, resolveClubContext };
+  return { refreshMembers, membersDueForRefresh, isScanComplete, scanMemberTournaments, evaluateCandidates, scanArchives, runScheduledPass, loadState, resolveClubContext };
 };
 
 const mapStoredToCandidate = (doc) => ({
