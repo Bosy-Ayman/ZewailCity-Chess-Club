@@ -91,6 +91,7 @@ const {
   deriveMemberAchievements
 } = require('./chessHub');
 const { createDiscoveryWorker } = require('./chessHubDiscoveryWorker');
+const { CLUB_TIME_ZONE, CLUB_TOURNAMENT_DAY_NAMES, getClubDateKey, getClubWeekdayName, isClubTournamentDay } = require('./clubSchedule');
 const {
   scoreCandidate,
   mergeDiscovery,
@@ -7053,6 +7054,21 @@ app.get('/api/cron/chesshub-discovery', async (req, res) => {
   const cronSecret = process.env.CRON_SECRET;
   if (!cronSecret) return res.status(503).json({ error: 'CRON_SECRET is not configured' });
   if (!isValidCronSecret(req, cronSecret)) return res.status(401).json({ error: 'Unauthorized cron request' });
+
+  // The Vercel schedule already targets Thursday-Saturday, but Hobby plans allow
+  // only one daily run and Vercel fires in UTC, so the guard decides the day in
+  // club-local time (Africa/Cairo, DST-aware) rather than trusting UTC.
+  if (!isClubTournamentDay()) {
+    return res.json({
+      success: true,
+      skipped: 'outside_club_schedule',
+      timezone: CLUB_TIME_ZONE,
+      clubDate: getClubDateKey(),
+      clubWeekday: getClubWeekdayName(),
+      clubDays: CLUB_TOURNAMENT_DAY_NAMES
+    });
+  }
+
   try {
     // The worker owns the single-flight lock, so an overlapping admin pass is
     // reported as skipped rather than scanning the same members twice.
