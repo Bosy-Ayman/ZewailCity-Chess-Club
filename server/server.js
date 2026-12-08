@@ -90,6 +90,19 @@ const {
   toGameCandidate,
   deriveMemberAchievements
 } = require('./chessHub');
+const { createDiscoveryWorker } = require('./chessHubDiscoveryWorker');
+const {
+  scoreCandidate,
+  mergeDiscovery,
+  buildCandidateFields,
+  serializeCandidate,
+  isAutoEligible,
+  normalizeUsername,
+  canonicalUrlForSlug,
+  approvalFields,
+  rejectionFields,
+  failedApprovalFields
+} = require('./chessHubDiscovery');
 const {
   getTomorrowPairings,
   renderPairingSchedulePng
@@ -97,7 +110,11 @@ const {
 const { toPublicUser, toPublicNetworkUser, sanitizePublicPersonalData } = require('./publicUser');
 
 // DNS override removed because it breaks Serverless functions on AWS Lambda (Vercel)
-require('dotenv').config({ path: path.join(__dirname, '.env') });
+// Tests set their own environment contract and must not inherit a developer's
+// .env (which would point them at a real database).
+if (process.env.ZC_SKIP_DOTENV !== '1') {
+  require('dotenv').config({ path: path.join(__dirname, '.env') });
+}
 
 const bcrypt = require('bcryptjs');
 const jwt = require('jsonwebtoken');
@@ -304,6 +321,11 @@ const connectDB = async (req, res, next) => {
   if (req.path.includes('db-test') || req.url.includes('db-test')) {
     return next();
   }
+  // Test harness escape hatch: lets route-level tests (auth, validation) run
+  // without a database. Never set outside the test suites.
+  if (process.env.ZC_SKIP_DB === '1') {
+    return next();
+  }
 
   const state = mongoose.connection.readyState;
   
@@ -469,6 +491,78 @@ const ChessHubTournamentSchema = new mongoose.Schema({
 ChessHubTournamentSchema.index({ statusOverride: 1, syncedStatus: 1, 'syncedStartsAt': -1 });
 ChessHubTournamentSchema.index({ published: 1, syncedFinishesAt: -1 });
 const ChessHubTournament = mongoose.model('ChessHubTournament', ChessHubTournamentSchema, 'chesshub_tournaments');
+
+// --- Automatic Chess.com tournament discovery ---------------------------------
+// Candidates live in their own collection so nothing here can leak into the public
+// Chess Hub. A candidate only becomes a ChessHubTournament when an admin approves
+// it (or when the confidence rules mark it verified); approval reuses the existing
+// register + sync path so there is exactly one way tournaments are created.
+const ChessHubDiscoveryCandidateSchema = new mongoose.Schema({
+  tournamentSlug: { type: String, required: true, unique: true, trim: true, lowercase: true },
+  tournamentUrl: { type: String, trim: true, default: '' },
+  canonicalUrl: { type: String, trim: true, default: '' },
+  firstDiscoveredAt: Date,
+  lastDiscoveredAt: Date,
+  discoveredFrom: [{ type: String, enum: ['tournaments', 'archives', 'admin'] }],
+  participantUsernames: [{ type: String, trim: true, lowercase: true }],
+  participantCount: { type: Number, default: 0, min: 0 },
+  sourceUsernames: [{ type: String, trim: true, lowercase: true }],
+  tournamentKind: { type: String, trim: true, default: 'unknown' },
+  confidence: { type: Number, default: 0, min: 0, max: 100 },
+  confidenceLevel: { type: String, enum: ['low', 'medium', 'high', 'verified'], default: 'low' },
+  evidence: [{ type: String, trim: true }],
+  tournamentMetadata: {
+    name: { type: String, trim: true, default: '' },
+    creator: { type: String, trim: true, default: '' },
+    status: { type: String, trim: true, default: '' },
+    url: { type: String, trim: true, default: '' },
+    startsAt: Date,
+    finishesAt: Date,
+    type: { type: String, trim: true, default: '' },
+    timeClass: { type: String, trim: true, default: '' },
+    timeControl: { type: String, trim: true, default: '' },
+    registeredUserCount: { type: Number, default: 0 },
+    totalRounds: { type: Number, default: 0 },
+    rounds: [{ type: String }]
+  },
+  reviewStatus: { type: String, enum: ['pending', 'approved', 'rejected', 'registered'], default: 'pending', index: true },
+  reviewedBy: { type: String, trim: true, lowercase: true, default: '' },
+  reviewedAt: Date,
+  reviewNote: { type: String, trim: true, default: '' },
+  registeredSlug: { type: String, trim: true, default: '' },
+  lastCheckedAt: Date,
+  checkFailures: { type: Number, default: 0, min: 0 },
+  syncError: { type: String, trim: true, default: '' },
+  etag: { type: String, trim: true, default: '' }
+}, { timestamps: true });
+// Review queue ordering and the dedup guarantee.
+ChessHubDiscoveryCandidateSchema.index({ reviewStatus: 1, confidence: -1 });
+ChessHubDiscoveryCandidateSchema.index({ lastDiscoveredAt: -1 });
+const ChessHubDiscoveryCandidate = mongoose.model('ChessHubDiscoveryCandidate', ChessHubDiscoveryCandidateSchema, 'chesshub_discovery_candidates');
+
+// Singleton checkpoint document: one per club. Every scan step resumes from here.
+const ChessHubDiscoveryStateSchema = new mongoose.Schema({
+  key: { type: String, required: true, unique: true, default: 'discovery' },
+  clubSlug: { type: String, trim: true, default: 'zewail-city-ust' },
+  members: [{
+    username: { type: String, trim: true, lowercase: true },
+    joinedAt: Date,
+    linked: { type: Boolean, default: false },
+    displayName: { type: String, trim: true, default: '' },
+    memberEmail: { type: String, trim: true, lowercase: true, default: '' },
+    lastScannedMonth: { type: String, trim: true, default: '' },
+    archiveComplete: { type: Boolean, default: false }
+  }],
+  membersFetchedAt: Date,
+  membersVersion: { type: Number, default: 0 },
+  scanCursor: { type: String, trim: true, default: '' },
+  lastScanAt: Date,
+  lastArchiveScanAt: Date,
+  lastRunAt: Date,
+  lastRunSummary: { type: mongoose.Schema.Types.Mixed, default: null }
+}, { timestamps: true });
+const ChessHubDiscoveryState = mongoose.model('ChessHubDiscoveryState', ChessHubDiscoveryStateSchema, 'chesshub_discovery_state');
+
 
 const TournamentFeedbackSchema = new mongoose.Schema({
   tournamentId: { type: mongoose.Schema.Types.ObjectId, ref: 'Tournament', required: true },
@@ -6494,6 +6588,48 @@ const syncChessHubDocuments = async (docs, force = false, budget = 6) => {
   }
 };
 
+
+// --- Discovery wiring ---------------------------------------------------------
+// One worker instance per process. It owns no timers: it is driven by the cron
+// route (or by an admin pressing a button), which is what keeps Serverless safe.
+const discoveryWorker = createDiscoveryWorker({
+  ChessHubDiscoveryCandidate,
+  ChessHubDiscoveryState,
+  // Only members who actually linked a Chess.com account can be scanned.
+  loadLinkedMembers: async (usernames) => {
+    const clean = [...new Set((usernames || []).map((u) => String(u || '').trim().toLowerCase()).filter(Boolean))];
+    if (clean.length === 0) return new Map();
+    const members = await User.find({ chessComProfileLinked: true, chessComUsername: { $in: clean } })
+      .select('email name chessComUsername _id')
+      .lean();
+    return new Map(members.map((member) => [
+      String(member.chessComUsername || '').trim().toLowerCase(),
+      { email: member.email || '', name: member.name || '', id: String(member._id) }
+    ]));
+  }
+});
+
+// Registers a candidate through the SAME code path as the manual register route,
+// so slug derivation, duplicate protection and sync behaviour cannot diverge.
+const registerTournamentFromUrlId = async (urlId, email) => {
+  const existing = await ChessHubTournament.findOne({ urlID: urlId });
+  if (existing) return { tournament: existing, created: false };
+  const doc = new ChessHubTournament({ urlID: urlId, createdBy: email });
+  try {
+    await syncChessHubTournament(doc, { force: true });
+  } catch (err) {
+    doc.syncError = err.message || 'Chess.com did not respond. The tournament was saved and will retry.';
+  }
+  if (!doc.syncedName) return { tournament: null, created: false, error: doc.syncError };
+  let slug = urlId.toLowerCase().replace(/[^a-z0-9-]+/g, '-').replace(/^-+|-+$/g, '');
+  if (await ChessHubTournament.findOne({ slug })) {
+    slug = slug + '-' + Date.now().toString(36).slice(-4);
+  }
+  doc.slug = slug;
+  await doc.save();
+  return { tournament: doc, created: true };
+};
+
 // Resolves profile ids for standings rows so the frontend can link achievements to
 // member profiles without ever exposing emails privately.
 const attachMemberProfileIds = async (payload) => {
@@ -6821,6 +6957,110 @@ app.delete('/api/chesshub/admin/:slug', requireAdmin, async (req, res) => {
   } catch (err) {
     console.error('Chess Hub delete error:', err.message);
     return res.status(500).json({ error: 'Failed to remove the tournament.' });
+  }
+});
+
+
+// --- Automatic discovery: admin review + scheduled scan -----------------------
+let discoveryInFlight = null;
+
+// Approves a candidate: registers it through the shared path and records the
+// decision. Rejecting never touches ChessHubTournament documents.
+app.get('/api/chesshub/admin/candidates', requireTournamentStaff, async (req, res) => {
+  try {
+    const status = String(req.query.status || 'pending').trim().toLowerCase();
+    const filter = status === 'all' ? {} : { reviewStatus: status };
+    const docs = await ChessHubDiscoveryCandidate.find(filter)
+      .sort({ confidence: -1, lastDiscoveredAt: -1 })
+      .limit(200)
+      .lean();
+    const state = await ChessHubDiscoveryState.findOne({ key: 'discovery' }).lean();
+    return res.json({
+      candidates: docs.map(serializeCandidate),
+      scan: state ? {
+        membersFetchedAt: state.membersFetchedAt || null,
+        membersTotal: (state.members || []).length,
+        membersLinked: (state.members || []).filter((m) => m.linked).length,
+        scanCursor: state.scanCursor || '',
+        lastScanAt: state.lastScanAt || null,
+        lastArchiveScanAt: state.lastArchiveScanAt || null
+      } : null
+    });
+  } catch (err) {
+    console.error('Discovery candidates error:', err.message);
+    return res.status(500).json({ error: 'Failed to load discovered candidates.' });
+  }
+});
+
+app.put('/api/chesshub/admin/candidates/:slug/approve', requireTournamentStaff, async (req, res) => {
+  try {
+    const slug = String(req.params.slug || '').trim().toLowerCase();
+    const candidate = await ChessHubDiscoveryCandidate.findOne({ tournamentSlug: slug });
+    if (!candidate) return res.status(404).json({ error: 'Candidate not found.' });
+
+    const result = await registerTournamentFromUrlId(slug, req.authEmail);
+    if (!result.tournament) {
+      Object.assign(candidate, failedApprovalFields({ error: result.error }));
+      await candidate.save();
+      return res.status(502).json({ error: candidate.syncError });
+    }
+    Object.assign(candidate, approvalFields({ registeredSlug: result.tournament.slug, email: req.authEmail, note: req.body?.note }));
+    await candidate.save();
+    return res.json({
+      candidate: serializeCandidate(candidate),
+      tournament: await attachMemberProfileIds(serializeChessHubTournament(result.tournament, { includeAdminData: true })),
+      created: result.created
+    });
+  } catch (err) {
+    console.error('Discovery approve error:', err.message);
+    return res.status(500).json({ error: 'Failed to approve the candidate.' });
+  }
+});
+
+app.put('/api/chesshub/admin/candidates/:slug/reject', requireTournamentStaff, async (req, res) => {
+  try {
+    const slug = String(req.params.slug || '').trim().toLowerCase();
+    const candidate = await ChessHubDiscoveryCandidate.findOne({ tournamentSlug: slug });
+    if (!candidate) return res.status(404).json({ error: 'Candidate not found.' });
+    Object.assign(candidate, rejectionFields({ email: req.authEmail, note: req.body?.note }));
+    await candidate.save();
+    // Rejection only marks the candidate. Any ChessHubTournament that was already
+    // registered from it stays published exactly as it was.
+    return res.json({ candidate: serializeCandidate(candidate) });
+  } catch (err) {
+    console.error('Discovery reject error:', err.message);
+    return res.status(500).json({ error: 'Failed to reject the candidate.' });
+  }
+});
+
+// Runs one bounded discovery pass on demand. Same guarantees as the cron route.
+app.post('/api/chesshub/admin/discovery/run', requireTournamentStaff, async (req, res) => {
+  try {
+    const summary = await discoveryWorker.runScheduledPass();
+    await ChessHubDiscoveryState.updateOne({ key: 'discovery' }, { $set: { lastRunAt: new Date(), lastRunSummary: summary } });
+    return res.json({ success: true, summary });
+  } catch (err) {
+    console.error('Discovery run error:', err.message);
+    return res.status(500).json({ error: 'Failed to run the discovery pass.' });
+  }
+});
+
+// Scheduled invocation. Vercel Cron calls this with the CRON_SECRET bearer token.
+app.get('/api/cron/chesshub-discovery', async (req, res) => {
+  const cronSecret = process.env.CRON_SECRET;
+  if (!cronSecret) return res.status(503).json({ error: 'CRON_SECRET is not configured' });
+  if (!isValidCronSecret(req, cronSecret)) return res.status(401).json({ error: 'Unauthorized cron request' });
+  if (discoveryInFlight) return res.json({ skipped: 'already_running' });
+  try {
+    discoveryInFlight = discoveryWorker.runScheduledPass();
+    const summary = await discoveryInFlight;
+    await ChessHubDiscoveryState.updateOne({ key: 'discovery' }, { $set: { lastRunAt: new Date(), lastRunSummary: summary } });
+    return res.json({ success: true, summary });
+  } catch (err) {
+    console.error('[Discovery] Scheduled pass failed:', err.message);
+    return res.status(500).json({ error: 'Discovery pass failed.' });
+  } finally {
+    discoveryInFlight = null;
   }
 });
 
