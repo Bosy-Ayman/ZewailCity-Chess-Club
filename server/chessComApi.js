@@ -44,12 +44,13 @@ const normalizeTimeClass = (value) =>
 const parseTournamentUrlId = (input) => {
   let value = String(input || '').trim();
   if (!value) return '';
-  // Some pasted links keep a trailing path such as /register or a query string.
-  const urlMatch = value.match(/chess\.com\/tournament\/(.+)$/i);
+  // Some pasted links keep a trailing path such as /register or /standings or a query string.
+  const urlMatch = value.match(/chess\.com\/(?:tournaments?|play\/arena)\/(.+)$/i);
   if (urlMatch) value = decodeURIComponent(urlMatch[1].split(/[?#]/)[0]);
   value = value.replace(/^\/+/, '').replace(/\/+$/, '');
   value = value.replace(/^(?:live\/(?:arena\/)?)|(?:^live\/)/i, '');
-  return value;
+  value = value.replace(/\/(?:register|standings|pairings|games|crosstable|players|chat|details)$/i, '');
+  return value.replace(/\/+$/, '');
 };
 
 // The API documents 301/304/404/410 semantics and ETag revalidation.
