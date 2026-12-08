@@ -17,6 +17,9 @@ const ChessHubAdmin = () => {
   const [busy, setBusy] = useState(null);
   const [editSlug, setEditSlug] = useState(null); // which card is open for editing
   const [standingsText, setStandingsText] = useState("");
+  // Fetched-from-Chess.com draft. It is a proposal only: nothing is saved until
+  // the admin presses "Save results", and nothing is published from here.
+  const [fetchedDraft, setFetchedDraft] = useState(null); // { slug, draft, ... }
   const [featuredPgn, setFeaturedPgn] = useState("");
   const [featuredDescription, setFeaturedDescription] = useState("");
   const [candidates, setCandidates] = useState(null);
@@ -122,6 +125,63 @@ const ChessHubAdmin = () => {
       setStandingsText("");
       await load();
       notify("ok", "Results saved and linked to members where usernames matched.");
+    } catch (err) {
+      notify("error", err.message);
+    } finally {
+      setBusy(null);
+    }
+  };
+
+  const handleFetchResults = async (tournament) => {
+    setBusy(`fetch-results-${tournament.slug}`);
+    try {
+      const data = await api(`/api/chesshub/admin/${tournament.slug}/fetch-results`);
+      const draft = data.draft || {};
+      // Never overwrite standings the admin already edited without confirmation.
+      const hasManual = Boolean(data.hasExistingManualResults) || Boolean(standingsText.trim());
+      if (hasManual) {
+        const confirmed = window.confirm(
+          "This tournament already has standings written by an admin.\n\n" +
+          "Replace them with the results fetched from Chess.com? Your current rows stay editable until you press Save results."
+        );
+        if (!confirmed) {
+          setBusy(null);
+          return;
+        }
+      }
+      setFetchedDraft({ slug: tournament.slug, ...data });
+      setStandingsText(draft.standingsText || "");
+      if (!draft.standingsAvailable) {
+        notify("error", "Chess.com does not publish standings for this tournament. Nothing was replaced.");
+      } else if (draft.completeness === "partial") {
+        notify("ok", "Fetched a partial draft. Review it, then save.");
+      } else {
+        notify("ok", "Fetched standings. Review and edit them, then press Save results.");
+      }
+    } catch (err) {
+      notify("error", err.message);
+    } finally {
+      setBusy(null);
+    }
+  };
+
+  // Drains the historical results backlog in bounded batches. Only fills autoResults;
+  // approval and publishing remain manual actions.
+  const handleBackfillResults = async () => {
+    setBusy("results-backfill");
+    try {
+      const data = await api("/api/chesshub/admin/results-backfill", { method: "POST", body: JSON.stringify({}) });
+      const s = data.summary || {};
+      await load();
+      if (s.processed === 0) {
+        notify("ok", "Results are already synchronized for every registered tournament.");
+      } else {
+        notify(
+          "ok",
+          `Results backfill: ${s.synced} synced, ${s.partial} partial, ${s.failed} failed` +
+          ` (${s.processed} processed, ${s.deferred} deferred to the next run).`
+        );
+      }
     } catch (err) {
       notify("error", err.message);
     } finally {
@@ -247,6 +307,20 @@ const ChessHubAdmin = () => {
         </p>
       </div>
 
+      <div className="chub-admin-card">
+        <h4>📊 Automatic results synchronization</h4>
+        <p style={{ margin: "0 0 10px", opacity: 0.75, fontSize: "0.82rem" }}>
+          Completed tournaments have their final standings fetched from Chess.com automatically, a few at a time
+          each night after the club's tournaments finish. Historical tournaments that are still empty can be
+          backfilled now — this fills automatic results only and never approves or publishes anything.
+        </p>
+        <div className="chub-admin-row">
+          <button type="button" className="chub-admin-btn" onClick={handleBackfillResults} disabled={busy === "results-backfill"}>
+            {busy === "results-backfill" ? "Backfilling results…" : "Backfill historical results"}
+          </button>
+        </div>
+      </div>
+
       {message && (
         <div className={message.kind === "ok" ? "chub-empty" : "chub-error"} style={{ padding: 12 }}>
           {message.text}
@@ -367,6 +441,28 @@ const ChessHubAdmin = () => {
             <div style={{ opacity: 0.75, fontSize: "0.82rem", marginTop: 4 }}>
               {tournament.timeClass || "?"} · results rows: {tournament.results?.length || 0} · featured: {tournament.featuredGame ? "yes" : "no"}
             </div>
+            {(() => {
+              // Automatic results sync state. Fetching never publishes or approves;
+              // it only fills autoResults, which manual standings still outrank.
+              const sync = tournament.resultsSync || {};
+              const status = sync.status || "pending";
+              const label = { pending: "Pending", synced: "Synced", partial: "Partial", failed: "Failed" }[status] || "Pending";
+              const color = { synced: "#86efac", partial: "#fcd34d", failed: "#fca5a5" }[status];
+              return (
+                <div style={{ fontSize: "0.78rem", marginTop: 4, display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center" }}>
+                  <span style={{ color, fontWeight: 600 }}>Results: {label}</span>
+                  {sync.playerCount > 0 && <span style={{ opacity: 0.8 }}>{sync.playerCount} players</span>}
+                  {sync.manualRows > 0 && <span style={{ opacity: 0.8 }}>· {sync.manualRows} manually edited (takes precedence)</span>}
+                  {status === "pending" && sync.manualRows === 0 && <span style={{ opacity: 0.8 }}>· waiting for the automatic fetch</span>}
+                  {sync.fetchedAt && <span style={{ opacity: 0.8 }}>· last synced {new Date(sync.fetchedAt).toLocaleString()}</span>}
+                  {sync.diagnostics?.roundLimitReached && <span style={{ color: "#fcd34d" }}>· 12-round limit reached</span>}
+                  {status === "failed" && sync.error && <span style={{ opacity: 0.8 }}>· {sync.error}</span>}
+                  {status === "partial" && sync.diagnostics?.winners?.length > 0 && (
+                    <span style={{ opacity: 0.8 }}>· winner: {sync.diagnostics.winners.map((w) => w.username).join(", ")}</span>
+                  )}
+                </div>
+              );
+            })()}
             <div className="chub-admin-row" style={{ marginTop: 10 }}>
               <button type="button" className="chub-admin-btn secondary" onClick={() => { setEditSlug(editSlug === tournament.slug ? null : tournament.slug); setCandidates(null); }}>
                 {editSlug === tournament.slug ? "Close" : "Review & Edit"}
@@ -411,6 +507,9 @@ const ChessHubAdmin = () => {
                   onChange={(e) => setStandingsText(e.target.value)}
                 />
                 <div className="chub-admin-row">
+                  <button type="button" className="chub-admin-btn secondary" onClick={() => handleFetchResults(tournament)} disabled={busy === `fetch-results-${tournament.slug}`}>
+                    {busy === `fetch-results-${tournament.slug}` ? "Fetching from Chess.com…" : "Fetch Results from Chess.com"}
+                  </button>
                   <button type="button" className="chub-admin-btn" onClick={() => handleStandings(tournament)} disabled={busy === `standings-${tournament.slug}` || !standingsText.trim()}>
                     {busy === `standings-${tournament.slug}` ? "Saving…" : "Save results"}
                   </button>
@@ -419,6 +518,47 @@ const ChessHubAdmin = () => {
                   </button>
                 </div>
 
+                {fetchedDraft?.slug === tournament.slug && (
+                  <div className="chub-admin-fetched">
+                    <div className="chub-admin-row">
+                      <strong>{fetchedDraft.draft.formatLabel} · fetched from Chess.com</strong>
+                      <span className={`chub-admin-badge ${fetchedDraft.draft.completeness}`}>
+                        {fetchedDraft.draft.completeness === "unavailable"
+                          ? "standings unavailable"
+                          : `${fetchedDraft.draft.completeness} standings`}
+                      </span>
+                    </div>
+                    <div className="chub-admin-hint">
+                      {fetchedDraft.draft.playerCount} player{fetchedDraft.draft.playerCount === 1 ? "" : "s"} fetched · 
+                      {fetchedDraft.draft.matchedMembers} matched club member{fetchedDraft.draft.matchedMembers === 1 ? "" : "s"} · 
+                      {fetchedDraft.draft.roundsRead}/{fetchedDraft.draft.roundsTotal} round(s) read
+                      {fetchedDraft.draft.groupCount > 0 ? ` · ${fetchedDraft.draft.groupCount} group(s)` : ""}
+                      {fetchedDraft.draft.placesComplete
+                        ? " · places confirmed by Chess.com"
+                        : " · places left blank where Chess.com does not publish them"}
+                    </div>
+                    <div className="chub-admin-hint">
+                      Source: {fetchedDraft.draft.source} · last fetched {new Date(fetchedDraft.draft.fetchedAt).toLocaleString()}
+                    </div>
+                    {fetchedDraft.draft.winners.length > 0 && (
+                      <div className="chub-admin-hint">
+                        Winner{fetchedDraft.draft.winners.length === 1 ? "" : "s"}: 
+                        {fetchedDraft.draft.winners.map((w) => `${w.place}. ${w.username}`).join(", ")}
+                      </div>
+                    )}
+                    {(fetchedDraft.draft.unavailable || []).length > 0 && (
+                      <ul className="chub-admin-unavailable">
+                        {fetchedDraft.draft.unavailable.map((line) => <li key={line}>{line}</li>)}
+                      </ul>
+                    )}
+                    {(fetchedDraft.draft.warnings || []).length > 0 && (
+                      <ul className="chub-admin-warnings">
+                        {fetchedDraft.draft.warnings.map((line) => <li key={line}>{line}</li>)}
+                      </ul>
+                    )}
+                    <div className="chub-admin-hint">Draft only — nothing is published until you review it, save, and publish separately.</div>
+                  </div>
+                )}
                 {candidates?.slug === tournament.slug && (
                   <div>
                     <h4 style={{ margin: "14px 0 4px" }}>Candidate games</h4>
