@@ -3,6 +3,8 @@
 // the live-API checks live in chessHubDiscovery.live.test.js.
 const test = require('node:test');
 const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
 const {
   canonicalSlugFromRecord,
   parseClubMembers,
@@ -101,6 +103,136 @@ test('mergeDiscovery deduplicates one tournament seen through many members', () 
   assert.equal(new Date(candidate.lastDiscoveredAt).toISOString(), later.toISOString());
 });
 
+// --- Known club admin creator ----------------------------------------------
+
+// The club's official tournament admin. Every case here drives scoreCandidate
+// through metadata.creator only, never the tournament name or URL text.
+const CREATOR_ARENA = {
+  name: 'Thursday Tournament',
+  url: 'https://www.chess.com/tournament/live/thursday-tournament-31115294',
+  creator: 'ZCChessClub',
+  status: 'finished',
+  // 12:00 UTC: outside clubSlotHoursUtc, so the creator is the only signal.
+  start_time: 1791460800,
+  settings: { type: 'standard', total_rounds: 1, winner_places: 3, time_class: 'rapid' }
+};
+
+// No participants and no club-slot start time, so only the creator can score.
+const scoreForCreator = (creator, overrides = {}) =>
+  scoreCandidate({
+    metadata: { ...CREATOR_ARENA, creator, ...(overrides.metadata || {}) },
+    knownAdminUsernames: overrides.knownAdminUsernames || [],
+    clubUsernames: [],
+    participantUsernames: []
+  }, overrides.rules);
+
+const CREATOR_WEIGHT = 55;
+
+test('an exact creator match earns the admin bonus and names the admin', () => {
+  const scoring = scoreForCreator('ZCChessClub');
+  assert.equal(scoring.score, CREATOR_WEIGHT);
+  assert.ok(scoring.evidence.includes('Created by known Zewail City Chess Club admin (ZCChessClub).'));
+});
+
+test('creator matching is case-insensitive', () => {
+  for (const variant of ['zcchessclub', 'ZCCHESSCLUB', 'ZcchessClub', '  zcchessclub  ']) {
+    const scoring = scoreForCreator(variant);
+    assert.equal(scoring.score, CREATOR_WEIGHT, 'variant ' + variant);
+    // The evidence reports the username exactly as Chess.com published it.
+    assert.ok(
+      scoring.evidence.some((line) => line.startsWith('Created by known Zewail City Chess Club admin (')),
+      'variant ' + variant + ' must record the admin evidence'
+    );
+  }
+});
+
+test('an unrelated creator does not receive the bonus', () => {
+  const scoring = scoreForCreator('SomeRandomPlayer');
+  assert.equal(scoring.score, 0);
+  assert.ok(scoring.evidence.includes('Created by SomeRandomPlayer, which is not a known club admin.'));
+});
+
+test('a spoofed creator cannot pass by embedding the admin name', () => {
+  for (const creator of ['ZCChessClub_', 'NotZCChessClub', 'ZCChessClu', 'ZCChessClub2']) {
+    assert.equal(scoreForCreator(creator).score, 0, creator + ' must not match');
+  }
+});
+
+test('the admin name in the title or URL alone never earns the bonus', () => {
+  // The name contains a club token, so it earns only the cheaper name weight.
+  const scoring = scoreCandidate({
+    metadata: { ...CREATOR_ARENA, creator: 'SomeRandomPlayer', name: 'ZCChessClub Invitational' },
+    knownAdminUsernames: [],
+    clubUsernames: [],
+    participantUsernames: []
+  });
+  assert.equal(scoring.score, 10, 'only the name weight, never the creator weight');
+  assert.ok(!scoring.evidence.some((line) => line.includes('known Zewail City Chess Club admin')));
+
+  const urlOnly = scoreCandidate({
+    metadata: { ...CREATOR_ARENA, creator: '', name: 'Random Cup', url: 'https://www.chess.com/tournament/live/zcchessclub-cup-1' },
+    knownAdminUsernames: [],
+    clubUsernames: [],
+    participantUsernames: []
+  });
+  assert.equal(urlOnly.score, 10, 'URL text is name weight only');
+});
+
+test('a missing creator is safe and scores nothing', () => {
+  for (const creator of [undefined, null, '', '   ']) {
+    const scoring = scoreForCreator(creator);
+    assert.equal(scoring.score, 0);
+    assert.equal(scoring.level, 'low');
+    assert.ok(scoring.evidence.includes('Chess.com did not publish a tournament creator.'));
+  }
+});
+
+test('the configured admin applies even when the club API returns no admins', () => {
+  // Regression: a failed or changed club/<slug> call used to demote a genuine
+  // ZCChessClub arena from high to low with a misleading evidence line.
+  const offline = scoreForCreator('ZCChessClub', { knownAdminUsernames: [] });
+  const online = scoreForCreator('ZCChessClub', { knownAdminUsernames: ['ZCChessClub'] });
+  assert.equal(offline.score, online.score);
+  assert.equal(offline.score, CREATOR_WEIGHT);
+});
+
+test('the live club admin list still adds creators beyond the configured one', () => {
+  const scoring = scoreForCreator('bosyplays', { knownAdminUsernames: ['bosyplays'] });
+  assert.equal(scoring.score, CREATOR_WEIGHT);
+  assert.ok(scoring.evidence.includes('Created by known Zewail City Chess Club admin (bosyplays).'));
+});
+
+test('knownCreatorAdmins is configurable', () => {
+  const replaced = scoreForCreator('ZCChessClub', { rules: { knownCreatorAdmins: ['someone-else'] } });
+  assert.equal(replaced.score, 0, 'an overridden list must replace the default');
+  const empty = scoreForCreator('ZCChessClub', { rules: { knownCreatorAdmins: [] } });
+  assert.equal(empty.score, 0);
+});
+
+test('a known-admin creator still never publishes automatically', () => {
+  // Even at full weight the candidate is only a review item; nothing in scoring
+  // can approve or publish. A lone creator match cannot reach "verified".
+  // Best case a creator alone can produce: the admin bonus plus the club slot.
+  const bestCase = scoreCandidate({
+    metadata: { ...CREATOR_ARENA, start_time: 1791486000 },
+    knownAdminUsernames: [],
+    clubUsernames: [],
+    participantUsernames: []
+  });
+  assert.equal(bestCase.score, CREATOR_WEIGHT + 10, 'creator plus club slot is the creator ceiling');
+  assert.notEqual(bestCase.level, 'verified', 'a creator match alone is never enough to auto-register');
+  assert.equal(isAutoEligible({ confidenceLevel: bestCase.level }), false);
+
+  // buildCandidateFields carries no review status: the worker pins it to
+  // 'pending' on insert, so a candidate can never arrive pre-approved.
+  const fields = buildCandidateFields({ tournamentSlug: 'thursday-tournament-31115294' }, bestCase, CREATOR_ARENA, new Date('2026-12-08T18:00:00Z'));
+  assert.equal(fields.reviewStatus, undefined, 'scoring never sets a review decision');
+  assert.ok(fields.evidence.includes('Created by known Zewail City Chess Club admin (ZCChessClub).'));
+
+  const workerSource = fs.readFileSync(path.join(__dirname, 'chessHubDiscoveryWorker.js'), 'utf8');
+  const setOnInsert = workerSource.match(/\$setOnInsert: \{[^}]*reviewStatus: 'pending'/g) || [];
+  assert.ok(setOnInsert.length >= 2, 'every candidate upsert pins reviewStatus to pending');
+});
 test('a club-created arena with many members reaches the verified level', () => {
   const scoring = scoreCandidate({
     metadata: ARENA,
