@@ -556,6 +556,9 @@ const ChessHubDiscoveryStateSchema = new mongoose.Schema({
   membersFetchedAt: Date,
   membersVersion: { type: Number, default: 0 },
   scanCursor: { type: String, trim: true, default: '' },
+  // Which member-list version the last completed scan covered. A scan is only
+  // repeated when membersVersion moves past it, so cron passes stay cheap.
+  scannedMembersVersion: { type: Number, default: 0 },
   lastScanAt: Date,
   lastArchiveScanAt: Date,
   lastRunAt: Date,
