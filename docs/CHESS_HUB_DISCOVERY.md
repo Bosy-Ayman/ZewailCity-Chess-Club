@@ -161,9 +161,19 @@ Rejection only marks the candidate. It creates nothing and removes nothing.
 
 ## 7. Scheduling and operational safety
 
-**Scheduler**: `vercel.json` → `/api/cron/chesshub-discovery` at `0 */6 * * *`. There is
-**no `setInterval` and no long-lived worker**; the route is the only production driver.
-Admins can also trigger a single bounded pass with **Scan now**.
+**Scheduler**: `vercel.json` → `/api/cron/chesshub-discovery` at `0 18 * * 4,5,6`
+(Thursday, Friday and Saturday at 18:00 UTC). There is **no `setInterval` and no
+long-lived worker**; the route is the only production driver. Admins can also
+trigger a single bounded pass with **Scan now**.
+
+Vercel Hobby permits **one run per day**, so the job fires only on the three club
+nights rather than every six hours. Cron expressions are always evaluated in
+**UTC**, while Egypt observes daylight-saving time (+02:00 in winter, +03:00 in
+summer), so 18:00 UTC lands at **20:00 Cairo in winter** and **21:00 Cairo in
+summer** — both inside the 20:00–23:59 tournament window. The route adds a
+day-of-week guard resolved in `Africa/Cairo` (`server/clubSchedule.js`): on any
+other day it returns `{ success: true, skipped: 'outside_club_schedule' }`
+without running discovery.
 
 | Requirement | Implementation |
 | --- | --- |
@@ -235,10 +245,13 @@ left alone rather than silently "fixed".
 
 1. Set `CRON_SECRET` in Vercel (documented in `server/.env.example`). Without it the
    cron route returns 503 and discovery simply does not run — it fails closed.
-2. Deploy. Vercel registers the `0 */6 * * *` entry from `vercel.json` on the next
-   deployment; existing deployments do not gain crons retroactively.
+2. Deploy. Vercel registers the `0 18 * * 4,5,6` entry from `vercel.json` on the next
+   deployment; existing deployments do not gain crons retroactively. Keep the
+   schedule at one run per day while the project is on Hobby — Vercel rejects
+   deployments whose crons would run more than once daily.
 3. Open **Admin → Chess Hub** and press **Scan now** once to populate the queue
-   without waiting six hours.
+   without waiting for the next club night. **Scan now** is not affected by the
+   Thursday-Saturday guard.
 4. Watch for two collection sets appearing: `chesshub_discovery_candidates` and
    `chesshub_discovery_state`.
 
