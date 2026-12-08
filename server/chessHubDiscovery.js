@@ -355,6 +355,30 @@ const buildCandidateFields = (candidate, scoring, metadata, now = new Date()) =>
   };
 };
 
+// Review decisions are pure so the routes cannot drift from the tested rules.
+const approvalFields = ({ registeredSlug, email, note = '', at = new Date() }) => ({
+  reviewStatus: 'registered',
+  reviewedBy: String(email || '').trim().toLowerCase(),
+  reviewedAt: at,
+  reviewNote: String(note || '').slice(0, 500),
+  registeredSlug: String(registeredSlug || ''),
+  syncError: ''
+});
+
+const rejectionFields = ({ email, note = '', at = new Date() }) => ({
+  reviewStatus: 'rejected',
+  reviewedBy: String(email || '').trim().toLowerCase(),
+  reviewedAt: at,
+  reviewNote: String(note || '').slice(0, 500)
+});
+
+// A failed approval must not silently mark a candidate as done.
+const failedApprovalFields = ({ error, at = new Date() }) => ({
+  reviewStatus: 'pending',
+  syncError: String(error || 'Chess.com did not return this tournament.'),
+  lastCheckedAt: at
+});
+
 const RETRY_DEFAULTS = { attempts: 3, baseDelayMs: 800, maxDelayMs: 8000 };
 
 const isRetryable = (error) => {
@@ -440,5 +464,8 @@ module.exports = {
   buildCandidateFields,
   isRetryable,
   fetchWithRetry,
+  approvalFields,
+  rejectionFields,
+  failedApprovalFields,
   serializeCandidate
 };
