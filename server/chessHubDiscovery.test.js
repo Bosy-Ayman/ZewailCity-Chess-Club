@@ -169,6 +169,10 @@ test('tournament kinds are classified from the published settings', () => {
   assert.equal(tournamentKind(SWISS), 'live_swiss');
   assert.equal(tournamentKind(DAILY), 'daily');
   assert.equal(tournamentKind({ url: 'https://www.chess.com/tournament/live/unknown-x', settings: {} }), 'live_unknown');
+  // Verified live payload shapes.
+  assert.equal(tournamentKind({ url: 'https://www.chess.com/tournament/live/a-1', settings: { type: 'standard', total_rounds: 1, winner_places: 3 } }), 'live_arena');
+  assert.equal(tournamentKind({ url: 'https://www.chess.com/tournament/live/b-2', settings: { type: 'multichessgroup', total_rounds: 1, winner_places: 3 } }), 'multi_club_arena');
+  assert.equal(tournamentKind({ url: 'https://www.chess.com/tournament/live/c-3', settings: { type: 'swiss', total_rounds: 9 } }), 'live_swiss');
 });
 
 test('archive scanning is incremental and bounded', () => {

@@ -20,6 +20,14 @@ const ChessHubAdmin = () => {
   const [featuredPgn, setFeaturedPgn] = useState("");
   const [featuredDescription, setFeaturedDescription] = useState("");
   const [candidates, setCandidates] = useState(null);
+  // --- Automatic discovery ---------------------------------------------------
+  // Discovered candidates are proposals, never published tournaments. Nothing
+  // here can make a tournament public: approving registers it as a draft exactly
+  // like the manual form above, and publishing is still a separate decision.
+  const [discovery, setDiscovery] = useState({ candidates: [], scan: null });
+  const [discoveryStatus, setDiscoveryStatus] = useState("pending");
+  const [discoveryLoading, setDiscoveryLoading] = useState(true);
+  const [discoveryMessage, setDiscoveryMessage] = useState(null);
 
   const notify = (kind, text) => setMessage({ kind, text });
 
@@ -160,6 +168,65 @@ const ChessHubAdmin = () => {
     }
   };
 
+  const loadDiscovery = useCallback(async (status = discoveryStatus) => {
+    setDiscoveryLoading(true);
+    try {
+      const data = await safeFetchJson(`${API_BASE}/api/chesshub/admin/candidates?status=${encodeURIComponent(status)}`, { headers: withAuthHeader() });
+      setDiscovery({
+        candidates: Array.isArray(data?.candidates) ? data.candidates : [],
+        scan: data?.scan || null
+      });
+    } catch (err) {
+      setDiscoveryMessage({ kind: "error", text: err.message || "Discovered candidates could not be loaded." });
+    } finally {
+      setDiscoveryLoading(false);
+    }
+  }, [discoveryStatus]);
+
+  useEffect(() => { loadDiscovery(discoveryStatus); }, [discoveryStatus, loadDiscovery]);
+
+  const reviewCandidate = async (candidate, decision) => {
+    const label = `${decision}-${candidate.slug}`;
+    setBusy(label);
+    setDiscoveryMessage(null);
+    try {
+      const payload = decision === "approve"
+        ? await api(`/api/chesshub/admin/candidates/${encodeURIComponent(candidate.slug)}/approve`, { method: "PUT", body: JSON.stringify({}) }).then(() => true)
+        : await api(`/api/chesshub/admin/candidates/${encodeURIComponent(candidate.slug)}/reject`, { method: "PUT", body: JSON.stringify({}) }).then(() => false);
+      if (payload) {
+        setDiscoveryMessage({ kind: "ok", text: `Approved. "${candidate.name || candidate.slug}" was registered as a draft — review it below, then publish when ready.` });
+        await load();
+      } else {
+        setDiscoveryMessage({ kind: "ok", text: `Rejected "${candidate.name || candidate.slug}". No tournament was created.` });
+      }
+      await loadDiscovery(discoveryStatus);
+    } catch (err) {
+      setDiscoveryMessage({ kind: "error", text: err.message });
+      await loadDiscovery(discoveryStatus);
+    } finally {
+      setBusy(null);
+    }
+  };
+
+  const runDiscovery = async () => {
+    setBusy("discovery-run");
+    setDiscoveryMessage(null);
+    try {
+      const payload = await api("/api/chesshub/admin/discovery/run", { method: "POST", body: JSON.stringify({}) });
+      const summary = payload?.summary || {};
+      setDiscoveryMessage({
+        kind: "ok",
+        text: `Scan finished: ${summary.members?.total ?? 0} club members, ${summary.scan?.scanned ?? 0} accounts scanned, ${summary.archives?.discovered ?? 0} from archives, ${summary.evaluate?.enriched ?? 0} checked.`
+      });
+      await loadDiscovery(discoveryStatus);
+    } catch (err) {
+      setDiscoveryMessage({ kind: "error", text: err.message });
+    } finally {
+      setBusy(null);
+    }
+  };
+
+  const discoveryScan = discovery.scan;
   return (
     <div className="chub-admin-wrap">
       <div className="chub-admin-card">
@@ -185,6 +252,105 @@ const ChessHubAdmin = () => {
           {message.text}
         </div>
       )}
+
+      <div className="chub-admin-card" id="discovered-candidates">
+        <h4>🔎 Discovered Tournament Candidates</h4>
+        <p style={{ margin: "0 0 10px", opacity: 0.7, fontSize: "0.82rem" }}>
+          Tournaments are suggested automatically from our club members&apos; public Chess.com activity.
+          A candidate is <strong>not</strong> a tournament: nothing appears on the public hub until you approve it here and publish it.
+          Approving registers it as a normal draft, exactly like the manual form above.
+        </p>
+
+        <div className="chub-admin-row" style={{ marginBottom: 10, flexWrap: "wrap" }}>
+          {["pending", "registered", "rejected", "all"].map((value) => (
+            <button
+              key={value}
+              type="button"
+              className={value === discoveryStatus ? "chub-admin-btn" : "chub-admin-btn secondary"}
+              onClick={() => setDiscoveryStatus(value)}
+            >
+              {value === "pending" ? "Awaiting review" : value === "registered" ? "Approved" : value === "rejected" ? "Rejected" : "All"}
+            </button>
+          ))}
+          <button type="button" className="chub-admin-btn secondary" onClick={runDiscovery} disabled={busy === "discovery-run"}>
+            {busy === "discovery-run" ? "Scanning…" : "Scan now"}
+          </button>
+        </div>
+
+        {discoveryScan && (
+          <p style={{ margin: "0 0 10px", opacity: 0.65, fontSize: "0.75rem" }}>
+            Club members: {discoveryScan.membersTotal || 0} ({(discoveryScan.membersLinked || 0)} with a linked Chess.com account)
+            {discoveryScan.lastScanAt ? ` · last tournament scan ${new Date(discoveryScan.lastScanAt).toLocaleString()}` : " · no tournament scan yet"}
+            {discoveryScan.lastArchiveScanAt ? ` · last game-archive scan ${new Date(discoveryScan.lastArchiveScanAt).toLocaleString()}` : ""}
+          </p>
+        )}
+
+        {discoveryMessage && (
+          <div className={discoveryMessage.kind === "ok" ? "chub-empty" : "chub-error"} style={{ padding: 12, marginBottom: 10 }}>
+            {discoveryMessage.text}
+          </div>
+        )}
+
+        {discoveryLoading && <p>Loading…</p>}
+        {!discoveryLoading && discovery.candidates.length === 0 && (
+          <p style={{ opacity: 0.7 }}>
+            {discoveryStatus === "pending"
+              ? "No candidates are waiting for review. New ones appear after the scheduled scan, or press Scan now."
+              : "Nothing here yet."}
+          </p>
+        )}
+
+        {discovery.candidates.map((candidate) => (
+          <div className="chub-admin-list-item" key={candidate.slug}>
+            <div className="chub-admin-list-head">
+              <strong>{candidate.name || candidate.slug}</strong>
+              <span className={`chub-confidence chub-confidence-${candidate.confidenceLevel}`}>
+                {candidate.confidenceLevel} · {candidate.confidence}/100
+              </span>
+              <span className="chub-candidate-kind">{String(candidate.tournamentKind || "unknown").replace(/_/g, " ")}</span>
+              {candidate.reviewStatus !== "pending" && (
+                <span className="chub-unpublished-tag">{candidate.reviewStatus}</span>
+              )}
+            </div>
+
+            <p style={{ margin: "6px 0", opacity: 0.75, fontSize: "0.8rem" }}>
+              {candidate.startsAt ? `${new Date(candidate.startsAt).toLocaleString()} · ` : ""}
+              {candidate.startsAt ? "" : "start time not published · "}
+              {candidate.creator ? `created by ${candidate.creator} · ` : ""}
+              {candidate.participantCount} club member{candidate.participantCount === 1 ? "" : "s"} seen
+              {candidate.registeredUserCount ? ` · ${candidate.registeredUserCount} registered on Chess.com` : ""}
+            </p>
+
+            {candidate.evidence?.length > 0 && (
+              <ul className="chub-candidate-evidence">
+                {candidate.evidence.map((line, index) => <li key={index}>{line}</li>)}
+              </ul>
+            )}
+
+            {candidate.syncError && (
+              <p style={{ color: "#fca5a5", fontSize: "0.78rem", margin: "4px 0" }}>{candidate.syncError}</p>
+            )}
+
+            <div className="chub-admin-row" style={{ marginTop: 8 }}>
+              {candidate.reviewStatus === "pending" && (
+                <>
+                  <button type="button" className="chub-admin-btn" onClick={() => reviewCandidate(candidate, "approve")} disabled={busy === `approve-${candidate.slug}`}>
+                    {busy === `approve-${candidate.slug}` ? "Registering…" : "Approve & register as draft"}
+                  </button>
+                  <button type="button" className="chub-admin-btn secondary" onClick={() => reviewCandidate(candidate, "reject")} disabled={busy === `reject-${candidate.slug}`}>
+                    Reject
+                  </button>
+                </>
+              )}
+              {candidate.url && (
+                <a className="chub-admin-btn secondary" href={candidate.url} target="_blank" rel="noreferrer noopener" style={{ textDecoration: "none", display: "inline-flex", alignItems: "center" }}>
+                  Open on Chess.com
+                </a>
+              )}
+            </div>
+          </div>
+        ))}
+      </div>
 
       <div className="chub-admin-card">
         <h4>🏆 Registered tournaments ({tournaments.length})</h4>

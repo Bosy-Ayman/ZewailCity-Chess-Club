@@ -136,7 +136,8 @@ const createDiscoveryWorker = (deps) => {
   const scanMemberTournaments = async () => {
     const api = createApi({ ...BUDGETS.scan, fetchImpl, sleep, now });
     const state = await loadState();
-    const result = { step: 'scan', scanned: 0, discovered: 0, errors: 0, requests: 0, done: false };
+    const result = { step: 'scan', scanned: 0, discovered: 0, sightings: 0, requests: 0, done: false };
+    const seenThisPass = new Set();
 
     let context;
     try {
@@ -191,7 +192,11 @@ const createDiscoveryWorker = (deps) => {
             },
             { upsert: true }
           );
-          result.discovered += 1;
+          result.sightings += 1;
+          if (!seenThisPass.has(record.slug)) {
+            seenThisPass.add(record.slug);
+            result.discovered += 1;
+          }
         }
         result.scanned += 1;
         state.scanCursor = member.username;
