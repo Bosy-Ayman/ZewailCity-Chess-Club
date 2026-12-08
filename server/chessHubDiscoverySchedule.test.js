@@ -104,3 +104,19 @@ test('a scheduled pass reports every step even when a step fails', async () => {
   }
   assert.equal(summary.members.total, 2);
 });
+test('a second pass cannot start while one is running', async () => {
+  const { worker, calls } = setup(4);
+  await worker.refreshMembers();
+  const before = calls.length;
+  const first = worker.runScheduledPass();
+  assert.equal(worker.isPassRunning(), true);
+  const second = await worker.runScheduledPass();
+  assert.equal(second.skipped, 'already_running', 'the overlapping pass is refused, not queued');
+  await first;
+  assert.equal(worker.isPassRunning(), false, 'the lock is released when the pass ends');
+  const seenBefore = calls.length - before;
+  // A sequential pass afterwards is allowed and does its own (bounded) work.
+  const third = await worker.runScheduledPass();
+  assert.notEqual(third.skipped, 'already_running');
+  assert.ok(seenBefore > 0);
+});

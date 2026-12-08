@@ -370,9 +370,25 @@ const createDiscoveryWorker = (deps) => {
     if (member) Object.assign(member, patch);
   };
 
+  // Only one pass may run at a time. A scheduled pass and an admin pressing
+  // "Scan now" would otherwise scan the same members concurrently and double the
+  // request volume we send to Chess.com.
+  let inFlight = null;
+
   // One scheduled invocation: each step is independently resumable, so a
   // failure in one never discards another step's progress.
   const runScheduledPass = async () => {
+    if (inFlight) return { skipped: 'already_running', startedAt: inFlight.startedAt };
+    const run = { startedAt: clock().toISOString() };
+    inFlight = run;
+    try {
+      return await runScheduledPassUnlocked();
+    } finally {
+      inFlight = null;
+    }
+  };
+
+  const runScheduledPassUnlocked = async () => {
     const started = now();
     const steps = [];
     if (await membersDueForRefresh()) steps.push(await refreshMembers());
@@ -386,7 +402,7 @@ const createDiscoveryWorker = (deps) => {
     return { durationMs: now() - started, ...summary, steps };
   };
 
-  return { refreshMembers, membersDueForRefresh, isScanComplete, scanMemberTournaments, evaluateCandidates, scanArchives, runScheduledPass, loadState, resolveClubContext };
+  return { refreshMembers, membersDueForRefresh, isScanComplete, isPassRunning: () => Boolean(inFlight), scanMemberTournaments, evaluateCandidates, scanArchives, runScheduledPass, loadState, resolveClubContext };
 };
 
 const mapStoredToCandidate = (doc) => ({
