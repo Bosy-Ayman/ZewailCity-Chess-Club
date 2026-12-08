@@ -11,6 +11,15 @@
 //  - Live arenas and Live Swiss both report type "swiss"; Daily has no type.
 //  - /pub/tournament/{slug} carries no club/group field whatsoever.
 //  - Some tournament slugs answer HTTP 500 {"ok":false} deterministically.
+//  - settings.type distinguishes the live kinds: "standard" = Club Arena,
+//    "multichessgroup" = Multi-Club Arena, "swiss" = Live Swiss. Daily
+//    tournaments carry no settings.type at all.
+//  - Archive games link Live Swiss as /tournament/live/<slug> but arenas as
+//    /tournament/live/redirect-to/<id>, which cannot be resolved: those ids are
+//    counted, never guessed.
+//  - Live verification (2026-12-08): 126 club members, 2 with a linked account.
+//    Scanning both found 2 tournaments; their archives found 9, including six
+//    arenas created by ZCChessClub.
 const {
   fetchChessComEndpoint,
   parseTournamentUrlId
@@ -194,6 +203,10 @@ const tournamentKind = (metadata) => {
   const rounds = Number(settings.total_rounds);
   const winners = Number(settings.winner_places);
   if (type === 'swiss') return 'live_swiss';
+  // Verified live: a Club Arena publishes type "standard" (one round, winner
+  // places); a Multi-Club Arena publishes type "multichessgroup" with the same
+  // shape. Both are single-round point-scoring arenas.
+  if (type === 'multichessgroup') return 'multi_club_arena';
   if (type === 'standard') return rounds === 1 || winners > 0 ? 'live_arena' : 'live_swiss';
   if (type === 'round_robin' || type === 'knockout') return 'daily';
   if (type) return type;
@@ -412,8 +425,22 @@ const fetchWithRetry = async (path, { etag } = {}, options = {}) => {
   throw lastError;
 };
 
-const serializeCandidate = (doc) => ({
-  tournamentSlug: doc.tournamentSlug,
+const serializeCandidate = (doc) => {
+  const meta = doc.tournamentMetadata || {};
+  const slug = doc.tournamentSlug;
+  return {
+  tournamentSlug: slug,
+  // Flattened for the review UI; the stored shape stays nested.
+  slug,
+  name: meta.name || '',
+  url: meta.url || doc.tournamentUrl || '',
+  creator: meta.creator || '',
+  startsAt: meta.startsAt || null,
+  finishesAt: meta.finishesAt || null,
+  status: meta.status || '',
+  timeClass: meta.timeClass || '',
+  registeredUserCount: meta.registeredUserCount || 0,
+  totalRounds: meta.totalRounds || 0,
   tournamentUrl: doc.tournamentUrl,
   canonicalUrl: doc.canonicalUrl || canonicalUrlForSlug(doc.tournamentSlug),
   firstDiscoveredAt: doc.firstDiscoveredAt,
@@ -435,7 +462,8 @@ const serializeCandidate = (doc) => ({
   lastCheckedAt: doc.lastCheckedAt || null,
   checkFailures: doc.checkFailures || 0,
   syncError: doc.syncError || ''
-});
+  };
+};
 
 module.exports = {
   CLUB_SLUG,

@@ -494,3 +494,34 @@
   .chub-replay { grid-template-columns: 1fr; }
   .chub-page { padding: 100px 14px 48px; }
 }
+
+/* --- Discovered tournament candidates ------------------------------------ */
+/* Confidence is advisory: colour reinforces the number, it never replaces it. */
+.chub-confidence {
+  font-size: 0.7rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
+  padding: 3px 9px;
+  border-radius: 999px;
+  white-space: nowrap;
+}
+
+.chub-confidence-verified { background: rgba(110, 231, 183, 0.2); color: #6ee7b7; }
+.chub-confidence-high { background: rgba(96, 165, 250, 0.18); color: #93c5fd; }
+.chub-confidence-medium { background: rgba(251, 191, 36, 0.18); color: #fbbf24; }
+.chub-confidence-low { background: rgba(255, 255, 255, 0.12); color: #cbd5e1; }
+
+.chub-candidate-kind {
+  font-size: 0.72rem;
+  opacity: 0.7;
+  text-transform: capitalize;
+}
+
+.chub-candidate-evidence {
+  margin: 6px 0 0;
+  padding-left: 18px;
+  font-size: 0.78rem;
+  opacity: 0.75;
+  line-height: 1.5;
+}
