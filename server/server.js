@@ -6965,7 +6965,6 @@ app.delete('/api/chesshub/admin/:slug', requireAdmin, async (req, res) => {
 
 
 // --- Automatic discovery: admin review + scheduled scan -----------------------
-let discoveryInFlight = null;
 
 // Approves a candidate: registers it through the shared path and records the
 // decision. Rejecting never touches ChessHubTournament documents.
@@ -7049,21 +7048,22 @@ app.post('/api/chesshub/admin/discovery/run', requireTournamentStaff, async (req
 });
 
 // Scheduled invocation. Vercel Cron calls this with the CRON_SECRET bearer token.
+// There is deliberately no timer here: the schedule lives in vercel.json.
 app.get('/api/cron/chesshub-discovery', async (req, res) => {
   const cronSecret = process.env.CRON_SECRET;
   if (!cronSecret) return res.status(503).json({ error: 'CRON_SECRET is not configured' });
   if (!isValidCronSecret(req, cronSecret)) return res.status(401).json({ error: 'Unauthorized cron request' });
-  if (discoveryInFlight) return res.json({ skipped: 'already_running' });
   try {
-    discoveryInFlight = discoveryWorker.runScheduledPass();
-    const summary = await discoveryInFlight;
-    await ChessHubDiscoveryState.updateOne({ key: 'discovery' }, { $set: { lastRunAt: new Date(), lastRunSummary: summary } });
+    // The worker owns the single-flight lock, so an overlapping admin pass is
+    // reported as skipped rather than scanning the same members twice.
+    const summary = await discoveryWorker.runScheduledPass();
+    if (!summary.skipped) {
+      await ChessHubDiscoveryState.updateOne({ key: 'discovery' }, { $set: { lastRunAt: new Date(), lastRunSummary: summary } });
+    }
     return res.json({ success: true, summary });
   } catch (err) {
     console.error('[Discovery] Scheduled pass failed:', err.message);
     return res.status(500).json({ error: 'Discovery pass failed.' });
-  } finally {
-    discoveryInFlight = null;
   }
 });
 
