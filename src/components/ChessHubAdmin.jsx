@@ -189,7 +189,7 @@ const ChessHubAdmin = () => {
       <div className="chub-admin-card">
         <h4>🏆 Registered tournaments ({tournaments.length})</h4>
         {loading && <p>Loading…</p>}
-        {!loading && tournaments.length === 0 && <p style={{ opacity: 0.7 }}>Nothing registered yet.</p>}
+        {!loading && message?.kind !== "error" && tournaments.length === 0 && <p style={{ opacity: 0.7 }}>Nothing registered yet.</p>}
         {tournaments.map((tournament) => (
           <div className="chub-admin-list-item" key={tournament.slug}>
             <div className="chub-admin-list-head">

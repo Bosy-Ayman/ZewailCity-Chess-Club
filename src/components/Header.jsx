@@ -696,7 +696,7 @@ const Header = ({ sidebarOpen: externalSidebarOpen, toggleSidebar: externalToggl
                 <span className="mobile-sidebar-link-icon">👤</span><span>My Profile</span>
               </NavLink>
               <div className="mobile-menu-section-label">Chess Activities</div>
-              {NAV_ITEMS.filter(({ to }) => ["/puzzlechallenge", "/calendar", "/history"].includes(to)).map(({ to, label, icon }) => (
+              {NAV_ITEMS.filter(({ to }) => ["/chesshub", "/puzzlechallenge", "/calendar", "/history"].includes(to)).map(({ to, label, icon }) => (
                 <NavLink key={to} to={to} onClick={toggleSidebar} className={({ isActive }) => `mobile-sidebar-link ${isActive ? "mobile-sidebar-link--active" : ""}`}>
                   <span className="mobile-sidebar-link-icon">{icon}</span><span>{label === "History" ? "History & Archives" : label}</span>
                 </NavLink>
