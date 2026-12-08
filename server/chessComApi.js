@@ -53,6 +53,30 @@ const parseTournamentUrlId = (input) => {
   return value.replace(/\/+$/, '');
 };
 
+// A https://www.chess.com/play/arena/31276760 link carries the arena's numeric id, NOT the
+// url-ID the published-data API needs. No public endpoint maps one onto the other (verified:
+// pub/arena/{id} and pub/tournament/{id} 404, the play page redirects to a login wall, and the
+// arena page exposes no reverse link), so the number is only useful as the trailing segment of
+// the arena's url-ID: tournament/live/arena/<arena-name>-31276760 -> <arena-name>-31276760.
+const parsePlayArenaId = (input) => {
+  const raw = String(input || '').trim();
+  if (!raw) return '';
+  const playUrl = raw.match(/chess\.com\/play\/arena\/(\d{5,})(?:[/?#]|$)/i);
+  if (playUrl) return playUrl[1];
+  // A tournament page pasted with only the numeric id, or the bare id itself, dead-ends the same way.
+  const urlId = parseTournamentUrlId(raw);
+  return /^\d{5,}$/.test(urlId) ? urlId : '';
+};
+
+const playArenaResolutionHelp = (arenaId) => {
+  const id = String(arenaId || '').trim();
+  return [
+    `Chess.com reads ${id} as a Play Arena id, and its public API only addresses tournaments by the arena's name slug, so the number cannot be converted into one.`,
+    `Open https://www.chess.com/play/arena/${id} while signed in to Chess.com and copy the arena's standings page URL (it looks like https://www.chess.com/tournament/live/arena/<arena-name>-${id}), then paste that URL here.`,
+    `Keep the trailing ${id} in it so you know it is the same arena.`
+  ].join(' ');
+};
+
 // The API documents 301/304/404/410 semantics and ETag revalidation.
 const fetchChessComEndpoint = async (pathOrUrl, { etag } = {}, fetchImpl = fetch) => {
   const url = /^https?:\/\//i.test(pathOrUrl)
@@ -72,9 +96,15 @@ const fetchChessComEndpoint = async (pathOrUrl, { etag } = {}, fetchImpl = fetch
 
   if (response.status === 304) return { status: 304, data: null, etag };
   if (response.status === 410) return { status: 410, data: null, etag: null };
+  if (response.status === 404) {
+    const err = new Error('Chess.com did not find this tournament in its public API (HTTP 404). Check the tournament page URL and its name slug (e.g. https://www.chess.com/tournament/live/arena/<name-slug>).');
+    err.code = 'CHESS_COM_NOT_FOUND';
+    err.httpStatus = 404;
+    throw err;
+  }
   if (response.status !== 200) {
     const err = new Error(`Chess.com request failed (HTTP ${response.status}).`);
-    err.code = response.status === 404 ? 'CHESS_COM_NOT_FOUND' : 'CHESS_COM_ERROR';
+    err.code = 'CHESS_COM_ERROR';
     err.httpStatus = response.status;
     throw err;
   }
@@ -189,6 +219,8 @@ module.exports = {
   TIME_CLASS_LABELS,
   normalizeTimeClass,
   parseTournamentUrlId,
+  parsePlayArenaId,
+  playArenaResolutionHelp,
   fetchChessComEndpoint,
   fetchChessComTournament,
   fetchChessComDailyTournamentResults,

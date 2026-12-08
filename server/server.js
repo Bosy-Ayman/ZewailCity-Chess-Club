@@ -72,6 +72,8 @@ const {
 } = require('./tournamentPredictions');
 const {
   parseTournamentUrlId,
+  parsePlayArenaId,
+  playArenaResolutionHelp,
   fetchChessComTournament,
   fetchChessComDailyTournamentResults,
   fetchChessComEndpoint,
@@ -6606,6 +6608,16 @@ app.post('/api/chesshub/admin/register', requireTournamentStaff, async (req, res
   try {
     const urlId = parseTournamentUrlId(req.body?.url);
     if (!urlId) return res.status(400).json({ error: 'Paste a chess.com tournament URL (e.g. https://www.chess.com/tournament/live/arena/...).' });
+    // A /play/arena/<id> link carries a numeric arena id that the published-data API cannot
+    // resolve. Refuse it with the exact workflow instead of saving a document that never syncs.
+    const playArenaId = parsePlayArenaId(req.body?.url);
+    if (playArenaId) {
+      return res.status(422).json({
+        error: playArenaResolutionHelp(playArenaId),
+        code: 'PLAY_ARENA_ID_REQUIRES_SLUG',
+        arenaId: playArenaId
+      });
+    }
     const existing = await ChessHubTournament.findOne({ urlID: urlId });
     if (existing) return res.status(409).json({ error: 'This tournament is already registered in the Chess Hub.', slug: existing.slug });
 

@@ -4,6 +4,8 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const {
   parseTournamentUrlId,
+  parsePlayArenaId,
+  playArenaResolutionHelp,
   fetchChessComTournament,
   fetchChessComDailyTournamentResults,
   mapTournamentStatus,
@@ -25,6 +27,29 @@ test('parses chess.com tournament URLs of every documented shape into the pub ur
   assert.equal(parseTournamentUrlId('https://www.chess.com/tournament/-33rd-chesscom-quick-knockouts-1401-1600'), '-33rd-chesscom-quick-knockouts-1401-1600');
   assert.equal(parseTournamentUrlId('  weekly-rapid-2026-01  '), 'weekly-rapid-2026-01');
   assert.equal(parseTournamentUrlId(''), '');
+});
+
+test('numeric Play Arena links are arena ids, while slug links keep working unchanged', () => {
+  assert.equal(parsePlayArenaId('https://www.chess.com/play/arena/31276760'), '31276760');
+  assert.equal(parsePlayArenaId('http://chess.com/play/arena/31276760?ref=club'), '31276760');
+  assert.equal(parsePlayArenaId('https://www.chess.com/play/arena/31276760/'), '31276760');
+  assert.equal(parsePlayArenaId('31276760'), '31276760');
+  // A tournament page pasted with only the bare number dead-ends the same way.
+  assert.equal(parsePlayArenaId('https://www.chess.com/tournament/live/arena/31276760'), '31276760');
+  assert.equal(parsePlayArenaId('https://www.chess.com/tournament/live/arena/bullet-brawl-4509229'), '');
+  assert.equal(parsePlayArenaId('https://www.chess.com/tournament/live/arena/nathgh-31276764'), '');
+  assert.equal(parsePlayArenaId('weekly-rapid-2026-01'), '');
+  assert.equal(parsePlayArenaId(''), '');
+  // Normal tournament URLs register exactly as before: the slug is still the url-ID.
+  assert.equal(parseTournamentUrlId('https://www.chess.com/tournament/live/arena/nathgh-31276764'), 'nathgh-31276764');
+});
+
+test('play arena help names the id, the link to open and the slug shape to paste', () => {
+  const help = playArenaResolutionHelp('31276760');
+  assert.match(help, /\b31276760\b/);
+  assert.match(help, /https:\/\/www\.chess\.com\/play\/arena\/31276760/);
+  assert.match(help, /tournament\/live\/arena\/<arena-name>-31276760/);
+  assert.match(help, /name slug/i);
 });
 
 test('the tournament client caches with ETags and revalidates with 304', async () => {
