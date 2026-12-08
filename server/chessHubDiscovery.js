@@ -42,6 +42,10 @@ const DISCOVERY_SOURCES = ['tournaments', 'archives', 'admin'];
 const DEFAULT_RULES = {
   // The single hard link the API gives us is the tournament creator.
   creatorAdminWeight: 55,
+  // The club's official tournament administrator. It is configured rather than
+  // read only from the API so the hard link survives a failed or changed
+  // club/<slug> call; the live admin list is still honoured on top of this.
+  knownCreatorAdmins: ['ZCChessClub'],
   // Member overlap is real but weak: 124 of the 125 Live tournaments our
   // members played in had exactly one club member.
   memberWeights: { 2: 20, 3: 30, 5: 40 },
@@ -218,7 +222,11 @@ const tournamentKind = (metadata) => {
 const scoreCandidate = (input, rules = {}) => {
   const config = { ...DEFAULT_RULES, ...rules };
   const metadata = input.metadata || null;
-  const adminUsernames = new Set((input.knownAdminUsernames || []).map(normalizeUsername));
+  // The configured admin is always known; the live club API adds the rest.
+  const adminUsernames = new Set([
+    ...(config.knownCreatorAdmins || []),
+    ...(input.knownAdminUsernames || [])
+  ].map(normalizeUsername).filter(Boolean));
   const clubMembers = new Set((input.clubUsernames || []).map(normalizeUsername));
   const participants = [...new Set((input.participantUsernames || []).map(normalizeUsername))].filter(Boolean);
   const clubParticipants = participants.filter((username) => clubMembers.has(username));
@@ -240,11 +248,16 @@ const scoreCandidate = (input, rules = {}) => {
 
   const kind = tournamentKind(metadata);
   const creator = normalizeUsername(metadata.creator);
+  // Only metadata.creator is trusted here. The tournament name and URL are
+  // attacker-controlled text and are scored separately, far more cheaply.
   if (creator && adminUsernames.has(creator)) {
     score += config.creatorAdminWeight;
-    evidence.push('Created by ' + metadata.creator + ', a Zewail City Chess Club admin.');
+    // Report the name exactly as Chess.com published it; match case-insensitively.
+    evidence.push('Created by known Zewail City Chess Club admin (' + (metadata.creator || creator) + ').');
   } else if (creator) {
-    evidence.push('Created by ' + metadata.creator + ', which is not a known club admin.');
+    evidence.push('Created by ' + (metadata.creator || creator) + ', which is not a known club admin.');
+  } else {
+    evidence.push('Chess.com did not publish a tournament creator.');
   }
 
   const overlap = clubParticipants.length;
