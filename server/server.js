@@ -6375,7 +6375,7 @@ const syncChessHubTournament = async (doc, { force = false } = {}) => {
         } else if (cacheEntry?.summary) {
           summary = cacheEntry.summary;
         } else {
-          syncError = 'Chess.com did not return tournament data.';
+          syncError = `Chess.com did not return tournament data for "${doc.urlID}". Make sure the tournament is public and the URL is a valid Chess.com tournament link.`;
         }
       } catch (err) {
         syncError = err.message || 'Chess.com sync failed.';
