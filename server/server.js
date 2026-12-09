@@ -92,6 +92,7 @@ const {
   deriveMemberAchievements
 } = require('./chessHub');
 const { fetchTournamentResults, toDraftResults, formatDraftText } = require('./chessHubResults');
+const { CLUB_HISTORY_SEED, validateClubHistorySeed, slug } = require('./clubHistorySeed');
 const { createDiscoveryWorker } = require('./chessHubDiscoveryWorker');
 const { createResultsSyncWorker } = require('./chessHubResultsSync');
 const { CLUB_TIME_ZONE, CLUB_TOURNAMENT_DAY_NAMES, getClubDateKey, getClubWeekdayName, isClubTournamentDay } = require('./clubSchedule');
@@ -601,6 +602,37 @@ const ChessHubDiscoveryStateSchema = new mongoose.Schema({
   lastRunSummary: { type: mongoose.Schema.Types.Mixed, default: null }
 }, { timestamps: true });
 const ChessHubDiscoveryState = mongoose.model('ChessHubDiscoveryState', ChessHubDiscoveryStateSchema, 'chesshub_discovery_state');
+
+// Hall of Fame & Winners + High Board History — single source of truth for the
+// club's historical records (migrated from the static content in History.jsx).
+// One collection, discriminated by `kind`: 'winner' (champions gallery),
+// 'podium' (curated boys/girls podium slot) and 'highboard_term' (academic year).
+const ClubHistoryRecordSchema = new mongoose.Schema({
+  kind: { type: String, enum: ['winner', 'podium', 'highboard_term'], required: true },
+  stableId: { type: String, unique: true, sparse: true },
+  order: { type: Number, default: 0 },
+  // winner + podium fields
+  name: String,
+  role: String,
+  desc: String,
+  image: String,
+  trophies: String,
+  category: String,
+  podium: String,
+  place: String,
+  firstName: String,
+  stats: String,
+  badge: String,
+  avatar: String,
+  tied: [{ name: String, avatar: String, badge: String }],
+  // highboard_term fields
+  year: String,
+  isCurrent: Boolean,
+  members: [{ name: String, role: String, major: String, batch: String, image: String }],
+  // highboard terms supersede each other: only one may be current at a time
+  supersededAt: Date
+}, { timestamps: true });
+const ClubHistoryRecord = mongoose.model('ClubHistoryRecord', ClubHistoryRecordSchema, 'club_history_records');
 
 
 const TournamentFeedbackSchema = new mongoose.Schema({
@@ -3260,6 +3292,7 @@ if (mongoose.connection.readyState === 0) {
   cachedDbPromise = mongoose.connect(uri, getMongoOptions()).then(async () => {
     seedAdminUser();
     seedPuzzleTournament();
+    seedClubHistory();
   }).catch(err => {
     console.error('Initial background MongoDB connection failed. Check server-side database configuration.');
   });
@@ -3326,6 +3359,33 @@ async function seedPuzzleTournament() {
 async function seedDatabase() {
   await seedAdminUser();
   await seedPuzzleTournament();
+  await seedClubHistory();
+}
+
+// Hall of Fame & High Board migration: one-time historical content moved from
+// the static History page into the database. Idempotent by construction — each
+// seed record is only $setOnInsert for its stableId, so re-running never
+// duplicates records and never overwrites later admin edits.
+async function seedClubHistory() {
+  try {
+    const problems = validateClubHistorySeed(CLUB_HISTORY_SEED);
+    if (problems.length > 0) {
+      console.error('Club history seed validation failed; seeding skipped:', problems.join('; '));
+      return;
+    }
+    const operations = CLUB_HISTORY_SEED.map((record) => ({
+      updateOne: {
+        filter: { stableId: record.stableId },
+        update: { $setOnInsert: { ...record, supersededAt: null } },
+        upsert: true
+      }
+    }));
+    const result = await ClubHistoryRecord.bulkWrite(operations);
+    const inserted = result.upsertedCount || 0;
+    if (inserted > 0) console.log(`Club history seeding: migrated ${inserted} historical record(s).`);
+  } catch (err) {
+    console.error('Error seeding club history:', err.message);
+  }
 }
 
 // --- Routes ---
@@ -5911,6 +5971,113 @@ app.get('/api/users/:email/tournaments', async (req, res) => {
 });
 
 // GET: fetch all users (for admin dashboard / public directory)
+// --- Club history (Hall of Fame & Winners + High Board History) --------------
+
+const serializeClubHistoryRecord = (doc) => {
+  const source = typeof doc?.toObject === 'function' ? doc.toObject() : (doc || {});
+  const { _id, kind, stableId, order, createdAt, updatedAt, ...rest } = source;
+  return { _id, kind, stableId, order, ...rest };
+};
+
+// Public read: the frontend renders whichever records exist; if the collection
+// is somehow empty the page falls back to the same static content that was migrated.
+app.get('/api/club-history', async (req, res) => {
+  try {
+    const records = await ClubHistoryRecord.find({}).sort({ order: 1 }).lean();
+    const winners = [];
+    const podiums = [];
+    const highboard = [];
+    for (const doc of records) {
+      if (doc.kind === 'winner') winners.push(serializeClubHistoryRecord(doc));
+      else if (doc.kind === 'podium') podiums.push(serializeClubHistoryRecord(doc));
+      else if (doc.kind === 'highboard_term') highboard.push(serializeClubHistoryRecord(doc));
+    }
+    // Podiums group into {boys:{gold,silver,bronze}, girls:{...}} exactly like the
+    // original static object; terms sort newest academic year first.
+    const podiumBoys = {};
+    const podiumGirls = {};
+    for (const p of podiums) {
+      const bucket = p.podium === 'girls' ? podiumGirls : podiumBoys;
+      bucket[p.place] = p;
+    }
+    highboard.sort((a, b) => String(b.year || '').localeCompare(String(a.year || '')));
+    return res.json({ winners, podiumBoys, podiumGirls, highboard });
+  } catch (err) {
+    console.error('Club history read error:', err.message);
+    return res.status(500).json({ error: 'Failed to load club history.' });
+  }
+});
+
+// Admin write: create or update one record. Upserts by stableId (auto-derived
+// when absent, so re-sending the same champion/term never duplicates). A newly
+// current highboard term supersedes the previous one.
+app.post('/api/club-history', requireAdmin, async (req, res) => {
+  try {
+    const body = req.body || {};
+    const kind = String(body.kind || '').trim();
+    if (!['winner', 'podium', 'highboard_term'].includes(kind)) {
+      return res.status(400).json({ error: 'kind must be winner, podium or highboard_term.' });
+    }
+    let stableId = String(body.stableId || '').trim();
+    if (!stableId) {
+      if (kind === 'winner') stableId = `winner-${slug(body.name)}`;
+      else if (kind === 'podium') stableId = `podium-${slug(body.podium)}-${slug(body.place)}`;
+      else stableId = `highboard-${slug(body.year)}`;
+    }
+    if (kind === 'winner' && !body.name) return res.status(400).json({ error: 'A champion name is required.' });
+    if (kind === 'podium' && !(body.podium && body.place)) return res.status(400).json({ error: 'A podium (boys/girls) and place (gold/silver/bronze) are required.' });
+    if (kind === 'highboard_term' && !body.year) return res.status(400).json({ error: 'An academic year is required.' });
+
+    const allowed = ['name', 'role', 'desc', 'image', 'trophies', 'category', 'stats', 'badge', 'avatar', 'firstName'];
+    const update = { kind, stableId };
+    for (const field of allowed) {
+      if (body[field] !== undefined) update[field] = body[field];
+    }
+    if (Array.isArray(body.tied)) update.tied = body.tied.filter((t) => t && t.name);
+    if (body.order !== undefined && Number.isFinite(Number(body.order))) update.order = Number(body.order);
+    if (kind === 'highboard_term') {
+      update.year = String(body.year).trim();
+      update.isCurrent = Boolean(body.isCurrent);
+      update.members = (Array.isArray(body.members) ? body.members : [])
+        .filter((m) => m && (m.name || m.role))
+        .map((m) => ({
+          name: m.name || 'Unknown',
+          role: m.role || '',
+          ...(m.major ? { major: m.major } : {}),
+          ...(m.batch ? { batch: m.batch } : {}),
+          image: m.image || '/Icons/unknown.png'
+        }));
+    }
+
+    const doc = await ClubHistoryRecord.findOneAndUpdate(
+      { stableId },
+      { $set: update },
+      { upsert: true, new: true, setDefaultsOnInsert: true }
+    );
+    if (kind === 'highboard_term' && doc.isCurrent) {
+      await ClubHistoryRecord.updateMany(
+        { kind: 'highboard_term', stableId: { $ne: stableId }, isCurrent: true },
+        { $set: { isCurrent: false, supersededAt: new Date() } }
+      );
+    }
+    return res.json(serializeClubHistoryRecord(doc));
+  } catch (err) {
+    console.error('Club history write error:', err.message);
+    return res.status(500).json({ error: 'Failed to save the club history record.' });
+  }
+});
+
+app.delete('/api/club-history/:stableId', requireAdmin, async (req, res) => {
+  try {
+    const doc = await ClubHistoryRecord.findOneAndDelete({ stableId: String(req.params.stableId || '') });
+    if (!doc) return res.status(404).json({ error: 'Club history record not found.' });
+    return res.json({ success: true });
+  } catch (err) {
+    console.error('Club history delete error:', err.message);
+    return res.status(500).json({ error: 'Failed to delete the club history record.' });
+  }
+});
+
 app.get('/api/users', async (req, res) => {
   try {
     const requestUser = await getVerifiedRequestUser(req);
