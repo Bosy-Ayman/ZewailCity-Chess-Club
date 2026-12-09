@@ -39,3 +39,20 @@ test('slug helper produces stable lowercase ids', () => {
   assert.equal(slug('2026/2027'), '2026-2027');
   assert.equal(slug('  Weird  Name!! '), 'weird-name');
 });
+
+// Tombstone filtering: admin deletions must survive server restarts.
+const { filterSeedAgainstTombstones } = require('./clubHistorySeed');
+
+test('filterSeedAgainstTombstones skips deleted stableIds and keeps the rest', () => {
+  const seed = [
+    { stableId: 'winner-a', kind: 'winner', name: 'A' },
+    { stableId: 'winner-b', kind: 'winner', name: 'B' },
+    { stableId: 'highboard-2026-2027', kind: 'highboard_term', year: '2026/2027' }
+  ];
+  const filtered = filterSeedAgainstTombstones(seed, ['winner-b']);
+  assert.equal(filtered.length, 2);
+  assert.deepEqual(filtered.map((r) => r.stableId), ['winner-a', 'highboard-2026-2027']);
+  assert.equal(filterSeedAgainstTombstones(seed, []).length, 3);
+  assert.equal(filterSeedAgainstTombstones(seed, null).length, 3);
+  assert.deepEqual(filterSeedAgainstTombstones(null, []), []);
+});

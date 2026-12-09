@@ -92,7 +92,7 @@ const {
   deriveMemberAchievements
 } = require('./chessHub');
 const { fetchTournamentResults, toDraftResults, formatDraftText } = require('./chessHubResults');
-const { CLUB_HISTORY_SEED, validateClubHistorySeed, slug } = require('./clubHistorySeed');
+const { CLUB_HISTORY_SEED, validateClubHistorySeed, slug, filterSeedAgainstTombstones } = require('./clubHistorySeed');
 const { createDiscoveryWorker } = require('./chessHubDiscoveryWorker');
 const { createResultsSyncWorker } = require('./chessHubResultsSync');
 const { CLUB_TIME_ZONE, CLUB_TOURNAMENT_DAY_NAMES, getClubDateKey, getClubWeekdayName, isClubTournamentDay } = require('./clubSchedule');
@@ -633,6 +633,15 @@ const ClubHistoryRecordSchema = new mongoose.Schema({
   supersededAt: Date
 }, { timestamps: true });
 const ClubHistoryRecord = mongoose.model('ClubHistoryRecord', ClubHistoryRecordSchema, 'club_history_records');
+
+// Deletion tombstones: a record an admin removed must not be resurrected by the
+// startup seed on the next cold start.
+const ClubHistoryDeletionSchema = new mongoose.Schema({
+  stableId: { type: String, unique: true },
+  deletedAt: { type: Date, default: Date.now },
+  deletedBy: String
+}, { timestamps: true });
+const ClubHistoryDeletion = mongoose.model('ClubHistoryDeletion', ClubHistoryDeletionSchema, 'club_history_deletions');
 
 
 const TournamentFeedbackSchema = new mongoose.Schema({
@@ -3373,7 +3382,11 @@ async function seedClubHistory() {
       console.error('Club history seed validation failed; seeding skipped:', problems.join('; '));
       return;
     }
-    const operations = CLUB_HISTORY_SEED.map((record) => ({
+    // Admin deletions win: tombstoned stableIds are never re-inserted, and
+    // $setOnInsert never overwrites records an admin edited after migration.
+    const tombstonedIds = (await ClubHistoryDeletion.find({}).select('stableId').lean()).map((d) => d.stableId);
+    const seed = filterSeedAgainstTombstones(CLUB_HISTORY_SEED, tombstonedIds);
+    const operations = seed.map((record) => ({
       updateOne: {
         filter: { stableId: record.stableId },
         update: { $setOnInsert: { ...record, supersededAt: null } },
@@ -6054,6 +6067,9 @@ app.post('/api/club-history', requireAdmin, async (req, res) => {
       { $set: update },
       { upsert: true, new: true, setDefaultsOnInsert: true }
     );
+    // Re-adding a previously deleted stableId clears its tombstone so the seed
+    // treats it as live data again.
+    await ClubHistoryDeletion.deleteOne({ stableId });
     if (kind === 'highboard_term' && doc.isCurrent) {
       await ClubHistoryRecord.updateMany(
         { kind: 'highboard_term', stableId: { $ne: stableId }, isCurrent: true },
@@ -6069,8 +6085,15 @@ app.post('/api/club-history', requireAdmin, async (req, res) => {
 
 app.delete('/api/club-history/:stableId', requireAdmin, async (req, res) => {
   try {
-    const doc = await ClubHistoryRecord.findOneAndDelete({ stableId: String(req.params.stableId || '') });
+    const stableId = String(req.params.stableId || '');
+    const doc = await ClubHistoryRecord.findOneAndDelete({ stableId });
     if (!doc) return res.status(404).json({ error: 'Club history record not found.' });
+    // Tombstone the stableId so the startup seed never re-inserts this record.
+    await ClubHistoryDeletion.updateOne(
+      { stableId },
+      { $set: { deletedAt: new Date(), deletedBy: req.authEmail || null } },
+      { upsert: true }
+    );
     return res.json({ success: true });
   } catch (err) {
     console.error('Club history delete error:', err.message);

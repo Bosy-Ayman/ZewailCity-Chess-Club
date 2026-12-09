@@ -245,4 +245,12 @@ const validateClubHistorySeed = (seed) => {
   return problems;
 };
 
-module.exports = { CLUB_HISTORY_SEED, validateClubHistorySeed, slug };
+// Records an admin deleted must never come back on the next server restart.
+// The seed therefore skips any stableId that has a tombstone in the
+// club_history_deletions collection (written by the DELETE endpoint).
+const filterSeedAgainstTombstones = (seed, tombstonedIds) => {
+  const deleted = new Set((Array.isArray(tombstonedIds) ? tombstonedIds : []).map((id) => String(id)));
+  return (Array.isArray(seed) ? seed : []).filter((record) => !deleted.has(String(record?.stableId)));
+};
+
+module.exports = { CLUB_HISTORY_SEED, validateClubHistorySeed, slug, filterSeedAgainstTombstones };

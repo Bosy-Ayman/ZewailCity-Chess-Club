@@ -283,12 +283,19 @@ export default function EventHistory() {
   const [dbPodiumBoys, setDbPodiumBoys] = useState(null);
   const [dbPodiumGirls, setDbPodiumGirls] = useState(null);
   const [highboardHistory, setHighboardHistory] = useState(DEFAULT_HIGHBOARD_HISTORY);
+  // 'loading' → 'live' (records came from the database) or 'fallback' (the API
+  // failed and the page is showing the migrated static archive). The banner
+  // keeps fallback data from being mistaken for live database data.
+  const [clubHistoryStatus, setClubHistoryStatus] = useState("loading");
   const [recordModal, setRecordModal] = useState(null); // {kind, record, ...}
 
   const fetchClubHistory = async () => {
     try {
       const res = await fetch(`${API_BASE}/api/club-history`);
-      if (!res.ok) return;
+      if (!res.ok) {
+        setClubHistoryStatus("fallback");
+        return;
+      }
       const data = await res.json();
       if (Array.isArray(data.winners) && data.winners.length > 0) setDbWinners(data.winners);
       if (data.podiumBoys && Object.keys(data.podiumBoys).length > 0) setDbPodiumBoys(data.podiumBoys);
@@ -302,8 +309,10 @@ export default function EventHistory() {
           members: Array.isArray(t.members) ? t.members : []
         })));
       }
+      setClubHistoryStatus("live");
     } catch (err) {
       console.warn("Could not load club history from the database:", err);
+      setClubHistoryStatus("fallback");
     }
   };
 
@@ -1547,6 +1556,11 @@ export default function EventHistory() {
         ============================== */}
         {activeTab === "halloffame" && (
           <div className="hall-of-fame-container">
+            {clubHistoryStatus === "fallback" && (
+              <div className="ch-history-fallback-banner glass-panel">
+                📜 The live database could not be reached — showing the archived static records below. Additions made through admin tools may not appear until the connection is restored.
+              </div>
+            )}
             {isAdmin && (
               <ClubHistoryAdminTools
                 title="Manage Hall of Fame records (database-driven)"
@@ -1814,6 +1828,11 @@ export default function EventHistory() {
         ============================== */}
         {activeTab === "highboard" && (
           <div className="board-history-container">
+            {clubHistoryStatus === "fallback" && (
+              <div className="ch-history-fallback-banner glass-panel">
+                📜 The live database could not be reached — showing the archived static records below. Additions made through admin tools may not appear until the connection is restored.
+              </div>
+            )}
             {isAdmin && (
               <ClubHistoryAdminTools
                 title="Manage High Board History (database-driven)"
