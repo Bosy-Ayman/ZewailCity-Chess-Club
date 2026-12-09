@@ -5666,17 +5666,33 @@ app.get('/api/users/me/availability', async (req, res) => {
 app.post('/api/users/availability', express.json(), updateAvailabilityHandler);
 app.put('/api/users/availability', express.json(), updateAvailabilityHandler);
 
-// PUT & POST: Update user profile image (base64 or URL)
+// PUT & POST: Update user profile image (base64 or URL).
+// Authorization: any signed-in user may update their own photo.
+// Heads of HR/PR/OC/Training with the right privileges (and platform admins /
+// presidents in ADMIN_ROLES, plus ADMIN_EMAILS) may also update another
+// member's photo — the admin "Change Member Photo" button is documented
+// to depend on this rule, so denying it there would silently break the UI.
 const updateProfileImageHandler = async (req, res) => {
   try {
     const { email, profileImage } = req.body;
     if (!email) return res.status(400).json({ error: 'Email is required' });
     const requestUser = await getVerifiedRequestUser(req);
-    if (!requestUser || requestUser.email.trim().toLowerCase() !== String(email).trim().toLowerCase()) {
+    if (!requestUser) {
+      return res.status(401).json({ error: 'Authentication required.' });
+    }
+
+    const requesterEmail = String(requestUser.email || '').trim().toLowerCase();
+    const targetEmail = String(email || '').trim().toLowerCase();
+    const isSelf = requesterEmail === targetEmail;
+    const requesterRole = String(requestUser.role || '').trim().toLowerCase();
+    const isPlatformAdmin =
+      ADMIN_ROLES.has(requesterRole) || isAdminEmail(requestUser.email);
+
+    if (!isSelf && !isPlatformAdmin) {
       return res.status(403).json({ error: 'You can only update your own profile image.' });
     }
-    const cleanEmail = requestUser.email.trim();
-    const emailRegex = new RegExp(`^${cleanEmail.replace(/[-[\]{}()*+?.,\\^$|#\s]/g, '\\$&')}$`, 'i');
+
+    const emailRegex = new RegExp(`^${targetEmail.replace(/[-[\]{}()*+?.,\\^$|#\s]/g, '\\$&')}$`, 'i');
 
     const user = await User.findOneAndUpdate(
       { email: emailRegex },
