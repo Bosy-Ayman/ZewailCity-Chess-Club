@@ -5,6 +5,12 @@ import Footer from "../components/Footer";
 import { findRegisteredUserForHistoricalPlayer } from "../utils/tournamentWinners";
 import { compressImage, safeFetchJson } from "../utils/api";
 import { HISTORICAL_TOURNAMENT_COUNT } from "../utils/historicalTournamentCount";
+import {
+  DEFAULT_HALL_WINNERS,
+  DEFAULT_BOYS_PODIUM,
+  DEFAULT_GIRLS_PODIUM,
+  DEFAULT_HIGHBOARD_HISTORY
+} from "../utils/clubHistoryDefaults";
 import { HistoryArchiveSkeleton } from "../components/Skeleton";
 import "./History.css";
 
@@ -47,6 +53,214 @@ const ScrollReveal = ({ children, className = "" }) => {
   );
 };
 
+// Admin editor for one club-history record (champion, podium slot or high
+// board term). Saves through POST /api/club-history which upserts by stableId.
+function RecordEditor({ modal, onClose, onSaved }) {
+  const record = modal.record || {};
+  const kind = modal.kind;
+  const [form, setForm] = useState(() => ({
+    stableId: record.stableId || "",
+    name: record.name || "",
+    role: record.role || "",
+    desc: record.desc || "",
+    image: record.image || record.avatar || "",
+    trophies: record.trophies || "",
+    category: record.category || "boys",
+    podium: record.podium || "boys",
+    place: record.place || "gold",
+    firstName: record.firstName || "",
+    stats: record.stats || "",
+    badge: record.badge || "",
+    tied: Array.isArray(record.tied) ? record.tied.map((t) => ({ name: t.name || "", avatar: t.avatar || "", badge: t.badge || "" })) : [],
+    year: record.year || "",
+    isCurrent: Boolean(record.isCurrent),
+    members: Array.isArray(record.members) && record.members.length > 0
+      ? record.members.map((m) => ({ name: m.name || "", role: m.role || "", major: m.major || "", batch: m.batch || "", image: m.image || "" }))
+      : [{ name: "", role: "", major: "", batch: "", image: "" }]
+  }));
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+
+  const set = (field, value) => setForm((prev) => ({ ...prev, [field]: value }));
+  const setMember = (index, field, value) => setForm((prev) => ({
+    ...prev,
+    members: prev.members.map((m, i) => (i === index ? { ...m, [field]: value } : m))
+  }));
+  const setTied = (index, field, value) => setForm((prev) => ({
+    ...prev,
+    tied: prev.tied.map((t, i) => (i === index ? { ...t, [field]: value } : t))
+  }));
+
+  const save = async () => {
+    setBusy(true);
+    setError("");
+    try {
+      const token = localStorage.getItem("adminToken");
+      let body;
+      if (kind === "winner") {
+        body = { kind, stableId: form.stableId || undefined, name: form.name, role: form.role, desc: form.desc, image: form.image, trophies: form.trophies, category: form.category };
+      } else if (kind === "podium") {
+        body = { kind, stableId: form.stableId || undefined, podium: form.podium, place: form.place, name: form.name, firstName: form.firstName, stats: form.stats, badge: form.badge, avatar: form.image, tied: form.podium === "boys" && form.place === "silver" ? form.tied.filter((t) => t.name) : undefined };
+      } else {
+        body = { kind, stableId: form.stableId || undefined, year: form.year, isCurrent: form.isCurrent, members: form.members.filter((m) => m.name || m.role) };
+      }
+      const res = await fetch(`${API_BASE}/api/club-history`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
+        body: JSON.stringify(body)
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data.error || "Failed to save record.");
+      await onSaved();
+      onClose();
+    } catch (err) {
+      setError(err.message || "Failed to save record.");
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const inputStyle = { width: "100%", padding: "8px 10px", borderRadius: "8px", border: "1px solid rgba(255,255,255,0.15)", background: "rgba(0,0,0,0.3)", color: "#e2e8f0", fontSize: "0.85rem", boxSizing: "border-box" };
+  const labelStyle = { display: "block", fontSize: "0.72rem", fontWeight: "700", letterSpacing: "0.05em", textTransform: "uppercase", color: "#94a3b8", margin: "10px 0 4px" };
+
+  return (
+    <div className="event-modal-overlay" onClick={onClose}>
+      <div className="event-modal-card glass-panel" onClick={(e) => e.stopPropagation()} style={{ maxWidth: "620px" }}>
+        <button className="modal-close-btn" onClick={onClose} aria-label="Close editor"><X size={18} /></button>
+        <div className="modal-content-body">
+          <span className="modal-type-tag">Admin Editor</span>
+          <h2 className="modal-title" style={{ fontSize: "1.15rem", marginBottom: "10px" }}>
+            {kind === "winner" && (record.stableId ? "Edit Champion" : "Add Champion")}
+            {kind === "podium" && (record.stableId ? "Edit Podium Slot" : "Add Podium Slot")}
+            {kind === "highboard_term" && (record.stableId ? `Edit Term ${record.year}` : "Add High Board Term")}
+          </h2>
+
+          {kind === "winner" && (
+            <>
+              <label style={labelStyle}>Name *</label>
+              <input style={inputStyle} value={form.name} onChange={(e) => set("name", e.target.value)} />
+              <label style={labelStyle}>Role / Title tag</label>
+              <input style={inputStyle} value={form.role} onChange={(e) => set("role", e.target.value)} />
+              <label style={labelStyle}>Achievements description</label>
+              <textarea style={{ ...inputStyle, minHeight: "64px" }} value={form.desc} onChange={(e) => set("desc", e.target.value)} />
+              <label style={labelStyle}>Photo URL (e.g. /Winners/Name.png)</label>
+              <input style={inputStyle} value={form.image} onChange={(e) => set("image", e.target.value)} />
+              <label style={labelStyle}>Trophy badge (e.g. 2x 🥇 • 1x 🥈)</label>
+              <input style={inputStyle} value={form.trophies} onChange={(e) => set("trophies", e.target.value)} />
+              <label style={labelStyle}>Category</label>
+              <select style={inputStyle} value={form.category} onChange={(e) => set("category", e.target.value)}>
+                <option value="boys">Boys</option>
+                <option value="girls">Girls</option>
+              </select>
+            </>
+          )}
+
+          {kind === "podium" && (
+            <>
+              <label style={labelStyle}>Podium</label>
+              <select style={inputStyle} value={form.podium} onChange={(e) => set("podium", e.target.value)} disabled={Boolean(record.stableId)}>
+                <option value="boys">Boys</option>
+                <option value="girls">Girls</option>
+              </select>
+              <label style={labelStyle}>Place</label>
+              <select style={inputStyle} value={form.place} onChange={(e) => set("place", e.target.value)} disabled={Boolean(record.stableId)}>
+                <option value="gold">🥇 Gold (1st)</option>
+                <option value="silver">🥈 Silver (2nd)</option>
+                <option value="bronze">🥉 Bronze (3rd)</option>
+              </select>
+              <label style={labelStyle}>Display name *</label>
+              <input style={inputStyle} value={form.name} onChange={(e) => set("name", e.target.value)} />
+              {form.podium === "boys" && form.place === "silver" && (
+                <>
+                  <label style={labelStyle}>First name (for tied-2nd open modal)</label>
+                  <input style={inputStyle} value={form.firstName} onChange={(e) => set("firstName", e.target.value)} />
+                  <label style={labelStyle}>Tied players</label>
+                  {form.tied.map((t, i) => (
+                    <div key={i} style={{ display: "flex", gap: "6px", marginBottom: "6px", flexWrap: "wrap" }}>
+                      <input style={{ ...inputStyle, flex: "1 1 120px" }} placeholder="Name" value={t.name} onChange={(e) => setTied(i, "name", e.target.value)} />
+                      <input style={{ ...inputStyle, flex: "1 1 120px" }} placeholder="Photo URL" value={t.avatar} onChange={(e) => setTied(i, "avatar", e.target.value)} />
+                      <input style={{ ...inputStyle, flex: "1 1 140px" }} placeholder="Badge" value={t.badge} onChange={(e) => setTied(i, "badge", e.target.value)} />
+                      <button type="button" className="ch-admin-icon-btn" onClick={() => set("tied", form.tied.filter((_, j) => j !== i))}>🗑</button>
+                    </div>
+                  ))}
+                  <button type="button" className="ch-admin-tool-btn" onClick={() => set("tied", [...form.tied, { name: "", avatar: "", badge: "" }])}>＋ Add tied player</button>
+                </>
+              )}
+              <label style={labelStyle}>Stats line (e.g. 3 🥇 | 2 🥈 | 0 🥉)</label>
+              <input style={inputStyle} value={form.stats} onChange={(e) => set("stats", e.target.value)} />
+              <label style={labelStyle}>Badge (e.g. Grand Champion)</label>
+              <input style={inputStyle} value={form.badge} onChange={(e) => set("badge", e.target.value)} />
+              <label style={labelStyle}>Photo URL</label>
+              <input style={inputStyle} value={form.image} onChange={(e) => set("image", e.target.value)} />
+            </>
+          )}
+
+          {kind === "highboard_term" && (
+            <>
+              <label style={labelStyle}>Academic year * (e.g. 2027/2028)</label>
+              <input style={inputStyle} value={form.year} onChange={(e) => set("year", e.target.value)} />
+              <label style={{ ...labelStyle, display: "flex", alignItems: "center", gap: "8px", textTransform: "none", letterSpacing: 0 }}>
+                <input type="checkbox" checked={form.isCurrent} onChange={(e) => set("isCurrent", e.target.checked)} />
+                Current administration (supersedes any other current term)
+              </label>
+              <label style={labelStyle}>Board members</label>
+              {form.members.map((m, i) => (
+                <div key={i} style={{ border: "1px solid rgba(255,255,255,0.1)", borderRadius: "10px", padding: "10px", marginBottom: "8px" }}>
+                  <div style={{ display: "flex", gap: "6px", marginBottom: "6px", flexWrap: "wrap" }}>
+                    <input style={{ ...inputStyle, flex: "1 1 130px" }} placeholder="Name" value={m.name} onChange={(e) => setMember(i, "name", e.target.value)} />
+                    <input style={{ ...inputStyle, flex: "1 1 130px" }} placeholder="Role (e.g. President)" value={m.role} onChange={(e) => setMember(i, "role", e.target.value)} />
+                  </div>
+                  <div style={{ display: "flex", gap: "6px", flexWrap: "wrap" }}>
+                    <input style={{ ...inputStyle, flex: "1 1 110px" }} placeholder="Major" value={m.major} onChange={(e) => setMember(i, "major", e.target.value)} />
+                    <input style={{ ...inputStyle, flex: "0 0 80px" }} placeholder="Batch" value={m.batch} onChange={(e) => setMember(i, "batch", e.target.value)} />
+                    <input style={{ ...inputStyle, flex: "1 1 130px" }} placeholder="Photo URL" value={m.image} onChange={(e) => setMember(i, "image", e.target.value)} />
+                    <button type="button" className="ch-admin-icon-btn" onClick={() => set("members", form.members.filter((_, j) => j !== i))}>🗑</button>
+                  </div>
+                </div>
+              ))}
+              <button type="button" className="ch-admin-tool-btn" onClick={() => set("members", [...form.members, { name: "", role: "", major: "", batch: "", image: "" }])}>＋ Add member</button>
+            </>
+          )}
+
+          {error && <p style={{ color: "#f87171", fontSize: "0.84rem", margin: "10px 0 0" }}>{error}</p>}
+          <div style={{ display: "flex", gap: "10px", marginTop: "16px" }}>
+            <button type="button" className="tc-view-timeline-btn" onClick={save} disabled={busy || (kind === "winner" && !form.name.trim()) || (kind === "highboard_term" && !form.year.trim())}>
+              {busy ? "Saving…" : "💾 Save record"}
+            </button>
+            <button type="button" className="ch-admin-tool-btn" onClick={onClose}>Cancel</button>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+// Compact admin toolbar for one History tab: every database record is listed
+// as an edit chip (with delete) plus an add button. Lives inside the tab render,
+// so regular visitors never see it.
+function ClubHistoryAdminTools({ title, addLabel, chips, onAdd, onEdit, onDelete }) {
+  return (
+    <div className="ch-admin-tools glass-panel">
+      <div className="ch-admin-tools-head">
+        <strong>🛠️ {title}</strong>
+        <button type="button" className="ch-admin-tool-btn" onClick={onAdd}>{addLabel}</button>
+      </div>
+      <div className="ch-admin-tools-grid">
+        {chips.map((chip) => (
+          <span key={chip.stableId || chip.label} className="ch-admin-chip">
+            <button type="button" className="ch-admin-chip-btn" onClick={() => onEdit(chip.record)} title={chip.label}>
+              ✏️ {chip.label}
+            </button>
+            {chip.deletable !== false && (
+              <button type="button" className="ch-admin-chip-del" onClick={() => onDelete(chip.stableId)} aria-label={`Delete ${chip.label}`}>🗑</button>
+            )}
+          </span>
+        ))}
+      </div>
+    </div>
+  );
+}
+
 export default function EventHistory() {
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const toggleSidebar = () => setSidebarOpen(!sidebarOpen);
@@ -61,10 +275,65 @@ export default function EventHistory() {
   const [selectedPlayerModal, setSelectedPlayerModal] = useState(null);
   const [highboardYearFilter, setHighboardYearFilter] = useState("all");
   const [registeredUsers, setRegisteredUsers] = useState([]);
+
+  // Database-driven club history (Hall of Fame & Winners + High Board History).
+  // Values stay null until /api/club-history responds; the useMemo below then
+  // falls back to the migrated defaults, so the page never renders empty.
+  const [dbWinners, setDbWinners] = useState(null);
+  const [dbPodiumBoys, setDbPodiumBoys] = useState(null);
+  const [dbPodiumGirls, setDbPodiumGirls] = useState(null);
+  const [highboardHistory, setHighboardHistory] = useState(DEFAULT_HIGHBOARD_HISTORY);
+  const [recordModal, setRecordModal] = useState(null); // {kind, record, ...}
+
+  const fetchClubHistory = async () => {
+    try {
+      const res = await fetch(`${API_BASE}/api/club-history`);
+      if (!res.ok) return;
+      const data = await res.json();
+      if (Array.isArray(data.winners) && data.winners.length > 0) setDbWinners(data.winners);
+      if (data.podiumBoys && Object.keys(data.podiumBoys).length > 0) setDbPodiumBoys(data.podiumBoys);
+      if (data.podiumGirls && Object.keys(data.podiumGirls).length > 0) setDbPodiumGirls(data.podiumGirls);
+      if (Array.isArray(data.highboard) && data.highboard.length > 0) {
+        setHighboardHistory(data.highboard.map((t) => ({
+          _id: t._id,
+          stableId: t.stableId,
+          year: t.year,
+          isCurrent: Boolean(t.isCurrent),
+          members: Array.isArray(t.members) ? t.members : []
+        })));
+      }
+    } catch (err) {
+      console.warn("Could not load club history from the database:", err);
+    }
+  };
+
+  useEffect(() => {
+    fetchClubHistory();
+  }, []);
+
+  // --- Admin: club-history record management ------------------------------
+  const openRecordModal = (kind, record = {}) => setRecordModal({ kind, record });
+
+  const deleteClubRecord = async (stableId) => {
+    if (!stableId || !window.confirm("Delete this record permanently from the database?")) return;
+    try {
+      const token = localStorage.getItem("adminToken");
+      const res = await fetch(`${API_BASE}/api/club-history/${encodeURIComponent(stableId)}`, {
+        method: "DELETE",
+        headers: { Authorization: `Bearer ${token}` }
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data.error || "Failed to delete record.");
+      await fetchClubHistory();
+    } catch (err) {
+      alert(err.message || "Failed to delete record.");
+    }
+  };
   
   const userRole = localStorage.getItem("userRole") || "member";
   const isLoggedIn = !!localStorage.getItem("adminToken");
   const isStaff = isLoggedIn && (userRole === "admin" || userRole === "oc");
+  const isAdmin = isLoggedIn && userRole === "admin";
   const [isUploadingPhoto, setIsUploadingPhoto] = useState(false);
 
   const handleUploadEventPhoto = async (e) => {
@@ -176,130 +445,8 @@ export default function EventHistory() {
     "Rana Ahmed": "/Images/highboard/24-25/Rana.jpg"
   };
 
-  // Highboard history data containing current and past leadership structures
-  const highboardHistory = [
-    {
-      year: "2026/2027",
-      isCurrent: true,
-      members: [
-        { name: "Ahmed Elkodariy", role: "President", major: "Business", batch: "'25", image: "/Winners/AhmedElkodariy.PNG" },
-        { name: "Omar Hafez", role: "Vice President", major: "CIE", batch: "'25", image: "/Winners/OmarHafez.jpeg" },
-        { name: "Omar Ezz", role: "Head of Training", major: "Nano", batch: "'25", image: "/Winners/OmarEzz.jpg" },
-        { name: "Haneen Yasser", role: "Head of Multimedia", major: "NanoTech", batch: "'24", image: "/Winners/HaneenYasser.png" },
-        { name: "Raphael Robier", role: "Head of PR", major: "CSAI", batch: "'25", image: "/Winners/RaphaelRobier.png" },
-        { name: "Alaa Ibrahim", role: "Head of Organization", image: "/Images/highboard/24-25/Alaa.png" },
-        { name: "Unknown", role: "Head of HR", image: "/Icons/unknown.png" }
-      ]
-    },
-    {
-      year: "2025/2026",
-      isCurrent: false,
-      members: [
-        { name: "Bosy Ayman", role: "President", major: "CSAI", batch: "'22", image: "/Winners/BosyAyman.png" },
-        { name: "Abdelrahman Mohamed", role: "Vice President", major: "CSAI", batch: "'23", image: "/Winners/AbdelrahmanMohamed.png" },
-        { name: "Aml Ali", role: "Head of HR", major: "CSAI", batch: "'23", image: "/Images/highboard/24-25/Aml.png" },
-        { name: "Momen Mahmoud", role: "Head of Training", major: "CSAI", batch: "'23", image: "/Images/highboard/24-25/Momen.png" },
-        { name: "Rana Ahmed", role: "Head of Multimedia", major: "CSAI", batch: "'23", image: "/Images/highboard/24-25/Rana.jpg" },
-        { name: "Alaa Ibrahim", role: "Head of Organization", major: "Environmental", batch: "'23", image: "/Images/highboard/24-25/Alaa.png" },
-        { name: "Adham Elawady", role: "Head of PR", major: "CSAI", batch: "'22", image: "/Images/highboard/24-25/Adham.png" }
-      ]
-    },
-    {
-      year: "2024/2025",
-      isCurrent: false,
-      members: [
-        { name: "Bosy Ayman", role: "President", major: "CSAI", batch: "'22", image: "/Winners/BosyAyman.png" },
-        { name: "Abdelrahman Mohamed", role: "Vice President", major: "CSAI", batch: "'23", image: "/Winners/AbdelrahmanMohamed.png" },
-        { name: "Aml Ali", role: "Head of HR", major: "CSAI", batch: "'23", image: "/Images/highboard/24-25/Aml.png" },
-        { name: "Momen Mahmoud", role: "Head of Training", major: "CSAI", batch: "'23", image: "/Images/highboard/24-25/Momen.png" },
-        { name: "Rana Ahmed", role: "Head of Multimedia", major: "CSAI", batch: "'23", image: "/Images/highboard/24-25/Rana.jpg" },
-        { name: "Amr Yasser", role: "Head of Organization - Spring", major: "CSAI", batch: "'23", image: "/Images/highboard/24-25/AmrYasser.png" },
-        { name: "Alaa Ibrahim", role: "Head of Organization - Fall", major: "Environmental", batch: "'23", image: "/Images/highboard/24-25/Alaa.png" },
-        { name: "Adham Elawady", role: "Head of PR", major: "CSAI", batch: "'22", image: "/Images/highboard/24-25/Adham.png" }
-      ]
-    },
-    {
-      year: "2023/2024",
-      isCurrent: false,
-      members: [
-        { name: "Thomas Emad", role: "President", major: "Physics", batch: "'21", image: "/Images/highboard/23-24/ThomasEmad.png" },
-        { name: "Youssef Zanny", role: "Vice President", major: "Unknown", batch: "'21", image: "/Icons/unknown.png" },
-        { name: "Elaf Ahmed", role: "Head of HR", major: "Biomedical Sciences (BMS)", batch: "'21", image: "/Images/highboard/23-24/ElafAhmed.jpg" },
-        { name: "Amira Elhussainy", role: "Head of Training", major: "Nanotechnology (NanoTech)", batch: "'22", image: "/Images/highboard/23-24/AmiraElhussainy.jpg" },
-        { name: "Mohamed Ahmed Ezz", role: "Head of Organization", major: "Physics", batch: "'21", image: "/Winners/MohamedEzz.jpg" }
-      ]
-    },
-    {
-      year: "2022/2023",
-      isCurrent: false,
-      members: [
-        { name: "Mohamed Ebrahim", role: "President", major: "Aerospace Engineering", batch: "'20", image: "/Images/highboard/22-23/MohamedEbrahim.jpg" },
-        { name: "Ahmed Fateen", role: "Vice President", major: "CIE", batch: "'19", image: "/Images/highboard/22-23/AhmedFateen.png" },
-        { name: "Elaf Ahmed", role: "Head of HR", major: "Biomedical Sciences (BMS)", batch: "'21", image: "/Images/highboard/23-24/ElafAhmed.jpg" },
-        { name: "Aly Faragallah", role: "Head of Marketing", major: "unknown", batch: "'21", image: "/Icons/unknown.png" },
-        { name: "Sama Yousef", role: "Head of Organization", major: "Unknown", batch: "'20", image: "/Images/highboard/22-23/SamaYousef.jpg" }
-      ]
-    },
-    {
-      year: "2021/2022",
-      isCurrent: false,
-      members: [
-        { name: "Mohamed Ebrahim", role: "President", major: "Aerospace Engineering", batch: "'20", image: "/Images/highboard/22-23/MohamedEbrahim.jpg" },
-        { name: "Ahmed Fateen", role: "Vice President", major: "CIE", batch: "'19", image: "/Images/highboard/22-23/AhmedFateen.png" },
-        { name: "Unknown", role: "Head of HR", image: "/Icons/unknown.png" },
-        { name: "Unknown", role: "Head of Training", image: "/Icons/unknown.png" },
-        { name: "Unknown", role: "Head of Organization", image: "/Icons/unknown.png" }
-      ]
-    },
-    {
-      year: "2020/2021",
-      isCurrent: false,
-      members: [
-        { name: "Mohamed Adel", role: "President", major: "Physics", batch: "'18", image: "/Images/highboard/20-21/MohamedAdel.png" },
-        { name: "Muhammed Alaa Eldin", role: "Vice President", major: "Physics", batch: "'18", image: "/Images/highboard/20-21/MuhammedAlaaEldin.jpg" },
-        { name: "Aya Nageh", role: "Vice President", major: "Communications & Info (CIE)", batch: "'19", image: "/Images/highboard/20-21/AyaNageh.png" },
-        { name: "Unknown", role: "Head of HR", image: "/Icons/unknown.png" },
-        { name: "Unknown", role: "Head of Training", image: "/Icons/unknown.png" },
-        { name: "Unknown", role: "Head of Organization", image: "/Icons/unknown.png" }
-      ]
-    },
-    {
-      year: "2019/2020",
-      isCurrent: false,
-      members: [
-        { name: "Mohamed Adel", role: "President", major: "Physics", batch: "'18", image: "/Images/highboard/19-20/MohamedAdel.png" },
-        { name: "Muhammed Alaa Eldin", role: "Vice President", major: "Physics", batch: "'18", image: "/Images/highboard/19-20/MuhammedAlaaEldin.jpg" },
-        { name: "Aya Nageh", role: "Vice President", major: "Communications & Info (CIE)", batch: "'19", image: "/Icons/unknown.png" },
-        { name: "Unknown", role: "Head of HR", image: "/Icons/unknown.png" },
-        { name: "Unknown", role: "Head of Training", image: "/Icons/unknown.png" },
-        { name: "Unknown", role: "Head of Organization", image: "/Icons/unknown.png" }
-      ]
-    },
-    {
-      year: "2018/2019",
-      isCurrent: false,
-      members: [
-        { name: "Unknown", role: "President", image: "/Icons/unknown.png" },
-        { name: "Unknown", role: "Vice President", image: "/Icons/unknown.png" },
-        { name: "Unknown", role: "Vice President", image: "/Icons/unknown.png" },
-        { name: "Unknown", role: "Head of HR", image: "/Icons/unknown.png" },
-        { name: "Unknown", role: "Head of Training", image: "/Icons/unknown.png" },
-        { name: "Unknown", role: "Head of Organization", image: "/Icons/unknown.png" }
-      ]
-    },
-    {
-      year: "2017/2018",
-      isCurrent: false,
-      members: [
-        { name: "Unknown", role: "President", image: "/Icons/unknown.png" },
-        { name: "Unknown", role: "Vice President", image: "/Icons/unknown.png" },
-        { name: "Unknown", role: "Vice President", image: "/Icons/unknown.png" },
-        { name: "Unknown", role: "Head of HR", image: "/Icons/unknown.png" },
-        { name: "Unknown", role: "Head of Training", image: "/Icons/unknown.png" },
-        { name: "Unknown", role: "Head of Organization", image: "/Icons/unknown.png" }
-      ]
-    }
-  ];
+  // Highboard history now comes from the database (see /api/club-history);
+  // DEFAULT_HIGHBOARD_HISTORY holds the migrated records as a fallback.
 
   // Enhanced historical events with photos, categories, and full highlights
   // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -742,84 +889,16 @@ export default function EventHistory() {
       })
       .sort((a, b) => b.score - a.score || b.gold - a.gold);
 
-    // Individual Boys Champions Podium (calculated from tournament timeline)
-    // Abdelrahman Mohamed: 🥇 KQ IV + 🥇 Esports + 🥇 Ramadan '25 = 3G | 🥈 Fall KO '25 + 🥈 Teams = 2S | 0B (13 pts)
-    // Co-2nd Place Tied (6 pts, 2G each): Mohamed Ezz (KQ I & II), Ahmed Elkodariy (Fall KO & Teams), Omar Ezz (Ramadan '26 & Teams)
-    // 3rd Place (6 pts, 1G 1S 1B): Omar Hafez (Teams 🥇, Ramadan '26 🥈, Esports 🥉)
-    const boysP = {
-      gold: {
-        name: "Abdelrahman Mohamed",
-        stats: "3 🥇 | 2 🥈 | 0 🥉",
-        badge: "Grand Champion (KQ IV, Esports, Ramadan '25)",
-        avatar: "/Winners/AbdelrahmanMohamed.png"
-      },
-      silver: {
-        name: "Mohamed Ezz, Ahmed Elkodariy & Omar Ezz",
-        firstName: "Mohamed Ezz",
-        stats: "2 🥇 | 0 🥈 | 0 🥉 (Each)",
-        badge: "Tied 2nd Place — 2x 🥇 Champions Each",
-        avatar: "/Winners/MohamedEzz.jpg",
-        tied: [
-          { name: "Mohamed Ezz", avatar: "/Winners/MohamedEzz.jpg", badge: "KQ I & KQ II Champion" },
-          { name: "Ahmed Elkodariy", avatar: "/Winners/AhmedElkodariy.PNG", badge: "Fall KO '25 & Teams Champion" },
-          { name: "Omar Ezz", avatar: "/Winners/OmarEzz.jpg", badge: "Ramadan '26 & Teams Champion" }
-        ]
-      },
-      bronze: {
-        name: "Omar Hafez",
-        stats: "1 🥇 | 1 🥈 | 1 🥉",
-        badge: "3rd Place (Triple Medalist)",
-        avatar: "/Winners/OmarHafez.jpeg"
-      }
-    };
-
-    // Individual Girls Champions Podium
-    const girlsP = {
-      gold: {
-        name: "Bosy Ayman",
-        stats: "2x 🥇 1st Place Inter-Uni (AAST & Nile)",
-        badge: "Inter-University Champion",
-        avatar: "/Winners/BosyAyman.png"
-      },
-      silver: {
-        name: "Haneen Yasser",
-        stats: "🏅 4th (Nile) & 6th (AAST) • High Board",
-        badge: "Inter-Uni Double Finalist",
-        avatar: "/Winners/HaneenYasser.png"
-      },
-      bronze: {
-        name: "Salma Ashraf",
-        stats: "🏅 4th Place AAST Inter-Uni",
-        badge: "AAST University Finalist",
-        avatar: "/Winners/SalmaAshraf.jpg"
-      }
-    };
-    // Curated Champions Gallery – trophies based on tournament timeline
-    const winnersList = [
-      { name: "Abdelrahman Mohamed", role: "Grand Champion & Former VP", desc: "🥇 KQ IV 2026 • 🥇 Esports 2026 • 🥇 Ramadan 2025 | 🥈 Fall KO 2025 • 🥈 Teams (Gambling)", image: "/Winners/AbdelrahmanMohamed.png", trophies: "3x 🥇 • 2x 🥈 • 0x 🥉", category: "boys" },
-      { name: "Bosy Ayman", role: "President (24-26) & Inter-Uni Champion", desc: "🥇 1st Place AAST University Championship (Girls) • 🥇 1st Place Nile University Championship (Girls)", image: "/Winners/BosyAyman.png", trophies: "2x 🥇 • 0x 🥈 • 0x 🥉", category: "girls" },
-      { name: "Haneen Yasser", role: "Inter-Uni Double Finalist", desc: "🏅 4th Place Nile University Championship (Girls) • 🏅 6th Place AAST University Championship (Girls)", image: "/Winners/HaneenYasser.png", trophies: "🏅 4th Place (Nile) • 🏅 6th Place (AAST)", category: "girls" },
-      { name: "Salma Ashraf", role: "Inter-Uni Finalist (Girls)", desc: "🏅 4th Place AAST University Championship (Girls)", image: "/Winners/SalmaAshraf.jpg", trophies: "🏅 4th Place Inter-Uni Finalist (AAST)", category: "girls" },
-      { name: "Ahmed Elkodariy", role: "President (26-27) & Campus Champion", desc: "🥇 Fall 2025 Knockout Champion • 🥇 Teams Championship (Knights)", image: "/Winners/AhmedElkodariy.PNG", trophies: "2x 🥇 • 0x 🥈 • 0x 🥉", category: "boys" },
-      { name: "Mohamed Ezz", role: "King's Quest Multi-Champion", desc: "🥇 King's Quest I Champion • 🥇 King's Quest II Champion", image: "/Winners/MohamedEzz.jpg", trophies: "2x 🥇 • 0x 🥈 • 0x 🥉", category: "boys" },
-      { name: "Omar Ezz", role: "Head of Training & Ramadan Champion", desc: "🥇 Ramadan Knockout 2026 Champion • 🥇 Teams Championship (Knights)", image: "/Winners/OmarEzz.jpg", trophies: "2x 🥇 • 0x 🥈 • 0x 🥉", category: "boys" },
-      { name: "Omar Hafez", role: "Vice President & Tactics Specialist", desc: "🥇 Teams Championship (Knights) • 🥈 Ramadan 2026 Runner-up • 🥉 Esports 2026 3rd Place", image: "/Winners/OmarHafez.jpeg", trophies: "1x 🥇 • 1x 🥈 • 1x 🥉", category: "boys" },
-      { name: "Mazen Allam", role: "Grand Finalist & Rapid Contender", desc: "🥈 King's Quest I Runner-up • 🥈 King's Quest II Runner-up • 🥈 Ramadan 2025 Runner-up", image: "/Winners/MazenAllam.png", trophies: "0x 🥇 • 3x 🥈 • 0x 🥉", category: "boys" },
-      { name: "Abdelwahab Hamdi", role: "Podium Master & Swiss Contender", desc: "🥈 King's Quest IV Runner-up • 🥉 Ramadan 2026 3rd Place", image: "/Winners/AbdelwahabHamdi.jpg", trophies: "0x 🥇 • 1x 🥈 • 1x 🥉", category: "boys" },
-      { name: "Mohamed Eslam", role: "Swiss & Teams Contender", desc: "🥉 King's Quest IV 3rd Place • 🥈 Teams Championship (Gambling)", image: "/Winners/MohamedEslam.png", trophies: "0x 🥇 • 1x 🥈 • 1x 🥉", category: "boys" },
-      { name: "Raphael Robier", role: "Head of PR & Inter-Uni Representative", desc: "🏅 5th Place AAST University Championship (Boys)", image: "/Winners/RaphaelRobier.png", trophies: "🏅 Inter-Uni Honor Finalist", category: "boys" },
-      { name: "Abdelrahman Mane3", role: "Teams & Rapid Finalist", desc: "🥉 Ramadan 2025 3rd Place • 🥈 Teams Championship (Gambling)", image: "/Winners/AbdelrahmanMane3.png", trophies: "0x 🥇 • 1x 🥈 • 1x 🥉", category: "boys" },
-      { name: "Youssef Yasser", role: "Teams Championship Bronze", desc: "🥉 Teams Championship 3rd Place (Epsilon)", image: "/Winners/YoussefYasser.jpg", trophies: "0x 🥇 • 0x 🥈 • 1x 🥉", category: "boys" },
-      { name: "Ahmed Emad", role: "Rapid Finalist", desc: "🥈 2021 Knockout Tournament Runner-up", image: "/Winners/AhmedEmad.png", trophies: "0x 🥇 • 1x 🥈 • 0x 🥉", category: "boys" },
-      { name: "Noureldin Mohamed", role: "Classical Finalist", desc: "🥉 King's Quest I 3rd Place", image: "/Winners/NourEldinMohamed.jpg", trophies: "0x 🥇 • 0x 🥈 • 1x 🥉", category: "boys" },
-      { name: "Amr Khaled", role: "Teams Championship Bronze", desc: "🥉 Teams Championship 3rd Place (Epsilon)", image: "/Winners/AmrKhaled.jpg", trophies: "0x 🥇 • 0x 🥈 • 1x 🥉", category: "boys" },
-      { name: "Noureldin Newer", role: "Teams Championship Bronze", desc: "🥉 Teams Championship 3rd Place (Epsilon)", image: "/Winners/NourEldinNewer.png", trophies: "0x 🥇 • 0x 🥈 • 1x 🥉", category: "boys" },
-      { name: "Mazen Ayman", role: "Esports Arena Runner-up", desc: "🥈 Esports Blitz 2026 Runner-up", image: "/Winners/MazenAyman.jpg", trophies: "0x 🥇 • 1x 🥈 • 0x 🥉", category: "boys" }
-    ];
-
-    return { sortedPlayers: sorted, championsGallery: winnersList, boysPodium: boysP, girlsPodium: girlsP };
+    // Podiums and the champions gallery come from the database
+    // (Hall of Fame & Winners); the defaults are the migrated historical content.
+    // Podium slots merge one-by-one so a deleted slot falls back to its default
+    // instead of breaking the podium render.
+    const boysPodium = { ...DEFAULT_BOYS_PODIUM, ...(dbPodiumBoys || {}) };
+    const girlsPodium = { ...DEFAULT_GIRLS_PODIUM, ...(dbPodiumGirls || {}) };
+    const championsGallery = (dbWinners && dbWinners.length > 0) ? dbWinners : DEFAULT_HALL_WINNERS;
+    return { sortedPlayers: sorted, championsGallery, boysPodium, girlsPodium };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [avatarMap, defaultHistoricalEvents, pastEvents]);
+  }, [avatarMap, defaultHistoricalEvents, pastEvents, dbWinners, dbPodiumBoys, dbPodiumGirls]);
 
   useEffect(() => {
     fetchEvents();
@@ -1468,6 +1547,24 @@ export default function EventHistory() {
         ============================== */}
         {activeTab === "halloffame" && (
           <div className="hall-of-fame-container">
+            {isAdmin && (
+              <ClubHistoryAdminTools
+                title="Manage Hall of Fame records (database-driven)"
+                addLabel="＋ Add Champion"
+                onAdd={() => openRecordModal("winner")}
+                onEdit={(record) => openRecordModal("winner", record)}
+                onDelete={deleteClubRecord}
+                chips={[
+                  ...championsGallery.map((w) => ({ stableId: w.stableId, label: w.name, record: w })),
+                  { stableId: "podium-boys-gold", label: "Boys 🥇", record: boysPodium.gold, deletable: false },
+                  { stableId: "podium-boys-silver", label: "Boys 🥈", record: boysPodium.silver, deletable: false },
+                  { stableId: "podium-boys-bronze", label: "Boys 🥉", record: boysPodium.bronze, deletable: false },
+                  { stableId: "podium-girls-gold", label: "Girls 🥇", record: girlsPodium.gold, deletable: false },
+                  { stableId: "podium-girls-silver", label: "Girls 🥈", record: girlsPodium.silver, deletable: false },
+                  { stableId: "podium-girls-bronze", label: "Girls 🥉", record: girlsPodium.bronze, deletable: false }
+                ]}
+              />
+            )}
 
             {/* Podium Category Toggle Bar */}
             <div className="podium-toggle-bar">
@@ -1717,6 +1814,20 @@ export default function EventHistory() {
         ============================== */}
         {activeTab === "highboard" && (
           <div className="board-history-container">
+            {isAdmin && (
+              <ClubHistoryAdminTools
+                title="Manage High Board History (database-driven)"
+                addLabel="＋ Add Term"
+                onAdd={() => openRecordModal("highboard_term")}
+                onEdit={(record) => openRecordModal("highboard_term", record)}
+                onDelete={deleteClubRecord}
+                chips={highboardHistory.map((t) => ({
+                  stableId: t.stableId,
+                  label: t.isCurrent ? `${t.year} (current)` : t.year,
+                  record: t
+                }))}
+              />
+            )}
             <div className="section-head-banner" style={{ textAlign: "center", marginBottom: "30px" }}>
               <span className="section-subtitle">EXECUTIVE LEADERSHIP</span>
               <h2 className="section-title">👑 High Board History Through The Years</h2>
@@ -2192,24 +2303,49 @@ export default function EventHistory() {
                               {matchedUser.role === "admin" ? "👑 Club Officer" : "🎓 ZC Student"}
                               {(matchedUser.fideRating || matchedUser.chessComRating || matchedUser.lichessRating) ? ` • ⭐ ${matchedUser.fideRating || matchedUser.chessComRating || matchedUser.lichessRating} Elo` : ""}
                             </span>
-                            <a
-                              href={`/profile?email=${encodeURIComponent(matchedUser.email)}`}
-                              style={{
-                                display: "inline-flex",
-                                alignItems: "center",
-                                gap: "6px",
-                                background: "linear-gradient(135deg, #f3c144, #d4a32a)",
-                                color: "#15120c",
-                                fontWeight: "800",
-                                fontSize: "0.82rem",
-                                padding: "7px 14px",
-                                borderRadius: "8px",
-                                textDecoration: "none",
-                                boxShadow: "0 2px 8px rgba(243, 193, 68, 0.25)"
-                              }}
-                            >
-                              <span>View Live Profile ({matchedUser.name?.split(' ')[0]}) ➔</span>
-                            </a>
+                            <span style={{ display: "inline-flex", gap: "8px", flexWrap: "wrap" }}>
+                              {matchedUser.chessComUsername ? (
+                                <a
+                                  href={`https://www.chess.com/member/${encodeURIComponent(matchedUser.chessComUsername)}`}
+                                  target="_blank"
+                                  rel="noopener noreferrer"
+                                  style={{
+                                    display: "inline-flex",
+                                    alignItems: "center",
+                                    gap: "6px",
+                                    background: "linear-gradient(135deg, #f3c144, #d4a32a)",
+                                    color: "#15120c",
+                                    fontWeight: "800",
+                                    fontSize: "0.82rem",
+                                    padding: "7px 14px",
+                                    borderRadius: "8px",
+                                    textDecoration: "none",
+                                    boxShadow: "0 2px 8px rgba(243, 193, 68, 0.25)"
+                                  }}
+                                >
+                                  <span>View Chess.com Profile ({matchedUser.name?.split(' ')[0]}) ➔</span>
+                                </a>
+                              ) : null}
+                              <a
+                                href={matchedUser.email ? `/profile?email=${encodeURIComponent(matchedUser.email)}` : `/profile?name=${encodeURIComponent(matchedUser.name || selectedPlayerModal.name || "")}`}
+                                title="View the club profile"
+                                style={{
+                                  display: "inline-flex",
+                                  alignItems: "center",
+                                  gap: "6px",
+                                  background: "rgba(255, 255, 255, 0.06)",
+                                  border: "1px solid rgba(243, 193, 68, 0.35)",
+                                  color: "#f3c144",
+                                  fontWeight: "700",
+                                  fontSize: "0.82rem",
+                                  padding: "7px 14px",
+                                  borderRadius: "8px",
+                                  textDecoration: "none"
+                                }}
+                              >
+                                <span>Club Profile ➔</span>
+                              </a>
+                            </span>
                           </div>
                         </div>
                       );
@@ -2242,6 +2378,15 @@ export default function EventHistory() {
               </div>
             </div>
           </div>
+        )}
+
+        {/* Admin editor modal for club-history records */}
+        {recordModal && (
+          <RecordEditor
+            modal={recordModal}
+            onClose={() => setRecordModal(null)}
+            onSaved={fetchClubHistory}
+          />
         )}
       </main>
 
