@@ -87,12 +87,16 @@ export const DEFAULT_HIGHBOARD_HISTORY = [
       { name: "Ahmed Elkodariy", role: "President", major: "Business", batch: "'25", image: "/Winners/AhmedElkodariy.PNG" },
       { name: "Omar Hafez", role: "Vice President", major: "CIE", batch: "'25", image: "/Winners/OmarHafez.jpeg" },
       { name: "Omar Ezz", role: "Head of Training", major: "Nano", batch: "'25", image: "/Winners/OmarEzz.jpg" },
+      { name: "Farah Ahmed", role: "Vice Head of Training", major: "Aerospace Engineering", batch: "'25" },
       { name: "Haneen Yasser", role: "Head of Multimedia", major: "NanoTech", batch: "'24", image: "/Winners/HaneenYasser.png" },
+      { name: "Hend Ahmed Elfeky", role: "Vice Head of Multimedia", major: "Foundation Year", batch: "'26" },
       { name: "Raphael Robier", role: "Head of PR", major: "CSAI", batch: "'25", image: "/Winners/RaphaelRobier.png" },
       { name: "Alaa Ibrahim", role: "Head of Organization", image: "/Images/highboard/24-25/Alaa.png" },
-      // Filled from the registered account (clubRoles: Head of Human Resources) —
-      // the original static data had an "Unknown" placeholder here.
-      { name: "Mohamed Ghrabawy", role: "Head of HR", major: "Renewable Energy Engineering", batch: "'25" }
+      { name: "Salma Ashraf", role: "Vice Head of Organization", major: "SW", batch: "'25" },
+      // Filled from registered accounts (clubRoles) — the original static data had
+      // an "Unknown" placeholder for Head of HR and no vice-head entries at all.
+      { name: "Mohamed Ghrabawy", role: "Head of HR", major: "Renewable Energy Engineering", batch: "'25" },
+      { name: "Ahmed Khaled", role: "Vice Head of HR", major: "CCE", batch: "'25" }
     ]
   },
   {
