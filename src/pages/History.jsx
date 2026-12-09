@@ -75,8 +75,8 @@ function RecordEditor({ modal, onClose, onSaved }) {
     year: record.year || "",
     isCurrent: Boolean(record.isCurrent),
     members: Array.isArray(record.members) && record.members.length > 0
-      ? record.members.map((m) => ({ name: m.name || "", role: m.role || "", major: m.major || "", batch: m.batch || "", image: m.image || "" }))
-      : [{ name: "", role: "", major: "", batch: "", image: "" }]
+      ? record.members.map((m) => ({ name: m.name || "", role: m.role || "", major: m.major || "", batch: m.batch || "", image: m.image || "", email: m.email || "", startedAt: m.startedAt || "", endedAt: m.endedAt || "", note: m.note || "" }))
+      : [{ name: "", role: "", major: "", batch: "", image: "", email: "", startedAt: "", endedAt: "", note: "" }]
   }));
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -102,7 +102,25 @@ function RecordEditor({ modal, onClose, onSaved }) {
       } else if (kind === "podium") {
         body = { kind, stableId: form.stableId || undefined, podium: form.podium, place: form.place, name: form.name, firstName: form.firstName, stats: form.stats, badge: form.badge, avatar: form.image, tied: form.podium === "boys" && form.place === "silver" ? form.tied.filter((t) => t.name) : undefined };
       } else {
-        body = { kind, stableId: form.stableId || undefined, year: form.year, isCurrent: form.isCurrent, members: form.members.filter((m) => m.name || m.role) };
+        body = {
+          kind,
+          stableId: form.stableId || undefined,
+          year: form.year,
+          isCurrent: form.isCurrent,
+          members: form.members
+            .filter((m) => m.name || m.role)
+            .map((m) => ({
+              name: m.name || "Unknown",
+              role: m.role,
+              major: m.major,
+              batch: m.batch,
+              image: m.image,
+              email: m.email,
+              startedAt: m.startedAt,
+              endedAt: m.endedAt,
+              note: m.note
+            }))
+        };
       }
       const res = await fetch(`${API_BASE}/api/club-history`, {
         method: "POST",
@@ -216,6 +234,12 @@ function RecordEditor({ modal, onClose, onSaved }) {
                     <input style={{ ...inputStyle, flex: "1 1 130px" }} placeholder="Photo URL" value={m.image} onChange={(e) => setMember(i, "image", e.target.value)} />
                     <button type="button" className="ch-admin-icon-btn" onClick={() => set("members", form.members.filter((_, j) => j !== i))}>🗑</button>
                   </div>
+                  <div style={{ display: "flex", gap: "6px", flexWrap: "wrap", marginTop: "6px" }}>
+                    <input style={{ ...inputStyle, flex: "1 1 140px" }} placeholder="Registered account email (optional)" value={m.email} onChange={(e) => setMember(i, "email", e.target.value)} />
+                    <input style={{ ...inputStyle, flex: "0 0 110px" }} placeholder="Started (e.g. 2026-09)" value={m.startedAt} onChange={(e) => setMember(i, "startedAt", e.target.value)} />
+                    <input style={{ ...inputStyle, flex: "0 0 110px" }} placeholder="Ended (optional)" value={m.endedAt} onChange={(e) => setMember(i, "endedAt", e.target.value)} />
+                  </div>
+                  <input style={{ ...inputStyle, marginTop: "6px" }} placeholder="Note (optional, e.g. Mid-year position change)" value={m.note} onChange={(e) => setMember(i, "note", e.target.value)} />
                 </div>
               ))}
               <button type="button" className="ch-admin-tool-btn" onClick={() => set("members", [...form.members, { name: "", role: "", major: "", batch: "", image: "" }])}>＋ Add member</button>
@@ -1884,8 +1908,15 @@ export default function EventHistory() {
                         <h2 className="board-year-title">
                           🎓 Academic Year {board.year}
                         </h2>
+                        {/* Count = identified members only; unidentified historical
+                            positions are shown separately so placeholders never
+                            inflate the number. */}
                         <span className="board-members-count">
                           {board.members.filter((m) => m.name.toLowerCase() !== "unknown").length} Board Members
+                          {(() => {
+                            const unidentified = board.members.filter((m) => m.name.toLowerCase() === "unknown").length;
+                            return unidentified > 0 ? ` · ${unidentified} unidentified position${unidentified === 1 ? "" : "s"}` : "";
+                          })()}
                         </span>
                       </div>
                       {board.isCurrent && <span className="current-badge">✨ Current Administration</span>}
@@ -1893,32 +1924,43 @@ export default function EventHistory() {
 
                     <div className="board-members-grid-custom">
                       {board.members.map((member, idx) => {
-                        const isPresident = member.role.toLowerCase().includes("president") && !member.role.toLowerCase().includes("vice");
-                        const isVP = member.role.toLowerCase().includes("vice president");
+                        const isUnknown = member.name.toLowerCase() === "unknown";
+                        const isPresident = !isUnknown && member.role.toLowerCase().includes("president") && !member.role.toLowerCase().includes("vice");
+                        const isVP = !isUnknown && member.role.toLowerCase().includes("vice president");
+                        // Registered-account photo first (live profile image), then the
+                        // curated archive photo, then the generic icon. Matching never
+                        // creates a second membership record — it only picks the avatar.
+                        const avatarSrc = isUnknown
+                          ? "/Icons/unknown.png"
+                          : getHistoricalPlayerAvatar(member.name, member.email);
+                        const period = member.startedAt || member.endedAt
+                          ? [member.startedAt, member.endedAt].filter(Boolean).join(" → ")
+                          : "";
 
                         return (
                           <div
                             key={idx}
-                            className={`board-member-card glass-panel ${isPresident ? "president-card" : isVP ? "vp-card" : ""}`}
-                            onClick={() => openPlayerModal(member.name, { avatar: member.image, role: member.role, major: member.major, batch: member.batch })}
-                            style={{ "--delay": `${idx * 0.06}s`, cursor: member.name.toLowerCase() !== "unknown" ? "pointer" : "default" }}
+                            className={`board-member-card glass-panel ${isPresident ? "president-card" : isVP ? "vp-card" : ""} ${isUnknown ? "unknown-position-card" : ""}`}
+                            onClick={() => { if (!isUnknown) openPlayerModal(member.name, { avatar: member.image, role: member.role, major: member.major, batch: member.batch }); }}
+                            style={{ "--delay": `${idx * 0.06}s`, cursor: isUnknown ? "default" : "pointer" }}
                           >
                             <div className={`member-avatar-container ${isPresident ? "president-ring" : isVP ? "vp-ring" : ""}`}>
                               <img
-                                src={getImageUrl(member.image || avatarMap[member.name])}
-                                alt={member.name}
+                                src={avatarSrc}
+                                alt={isUnknown ? "Unidentified position" : member.name}
                                 className="board-member-avatar"
                                 onError={handleImageError}
                               />
                             </div>
                             <div className="board-member-info">
-                              <h3 className="board-member-name">{member.name}</h3>
+                              <h3 className="board-member-name">{isUnknown ? "Unidentified" : member.name}</h3>
                               
-                              <span className={`board-member-role ${isPresident ? "president-role" : isVP ? "vp-role" : ""}`}>
-                                {isPresident ? "👑 " : isVP ? "⭐ " : ""}{member.role}
+                              <span className={`board-member-role ${isPresident ? "president-role" : isVP ? "vp-role" : ""} ${isUnknown ? "unknown-role" : ""}`}>
+                                {isUnknown ? "❔ " : isPresident ? "👑 " : isVP ? "⭐ " : ""}{member.role}
                               </span>
+                              {isUnknown && <span className="board-member-unidentified-tag">📜 Historical position — member not recorded</span>}
 
-                              {(member.major || member.batch) && member.name.toLowerCase() !== "unknown" && (
+                              {!isUnknown && (member.major || member.batch || period || member.note) && (
                                 <div className="board-member-meta-tags">
                                   {member.major && (
                                     <span className="board-member-major-tag">
@@ -1928,6 +1970,16 @@ export default function EventHistory() {
                                   {member.batch && (
                                     <span className="board-member-batch-tag">
                                       🗓️ Batch {member.batch}
+                                    </span>
+                                  )}
+                                  {period && (
+                                    <span className="board-member-period-tag">
+                                      ⏳ {period}
+                                    </span>
+                                  )}
+                                  {member.note && (
+                                    <span className="board-member-note-tag" title={member.note}>
+                                      📝 {member.note}
                                     </span>
                                   )}
                                 </div>

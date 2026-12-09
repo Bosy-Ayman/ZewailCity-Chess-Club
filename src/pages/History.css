@@ -3246,3 +3246,54 @@ input.history-search-input::placeholder,
   font-size: 0.84rem;
   line-height: 1.5;
 }
+
+/* =====================================================================
+   High Board History — identified members vs unidentified positions
+   ===================================================================== */
+
+/* A placeholder card records that the position existed without inventing a
+   person. Dashed + dimmed so it can never be confused with a member. */
+.board-member-card.unknown-position-card {
+  border: 1px dashed rgba(255, 255, 255, 0.25);
+  background: rgba(255, 255, 255, 0.015);
+  opacity: 0.75;
+}
+
+.board-member-card.unknown-position-card .board-member-avatar {
+  filter: grayscale(1) opacity(0.6);
+}
+
+.board-member-role.unknown-role {
+  color: #94a3b8;
+  font-style: italic;
+}
+
+.board-member-unidentified-tag {
+  display: block;
+  margin-top: 6px;
+  font-size: 0.68rem;
+  color: #94a3b8;
+  text-align: center;
+  line-height: 1.35;
+}
+
+/* Optional per-member service period / note tags */
+.board-member-period-tag,
+.board-member-note-tag {
+  font-size: 0.7rem;
+  padding: 3px 8px;
+  border-radius: 999px;
+  background: rgba(110, 231, 183, 0.1);
+  border: 1px solid rgba(110, 231, 183, 0.25);
+  color: #6ee7b7;
+}
+
+.board-member-note-tag {
+  background: rgba(243, 193, 68, 0.08);
+  border-color: rgba(243, 193, 68, 0.3);
+  color: #f3c144;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
