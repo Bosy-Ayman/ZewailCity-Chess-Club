@@ -564,8 +564,12 @@ const ChessHubAdmin = () => {
                     <h4 style={{ margin: "14px 0 4px" }}>Candidate games</h4>
                     {candidates.list.length === 0 && <p style={{ opacity: 0.7 }}>No candidate games found.</p>}
                     {candidates.list.slice(0, 20).map((game) => (
-                      <div className="chub-candidate-item" key={game.url || `${game.white}-${game.black}-${game.endTime}`}>
+                      <div className={`chub-candidate-item ${game.suggested ? "suggested" : ""}`} key={game.url || `${game.white}-${game.black}-${game.endTime}`}>
                         <strong>{game.white} vs {game.black}</strong>
+                        {game.suggested && <span className="chub-candidate-best">★ Best game</span>}
+                        <span className="chub-candidate-reasons">
+                          {Array.isArray(game.reasons) && game.reasons.length > 0 ? game.reasons.join(" · ") : ""}
+                        </span>
                         <span style={{ opacity: 0.7 }}>{game.result}</span>
                         <button
                           type="button"
@@ -578,6 +582,11 @@ const ChessHubAdmin = () => {
                         </button>
                       </div>
                     ))}
+                    {candidates.list.some((g) => g.suggested) && (
+                      <p style={{ opacity: 0.6, fontSize: "0.78rem", margin: "6px 0 0" }}>
+                        ★ marks the automatically suggested best game (decisive, longer games, checkmate finishes and rating upsets score higher). Review it, then press Feature.
+                      </p>
+                    )}
                   </div>
                 )}
 

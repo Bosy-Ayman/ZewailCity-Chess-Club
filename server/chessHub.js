@@ -131,6 +131,60 @@ const extractTournamentGamesFromArchive = (archiveData, urlId) => {
     });
 };
 
+// Heuristic "best game" scoring for featured-game candidates. This is a display
+// suggestion only — it never changes results, standings, or what an admin picks.
+// Components:
+//   - decisive result beats a draw (checkmate finish scores highest)
+//   - longer, eventful games score higher than 8-move trades
+//   - upsets: a lower-rated player beating a clearly higher-rated one
+//   - rated games count for more than unrated ones
+const scoreGameCandidate = (game) => {
+  if (!game || !game.pgn) return { score: 0, reasons: [] };
+  const pgn = String(game.pgn);
+  const result = String(game.result || '').trim();
+  const reasons = [];
+  let score = 0;
+
+  const moves = (pgn.match(/\d+\./g) || []).length;
+  if (moves >= 30) { score += 20; reasons.push('long game'); }
+  else if (moves >= 18) { score += 12; reasons.push('full-length game'); }
+  else if (moves >= 8) { score += 5; }
+
+  const whiteWon = result === '1-0';
+  const blackWon = result === '0-1';
+  if (whiteWon || blackWon) {
+    score += 20;
+    reasons.push('decisive result');
+    // A game that ended on the board with a mate ends its movetext with "#".
+    const movetext = pgn.slice(pgn.lastIndexOf(']') + 1).trim();
+    if (/#[^#]*$/.test(movetext.replace(/(1-0|0-1)\s*$/, '').trim())) {
+      score += 10;
+      reasons.push('checkmate finish');
+    }
+  } else if (result === '1/2-1/2') {
+    score += 6;
+    reasons.push('hard-fought draw');
+  }
+
+  const whiteElo = Number(game.whiteElo) || null;
+  const blackElo = Number(game.blackElo) || null;
+  const bothRated = whiteElo && blackElo;
+  if (bothRated) {
+    score += 5;
+    const gap = Math.abs(whiteElo - blackElo);
+    if (gap >= 100) {
+      const favouriteLost = (whiteElo > blackElo && blackWon) || (blackElo > whiteElo && whiteWon);
+      if (favouriteLost) {
+        score += Math.min(25, Math.round(gap / 20));
+        reasons.push(`upset (${gap} rating gap)`);
+      }
+    }
+    if (/time_control|TimeControl/.test(pgn)) score += 0;
+  }
+
+  return { score, reasons };
+};
+
 // Deriving a member's achievements from published hub tournaments: the manual
 // results are authoritative, auto rows fill in the remaining places. Only top-3
 // placements count as reportable achievements. XP is intentionally not touched.
@@ -166,5 +220,6 @@ module.exports = {
   toChessComGameUrl,
   toGameCandidate,
   extractTournamentGamesFromArchive,
+  scoreGameCandidate,
   deriveMemberAchievements
 };
