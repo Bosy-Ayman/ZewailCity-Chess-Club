@@ -628,7 +628,22 @@ const ClubHistoryRecordSchema = new mongoose.Schema({
   // highboard_term fields
   year: String,
   isCurrent: Boolean,
-  members: [{ name: String, role: String, major: String, batch: String, image: String }],
+  // A member entry is one person holding one position for (part of) a term.
+  // The same person may appear multiple times within a term (position changes
+  // with individual start/end dates) or across terms — that is history, not a
+  // duplicate. `email` optionally references their registered app account;
+  // `name: 'Unknown'` marks an unidentified historical position.
+  members: [{
+    name: String,
+    role: String,
+    major: String,
+    batch: String,
+    image: String,
+    email: String,
+    startedAt: String,
+    endedAt: String,
+    note: String
+  }],
   // highboard terms supersede each other: only one may be current at a time
   supersededAt: Date
 }, { timestamps: true });
@@ -6051,6 +6066,7 @@ app.post('/api/club-history', requireAdmin, async (req, res) => {
     if (kind === 'highboard_term') {
       update.year = String(body.year).trim();
       update.isCurrent = Boolean(body.isCurrent);
+      const seen = new Set();
       update.members = (Array.isArray(body.members) ? body.members : [])
         .filter((m) => m && (m.name || m.role))
         .map((m) => ({
@@ -6058,8 +6074,21 @@ app.post('/api/club-history', requireAdmin, async (req, res) => {
           role: m.role || '',
           ...(m.major ? { major: m.major } : {}),
           ...(m.batch ? { batch: m.batch } : {}),
-          image: m.image || '/Icons/unknown.png'
-        }));
+          image: m.image || '/Icons/unknown.png',
+          // Optional registered-account reference and individual service period.
+          // The same name may legitimately appear twice in a term (position
+          // change) or across terms, so only *identical* entries are collapsed.
+          ...(m.email ? { email: String(m.email).trim().toLowerCase() } : {}),
+          ...(m.startedAt ? { startedAt: String(m.startedAt) } : {}),
+          ...(m.endedAt ? { endedAt: String(m.endedAt) } : {}),
+          ...(m.note ? { note: String(m.note) } : {})
+        }))
+        .filter((m) => {
+          const key = [m.name, m.role, m.startedAt || '', m.endedAt || ''].join('|').toLowerCase();
+          if (seen.has(key)) return false;
+          seen.add(key);
+          return true;
+        });
     }
 
     const doc = await ClubHistoryRecord.findOneAndUpdate(

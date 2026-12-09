@@ -111,7 +111,9 @@ const highboardSeed = [
       { name: 'Haneen Yasser', role: 'Head of Multimedia', major: 'NanoTech', batch: "'24", image: '/Winners/HaneenYasser.png' },
       { name: 'Raphael Robier', role: 'Head of PR', major: 'CSAI', batch: "'25", image: '/Winners/RaphaelRobier.png' },
       { name: 'Alaa Ibrahim', role: 'Head of Organization', image: '/Images/highboard/24-25/Alaa.png' },
-      { name: 'Unknown', role: 'Head of HR', image: '/Icons/unknown.png' }
+      // Filled from the registered account (clubRoles: Head of Human Resources) —
+      // the original static data had an 'Unknown' placeholder here.
+      { name: 'Mohamed Ghrabawy', role: 'Head of HR', major: 'Renewable Energy Engineering', batch: "'25" }
     ]
   },
   {
