@@ -1,4 +1,4 @@
-import { useEffect, useState, useCallback } from "react";
+import { useEffect, useState, useCallback, useMemo } from "react";
 import { Link, useParams } from "react-router-dom";
 import Header from "../components/Header";
 import Footer from "../components/Footer";
@@ -9,13 +9,33 @@ const API_BASE = process.env.REACT_APP_API_URL || (process.env.NODE_ENV === "pro
 
 const TABS = [
   { id: "upcoming", label: "Upcoming" },
-  { id: "live", label: "Live now" },
-  { id: "results", label: "Recent results" },
-  { id: "games", label: "Featured games" },
+  { id: "live", label: "Live" },
+  { id: "results", label: "Recent Results" },
+  { id: "games", label: "Featured Games" },
   { id: "archive", label: "Archive" }
 ];
 
 const MEDALS = { 1: "🥇", 2: "🥈", 3: "🥉" };
+
+// Statuses come from computeHubStatus, which may also return an admin override or a
+// raw Chess.com status. Anything unexpected is shown verbatim rather than hidden.
+const STATUS_LABELS = {
+  upcoming: "Upcoming",
+  live: "Live",
+  completed: "Completed",
+  finished: "Completed",
+  ongoing: "Live",
+  registration: "Upcoming"
+};
+
+const statusMeta = (status) => {
+  const raw = String(status || "").trim().toLowerCase();
+  const key = ["live", "ongoing", "registration"].includes(raw) ? "live"
+    : ["completed", "finished"].includes(raw) ? "completed"
+    : raw === "upcoming" ? "upcoming"
+    : "unknown";
+  return { key, label: STATUS_LABELS[raw] || (raw ? raw : "Unknown") };
+};
 
 const formatDate = (value) => {
   if (!value) return "Date to be confirmed";
@@ -26,60 +46,125 @@ const formatDate = (value) => {
   });
 };
 
+const formatMonth = (value) => {
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return "Date unknown";
+  return date.toLocaleDateString("en-US", { month: "long", year: "numeric" });
+};
+
 const chessComCardLink = (url) => url || null;
 
-const TournamentCard = ({ tournament, showResults = false, detailPath = true }) => {
-  const results = (tournament.results || []).filter((row) => row.place >= 1 && row.place <= 5).slice(0, 5);
+// Standings map to a stable display order without inventing information: rows that
+// Chess.com did not rank (place === null) stay unranked, at the end, in API order.
+const rankRows = (results) =>
+  (results || [])
+    .filter((row) => row && row.username)
+    .map((row, index) => ({ ...row, _index: index }))
+    .sort((a, b) => {
+      const ap = Number.isFinite(Number(a.place)) ? Number(a.place) : Number.POSITIVE_INFINITY;
+      const bp = Number.isFinite(Number(b.place)) ? Number(b.place) : Number.POSITIVE_INFINITY;
+      if (ap !== bp) return ap - bp;
+      return a._index - b._index;
+    });
+
+const PlayerName = ({ row }) =>
+  row.memberProfileId ? (
+    <Link className="chub-player" to={`/profile?id=${row.memberProfileId}`}>{row.memberName || row.username}</Link>
+  ) : (
+    <span className="chub-player">{row.username}</span>
+  );
+
+const hasPoints = (row) => row.points !== null && row.points !== undefined;
+
+// Compact top-three presentation. Shared places are shown as-is, never re-ranked.
+const Podium = ({ rows }) => {
+  const top = rows.filter((row) => Number(row.place) >= 1 && Number(row.place) <= 3);
+  if (!top.length) return null;
   return (
-    <div className="chub-card">
-      <div className="chub-card-top">
-        <h3>{tournament.name}</h3>
-        <span className={`chub-status-pill chub-status-${tournament.status}`}>{tournament.status}</span>
-      </div>
-      <div className="chub-meta-row">
-        <span className="chub-meta-chip">🕒 {formatDate(tournament.startsAt)}</span>
-        {tournament.timeClass && <span className="chub-meta-chip">⚡ {tournament.timeClass}</span>}
-        {tournament.timeControl && <span className="chub-meta-chip">{tournament.timeControl}</span>}
-      </div>
-      {showResults && results.length > 0 && (
-        <ul className="chub-results">
-          {results.map((row) => (
-            <li key={`${row.place}-${row.username}`}>
-              <span className="chub-place-medal">{MEDALS[row.place] || row.place}</span>
-              {row.memberProfileId ? (
-                <Link className="chub-result-player" to={`/profile?id=${row.memberProfileId}`}>
-                  {row.memberName || row.username}
-                </Link>
-              ) : (
-                <span className="chub-result-player">{row.username}</span>
-              )}
-              {row.points !== null && row.points !== undefined && (
-                <span className="chub-result-points">{row.points} pts</span>
-              )}
-            </li>
-          ))}
-        </ul>
-      )}
-      <div className="chub-card-actions">
-        {detailPath && tournament.slug && (
-          <Link className="chub-link-btn primary" to={`/chesshub/${tournament.slug}`}>Details</Link>
-        )}
-        {chessComCardLink(tournament.chessComUrl) && (
-          <a className="chub-link-btn" href={tournament.chessComUrl} target="_blank" rel="noopener noreferrer">
-            View on Chess.com ↗
-          </a>
-        )}
-      </div>
+    <div className="chub-podium" aria-label="Top finishers">
+      {top.map((row) => (
+        <div key={`${row.place}-${row.username}`} className={`chub-podium-slot chub-podium-${row.place}`}>
+          <span className="chub-podium-rank">{MEDALS[row.place] || `#${row.place}`}</span>
+          <span className="chub-podium-name"><PlayerName row={row} /></span>
+          {hasPoints(row) && <span className="chub-podium-points">{row.points}</span>}
+        </div>
+      ))}
     </div>
   );
 };
 
+// Ranked list. A row without a published place renders as unranked, not as guess.
+const RankedList = ({ rows, limit, compact = false }) => {
+  const shown = typeof limit === "number" ? rows.slice(0, limit) : rows;
+  if (!shown.length) return null;
+  return (
+    <ol className={`chub-standings ${compact ? "compact" : ""}`}>
+      {shown.map((row) => (
+        <li key={`${row.place}-${row.username}`} className="chub-standing-row">
+          <span className="chub-standing-place">{Number.isFinite(Number(row.place)) ? row.place : "–"}</span>
+          <PlayerName row={row} />
+          {hasPoints(row) && <span className="chub-standing-points">{row.points}</span>}
+        </li>
+      ))}
+    </ol>
+  );
+};
+
+const TournamentCard = ({ tournament, showResults = false, detailPath = true }) => {
+  const rows = useMemo(() => rankRows(tournament.results), [tournament.results]);
+  const podiumRows = rows.filter((row) => Number(row.place) >= 1 && Number(row.place) <= 3).slice(0, 3);
+  const restRows = rows.filter((row) => !podiumRows.includes(row));
+  const meta = statusMeta(tournament.status);
+  const chessComUrl = chessComCardLink(tournament.chessComUrl);
+
+  return (
+    <article className={`chub-card chub-card-${meta.key}`}>
+      <header className="chub-card-head">
+        <h3 className="chub-card-title">{tournament.name}</h3>
+        <span className={`chub-status-pill chub-status-${meta.key}`}>{meta.label}</span>
+      </header>
+
+      <div className="chub-meta-row">
+        <span className="chub-meta-chip">🕒 {formatDate(tournament.startsAt)}</span>
+        {tournament.timeClass && <span className="chub-meta-chip">⚡ {tournament.timeClass}</span>}
+        {tournament.timeControl && <span className="chub-meta-chip">⏱ {tournament.timeControl}</span>}
+      </div>
+
+      {showResults && rows.length > 0 && (
+        <div className="chub-card-standings">
+          <Podium rows={podiumRows} />
+          {restRows.length > 0 && <RankedList rows={restRows} limit={5} compact />}
+          {restRows.length > 5 && (
+            <span className="chub-more-players">+{restRows.length - 5} more in the full standings</span>
+          )}
+        </div>
+      )}
+
+      <div className="chub-card-actions">
+        {detailPath && tournament.slug && (
+          <Link className="chub-link-btn primary" to={`/chesshub/${tournament.slug}`}>Details</Link>
+        )}
+        {chessComUrl && (
+          <a className="chub-link-btn" href={chessComUrl} target="_blank" rel="noopener noreferrer">
+            Chess.com ↗
+          </a>
+        )}
+      </div>
+    </article>
+  );
+};
+
+const StatTile = ({ value, label }) => (
+  <div className="chub-stat">
+    <span className="chub-stat-value">{value}</span>
+    <span className="chub-stat-label">{label}</span>
+  </div>
+);
 const ChessHubPage = () => {
   const [data, setData] = useState(null);
   const [error, setError] = useState(null);
   const [loading, setLoading] = useState(true);
   const [activeTab, setActiveTab] = useState("upcoming");
-  const [openFeatured, setOpenFeatured] = useState(null);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -106,30 +191,58 @@ const ChessHubPage = () => {
     archive: data?.completed?.length || 0
   };
 
+  const totalTournaments =
+    (data?.upcoming?.length || 0) + (data?.live?.length || 0) + (data?.completed?.length || 0);
+
+  // Archive is grouped by the calendar month the tournament started in. Month/date
+  // formatting is view-only; nothing here changes what the API returned.
+  const archiveGroups = useMemo(() => {
+    const groups = new Map();
+    for (const tournament of data?.completed || []) {
+      const key = formatMonth(tournament.startsAt);
+      if (!groups.has(key)) groups.set(key, []);
+      groups.get(key).push(tournament);
+    }
+    return [...groups.entries()];
+  }, [data]);
+
   return (
     <>
       <Header />
       <div className="chub-page">
-        <div className="chub-hero">
-          <h1>⚔️ Chess Hub</h1>
-          <p>Our club tournaments on Chess.com — schedules, live arenas, results, featured games and history.</p>
-        </div>
+        <section className="chub-hero">
+          <div className="chub-hero-copy">
+            <span className="chub-eyebrow">⚔️ ZC Chess Club</span>
+            <h1>Chess Hub</h1>
+            <p className="chub-hero-subtitle">
+              Club tournaments on Chess.com — schedules, live arenas, verified results and featured games, all in one dashboard.
+            </p>
+          </div>
+          <div className="chub-hero-stats" aria-label="Chess Hub summary statistics">
+            <StatTile value={loading ? "–" : totalTournaments} label="Tournaments" />
+            <StatTile value={loading ? "–" : tabCounts.results} label="Completed" />
+            <StatTile value={loading ? "–" : tabCounts.upcoming} label="Upcoming" />
+          </div>
+        </section>
 
-        <div className="chub-tabs" role="tablist">
-          {TABS.map((tab) => (
-            <button
-              key={tab.id}
-              type="button"
-              role="tab"
-              aria-selected={activeTab === tab.id}
-              className={`chub-tab ${activeTab === tab.id ? "active" : ""}`}
-              onClick={() => setActiveTab(tab.id)}
-            >
-              {tab.label}
-              <span className="chub-tab-count">{tabCounts[tab.id] || ""}</span>
-            </button>
-          ))}
-        </div>
+        <nav className="chub-tabs" role="tablist" aria-label="Chess Hub sections">
+          {TABS.map((tab) => {
+            const count = tabCounts[tab.id] || 0;
+            return (
+              <button
+                key={tab.id}
+                type="button"
+                role="tab"
+                aria-selected={activeTab === tab.id}
+                className={`chub-tab ${activeTab === tab.id ? "active" : ""}`}
+                onClick={() => setActiveTab(tab.id)}
+              >
+                <span className="chub-tab-label">{tab.label}</span>
+                {count > 0 && <span className="chub-tab-count">{count}</span>}
+              </button>
+            );
+          })}
+        </nav>
 
         {loading && (
           <div className="chub-loading" aria-label="Loading tournaments">
@@ -149,7 +262,7 @@ const ChessHubPage = () => {
             {/* Live tournaments — always surfaced on top, whatever tab is open */}
             {data.live?.length > 0 && activeTab !== "live" && (
               <>
-                <h2 className="chub-section-title">🔴 Running right now</h2>
+                <h2 className="chub-section-title"><span className="chub-live-dot" aria-hidden="true" />Running now</h2>
                 <div className="chub-grid">
                   {data.live.map((tournament) => <TournamentCard key={tournament.slug} tournament={tournament} />)}
                 </div>
@@ -214,8 +327,22 @@ const ChessHubPage = () => {
 
             {activeTab === "archive" && (
               data.completed?.length ? (
-                <div className="chub-grid">
-                  {data.completed.map((tournament) => <TournamentCard key={tournament.slug} tournament={tournament} showResults />)}
+                <div className="chub-archive">
+                  {archiveGroups.map(([month, tournaments]) => (
+                    <section className="chub-archive-group" key={month}>
+                      <h2 className="chub-archive-heading">
+                        <span className="chub-archive-month">{month}</span>
+                        <span className="chub-archive-count">
+                          {tournaments.length} {tournaments.length === 1 ? "tournament" : "tournaments"}
+                        </span>
+                      </h2>
+                      <div className="chub-grid">
+                        {tournaments.map((tournament) => (
+                          <TournamentCard key={tournament.slug} tournament={tournament} showResults />
+                        ))}
+                      </div>
+                    </section>
+                  ))}
                 </div>
               ) : (
                 <div className="chub-empty">The archive fills up once tournaments finish and results are verified.</div>
@@ -272,30 +399,36 @@ export const ChessHubTournamentDetails = () => {
   }
 
   const featured = tournament.featuredGame;
+  const meta = statusMeta(tournament.status);
+  const rows = rankRows(tournament.results);
+  const podiumRows = rows.filter((row) => Number(row.place) >= 1 && Number(row.place) <= 3).slice(0, 3);
+  const restRows = rows.filter((row) => !podiumRows.includes(row));
 
   return (
     <>
       <Header />
       <div className="chub-page">
-        <div className="chub-hero">
-          <h1>{tournament.name}</h1>
-          <div className="chub-meta-row" style={{ justifyContent: "center", marginTop: 10 }}>
-            <span className={`chub-status-pill chub-status-${tournament.status}`}>{tournament.status}</span>
-            {tournament.timeClass && <span className="chub-meta-chip">⚡ {tournament.timeClass}</span>}
-            {tournament.timeControl && <span className="chub-meta-chip">{tournament.timeControl}</span>}
-            <span className="chub-meta-chip">🕒 {formatDate(tournament.startsAt)}</span>
+        <section className="chub-hero">
+          <div className="chub-hero-copy">
+            <Link className="chub-back-link" to="/chesshub">← Back to Chess Hub</Link>
+            <span className="chub-eyebrow">⚔️ ZC Chess Club</span>
+            <h1>{tournament.name}</h1>
+            <div className="chub-meta-row">
+              <span className={`chub-status-pill chub-status-${meta.key}`}>{meta.label}</span>
+              <span className="chub-meta-chip">🕒 {formatDate(tournament.startsAt)}</span>
+              {tournament.timeClass && <span className="chub-meta-chip">⚡ {tournament.timeClass}</span>}
+              {tournament.timeControl && <span className="chub-meta-chip">⏱ {tournament.timeControl}</span>}
+            </div>
+            {tournament.description && <p className="chub-detail-description">{tournament.description}</p>}
+            {tournament.chessComUrl && (
+              <p style={{ margin: "14px 0 0" }}>
+                <a className="chub-link-btn primary" href={tournament.chessComUrl} target="_blank" rel="noopener noreferrer">
+                  Open on Chess.com ↗
+                </a>
+              </p>
+            )}
           </div>
-          {tournament.description && (
-            <p style={{ maxWidth: 680, margin: "14px auto 0", color: "var(--text-muted, #a4aec0)" }}>{tournament.description}</p>
-          )}
-          {tournament.chessComUrl && (
-            <p>
-              <a className="chub-link-btn" href={tournament.chessComUrl} target="_blank" rel="noopener noreferrer">
-                Open on Chess.com ↗
-              </a>
-            </p>
-          )}
-        </div>
+        </section>
 
         {featured && (
           <div className="chub-featured-card">
@@ -316,20 +449,11 @@ export const ChessHubTournamentDetails = () => {
         )}
 
         <h2 className="chub-section-title">🏁 Final standings</h2>
-        {tournament.results?.length ? (
-          <ul className="chub-results" style={{ fontSize: "1rem", maxWidth: 520, margin: "0 auto" }}>
-            {tournament.results.map((row) => (
-              <li key={`${row.place}-${row.username}`} style={{ fontSize: "1rem", padding: "6px 0", borderBottom: "1px solid rgba(255,255,255,0.07)" }}>
-                <span className="chub-place-medal">{MEDALS[row.place] || `#${row.place}`}</span>
-                {row.memberProfileId ? (
-                  <Link className="chub-result-player" to={`/profile?id=${row.memberProfileId}`}>{row.memberName || row.username}</Link>
-                ) : (
-                  <span className="chub-result-player">{row.username}</span>
-                )}
-                {row.points !== null && row.points !== undefined && <span className="chub-result-points">{row.points} pts</span>}
-              </li>
-            ))}
-          </ul>
+        {rows.length ? (
+          <div className="chub-detail-standings">
+            <Podium rows={podiumRows} />
+            {restRows.length > 0 && <RankedList rows={restRows} />}
+          </div>
         ) : (
           <div className="chub-empty">{tournament.status === "completed" ? "Results are being verified by the committee." : "Standings appear when the tournament finishes."}</div>
         )}
