@@ -131,3 +131,31 @@ test('member achievements derive from published tournaments only, top three only
   assert.equal(achievements[0].timeClass, 'blitz');
   assert.deepEqual(deriveMemberAchievements(tournaments, 'unknown@club.com'), []);
 });
+
+// Best-game suggestion scoring: a display heuristic, never used for standings.
+const { scoreGameCandidate } = require('./chessHub');
+
+test('scoreGameCandidate prefers decisive, longer games and upsets over short draws', () => {
+  const shortDraw = scoreGameCandidate({
+    pgn: '[White "a"]\n[Black "b"]\n[Result "1/2-1/2"]\n\n1. e4 e5 2. Nf3 1/2-1/2',
+    result: '1/2-1/2'
+  });
+  const decisiveMate = scoreGameCandidate({
+    pgn: '[White "a"]\n[Black "b"]\n[WhiteElo "1500"]\n[BlackElo "1700"]\n[Result "1-0"]\n\n1. e4 e5 2. Nf3 Nc6 ' + '3. Bb5 a6 '.repeat(40) + '43. Qh5 # 1-0',
+    result: '1-0', whiteElo: 1500, blackElo: 1700
+  });
+  assert.ok(shortDraw.score > 0, 'a draw still gets a baseline score');
+  assert.ok(decisiveMate.score > shortDraw.score, 'decisive mate with upset outscores a quick draw');
+  assert.ok(decisiveMate.reasons.includes('decisive result'));
+  assert.ok(decisiveMate.reasons.includes('upset (200 rating gap)'));
+});
+
+test('scoreGameCandidate ignores empty or unscoreable games', () => {
+  assert.deepEqual(scoreGameCandidate(null), { score: 0, reasons: [] });
+  assert.deepEqual(scoreGameCandidate({ pgn: '' }), { score: 0, reasons: [] });
+  const unratedWin = scoreGameCandidate({
+    pgn: '[White "a"]\n[Black "b"]\n[Result "1-0"]\n\n1. e4 e5 2. Nf3 1-0',
+    result: '1-0'
+  });
+  assert.ok(unratedWin.score > 0);
+});

@@ -88,6 +88,7 @@ const {
   buildPublicStandings,
   extractTournamentGamesFromArchive,
   toGameCandidate,
+  scoreGameCandidate,
   deriveMemberAchievements
 } = require('./chessHub');
 const { fetchTournamentResults, toDraftResults, formatDraftText } = require('./chessHubResults');
@@ -7025,7 +7026,21 @@ app.get('/api/chesshub/admin/:slug/game-candidates', requireTournamentStaff, asy
       }
     }
     candidates.sort((a, b) => (b.endTime || 0) - (a.endTime || 0));
-    return res.json({ candidates: candidates.map(({ pgn, ...rest }) => ({ ...rest, pgnLength: pgn.length })), usernamesScanned: usernames, months });
+    // Suggest the most exciting game so the committee does not have to review
+    // all of them. The suggestion is advisory: the admin still picks the featured
+    // game explicitly. The scoring runs on the full PGN before the payload is
+    // slimmed; only the suggested candidate keeps its PGN so "Feature" can save it.
+    const scored = candidates.map((game) => ({ ...game, ...scoreGameCandidate(game) }));
+    let bestIndex = -1;
+    for (let i = 0; i < scored.length; i += 1) {
+      if (bestIndex === -1 || scored[i].score > scored[bestIndex].score) bestIndex = i;
+    }
+    const list = scored.map(({ pgn, ...rest }, index) => ({
+      ...rest,
+      pgnLength: pgn.length,
+      ...(index === bestIndex && rest.score > 0 ? { pgn, suggested: true } : {})
+    }));
+    return res.json({ candidates: list, usernamesScanned: usernames, months });
   } catch (err) {
     console.error('Chess Hub game candidates error:', err.message);
     return res.status(500).json({ error: 'Failed to search for tournament games.' });
