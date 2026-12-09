@@ -2,7 +2,7 @@ import React, { useState, useEffect, useMemo } from "react";
 import { X } from "lucide-react";
 import Header from "../components/Header";
 import Footer from "../components/Footer";
-import { findRegisteredUserForHistoricalPlayer } from "../utils/tournamentWinners";
+import { findRegisteredUserForHistoricalPlayer, matchUserToHistoricalPlayer } from "../utils/tournamentWinners";
 import { compressImage, safeFetchJson } from "../utils/api";
 import { HISTORICAL_TOURNAMENT_COUNT } from "../utils/historicalTournamentCount";
 import {
@@ -782,9 +782,11 @@ export default function EventHistory() {
     const cleanName = (name || "").replace(/\s*\([^)]*\)\s*$/, "").trim();
     const normalizedName = cleanName.toLowerCase();
     const normalizedEmail = (email || "").trim().toLowerCase();
+    // Shared matcher (exact/substring name, explicit link, known aliases) so
+    // registered display variants like "Farah Ahmed 202500990" still resolve.
     const registeredUser = registeredUsers.find((user) =>
       (normalizedEmail && user.email?.toLowerCase() === normalizedEmail) ||
-      (normalizedName && user.name?.trim().toLowerCase() === normalizedName)
+      (normalizedName && matchUserToHistoricalPlayer(user, cleanName))
     );
     return getImageUrl(registeredUser?.profileImage || avatarMap[cleanName] || "/Icons/unknown.png");
   };
@@ -1926,7 +1928,8 @@ export default function EventHistory() {
                       {board.members.map((member, idx) => {
                         const isUnknown = member.name.toLowerCase() === "unknown";
                         const isPresident = !isUnknown && member.role.toLowerCase().includes("president") && !member.role.toLowerCase().includes("vice");
-                        const isVP = !isUnknown && member.role.toLowerCase().includes("vice president");
+                        // Vice President and department Vice Heads share the deputy styling.
+                        const isVP = !isUnknown && !isPresident && /vice (president|head)/.test(member.role.toLowerCase());
                         // Registered-account photo first (live profile image), then the
                         // curated archive photo, then the generic icon. Matching never
                         // creates a second membership record — it only picks the avatar.
