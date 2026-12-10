@@ -8,6 +8,21 @@ import { createKnockoutAvailabilityWalkthroughUrl } from "../utils/availabilityG
 import { isKnockoutTournament } from "../utils/tournamentRegistration";
 import { TournamentCardGridSkeleton } from "../components/Skeleton";
 import LazyImage from "../components/LazyImage";
+import {
+  Swords,
+  Zap,
+  Target,
+  CalendarDays,
+  Flag,
+  Users,
+  MapPin,
+  Clock,
+  Check,
+  ArrowRight,
+  ChevronUp,
+  ChevronDown,
+  TriangleAlert,
+} from "lucide-react";
 import DataErrorBanner from "../components/DataErrorBanner";
 import "./Tournaments.css";
 
@@ -267,7 +282,7 @@ export default function Tournaments() {
                 <TournamentCardGridSkeleton count={3} />
               ) : loadError && tournaments.length === 0 ? (
                 <div className="tournaments-empty-state" role="alert">
-                  <div className="empty-icon">⚠️</div>
+                  <div className="empty-icon"><TriangleAlert size={40} aria-hidden="true" /></div>
                   <p>{loadError}</p>
                   <button type="button" className="tournaments-retry-btn" onClick={fetchTournaments}>Retry</button>
                 </div>
@@ -298,7 +313,7 @@ export default function Tournaments() {
                         ? '#ea580c'
                         : '#7c3aed';
 
-                    const formatIcon = t.type?.includes('Swiss') ? '⚔️' : t.type?.includes('Double') ? '⚡' : '🏹';
+                    const FormatIcon = t.type?.includes('Swiss') ? Swords : t.type?.includes('Double') ? Zap : Target;
 
                     return (
                       <div key={t._id} className={`t-card t-card--${statusClass}`} style={{ '--accent': accentColor }}>
@@ -306,16 +321,28 @@ export default function Tournaments() {
                         <div className="t-card-banner">
                           <div className="t-card-banner-left">
                             <span className={`t-status-pill t-status-pill--${statusClass}`}>
-                              {t.status === 'Ongoing' ? '🟢 LIVE' : t.status === 'Upcoming' ? '🕜 Upcoming' : '✓ Completed'}
+                              {t.status === 'Ongoing' ? (
+                                <>
+                                  <span className="t-live-dot" aria-hidden="true" />
+                                  Live
+                                </>
+                              ) : t.status === 'Upcoming' ? (
+                                <>
+                                  <Clock size={12} aria-hidden="true" />
+                                  Upcoming
+                                </>
+                              ) : (
+                                <>
+                                  <Check size={12} aria-hidden="true" />
+                                  Completed
+                                </>
+                              )}
                             </span>
-                            <span className="t-format-badge">{formatIcon} {t.type || 'Swiss'}</span>
+                            <span className="t-format-badge">
+                              <FormatIcon size={12} aria-hidden="true" />
+                              {t.type || 'Swiss'}
+                            </span>
                           </div>
-                          {t.status === 'Ongoing' && (
-                            <span className="t-live-pulse">
-                              <span className="t-live-dot" />
-                              Live
-                            </span>
-                          )}
                         </div>
 
                         {/* Card Body */}
@@ -324,7 +351,7 @@ export default function Tournaments() {
 
                           <div className="t-card-meta-row">
                             <div className="t-meta-item">
-                              <span className="t-meta-icon">📅</span>
+                              <span className="t-meta-icon"><CalendarDays size={15} aria-hidden="true" /></span>
                               <div className="t-meta-texts">
                                 <span className="t-meta-label">Start</span>
                                 <span className="t-meta-val">{t.startDate || '—'}</span>
@@ -332,7 +359,7 @@ export default function Tournaments() {
                             </div>
                             {t.endDate && t.endDate !== 'Unknown' && (
                               <div className="t-meta-item">
-                                <span className="t-meta-icon">🏁</span>
+                                <span className="t-meta-icon"><Flag size={15} aria-hidden="true" /></span>
                                 <div className="t-meta-texts">
                                   <span className="t-meta-label">End</span>
                                   <span className="t-meta-val">{t.endDate}</span>
@@ -340,7 +367,7 @@ export default function Tournaments() {
                               </div>
                             )}
                             <div className="t-meta-item">
-                              <span className="t-meta-icon">👥</span>
+                              <span className="t-meta-icon"><Users size={15} aria-hidden="true" /></span>
                               <div className="t-meta-texts">
                                 <span className="t-meta-label">Players</span>
                                 <span className="t-meta-val">
@@ -350,7 +377,7 @@ export default function Tournaments() {
                             </div>
                             {t.location && (
                               <div className="t-meta-item">
-                                <span className="t-meta-icon">📍</span>
+                                <span className="t-meta-icon"><MapPin size={15} aria-hidden="true" /></span>
                                 <div className="t-meta-texts">
                                   <span className="t-meta-label">Venue</span>
                                   <span className="t-meta-val">{t.location}</span>
@@ -359,7 +386,7 @@ export default function Tournaments() {
                             )}
                             {t.time && (
                               <div className="t-meta-item">
-                                <span className="t-meta-icon">⏱️</span>
+                                <span className="t-meta-icon"><Clock size={15} aria-hidden="true" /></span>
                                 <div className="t-meta-texts">
                                   <span className="t-meta-label">Clock</span>
                                   <span className="t-meta-val">{t.time}</span>
@@ -394,7 +421,10 @@ export default function Tournaments() {
                                   })}
                                   {regCount > 5 && <div className="t-avatar-chip t-avatar-more">+{regCount - 5}</div>}
                                 </div>
-                                <span className="t-reg-label">{regCount} Registered {isExpanded ? '▲' : '▼'}</span>
+                                <span className="t-reg-label">
+                                  {regCount} Registered
+                                  {isExpanded ? <ChevronUp size={12} aria-hidden="true" /> : <ChevronDown size={12} aria-hidden="true" />}
+                                </span>
                               </button>
 
                               {isExpanded && (
@@ -409,17 +439,22 @@ export default function Tournaments() {
                         {/* Card Footer Actions */}
                         <div className="t-card-footer">
                           <a href={`/tournamentdetails?id=${t._id}`} className="t-btn-details">
-                            View Details ➜
+                            View Details
+                            <ArrowRight size={14} aria-hidden="true" />
                           </a>
                           {t.status === 'Upcoming' && (
                             isRegistered ? (
-                              <span className="t-btn-joined">✓ Joined</span>
+                              <span className="t-btn-joined">
+                                <Check size={14} aria-hidden="true" />
+                                Joined
+                              </span>
                             ) : (
                               <button
                                 onClick={() => handleJoinTournament(t._id)}
                                 className="t-btn-join"
                               >
-                                ⚡ Join
+                                <Zap size={14} aria-hidden="true" />
+                                Join
                               </button>
                             )
                           )}

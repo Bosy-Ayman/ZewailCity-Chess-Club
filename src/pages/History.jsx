@@ -1,5 +1,16 @@
 import React, { useState, useEffect, useMemo } from "react";
-import { X } from "lucide-react";
+import {
+  X,
+  Crown,
+  Trophy,
+  Medal,
+  Swords,
+  Menu,
+  ScrollText,
+  Search,
+  Sparkles,
+  GraduationCap,
+} from "lucide-react";
 import Header from "../components/Header";
 import Footer from "../components/Footer";
 import { findRegisteredUserForHistoricalPlayer, matchUserToHistoricalPlayer } from "../utils/tournamentWinners";
@@ -1246,7 +1257,7 @@ export default function EventHistory() {
         {/* Hero Section */}
         <section className="history-hero-section">
           <div className="history-badge">
-            <span className="badge-icon">👑</span> ZC Chess Club Archives & Legacy
+            <span className="badge-icon"><Crown size={14} aria-hidden="true" /></span> ZC Chess Club Archives & Legacy
           </div>
           <h1 className="history-main-title site-page-title">
             Club History & <span className="gold-gradient-text">Hall of Fame</span>
@@ -1259,28 +1270,28 @@ export default function EventHistory() {
           {/* Key Accomplishment Stats Bar */}
           <div className="history-stats-bar">
             <div className="stat-box">
-              <div className="stat-icon-wrap">🥇</div>
+              <div className="stat-icon-wrap"><Medal size={24} aria-hidden="true" /></div>
               <div className="stat-info">
                 <span className="stat-number">1st Place</span>
                 <span className="stat-label">Inter-Uni Girls (AAST & Nile)</span>
               </div>
             </div>
             <div className="stat-box">
-              <div className="stat-icon-wrap">🏆</div>
+              <div className="stat-icon-wrap"><Trophy size={24} aria-hidden="true" /></div>
               <div className="stat-info">
                 <span className="stat-number">{tournamentCount}</span>
                 <span className="stat-label">Campus Tournaments</span>
               </div>
             </div>
             <div className="stat-box">
-              <div className="stat-icon-wrap">👑</div>
+              <div className="stat-icon-wrap"><Crown size={24} aria-hidden="true" /></div>
               <div className="stat-info">
                 <span className="stat-number">2 GM</span>
                 <span className="stat-label">Grandmaster Simuls</span>
               </div>
             </div>
             <div className="stat-box">
-              <div className="stat-icon-wrap">♟</div>
+              <div className="stat-icon-wrap"><Swords size={24} aria-hidden="true" /></div>
               <div className="stat-info">
                 <span className="stat-number">300+</span>
                 <span className="stat-label">ZC Competitors</span>
@@ -1295,21 +1306,21 @@ export default function EventHistory() {
             {
               id: "events",
               label: "Tournament Timeline",
-              icon: "🏆",
+              icon: Trophy,
               desc: "Chronological milestone events, archives, and past tournaments",
               badge: pastEvents.length > 0 ? pastEvents.length : null
             },
             {
               id: "halloffame",
               label: "Hall of Fame & Winners",
-              icon: "🥇",
+              icon: Medal,
               desc: "All-time campus champions, tournament podiums, and winners gallery",
               badge: null
             },
             {
               id: "highboard",
               label: "High Board History",
-              icon: "👑",
+              icon: Crown,
               desc: "Club executive leadership, presidents, and committee heads",
               badge: null
             }
@@ -1329,8 +1340,8 @@ export default function EventHistory() {
                   aria-expanded={mobileMenuOpen}
                 >
                   <div className="history-mobile-nav-left">
-                    <span className="history-mobile-nav-menu-icon">☰</span>
-                    <span className="history-mobile-nav-active-icon">{currentNav.icon}</span>
+                    <span className="history-mobile-nav-menu-icon"><Menu size={20} aria-hidden="true" /></span>
+                    <span className="history-mobile-nav-active-icon"><currentNav.icon size={18} aria-hidden="true" /></span>
                     <div className="history-mobile-nav-text">
                       <span className="history-mobile-nav-section-label">Active Chronicle</span>
                       <span className="history-mobile-nav-active-title">
@@ -1359,7 +1370,7 @@ export default function EventHistory() {
                   >
                     <div className="history-mobile-menu-header">
                       <div className="history-mobile-menu-title-row">
-                        <span className="history-menu-icon">📜</span>
+                        <span className="history-menu-icon"><ScrollText size={18} aria-hidden="true" /></span>
                         <h3>History & Legacy Archives</h3>
                       </div>
                       <button
@@ -1368,7 +1379,7 @@ export default function EventHistory() {
                         onClick={() => setMobileMenuOpen(false)}
                         aria-label="Close menu"
                       >
-                        ✕
+                        <X size={18} aria-hidden="true" />
                       </button>
                     </div>
                     
@@ -1392,7 +1403,7 @@ export default function EventHistory() {
                             <div className="history-item-status-icon">
                               {isActive ? "✓" : ""}
                             </div>
-                            <span className="history-item-icon">{item.icon}</span>
+                            <span className="history-item-icon"><item.icon size={18} aria-hidden="true" /></span>
                             <div className="history-item-content">
                               <div className="history-item-title-row">
                                 <span className="history-item-title">{item.label}</span>
@@ -1419,21 +1430,21 @@ export default function EventHistory() {
                   className={`history-tab-btn ${activeTab === "events" ? "active" : ""}`}
                   onClick={() => setActiveTab("events")}
                 >
-                  <span className="tab-icon">🏆</span>
+                  <span className="tab-icon"><Trophy size={16} aria-hidden="true" /></span>
                   <span className="tab-text">Tournament Timeline</span>
                 </button>
                 <button
                   className={`history-tab-btn ${activeTab === "halloffame" ? "active" : ""}`}
                   onClick={() => setActiveTab("halloffame")}
                 >
-                  <span className="tab-icon">🥇</span>
+                  <span className="tab-icon"><Medal size={16} aria-hidden="true" /></span>
                   <span className="tab-text">Hall of Fame & Winners</span>
                 </button>
                 <button
                   className={`history-tab-btn ${activeTab === "highboard" ? "active" : ""}`}
                   onClick={() => setActiveTab("highboard")}
                 >
-                  <span className="tab-icon">👑</span>
+                  <span className="tab-icon"><Crown size={16} aria-hidden="true" /></span>
                   <span className="tab-text">High Board History</span>
                 </button>
               </nav>
@@ -1449,7 +1460,7 @@ export default function EventHistory() {
             {/* Search & Filter Bar */}
             <div className="history-filter-controls">
               <div className="history-search-wrapper">
-                <span className="search-icon">🔍</span>
+                <span className="search-icon"><Search size={16} aria-hidden="true" /></span>
                 <input
                   type="text"
                   placeholder="Search tournaments, winners, venues..."
@@ -1458,8 +1469,8 @@ export default function EventHistory() {
                   className="history-search-input"
                 />
                 {searchQuery && (
-                  <button className="search-clear-btn" onClick={() => setSearchQuery("")}>
-                    ✕
+                  <button className="search-clear-btn" onClick={() => setSearchQuery("")} aria-label="Clear search">
+                    <X size={14} aria-hidden="true" />
                   </button>
                 )}
               </div>
@@ -1469,25 +1480,25 @@ export default function EventHistory() {
                   className={`filter-chip ${categoryFilter === "all" ? "active" : ""}`}
                   onClick={() => setCategoryFilter("all")}
                 >
-                  🌟 All Events ({pastEvents.length})
+                  <Sparkles size={14} aria-hidden="true" /> All Events ({pastEvents.length})
                 </button>
                 <button
                   className={`filter-chip ${categoryFilter === "tournament" ? "active" : ""}`}
                   onClick={() => setCategoryFilter("tournament")}
                 >
-                  🏆 Tournaments
+                  <Trophy size={14} aria-hidden="true" /> Tournaments
                 </button>
                 <button
                   className={`filter-chip ${categoryFilter === "exhibition" ? "active" : ""}`}
                   onClick={() => setCategoryFilter("exhibition")}
                 >
-                  👑 GM Exhibitions
+                  <Crown size={14} aria-hidden="true" /> GM Exhibitions
                 </button>
                 <button
                   className={`filter-chip ${categoryFilter === "training" ? "active" : ""}`}
                   onClick={() => setCategoryFilter("training")}
                 >
-                  🎓 Tactics & Arenas
+                  <GraduationCap size={14} aria-hidden="true" /> Tactics & Arenas
                 </button>
               </div>
             </div>
@@ -1717,7 +1728,7 @@ export default function EventHistory() {
                 className={`podium-toggle-btn ${podiumCategory === "both" ? "active" : ""}`}
                 onClick={() => setPodiumCategory("both")}
               >
-                🌟 View Both Podiums
+                <Sparkles size={14} aria-hidden="true" /> View Both Podiums
               </button>
               <button
                 className={`podium-toggle-btn girls-btn ${podiumCategory === "girls" ? "active" : ""}`}
@@ -1952,7 +1963,7 @@ export default function EventHistory() {
                 className={`board-year-nav-btn ${highboardYearFilter === "all" ? "active" : ""}`}
                 onClick={() => setHighboardYearFilter("all")}
               >
-                🌟 All Terms
+                <Sparkles size={14} aria-hidden="true" /> All Terms
               </button>
               {highboardHistory.map((b) => (
                 <button
@@ -2026,7 +2037,7 @@ export default function EventHistory() {
                               <span className={`board-member-role ${isPresident ? "president-role" : isVP ? "vp-role" : ""} ${isUnknown ? "unknown-role" : ""}`}>
                                 {isUnknown ? "❔ " : isPresident ? "👑 " : isVP ? "⭐ " : ""}{member.role}
                               </span>
-                              {isUnknown && <span className="board-member-unidentified-tag">📜 Historical position — member not recorded</span>}
+                              {isUnknown && <span className="board-member-unidentified-tag"><ScrollText size={12} aria-hidden="true" /> Historical position — member not recorded</span>}
 
                               {!isUnknown && (member.major || member.batch || period || member.note) && (
                                 <div className="board-member-meta-tags">
@@ -2491,7 +2502,7 @@ export default function EventHistory() {
                     }
                     return (
                       <div style={{ background: "rgba(255, 255, 255, 0.04)", border: "1px solid rgba(255, 255, 255, 0.1)", borderRadius: "10px", padding: "10px 14px", margin: "14px 0", fontSize: "0.82rem", color: "#94a3b8", textAlign: "center" }}>
-                        📜 Historical Championship Archive • Organized via external app (Challonge) prior to website launch
+                        <ScrollText size={13} aria-hidden="true" /> Historical Championship Archive • Organized via external app (Challonge) prior to website launch
                       </div>
                     );
                   })()}
@@ -2510,7 +2521,7 @@ export default function EventHistory() {
                         }, 80);
                       }}
                     >
-                      🔍 View All Tournaments by {selectedPlayerModal.name.split(" ")[0]} →
+                      <Search size={14} aria-hidden="true" /> View All Tournaments by {selectedPlayerModal.name.split(" ")[0]} →
                     </button>
                   </div>
                 </div>
