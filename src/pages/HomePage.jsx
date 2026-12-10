@@ -6,7 +6,7 @@ import {
   Calendar, MapPin, Users, Swords, Heart,
   CheckCircle2, Send,
   Mail, Copy, Check, Crown, UserPlus, UserCheck, User, X,
-  ChevronLeft, ChevronRight
+  ChevronLeft, ChevronRight, Trophy, Brain, Landmark, Hourglass
 } from "lucide-react";
 import Confetti from "react-confetti";
 import { useWindowSize } from "react-use";
@@ -776,13 +776,15 @@ const HomePage = () => {
               </h2>
               <div className="live-tourney-submeta">
                 <span className="live-round-badge">
-                  ⚔️ Round {getCurrentTournamentRound(liveTournament, clockNow) || "—"} Active
+                  <Swords size={13} aria-hidden="true" />
+                  Round {getCurrentTournamentRound(liveTournament, clockNow) || "—"} Active
                 </span>
-                <span className="live-system-badge">
-                  {liveTournament.type || "Swiss System"}
-                </span>
-                <span className="live-venue-badge">
-                  <MapPin size={12} /> {liveTournament.location || "Academic Building Lounge"}
+                <span className="live-tourney-meta">
+                  <span className="live-meta-type">{liveTournament.type || "Swiss System"}</span>
+                  <span className="live-meta-sep" aria-hidden="true">·</span>
+                  <span className="live-meta-venue" title={liveTournament.location || "Academic Building Lounge"}>
+                    {liveTournament.location || "Academic Building Lounge"}
+                  </span>
                 </span>
               </div>
             </div>
@@ -835,7 +837,7 @@ const HomePage = () => {
                               </span>
                             </div>
                             <div className="live-vs-divider">
-                              <span className="live-swords-icon">⚔️</span>
+                              <span className="live-swords-icon"><Swords size={17} aria-hidden="true" /></span>
                               <span className="live-vs-text">VS</span>
                             </div>
                             <div className="live-player-cell live-player-black">
@@ -890,25 +892,25 @@ const HomePage = () => {
       {/* Club Pillars Section */}
       <section className="pillars-section">
         <div className="pillars-header">
-          <span className="pillars-badge">⚔️ The ZC Chess Experience</span>
+          <span className="pillars-badge"><Swords size={13} aria-hidden="true" />The ZC Chess Experience</span>
           <h2>Find your place in the club</h2>
           <p>Compete, improve your game, and represent Zewail City.</p>
         </div>
         <div className="pillars-grid">
           <a href="/tournaments" className="pillar-card premium-card">
-            <div className="pillar-icon-box">🏆</div>
+            <div className="pillar-icon-box"><Trophy size={26} aria-hidden="true" /></div>
             <h3>Play &amp; compete</h3>
             <p>Join Swiss, blitz, and knockout tournaments.</p>
             <span className="pillar-link-label">Explore tournaments <span aria-hidden="true">→</span></span>
           </a>
           <a href="/puzzlechallenge" className="pillar-card premium-card">
-            <div className="pillar-icon-box">🧠</div>
+            <div className="pillar-icon-box"><Brain size={26} aria-hidden="true" /></div>
             <h3>Build your skills</h3>
             <p>Practice tactics and sharpen your decision-making.</p>
             <span className="pillar-link-label">Train with puzzles <span aria-hidden="true">→</span></span>
           </a>
           <a href="/history?tab=events" className="pillar-card premium-card">
-            <div className="pillar-icon-box">🏛️</div>
+            <div className="pillar-icon-box"><Landmark size={26} aria-hidden="true" /></div>
             <h3>Represent ZC</h3>
             <p>See the teams and events that take ZC beyond campus.</p>
             <span className="pillar-link-label">Explore club history <span aria-hidden="true">→</span></span>
@@ -953,7 +955,7 @@ const HomePage = () => {
                 <p className="news-featured-desc">{featuredAnnouncement.description}</p>
                 {featuredLiveEvent && featuredLiveEvent.startDate ? (
                   <div className="news-live-countdown-wrap">
-                    <span className="news-countdown-label">⏳ {featuredLiveEvent.eventState === "live" ? "Live now" : `${featuredLiveEvent.title} starts in:`}</span>
+                    <span className="news-countdown-label"><Hourglass size={13} aria-hidden="true" /> {featuredLiveEvent.eventState === "live" ? "Live now" : `${featuredLiveEvent.title} starts in:`}</span>
                     {featuredLiveEvent.eventState === "upcoming" && <CountdownTimer targetDate={`${featuredLiveEvent.startDate}T${featuredLiveEvent.startTime || "00:00"}:00`} />}
                   </div>
                 ) : (
@@ -1343,7 +1345,7 @@ const HomePage = () => {
                         style={{ flex: 1, display: "flex", alignItems: "center", justifyContent: "center", gap: "6px", padding: "10px", borderRadius: "10px", background: "rgba(255,255,255,0.06)", border: "1px solid rgba(255,255,255,0.12)", color: "#eee", cursor: "pointer", fontSize: "0.82rem", fontWeight: 700 }}
                       >
                         {copiedInvite ? <Check size={14} style={{ color: "#2ecc71" }} /> : <Copy size={14} />}
-                        <span>{copiedInvite ? "Copied! 📋" : "Copy Invite Text"}</span>
+                        <span>{copiedInvite ? "Copied!" : "Copy Invite Text"}</span>
                       </button>
                       <button type="submit" className="challenge-submit-btn" style={{ flex: 1 }}>
                         <Send size={15} />
