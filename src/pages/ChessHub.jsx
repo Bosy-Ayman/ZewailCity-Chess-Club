@@ -4,6 +4,7 @@ import Header from "../components/Header";
 import Footer from "../components/Footer";
 import ChessHubPgnReplay from "../components/ChessHubPgnReplay";
 import { withAuthHeader } from "../utils/authHeaders";
+import { buildSeasonStandings, hasPoints, playerKeyOf, playerPath, rankRows } from "../utils/chessHubStandings";
 
 const API_BASE = process.env.REACT_APP_API_URL || (process.env.NODE_ENV === "production" ? "" : window.location.origin);
 
@@ -55,27 +56,11 @@ const formatMonth = (value) => {
 
 const chessComCardLink = (url) => url || null;
 
-// Standings map to a stable display order without inventing information: rows that
-// Chess.com did not rank (place === null) stay unranked, at the end, in API order.
-const rankRows = (results) =>
-  (results || [])
-    .filter((row) => row && row.username)
-    .map((row, index) => ({ ...row, _index: index }))
-    .sort((a, b) => {
-      const ap = Number.isFinite(Number(a.place)) ? Number(a.place) : Number.POSITIVE_INFINITY;
-      const bp = Number.isFinite(Number(b.place)) ? Number(b.place) : Number.POSITIVE_INFINITY;
-      if (ap !== bp) return ap - bp;
-      return a._index - b._index;
-    });
-
-const PlayerName = ({ row }) =>
-  row.memberProfileId ? (
-    <Link className="chub-player" to={`/profile?id=${row.memberProfileId}`}>{row.memberName || row.username}</Link>
-  ) : (
-    <span className="chub-player">{row.username}</span>
-  );
-
-const hasPoints = (row) => row.points !== null && row.points !== undefined;
+// Every player name leads to that player's own page, whether they are a linked member
+// or a raw Chess.com handle. The player page says which of the two it is showing.
+const PlayerName = ({ row }) => (
+  <Link className="chub-player" to={playerPath(playerKeyOf(row))}>{row.memberName || row.username}</Link>
+);
 
 // Compact top-three presentation. Shared places are shown as-is, never re-ranked.
 const Podium = ({ rows }) => {
@@ -257,51 +242,9 @@ const ChessHubPage = () => {
     return [...groups.entries()];
   }, [data]);
 
-  // A season table built only from the standings already published: every completed
-  // tournament contributes each player's place and points, so nobody is credited for
-  // anything Chess.com did not record. A row is one person: a linked member is matched
-  // by profile id, everyone else by Chess.com username.
-  const seasonStandings = useMemo(() => {
-    const players = new Map();
-    for (const tournament of data?.completed || []) {
-      for (const row of rankRows(tournament.results)) {
-        const key = row.memberProfileId ? `m:${row.memberProfileId}` : `u:${String(row.username).toLowerCase()}`;
-        const entry = players.get(key) || {
-          key,
-          username: row.username,
-          memberName: row.memberName,
-          memberProfileId: row.memberProfileId || null,
-          tournaments: 0,
-          points: 0,
-          hasPoints: false,
-          wins: 0,
-          bestPlace: null
-        };
-        entry.tournaments += 1;
-        if (hasPoints(row)) {
-          entry.points += Number(row.points) || 0;
-          entry.hasPoints = true;
-        }
-        const place = Number(row.place);
-        if (Number.isFinite(place) && place >= 1) {
-          if (place === 1) entry.wins += 1;
-          entry.bestPlace = entry.bestPlace === null ? place : Math.min(entry.bestPlace, place);
-        }
-        if (!entry.memberProfileId && row.memberProfileId) {
-          entry.memberProfileId = row.memberProfileId;
-          entry.memberName = row.memberName;
-        }
-        players.set(key, entry);
-      }
-    }
-    return [...players.values()].sort((a, b) =>
-      b.points - a.points ||
-      b.wins - a.wins ||
-      b.tournaments - a.tournaments ||
-      (a.bestPlace === null ? 999 : a.bestPlace) - (b.bestPlace === null ? 999 : b.bestPlace) ||
-      String(a.username).localeCompare(String(b.username))
-    );
-  }, [data]);
+  // The season table and a single player's page share one aggregation, so the two can
+  // never disagree about a player's points.
+  const seasonStandings = useMemo(() => buildSeasonStandings(data?.completed), [data]);
 
   return (
     <>
