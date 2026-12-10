@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useRef } from "react";
+import { Link } from "react-router-dom";
 import Header from "../components/Header";
 import Footer from "../components/Footer";
 import { safeFetchJson } from "../utils/api";
@@ -196,6 +197,7 @@ export default function Tournaments() {
                 <p className="page-title site-page-title">Tournaments</p>
                 <p className="page-description">
                   Explore and join exciting chess tournaments happening now or soon.
+                  Verified results, featured games and the season table live in the <Link to="/chesshub">Chess Hub</Link>.
                 </p>
               </div>
 

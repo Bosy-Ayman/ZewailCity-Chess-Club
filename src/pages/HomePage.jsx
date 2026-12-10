@@ -687,6 +687,9 @@ const HomePage = () => {
               <a href={isSignedIn ? "/community" : "/signup"} className="explore-btn">
                 {isSignedIn ? "Open your community" : "Join the club"} <span className="btn-emoji">♟</span>
               </a>
+              <a href="/chesshub" className="explore-btn">
+                Chess Hub <span className="btn-emoji">⚔️</span>
+              </a>
             </div>
 
           {/* Quick Metrics Strip — Live from API */}
