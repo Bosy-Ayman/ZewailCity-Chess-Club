@@ -63,22 +63,28 @@ const addAchievement = (achievements, achievement) => {
   return next;
 };
 
-// Boys / open podium: golds, then silvers, then bronzes. Equal triples share a
-// place; the podium is the first three distinct places.
+// Podium points, the same weights the player cards use: gold 3, silver 2,
+// bronze 1.
+const PODIUM_POINTS = { 1: 3, 2: 2, 3: 1 };
+const podiumScore = (counts) => counts.gold * PODIUM_POINTS[1] + counts.silver * PODIUM_POINTS[2] + counts.bronze * PODIUM_POINTS[3];
+
+// Boys / open podium: ranked by points (gold 3, silver 2, bronze 1). Equal
+// point totals share a place; the podium is the first three distinct totals.
 const computeBoysPodium = (cards) => {
   const rows = (cards || [])
     .filter((card) => card.kind === 'winner' && !card.supersededBy && Array.isArray(card.achievements) && card.achievements.length > 0)
     .map((card) => {
       const counted = card.achievements.filter((a) => PODIUM_CATEGORIES.has(a.category));
-      return { card, ...tally(counted) };
+      const counts = tally(counted);
+      return { card, ...counts, score: podiumScore(counts) };
     })
     .filter((row) => row.gold + row.silver + row.bronze > 0)
-    .sort((a, b) => b.gold - a.gold || b.silver - a.silver || b.bronze - a.bronze);
+    .sort((a, b) => b.score - a.score || b.gold - a.gold || b.silver - a.silver);
   if (rows.length === 0) return null;
   const groups = [];
   for (const row of rows) {
     const last = groups[groups.length - 1];
-    if (last && last[0].gold === row.gold && last[0].silver === row.silver && last[0].bronze === row.bronze) last.push(row);
+    if (last && last[0].score === row.score) last.push(row);
     else groups.push([row]);
   }
   const slot = (group, place) => {
@@ -94,10 +100,11 @@ const computeBoysPodium = (cards) => {
       place,
       name: names.join(tied ? ' & ' : ''),
       firstName: first.card.name,
-      stats: `${first.gold} 🥇 | ${first.silver} 🥈 | ${first.bronze} 🥉${tied ? ' (Each)' : ''}`,
+      score: first.score,
+      stats: `${first.score} pts | ${first.gold} 🥇 | ${first.silver} 🥈 | ${first.bronze} 🥉${tied ? ' (Each)' : ''}`,
       badge: labels[place],
       avatar: first.card.image || '/Icons/unknown.png',
-      tied: tied ? group.map((r) => ({ name: r.card.name, avatar: r.card.image || '/Icons/unknown.png', badge: `${r.gold} 🥇 | ${r.silver} 🥈 | ${r.bronze} 🥉` })) : [],
+      tied: tied ? group.map((r) => ({ name: r.card.name, avatar: r.card.image || '/Icons/unknown.png', badge: `${r.score} pts | ${r.gold} 🥇 | ${r.silver} 🥈 | ${r.bronze} 🥉` })) : [],
       computed: true
     };
   };
@@ -128,4 +135,4 @@ const recordAchievement = async (Model, person, achievement) => {
   return null;
 };
 
-module.exports = { tournamentCategory, recordAchievement, personKey, findCardForName, tally, trophiesText, descText, addAchievement, computeBoysPodium, PODIUM_CATEGORIES };
+module.exports = { tournamentCategory, recordAchievement, personKey, findCardForName, tally, trophiesText, descText, addAchievement, computeBoysPodium, podiumScore, PODIUM_CATEGORIES };
