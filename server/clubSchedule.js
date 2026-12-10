@@ -126,6 +126,35 @@ const clubWallClockToDate = (year, monthIndex, day, hour = 0, minute = 0, second
   return new Date(asIfUtc - getClubOffsetMs(guess));
 };
 
+/** Hour of the day in Africa/Cairo, 0-23; null if the value is unusable. */
+const getClubHour = (at = undefined) => {
+  const date = toDate(at);
+  if (!Number.isFinite(date.getTime())) return null;
+  const parts = getOffsetFormatter().formatToParts(date);
+  const hour = Number(parts.find((part) => part.type === 'hour')?.value);
+  return Number.isFinite(hour) ? hour % 24 : null;
+};
+
+/**
+ * The next club tournament night, in club-local terms, so the Chess Hub can fill an
+ * otherwise empty "Upcoming" tab with something true instead of nothing. A club
+ * night stops counting as tonight once its arena window is over (23:00 club time),
+ * so a late-night visitor is pointed at the next one.
+ */
+const nextClubTournamentNight = (at = undefined) => {
+  const from = toDate(at);
+  if (!Number.isFinite(from.getTime())) return null;
+  const hour = getClubHour(from);
+  for (let offset = 0; offset <= 7; offset += 1) {
+    if (offset === 0 && hour !== null && hour >= 23) continue;
+    const candidate = new Date(from.getTime() + offset * 86400000);
+    const index = getClubWeekday(candidate);
+    if (index === null || !CLUB_TOURNAMENT_DAYS.includes(index)) continue;
+    return { dateKey: getClubDateKey(candidate), dayName: WEEKDAY_NAMES[index], isToday: offset === 0 };
+  }
+  return null;
+};
+
 module.exports = {
   CLUB_TIME_ZONE,
   CLUB_TOURNAMENT_DAYS,
@@ -133,8 +162,10 @@ module.exports = {
   clubNow,
   clubWallClockToDate,
   getClubDateKey,
+  getClubHour,
   getClubWeekday,
   getClubWeekdayName,
   isClubTournamentDay,
+  nextClubTournamentNight,
   setNowProvider
 };

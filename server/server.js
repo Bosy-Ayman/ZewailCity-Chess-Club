@@ -97,7 +97,7 @@ const { CLUB_HISTORY_SEED, validateClubHistorySeed, slug, filterSeedAgainstTombs
 const { findCardForName, recordAchievement, tournamentCategory, computeBoysPodium } = require('./hallOfFame');
 const { createDiscoveryWorker } = require('./chessHubDiscoveryWorker');
 const { createResultsSyncWorker } = require('./chessHubResultsSync');
-const { CLUB_TIME_ZONE, CLUB_TOURNAMENT_DAY_NAMES, clubWallClockToDate, getClubDateKey, getClubWeekdayName, isClubTournamentDay } = require('./clubSchedule');
+const { CLUB_TIME_ZONE, CLUB_TOURNAMENT_DAY_NAMES, clubWallClockToDate, getClubDateKey, getClubWeekdayName, isClubTournamentDay, nextClubTournamentNight } = require('./clubSchedule');
 const {
   scoreCandidate,
   mergeDiscovery,
@@ -7149,7 +7149,10 @@ app.get('/api/chesshub', async (req, res) => {
       .map((p) => ({ ...p.featuredGame, tournamentName: p.name, tournamentSlug: p.slug, timeClass: p.timeClass }));
     return res.json({
       upcoming, live, completed, featuredGames,
-      lastUpdated: now.toISOString()
+      lastUpdated: now.toISOString(),
+      // The club plays Thursday to Saturday, so an empty Upcoming tab can still
+      // show the next real night instead of nothing.
+      nextClubNight: nextClubTournamentNight(now),
     });
   } catch (err) {
     console.error('Chess Hub list error:', err.message);
