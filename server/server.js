@@ -3256,7 +3256,7 @@ const puzzleArenaChampionCard = (arena, sortedLeaderboard) => {
     championName: p1.name,
     championEmail: p1.email,
     role: 'Puzzle Arena Champion',
-    desc: `🥇 ${arena.title} • ${p1.score} pts (${p1.solvedCount || 0} solved)${p2 ? ` • 🥈 ${p2.name}` : ''}${p3 ? ` • 🥉 ${p3.name}` : ''}`,
+    desc: `🥇 ${arena.title} • ${p1.score} pts (${p1.solvedCount || 0} solved)${p2 ? ` • 🥈 ${stripStudentIdFromName(p2.name)}` : ''}${p3 ? ` • 🥉 ${stripStudentIdFromName(p3.name)}` : ''}`,
     trophies: '1x 🥇'
   };
 };
@@ -9609,7 +9609,7 @@ app.put('/api/tournaments/:id', requireTournamentStaff, async (req, res) => {
     // Hall of Fame & Winners fills itself: one card per completed champion.
     if (String(updatedTournament.status || '') === 'Completed' && updatedTournament.winner) {
       const podium = Array.isArray(updatedTournament.podium) ? updatedTournament.podium : [];
-      const podiumName = (place) => (podium.find((entry) => Number(entry.place) === place) || {}).name || '';
+      const podiumName = (place) => stripStudentIdFromName((podium.find((entry) => Number(entry.place) === place) || {}).name || '');
       const runnerUp = podiumName(2);
       const thirdPlace = podiumName(3);
       await syncChampionClubHistoryRecord({
