@@ -157,7 +157,7 @@ const NightRow = ({ tournament }) => {
         )}
       </span>
 
-      <span className="chub-night-open">Standings \u2192</span>
+      <span className="chub-night-open">Standings →</span>
     </Link>
   );
 };
