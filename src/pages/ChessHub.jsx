@@ -11,6 +11,7 @@ const TABS = [
   { id: "upcoming", label: "Upcoming" },
   { id: "live", label: "Live" },
   { id: "results", label: "Recent Results" },
+  { id: "season", label: "Season" },
   { id: "games", label: "Featured Games" },
   { id: "archive", label: "Archive" }
 ];
@@ -213,6 +214,7 @@ const ChessHubPage = () => {
     upcoming: data?.upcoming?.length || 0,
     live: data?.live?.length || 0,
     results: data?.completed?.length || 0,
+    season: data?.completed?.length || 0,
     games: data?.featuredGames?.length || 0,
     archive: data?.completed?.length || 0
   };
@@ -235,6 +237,52 @@ const ChessHubPage = () => {
       groups.get(key).push(tournament);
     }
     return [...groups.entries()];
+  }, [data]);
+
+  // A season table built only from the standings already published: every completed
+  // tournament contributes each player's place and points, so nobody is credited for
+  // anything Chess.com did not record. A row is one person: a linked member is matched
+  // by profile id, everyone else by Chess.com username.
+  const seasonStandings = useMemo(() => {
+    const players = new Map();
+    for (const tournament of data?.completed || []) {
+      for (const row of rankRows(tournament.results)) {
+        const key = row.memberProfileId ? `m:${row.memberProfileId}` : `u:${String(row.username).toLowerCase()}`;
+        const entry = players.get(key) || {
+          key,
+          username: row.username,
+          memberName: row.memberName,
+          memberProfileId: row.memberProfileId || null,
+          tournaments: 0,
+          points: 0,
+          hasPoints: false,
+          wins: 0,
+          bestPlace: null
+        };
+        entry.tournaments += 1;
+        if (hasPoints(row)) {
+          entry.points += Number(row.points) || 0;
+          entry.hasPoints = true;
+        }
+        const place = Number(row.place);
+        if (Number.isFinite(place) && place >= 1) {
+          if (place === 1) entry.wins += 1;
+          entry.bestPlace = entry.bestPlace === null ? place : Math.min(entry.bestPlace, place);
+        }
+        if (!entry.memberProfileId && row.memberProfileId) {
+          entry.memberProfileId = row.memberProfileId;
+          entry.memberName = row.memberName;
+        }
+        players.set(key, entry);
+      }
+    }
+    return [...players.values()].sort((a, b) =>
+      b.points - a.points ||
+      b.wins - a.wins ||
+      b.tournaments - a.tournaments ||
+      (a.bestPlace === null ? 999 : a.bestPlace) - (b.bestPlace === null ? 999 : b.bestPlace) ||
+      String(a.username).localeCompare(String(b.username))
+    );
   }, [data]);
 
   return (
@@ -333,6 +381,38 @@ const ChessHubPage = () => {
                 </div>
               ) : (
                 <div className="chub-empty">No completed tournaments have been published yet.</div>
+              )
+            )}
+
+            {shownTab === "season" && (
+              seasonStandings.length ? (
+                <div className="chub-season">
+                  <p className="chub-season-note">
+                    Every completed tournament on this page counts once. Points are the scores Chess.com published for each arena, added up; only players with a published standing are listed.
+                  </p>
+                  <div className="chub-season-table" role="table" aria-label="Season standings">
+                    <div className="chub-season-head" role="row">
+                      <span role="columnheader">#</span>
+                      <span role="columnheader">Player</span>
+                      <span role="columnheader">Played</span>
+                      <span role="columnheader">Wins</span>
+                      <span role="columnheader">Best</span>
+                      <span role="columnheader">Points</span>
+                    </div>
+                    {seasonStandings.slice(0, 20).map((player, index) => (
+                      <div className="chub-season-row" role="row" key={player.key}>
+                        <span className="chub-season-place">{index + 1}</span>
+                        <span className="chub-season-player"><PlayerName row={player} /></span>
+                        <span className="chub-season-num">{player.tournaments}</span>
+                        <span className="chub-season-num">{player.wins || "–"}</span>
+                        <span className="chub-season-num">{player.bestPlace ? MEDALS[player.bestPlace] || `#${player.bestPlace}` : "–"}</span>
+                        <span className="chub-season-points">{player.hasPoints ? player.points : "–"}</span>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              ) : (
+                <div className="chub-empty">The season table fills up as soon as a tournament has results.</div>
               )
             )}
 
