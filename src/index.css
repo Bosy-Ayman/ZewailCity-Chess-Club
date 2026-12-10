@@ -320,9 +320,12 @@ input:-webkit-autofill:active {
   font-family: var(--font-body) !important;
 }
 
-/* Shared public-page shell */
+/* Shared public-page shell. The Chess Hub's own page wrapper belongs here too:
+   without it the Hub was 20px narrower and started 68px lower than every other
+   page that uses this shell. */
 .about-content,
 .calendar-container,
+.chub-page,
 .calendar-edit-container,
 .clubroles-container,
 .community-main,
@@ -365,6 +368,7 @@ input:-webkit-autofill:active {
 @media (max-width: 768px) {
   .about-content,
   .calendar-container,
+  .chub-page,
   .calendar-edit-container,
   .clubroles-container,
   .community-main,
