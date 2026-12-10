@@ -19,8 +19,61 @@ const EMPTY_PODIUM_SLOT = { name: "", badge: "", stats: "", avatar: "/Icons/unkn
 const withPodiumSlots = (podium) => ({
   gold: { ...EMPTY_PODIUM_SLOT, ...((podium && podium.gold) || {}) },
   silver: { ...EMPTY_PODIUM_SLOT, tied: [], ...((podium && podium.silver) || {}) },
-  bronze: { ...EMPTY_PODIUM_SLOT, ...((podium && podium.bronze) || {}) }
+  bronze: { ...EMPTY_PODIUM_SLOT, tied: [], ...((podium && podium.bronze) || {}) }
 });
+
+// A silver or bronze podium slot: a cluster of avatars when two or more players
+// tie for the place, a single player otherwise.
+const renderTiedOrSingleSlot = (slot, kind, openPlayerModal, handleImageError) => {
+  const tied = Array.isArray(slot.tied) ? slot.tied : [];
+  if (!slot.name && !tied.length) return null;
+  const medal = kind === "silver" ? "🥈" : "🥉";
+  const place = kind === "silver" ? "2nd" : "3rd";
+  if (tied.length > 1) {
+    return (
+      <div className={`podium-place ${kind}`}>
+        <div className="podium-rank-ribbon">{medal} Tied {place} Place</div>
+        <div className="podium-tied-avatars">
+          {tied.map((tp, ti) => (
+            <div
+              key={ti}
+              className="podium-tied-avatar-wrap"
+              style={{ zIndex: tied.length - ti }}
+              onClick={() => openPlayerModal(tp.name, { avatar: tp.avatar, role: tp.badge })}
+              title={tp.name}
+            >
+              <img src={tp.avatar} alt={tp.name} className="podium-avatar podium-tied-img" onError={handleImageError} />
+            </div>
+          ))}
+          <span className="podium-medal">{medal}</span>
+        </div>
+        <div className="podium-tied-names">
+          {tied.map((tp, ti) => (
+            <span key={ti} className="podium-tied-name-btn" onClick={() => openPlayerModal(tp.name, { avatar: tp.avatar, role: tp.badge })}>
+              {tp.name}
+            </span>
+          ))}
+        </div>
+        <span className={`podium-winner-badge ${kind}-bg`}>{slot.badge}</span>
+        <p className="podium-event-name">{slot.stats}</p>
+      </div>
+    );
+  }
+  return (
+    <div className={`podium-place ${kind}`} onClick={() => openPlayerModal(slot.name, { avatar: slot.avatar, role: slot.badge })} style={{ cursor: "pointer" }}>
+      <div className="podium-rank-ribbon">{place} Place</div>
+      <div className={`podium-avatar-wrapper ${kind}-border`}>
+        <div className="podium-avatar-inner">
+          <img src={slot.avatar} alt={slot.name} className="podium-avatar" onError={handleImageError} />
+        </div>
+        <span className="podium-medal">{medal}</span>
+      </div>
+      <h3 className="podium-winner-name">{slot.name}</h3>
+      <span className={`podium-winner-badge ${kind}-bg`}>{slot.badge}</span>
+      <p className="podium-event-name">{slot.stats}</p>
+    </div>
+  );
+};
 
 // A puzzle challenge is not a tournament, so the champions gallery is split in
 // two: tournament champions first, puzzle challenge winners in their own group
@@ -1645,9 +1698,11 @@ export default function EventHistory() {
                 onDelete={deleteClubRecord}
                 chips={[
                   ...championsGallery.map((w) => ({ stableId: w.stableId, label: w.name, record: w })),
-                  { stableId: "podium-boys-gold", label: "Boys 🥇", record: boysPodium.gold, deletable: false },
-                  { stableId: "podium-boys-silver", label: "Boys 🥈", record: boysPodium.silver, deletable: false },
-                  { stableId: "podium-boys-bronze", label: "Boys 🥉", record: boysPodium.bronze, deletable: false },
+                  ...(!boysPodium.gold.computed ? [
+                    { stableId: "podium-boys-gold", label: "Boys 🥇", record: boysPodium.gold, deletable: false },
+                    { stableId: "podium-boys-silver", label: "Boys 🥈", record: boysPodium.silver, deletable: false },
+                    { stableId: "podium-boys-bronze", label: "Boys 🥉", record: boysPodium.bronze, deletable: false }
+                  ] : []),
                   { stableId: "podium-girls-gold", label: "Girls 🥇", record: girlsPodium.gold, deletable: false },
                   { stableId: "podium-girls-silver", label: "Girls 🥈", record: girlsPodium.silver, deletable: false },
                   { stableId: "podium-girls-bronze", label: "Girls 🥉", record: girlsPodium.bronze, deletable: false }
@@ -1769,47 +1824,8 @@ export default function EventHistory() {
                   </div>
 
                   <div className="podium-grid">
-                    {/* 🥈 2nd Place Silver — 3-way Tie */}
-                    <div className="podium-place silver">
-                      <div className="podium-rank-ribbon">🥈 Tied 2nd Place</div>
-
-                      {/* Overlapping avatar cluster */}
-                      <div className="podium-tied-avatars">
-                        {boysPodium.silver.tied.map((tp, ti) => (
-                          <div
-                            key={ti}
-                            className="podium-tied-avatar-wrap"
-                            style={{ zIndex: boysPodium.silver.tied.length - ti }}
-                            onClick={() => openPlayerModal(tp.name, { avatar: tp.avatar, role: tp.badge })}
-                            title={tp.name}
-                          >
-                            <img
-                              src={tp.avatar}
-                              alt={tp.name}
-                              className="podium-avatar podium-tied-img"
-                              onError={handleImageError}
-                            />
-                          </div>
-                        ))}
-                        <span className="podium-medal">🥈</span>
-                      </div>
-
-                      {/* Clickable names list */}
-                      <div className="podium-tied-names">
-                        {boysPodium.silver.tied.map((tp, ti) => (
-                          <span
-                            key={ti}
-                            className="podium-tied-name-btn"
-                            onClick={() => openPlayerModal(tp.name, { avatar: tp.avatar, role: tp.badge })}
-                          >
-                            {tp.name}
-                          </span>
-                        ))}
-                      </div>
-
-                      <span className="podium-winner-badge silver-bg">{boysPodium.silver.badge}</span>
-                      <p className="podium-event-name">{boysPodium.silver.stats}</p>
-                    </div>
+                    {/* 🥈 2nd Place Silver (tied or single) */}
+                    {renderTiedOrSingleSlot(boysPodium.silver, "silver", openPlayerModal, handleImageError)}
 
                     {/* 🥇 1st Place Gold */}
                     <div className="podium-place gold" onClick={() => openPlayerModal(boysPodium.gold.name, { avatar: boysPodium.gold.avatar, role: boysPodium.gold.badge })} style={{ cursor: "pointer" }}>
@@ -1833,24 +1849,8 @@ export default function EventHistory() {
                       <p className="podium-event-name">{boysPodium.gold.stats}</p>
                     </div>
 
-                    {/* 🥉 3rd Place Bronze */}
-                    <div className="podium-place bronze" onClick={() => openPlayerModal(boysPodium.bronze.name, { avatar: boysPodium.bronze.avatar, role: boysPodium.bronze.badge })} style={{ cursor: "pointer" }}>
-                      <div className="podium-rank-ribbon">3rd Place</div>
-                      <div className="podium-avatar-wrapper bronze-border">
-                        <div className="podium-avatar-inner">
-                          <img
-                            src={boysPodium.bronze.avatar}
-                            alt={boysPodium.bronze.name}
-                            className="podium-avatar"
-                            onError={handleImageError}
-                          />
-                        </div>
-                        <span className="podium-medal">🥉</span>
-                      </div>
-                      <h3 className="podium-winner-name">{boysPodium.bronze.name}</h3>
-                      <span className="podium-winner-badge bronze-bg">{boysPodium.bronze.badge}</span>
-                      <p className="podium-event-name">{boysPodium.bronze.stats}</p>
-                    </div>
+                    {/* 🥉 3rd Place Bronze (tied or single) */}
+                    {renderTiedOrSingleSlot(boysPodium.bronze, "bronze", openPlayerModal, handleImageError)}
                   </div>
                 </div>
               </ScrollReveal>
