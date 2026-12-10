@@ -7197,3 +7197,57 @@
     padding: 40px 14px;
   }
 }
+
+/* =========================================================
+   LIVE BANNER MARKERS + ICON-SET ALIGNMENT
+   One status chip and one quiet meta line instead of three
+   chips wrapping onto two rows. Sizing/alignment only - no
+   colour, spacing or type values are changed.
+========================================================= */
+.live-tourney-submeta {
+  flex-wrap: nowrap;
+  gap: 8px;
+  min-width: 0;
+}
+
+.live-round-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  white-space: nowrap;
+}
+
+.live-tourney-meta {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  font-size: 0.72rem;
+  color: #cbd5e1;
+}
+
+.live-meta-type {
+  white-space: nowrap;
+}
+
+.live-meta-sep {
+  opacity: 0.5;
+}
+
+.live-meta-venue {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.live-swords-icon {
+  display: inline-flex;
+  align-items: center;
+}
+
+.news-countdown-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
