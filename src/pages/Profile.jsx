@@ -465,13 +465,15 @@ const deriveAuthorityRoleFromClubRoles = (roles) => {
   }, [dismissAvailabilityWalkthrough, isKnockoutAvailabilityWalkthrough, isOwnProfile, walkthroughReturnTo]);
 
   useEffect(() => {
-    if (!targetEmail && !queryName) {
+    // An explicit ?id= is a target too: it is how the Hall of Fame modal links
+    // a historical player to the account behind the card.
+    if (!targetEmail && !queryName && !queryId) {
       window.location.href = "/?login=true";
       return;
     }
     fetchData();
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [targetEmail, queryName]);
+  }, [targetEmail, queryName, queryId]);
 
   useEffect(() => {
     if (!isOwnProfile || activeTab !== "settings" || profile?.googleConnected) return undefined;
