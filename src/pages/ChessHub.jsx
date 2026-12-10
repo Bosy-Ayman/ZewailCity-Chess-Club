@@ -423,7 +423,7 @@ const ChessHubPage = () => {
                   {puzzleRevealed ? (
                     <p className="chub-season-note">
                       The move played was <strong>{weeklyPuzzle.answer}</strong>
-                      {weeklyPuzzle.isMate ? ", and it was checkmate." : "."} Move {weeklyPuzzle.moveCount} of that game, week {weeklyPuzzle.weekKey}.
+                      {weeklyPuzzle.isMate ? ", and it was checkmate." : "."} Move {weeklyPuzzle.moveNumber} of that game, week {weeklyPuzzle.weekKey}.
                     </p>
                   ) : (
                     <p>
@@ -447,6 +447,14 @@ const ChessHubPage = () => {
                       <h3>{game.white} vs {game.black}</h3>
                       <span className="chub-meta-chip">🏆 {game.tournamentName}</span>
                     </div>
+                    {game.pickedBy === "auto" && (
+                      <p className="chub-season-note">
+                        Picked by rule from this tournament's games, not by hand
+                        {Array.isArray(game.pickSignals) && game.pickSignals.length
+                          ? `: ${game.pickSignals.join(", ")}`
+                          : ""}.
+                      </p>
+                    )}
                     <ChessHubPgnReplay
                       pgn={game.pgn}
                       white={game.white}
@@ -458,7 +466,7 @@ const ChessHubPage = () => {
                   </div>
                 ))
               ) : (
-                <div className="chub-empty">No featured games yet. Our OC picks the most exciting game after every tournament — stay tuned.</div>
+                <div className="chub-empty">No featured games yet. Once a tournament's results are in, the Hub picks one game from it by rule — a decisive result and at least 20 moves — and shows it here.</div>
               )
             )}
 

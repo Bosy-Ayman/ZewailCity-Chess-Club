@@ -159,3 +159,82 @@ test('scoreGameCandidate ignores empty or unscoreable games', () => {
   });
   assert.ok(unratedWin.score > 0);
 });
+
+// --- automatic featured-game pick ------------------------------------------------
+// The pick is a stated rule, not a judgement: decisive result, at least 20 moves,
+// then the existing candidate score. These tests pin the rule and the signals the
+// interface is allowed to print.
+const { pickFeaturedGame, parsePgnMoves } = require('./chessHub');
+
+const pgnOf = ({ white = 'A', black = 'B', result = '1-0', whiteElo, blackElo, plies = 40, mate = false }) => {
+  const moves = [];
+  for (let i = 0; i < plies; i += 1) {
+    const whiteMove = mate && i === plies - 1 ? 'Qf7#' : (i % 2 === 0 ? 'Nf3' : 'Ng1');
+    moves.push(whiteMove);
+  }
+  const parts = [];
+  moves.forEach((move, index) => {
+    if (index % 2 === 0) parts.push(`${index / 2 + 1}.`);
+    parts.push(move);
+  });
+  const headers = [
+    '[Event "Test"]',
+    `[White "${white}"]`,
+    `[Black "${black}"]`,
+    `[Result "${result}"]`,
+    whiteElo ? `[WhiteElo "${whiteElo}"]` : '',
+    blackElo ? `[BlackElo "${blackElo}"]` : ''
+  ].filter(Boolean).join('\n');
+  return `${headers}\n\n${parts.join(' ')} ${result}`;
+};
+
+test('the featured pick never takes a draw or a short game', () => {
+  const pick = pickFeaturedGame([
+    { pgn: pgnOf({ result: '1/2-1/2', plies: 80 }) },
+    { pgn: pgnOf({ result: '1-0', plies: 12 }) },
+    { pgn: pgnOf({ result: '0-1', plies: 40 }) }
+  ]);
+  assert.equal(pick.qualified, true);
+  assert.equal(pick.game.result, '0-1');
+  assert.equal(pick.moveCount, 20);
+  assert.equal(pick.qualifying, 1);
+});
+
+test('with nothing decisive the pick declines instead of featuring a random game', () => {
+  const pick = pickFeaturedGame([
+    { pgn: pgnOf({ result: '1/2-1/2', plies: 90 }) },
+    { pgn: pgnOf({ result: '1-0', plies: 10 }) },
+    { pgn: '' }
+  ]);
+  assert.equal(pick.qualified, false);
+  assert.equal(pick.game, null);
+  assert.equal(pick.considered, 2);
+  assert.equal(pick.rule, 'a decisive result and at least 20 full moves');
+});
+
+test('the pick names only facts it actually used', () => {
+  const pick = pickFeaturedGame([
+    { pgn: pgnOf({ white: 'Low', black: 'High', result: '1-0', whiteElo: 1200, blackElo: 1800, plies: 84, mate: true }) }
+  ]);
+  assert.equal(pick.qualified, true);
+  assert.deepEqual(pick.signals, [
+    'decisive result',
+    '42 moves',
+    'checkmate finish',
+    'upset: Low was rated 600 points lower'
+  ]);
+});
+
+test('a longer game wins when two games score the same way', () => {
+  const pick = pickFeaturedGame([
+    { pgn: pgnOf({ white: 'Short', result: '1-0', plies: 40 }) },
+    { pgn: pgnOf({ white: 'Long', result: '0-1', plies: 80 }) }
+  ]);
+  assert.equal(pick.qualified, true);
+  assert.equal(pick.game.white, 'Long');
+  assert.equal(pick.moveCount, 40);
+});
+
+test('plies are counted as moves the way a person counts them', () => {
+  assert.equal(parsePgnMoves('1. e4 e5 2. Nf3 {[%clk 0:03:00]} Nc6 1-0').length, 4);
+});
