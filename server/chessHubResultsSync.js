@@ -12,6 +12,7 @@
 //   * rows are replaced wholesale per tournament, so repeats cannot duplicate;
 //   * 'complete' is only recorded when the parser says the standings are complete.
 const { fetchTournamentResults } = require('./chessHubResults');
+const { pickFeaturedGame } = require('./chessHub');
 
 // How many tournaments one cron run may touch. Vercel's Hobby plan caps function
 // duration, so the pass is bounded and the remainder is deferred to the next run.
@@ -22,6 +23,13 @@ const MAX_TOURNAMENTS_PER_RUN = 8;
 // Ceiling for a one-off backfill sweep driven by the admin ("Backfill now"): still
 // bounded, but large enough to drain a historical backlog over a few invocations.
 const MAX_BACKFILL_PER_RUN = 40;
+
+// How many already-synced tournaments one run may re-read to pick a featured game.
+// This pass re-reads the round resources (they carry the PGNs), so it is small.
+const MAX_FEATURED_PICKS_PER_RUN = 3;
+
+// A tournament that produced no qualifying game is not asked again for a week.
+const FEATURED_PICK_RETRY_MS = 7 * 24 * 3600 * 1000;
 
 // A tournament is worth (re)fetching when it has never been fetched, or when its
 // last attempt failed or could only produce partial standings.
@@ -106,7 +114,10 @@ const createResultsSyncWorker = (deps) => {
     };
     if (status === 'synced') update.$set.autoResultsCompletedAt = runAt;
     await ChessHubTournament.updateOne({ _id: doc._id }, update);
-    return { status, saved: rows.length, preserved: false };
+    // The same fetch already downloaded every game's PGN, so the featured pick
+    // costs nothing extra here.
+    const featured = await applyFeaturedPick(doc, result, runAt);
+    return { status, saved: rows.length, preserved: false, ...featured };
   };
 
   const buildDiagnostics = (result, runAt, saved) => ({
@@ -141,6 +152,71 @@ const createResultsSyncWorker = (deps) => {
         autoResultsFetchError: String(message || 'The results could not be fetched.').slice(0, 300)
       }
     });
+  };
+
+  // Stores the automatic pick, or records why there is none. It never replaces a
+  // game the club chose by hand: the update only matches a tournament whose
+  // featuredGame is still empty.
+  const applyFeaturedPick = async (doc, result, runAt) => {
+    const games = Array.isArray(result.games) ? result.games : [];
+    if (!games.length) {
+      await ChessHubTournament.updateOne({ _id: doc._id }, {
+        $set: {
+          featuredPickStatus: 'no_games_published',
+          featuredPickAttemptedAt: runAt
+        }
+      });
+      return { featuredPick: 'no_games_published' };
+    }
+    const pick = pickFeaturedGame(games);
+    if (!pick.qualified) {
+      await ChessHubTournament.updateOne({ _id: doc._id }, {
+        $set: {
+          featuredPickStatus: 'no_qualifying_game',
+          featuredPickAttemptedAt: runAt,
+          featuredPickRule: pick.rule,
+          featuredPickConsidered: pick.considered
+        }
+      });
+      return { featuredPick: 'no_qualifying_game', considered: pick.considered };
+    }
+    const game = pick.game;
+    const update = await ChessHubTournament.updateOne(
+      {
+        _id: doc._id,
+        $or: [{ 'featuredGame.pgn': { $in: ['', null] } }, { featuredGame: null }]
+      },
+      {
+        $set: {
+          featuredGame: {
+            pgn: game.pgn,
+            white: game.white || '',
+            black: game.black || '',
+            result: game.result || '',
+            whiteElo: game.whiteElo || undefined,
+            blackElo: game.blackElo || undefined,
+            url: game.url || '',
+            description: '',
+            pickedBy: 'auto',
+            pickRule: pick.rule,
+            pickSignals: pick.signals,
+            moveCount: pick.moveCount,
+            selectedAt: runAt
+          },
+          featuredPickStatus: 'picked',
+          featuredPickAttemptedAt: runAt,
+          featuredPickRule: pick.rule,
+          featuredPickConsidered: pick.considered
+        }
+      }
+    );
+    const applied = Number(update && (update.modifiedCount ?? update.nModified)) > 0;
+    return {
+      featuredPick: applied ? 'picked' : 'kept_existing',
+      considered: pick.considered,
+      qualifying: pick.qualifying,
+      signals: pick.signals
+    };
   };
 
   const processOne = async (doc, runAt) => {
@@ -180,6 +256,61 @@ const createResultsSyncWorker = (deps) => {
       logger.error('[ResultsSync] Candidate reconciliation failed:', err && err.message);
       return 0;
     }
+  };
+
+  // Tournaments whose standings are already synced still deserve a featured game:
+  // the results pass above never touches them again, so this pass re-reads a few
+  // published, completed tournaments that have no featured game yet.
+  const runFeaturedPickPass = async ({ limit = MAX_FEATURED_PICKS_PER_RUN } = {}) => {
+    const runAt = now();
+    const retryBefore = new Date(runAt.getTime() - FEATURED_PICK_RETRY_MS);
+    let docs = [];
+    try {
+      docs = await ChessHubTournament.find({
+        urlID: { $exists: true, $nin: ['', null] },
+        published: true,
+        $and: [
+          { $or: [{ 'featuredGame.pgn': { $in: ['', null] } }, { featuredGame: null }] },
+          {
+            $or: [
+              { featuredPickAttemptedAt: { $exists: false } },
+              { featuredPickAttemptedAt: null },
+              { featuredPickAttemptedAt: { $lt: retryBefore } }
+            ]
+          }
+        ]
+      })
+        .select('slug urlID featuredPickStatus')
+        .sort({ syncedFinishesAt: -1 })
+        .limit(Math.max(1, limit))
+        .lean();
+    } catch (err) {
+      logger.error('[FeaturedPick] Query failed:', err && err.message);
+      return { runAt: runAt.toISOString(), scanned: 0, processed: 0, picked: 0, results: [] };
+    }
+
+    const results = [];
+    for (const doc of docs || []) {
+      try {
+        const result = await fetchResults(doc.urlID);
+        if (!result || result.error) {
+          results.push({ slug: doc.slug, featuredPick: 'fetch_failed', error: String((result && result.error) || 'no result') });
+          continue;
+        }
+        results.push({ slug: doc.slug, ...(await applyFeaturedPick(doc, result, runAt)) });
+      } catch (err) {
+        logger.error('[FeaturedPick] ' + (doc && doc.slug) + ' failed:', err && err.message);
+        results.push({ slug: doc && doc.slug, featuredPick: 'failed', error: String(err && err.message || 'unknown') });
+      }
+    }
+
+    return {
+      runAt: runAt.toISOString(),
+      scanned: (docs || []).length,
+      processed: results.length,
+      picked: results.filter((row) => row.featuredPick === 'picked').length,
+      results
+    };
   };
 
   const runPass = async ({ limit = MAX_TOURNAMENTS_PER_RUN, force = false, backfill = false } = {}) => {
@@ -251,6 +382,7 @@ const createResultsSyncWorker = (deps) => {
     runScheduledPass,
     // Admin-triggered one-off sweep over the historical backlog.
     runBackfill: (options = {}) => runScheduledPass({ ...options, backfill: true }),
+    runFeaturedPickPass,
     isRunning: () => Boolean(inFlight)
   };
 };
@@ -262,6 +394,8 @@ module.exports = {
   effectiveFinish,
   MAX_TOURNAMENTS_PER_RUN,
   MAX_BACKFILL_PER_RUN,
+  MAX_FEATURED_PICKS_PER_RUN,
+  FEATURED_PICK_RETRY_MS,
   RETRYABLE_STATUSES,
   BACKFILL_SORT
 };

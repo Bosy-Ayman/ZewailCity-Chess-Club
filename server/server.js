@@ -90,6 +90,7 @@ const {
   extractTournamentGamesFromArchive,
   toGameCandidate,
   scoreGameCandidate,
+  pickFeaturedGame,
   deriveMemberAchievements
 } = require('./chessHub');
 const { fetchTournamentResults, toDraftResults, formatDraftText } = require('./chessHubResults');
@@ -520,8 +521,19 @@ const ChessHubTournamentSchema = new mongoose.Schema({
     url: { type: String, default: '' },
     description: { type: String, trim: true, default: '' },
     selectedBy: { type: String, trim: true, lowercase: true, default: '' },
-    selectedAt: Date
+    selectedAt: Date,
+    // How this game got here: the club picked it, or the Hub's stated rule did.
+    pickedBy: { type: String, enum: ['', 'admin', 'auto'], default: '' },
+    pickRule: { type: String, trim: true, default: '' },
+    pickSignals: { type: [String], default: [] },
+    moveCount: Number
   },
+  // The automatic pick's own bookkeeping, so a tournament that has no qualifying
+  // game is recorded rather than retried on every run.
+  featuredPickStatus: { type: String, trim: true, default: '' },
+  featuredPickAttemptedAt: Date,
+  featuredPickRule: { type: String, trim: true, default: '' },
+  featuredPickConsidered: Number,
   published: { type: Boolean, default: false },
   syncedAt: Date,
   syncError: { type: String, default: '' },
@@ -6977,7 +6989,12 @@ const serializeChessHubTournament = (doc, { includeAdminData = false } = {}) => 
       whiteElo: doc.featuredGame.whiteElo || null,
       blackElo: doc.featuredGame.blackElo || null,
       url: doc.featuredGame.url || '',
-      description: doc.featuredGame.description || ''
+      description: doc.featuredGame.description || '',
+      // 'auto' means the Hub picked it by rule; the interface names the signals.
+      pickedBy: doc.featuredGame.pickedBy || '',
+      pickRule: doc.featuredGame.pickRule || '',
+      pickSignals: Array.isArray(doc.featuredGame.pickSignals) ? doc.featuredGame.pickSignals : [],
+      moveCount: Number(doc.featuredGame.moveCount) || null
     } : null,
     published: Boolean(doc.published)
   };
@@ -7428,17 +7445,23 @@ app.get('/api/chesshub/admin/:slug/game-candidates', requireTournamentStaff, asy
     // all of them. The suggestion is advisory: the admin still picks the featured
     // game explicitly. The scoring runs on the full PGN before the payload is
     // slimmed; only the suggested candidate keeps its PGN so "Feature" can save it.
+    // The suggestion is the automatic pick's own rule, so what the committee sees
+    // suggested is exactly what the Hub would have featured by itself.
+    const autoPick = pickFeaturedGame(candidates);
+    const suggestedUrl = autoPick.qualified && autoPick.game ? autoPick.game.url : '';
     const scored = candidates.map((game) => ({ ...game, ...scoreGameCandidate(game) }));
-    let bestIndex = -1;
-    for (let i = 0; i < scored.length; i += 1) {
-      if (bestIndex === -1 || scored[i].score > scored[bestIndex].score) bestIndex = i;
-    }
-    const list = scored.map(({ pgn, ...rest }, index) => ({
+    const list = scored.map(({ pgn, ...rest }) => ({
       ...rest,
       pgnLength: pgn.length,
-      ...(index === bestIndex && rest.score > 0 ? { pgn, suggested: true } : {})
+      ...(suggestedUrl && rest.url === suggestedUrl ? { pgn, suggested: true } : {})
     }));
-    return res.json({ candidates: list, usernamesScanned: usernames, months });
+    return res.json({
+      candidates: list,
+      usernamesScanned: usernames,
+      months,
+      autoPickRule: autoPick.rule,
+      autoPickSignals: autoPick.signals
+    });
   } catch (err) {
     console.error('Chess Hub game candidates error:', err.message);
     return res.status(500).json({ error: 'Failed to search for tournament games.' });
@@ -7467,6 +7490,10 @@ app.put('/api/chesshub/admin/:slug/featured-game', requireTournamentStaff, async
         blackElo: Number(body.blackElo || candidate?.blackElo) || undefined,
         url: String(body.url || candidate?.url || '').trim(),
         description: String(body.description || '').trim(),
+        pickedBy: 'admin',
+        pickRule: '',
+        pickSignals: [],
+        moveCount: null,
         selectedBy: req.authEmail,
         selectedAt: new Date()
       };
@@ -7610,7 +7637,10 @@ app.post('/api/chesshub/admin/results-backfill', requireTournamentStaff, async (
     const summary = await resultsSyncWorker.runBackfill({
       limit: Number(req.body?.limit) || undefined
     });
-    return res.json({ success: true, summary });
+    const featuredPicks = await resultsSyncWorker.runFeaturedPickPass({
+      limit: Number(req.body?.featuredLimit) || undefined
+    });
+    return res.json({ success: true, summary, featuredPicks });
   } catch (err) {
     console.error('[ResultsSync] Backfill failed:', err.message);
     return res.status(500).json({ error: 'The results backfill could not run.' });
@@ -7629,7 +7659,10 @@ app.get('/api/cron/chesshub-results', async (req, res) => {
 
   try {
     const summary = await resultsSyncWorker.runScheduledPass();
-    return res.json({ success: true, timezone: CLUB_TIME_ZONE, summary });
+    // Tournaments whose standings were already synced never re-enter the pass
+    // above, so a small second pass gives them a featured game from the same data.
+    const featuredPicks = await resultsSyncWorker.runFeaturedPickPass();
+    return res.json({ success: true, timezone: CLUB_TIME_ZONE, summary, featuredPicks });
   } catch (err) {
     console.error('[ResultsSync] Scheduled pass failed:', err.message);
     return res.status(500).json({ error: 'Results sync pass failed.' });
