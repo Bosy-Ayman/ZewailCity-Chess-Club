@@ -3985,20 +3985,9 @@ app.post('/api/profile/chesscom/connect', async (req, res) => {
 
     const chessComProfile = await fetchChessComProfile(username);
     appendRatingSnapshotIfChanged(user, { chessComRating: chessComProfile.rating }, 'chesscom_public_profile_sync');
-    user.chessComPlayerId = chessComProfile.playerId || null;
-    user.chessComUsername = chessComProfile.username;
     user.chessComRating = chessComProfile.rating;
-    user.chessComRapidRating = chessComProfile.rapidRating;
-    user.chessComBlitzRating = chessComProfile.blitzRating;
-    user.chessComBulletRating = chessComProfile.bulletRating;
     user.chessComRatingType = chessComProfile.ratingType;
-    user.chessComProfileLinked = true;
-    user.chessComUsernameSetBy = 'member';
-    user.chessComUsernameSetByEmail = String(user.email || '').trim().toLowerCase();
-    user.chessComUsernameSetAt = new Date();
-    user.chessComDisplayName = chessComProfile.displayName || '';
-    user.chessComAvatarUrl = chessComProfile.avatarUrl || '';
-    user.chessComAvatarFetchedAt = new Date();
+    applyChessComIdentity(user, chessComProfile, { source: 'member', setByEmail: user.email });
     user.chessComPendingUsername = '';
     user.chessComPendingPlayerId = null;
     user.chessComVerificationChallengeHash = '';
@@ -7052,11 +7041,79 @@ const serializeChessHubTournament = (doc, { includeAdminData = false } = {}) => 
   return payload;
 };
 
+// Chess.com usernames are case-insensitive, and the stored case is whatever Chess.com
+// returned, so every lookup by username matches without case.
+const chessComUsernameQuery = (usernames) => {
+  const clean = [...new Set((usernames || []).map((u) => String(u || '').trim().toLowerCase()).filter(Boolean))];
+  if (clean.length === 0) return null;
+  const escape = (value) => value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  return { chessComUsername: new RegExp(`^(${clean.map(escape).join('|')})$`, 'i') };
+};
+
+// The one place a Chess.com username is written on a member. The id and the flag that
+// everything else reads are set together here, so a member can never again hold a
+// username while the rest of the app believes they are not linked.
+const applyChessComIdentity = (user, profile, { source, setByEmail } = {}) => {
+  if (!user || !profile) return user;
+  user.chessComUsername = profile.username || '';
+  user.chessComProfileLinked = Boolean(profile.username);
+  user.chessComUsernameSetBy = source || 'member';
+  user.chessComUsernameSetByEmail = String(setByEmail || '').trim().toLowerCase();
+  user.chessComUsernameSetAt = new Date();
+  user.chessComPlayerId = profile.playerId || null;
+  user.chessComDisplayName = profile.displayName || '';
+  user.chessComAvatarUrl = profile.avatarUrl || '';
+  user.chessComAvatarFetchedAt = profile.avatarUrl ? new Date() : null;
+  if (Number(profile.rapidRating) > 0) user.chessComRapidRating = Number(profile.rapidRating);
+  if (Number(profile.blitzRating) > 0) user.chessComBlitzRating = Number(profile.blitzRating);
+  if (Number(profile.bulletRating) > 0) user.chessComBulletRating = Number(profile.bulletRating);
+  return user;
+};
+
+// One-time repair, run once per process: members whose Chess.com id exists but whose
+// linked flag is false are skipped by every match in the Hub. The list is recorded
+// before the write, so there is a record of exactly who changed.
+let chessComIdentityRepair = null;
+const repairChessComLinkedFlags = async () => {
+  if (chessComIdentityRepair) return chessComIdentityRepair;
+  try {
+    const stranded = await User.find({
+      chessComUsername: { $nin: ['', null] },
+      chessComProfileLinked: { $ne: true }
+    }).select('name email chessComUsername').lean();
+    const members = stranded.map((member) => ({
+      name: member.name || '',
+      username: member.chessComUsername || ''
+    }));
+    if (members.length > 0) {
+      console.log('[Chess Hub] Members with a Chess.com id but no linked flag:', JSON.stringify(members));
+      await User.updateMany(
+        { _id: { $in: stranded.map((member) => member._id) } },
+        { $set: { chessComProfileLinked: true } }
+      );
+    }
+    const remaining = await User.countDocuments({
+      chessComUsername: { $nin: ['', null] },
+      chessComProfileLinked: { $ne: true }
+    });
+    chessComIdentityRepair = {
+      ranAt: new Date().toISOString(),
+      before: members.length,
+      repaired: members.length - remaining,
+      remaining,
+      members
+    };
+  } catch (error) {
+    chessComIdentityRepair = { ranAt: new Date().toISOString(), error: error.message };
+  }
+  return chessComIdentityRepair;
+};
+
 // Member profile-linking for results rows: chess.com username -> our User record.
 const loadChubMembersByUsername = async (usernames) => {
   const clean = [...new Set((usernames || []).map((u) => String(u || '').trim().toLowerCase()).filter(Boolean))];
   if (clean.length === 0) return [];
-  return User.find({ chessComProfileLinked: true, chessComUsername: { $in: clean } })
+  return User.find(chessComUsernameQuery(clean))
     .select('email name chessComUsername _id')
     .lean();
 };
@@ -7101,7 +7158,7 @@ const discoveryWorker = createDiscoveryWorker({
   loadLinkedMembers: async (usernames) => {
     const clean = [...new Set((usernames || []).map((u) => String(u || '').trim().toLowerCase()).filter(Boolean))];
     if (clean.length === 0) return new Map();
-    const members = await User.find({ chessComProfileLinked: true, chessComUsername: { $in: clean } })
+    const members = await User.find(chessComUsernameQuery(clean))
       .select('email name chessComUsername _id')
       .lean();
     return new Map(members.map((member) => [
@@ -7141,7 +7198,7 @@ const attachMemberProfileIds = async (payload) => {
   const usernames = [...new Set(rows.map((r) => String(r.username || '').trim().toLowerCase()).filter(Boolean))];
   const filters = [];
   if (emails.length > 0) filters.push({ email: { $in: emails } });
-  if (usernames.length > 0) filters.push({ chessComProfileLinked: true, chessComUsername: { $in: usernames } });
+  if (usernames.length > 0) filters.push(chessComUsernameQuery(usernames));
   if (filters.length === 0) return payload;
   const members = await User.find({ $or: filters })
     .select('email name chessComUsername _id')
@@ -7183,7 +7240,7 @@ const attachMemberAvatars = async (payloads) => {
   if (usernames.size === 0) return payloads;
 
   const select = 'name email chessComUsername chessComUsernameSetBy chessComAvatarUrl chessComDisplayName chessComAvatarFetchedAt chessComRapidRating chessComBlitzRating chessComBulletRating';
-  const members = await User.find({ chessComProfileLinked: true, chessComUsername: { $in: [...usernames] } })
+  const members = await User.find(chessComUsernameQuery([...usernames]) || { _id: null })
     .select(select)
     .lean()
     .catch(() => []);
@@ -7281,8 +7338,22 @@ const attachMemberIdentity = async (payload) => {
   return (withAvatars && withAvatars[0]) || linked;
 };
 
+// The record of the one-time repair, so the list of members whose flag changed is
+// readable without the database. It holds names and Chess.com usernames only, which
+// the Hub already shows publicly.
+app.get('/api/chesshub/identity-repair', async (req, res) => {
+  try {
+    return res.json(await repairChessComLinkedFlags());
+  } catch (error) {
+    return res.status(500).json({ error: 'The repair record could not be read.' });
+  }
+});
+
 app.get('/api/chesshub', async (req, res) => {
   try {
+    // Once per process: members whose id exists but whose linked flag is false would
+    // otherwise be skipped by every match below.
+    await repairChessComLinkedFlags();
     // Refresh a bounded number of documents on read; everything else serves cached data.
     const writable = await ChessHubTournament.find({ published: true });
     await syncChessHubDocuments(writable, false, 6);
@@ -7634,7 +7705,7 @@ app.get('/api/admin/chesscom/lookup', requireAdmin, async (req, res) => {
     const parsed = normalizeChessComUsername(req.query.username);
     if (!parsed.valid) return res.status(400).json({ error: parsed.reason });
     const profile = await fetchChessComProfile(parsed.username);
-    const owner = await User.findOne({ chessComProfileLinked: true, chessComUsername: parsed.key })
+    const owner = await User.findOne(chessComUsernameQuery([parsed.username]))
       .select('name email _id')
       .lean()
       .catch(() => null);
@@ -7691,7 +7762,7 @@ app.put('/api/admin/members/:id/chesscom-username', requireAdmin, async (req, re
     // usernames that way.
     const escapeRe = (value) => value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
     const owner = await User.findOne({
-      chessComUsername: new RegExp(`^${escapeRe(parsed.username)}$`, 'i'),
+      ...chessComUsernameQuery([parsed.username]),
       _id: { $ne: member._id }
     }).select('name email _id').lean();
 
@@ -7719,18 +7790,17 @@ app.put('/api/admin/members/:id/chesscom-username', requireAdmin, async (req, re
         : 'Chess.com could not be reached, so no picture was found.';
     }
 
-    member.chessComUsername = (profile && profile.username) || parsed.username;
-    member.chessComProfileLinked = true;
-    member.chessComUsernameSetBy = 'admin';
-    member.chessComUsernameSetByEmail = String(req.authEmail || '').trim().toLowerCase();
-    member.chessComUsernameSetAt = new Date();
-    member.chessComDisplayName = (profile && profile.displayName) || '';
-    member.chessComAvatarUrl = (profile && profile.avatarUrl) || '';
-    if (profile && Number(profile.rapidRating) > 0) member.chessComRapidRating = Number(profile.rapidRating);
-    if (profile && Number(profile.blitzRating) > 0) member.chessComBlitzRating = Number(profile.blitzRating);
-    if (profile && Number(profile.bulletRating) > 0) member.chessComBulletRating = Number(profile.bulletRating);
-    member.chessComAvatarFetchedAt = profile ? new Date() : null;
-    if (profile && profile.playerId) member.chessComPlayerId = profile.playerId;
+    // One writer for the id and the flag. When Chess.com had no profile the typed
+    // username is still saved, just without the cached picture and ratings.
+    applyChessComIdentity(member, {
+      username: (profile && profile.username) || parsed.username,
+      playerId: profile && profile.playerId,
+      displayName: profile && profile.displayName,
+      avatarUrl: profile && profile.avatarUrl,
+      rapidRating: profile && profile.rapidRating,
+      blitzRating: profile && profile.blitzRating,
+      bulletRating: profile && profile.bulletRating
+    }, { source: 'admin', setByEmail: req.authEmail });
     await member.save();
 
     return res.json({
