@@ -11,6 +11,19 @@ const API_BASE = process.env.REACT_APP_API_URL || (process.env.NODE_ENV === "pro
 /**
  * Helper to determine round label based on round number and bracket type
  */
+const CLUB_TIME_ZONE = "Africa/Cairo";
+
+// Club nights are announced in Cairo time, which is the club's own clock. The API
+// hands over a real instant, so this only formats it.
+const formatClubClock = (value) => {
+  if (!value) return "";
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return "";
+  return new Intl.DateTimeFormat("en-US", {
+    hour: "numeric", minute: "2-digit", timeZone: CLUB_TIME_ZONE
+  }).format(date);
+};
+
 function getMatchRoundLabel(round, bracket, isDoubleElim = true) {
   const b = (bracket || "").toLowerCase();
   const r = Number(round) || 1;
@@ -323,7 +336,25 @@ export default function Calendar() {
 
         setEvents(allEvents);
       })
-      .catch(err => console.error("Error fetching tournaments for calendar:", err));
+      .catch(err => console.error("Error fetching tournaments for calendar:", err))
+      // Club nights come from the same helper the Chess Hub uses, so the calendar and
+      // the Hub can never disagree about when the club plays.
+      .then(() => fetch(`${API_BASE}/api/chesshub`).then(res => (res.ok ? res.json() : null)).catch(() => null))
+      .then(hub => {
+        const night = hub && hub.nextClubNight;
+        const nights = (night && Array.isArray(night.nights) && night.nights.length) ? night.nights : (night ? [night] : []);
+        if (!nights.length) return;
+        const nightEvents = nights.filter(n => n && n.dateKey).map(n => ({
+          date: n.dateKey,
+          title: "♟ Club night on Chess.com",
+          time: n.startAt ? formatClubClock(n.startAt) : "Evening",
+          location: "Chess.com (online arena)",
+          description: "Club arenas run Thursday, Friday and Saturday evenings, Cairo time.",
+          type: "club-night",
+          tournamentType: "Club night"
+        }));
+        if (nightEvents.length) setEvents(prev => [...prev, ...nightEvents]);
+      });
   }, [currentYear]);
 
   // Helper functions
