@@ -102,6 +102,66 @@ const RankedList = ({ rows, limit, compact = false }) => {
   );
 };
 
+// One club night, as a row. The point of this tab is the glance: which night it was
+// and who won it, with the whole row leading to the full standings. It is a row rather
+// than a card because three cards across the page could not hold a podium without
+// clipping names.
+const nightParts = (value) => {
+  const date = new Date(value);
+  if (!value || Number.isNaN(date.getTime())) return { day: "\u2014", date: "TBC" };
+  const format = (options) => new Intl.DateTimeFormat("en-US", { ...options, timeZone: CLUB_TIME_ZONE }).format(date);
+  return { day: format({ weekday: "short" }), date: format({ month: "short", day: "numeric" }) };
+};
+
+const NightRow = ({ tournament }) => {
+  const rows = useMemo(() => rankRows(tournament.results), [tournament.results]);
+  const top = rows.filter((row) => Number(row.place) >= 1 && Number(row.place) <= 3).slice(0, 3);
+  const winner = top[0] || null;
+  const meta = statusMeta(tournament.status);
+  const when = nightParts(tournament.startsAt);
+
+  return (
+    <Link className="chub-night" to={`/chesshub/${tournament.slug}`}>
+      <span className="chub-night-when">
+        <span className="chub-night-day">{when.day}</span>
+        <span className="chub-night-date">{when.date}</span>
+      </span>
+
+      <span className="chub-night-body">
+        <span className="chub-night-top">
+          <span className="chub-night-title">{tournament.name}</span>
+          <span className={`chub-status-pill chub-status-${meta.key}`}>{meta.label}</span>
+        </span>
+
+        <span className="chub-meta-row">
+          <span className="chub-meta-chip">🕒 {formatClubTime(tournament.startsAt)}</span>
+          {tournament.timeClass && <span className="chub-meta-chip">⚡ {tournament.timeClass}</span>}
+          {tournament.timeControl && <span className="chub-meta-chip">⏱ {tournament.timeControl}</span>}
+          {rows.length > 0 && <span className="chub-meta-chip">👥 {rows.length} players</span>}
+        </span>
+
+        {winner ? (
+          <span className="chub-night-winner">
+            <span className="chub-night-medal" aria-hidden="true">{MEDALS[winner.place] || `#${winner.place}`}</span>
+            <ChessHubAvatar src={winner.memberAvatarUrl} name={winner.memberName || winner.username} size={24} />
+            <span className="chub-night-winner-name">{winner.memberName || winner.username}</span>
+            {hasPoints(winner) && <span className="chub-night-winner-points">{winner.points} pts</span>}
+            {top.length > 1 && (
+              <span className="chub-night-runners">
+                {top.slice(1).map((row) => `${MEDALS[row.place] || `#${row.place}`} ${row.memberName || row.username}`).join("  \u00B7  ")}
+              </span>
+            )}
+          </span>
+        ) : (
+          <span className="chub-night-winner"><span className="chub-night-runners">No standings published for this night yet.</span></span>
+        )}
+      </span>
+
+      <span className="chub-night-open">Standings \u2192</span>
+    </Link>
+  );
+};
+
 const TournamentCard = ({ tournament, showResults = false, detailPath = true }) => {
   const rows = useMemo(() => rankRows(tournament.results), [tournament.results]);
   const podiumRows = rows.filter((row) => Number(row.place) >= 1 && Number(row.place) <= 3).slice(0, 3);
@@ -362,9 +422,9 @@ const ChessHubPage = () => {
 
             {shownTab === "results" && (
               data.completed?.length ? (
-                <div className="chub-grid">
-                  {[...data.completed].slice(0, 6).map((tournament) => (
-                    <TournamentCard key={tournament.slug} tournament={tournament} showResults />
+                <div className="chub-night-list">
+                  {[...data.completed].slice(0, 9).map((tournament) => (
+                    <NightRow key={tournament.slug} tournament={tournament} />
                   ))}
                 </div>
               ) : (
