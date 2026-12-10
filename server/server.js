@@ -7152,7 +7152,7 @@ app.get('/api/chesshub', async (req, res) => {
       lastUpdated: now.toISOString(),
       // The club plays Thursday to Saturday, so an empty Upcoming tab can still
       // show the next real night instead of nothing.
-      nextClubNight: nextClubTournamentNight(now),
+      nextClubNight: nextClubTournamentNight(now, payloads),
     });
   } catch (err) {
     console.error('Chess Hub list error:', err.message);
