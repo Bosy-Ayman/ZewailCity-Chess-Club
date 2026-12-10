@@ -44,6 +44,9 @@ export const buildSeasonStandings = (completed) => {
         memberName: row.memberName,
         memberProfileId: row.memberProfileId || null,
         avatarUrl: row.memberAvatarUrl || "",
+        rapidRating: row.memberRapidRating || null,
+        blitzRating: row.memberBlitzRating || null,
+        bulletRating: row.memberBulletRating || null,
         usernameSource: row.memberUsernameSource || "",
         tournaments: 0,
         points: 0,
@@ -68,6 +71,9 @@ export const buildSeasonStandings = (completed) => {
       }
       // The face and the provenance follow the member row, wherever it appears.
       if (!entry.avatarUrl && row.memberAvatarUrl) entry.avatarUrl = row.memberAvatarUrl;
+      if (!entry.rapidRating && row.memberRapidRating) entry.rapidRating = row.memberRapidRating;
+      if (!entry.blitzRating && row.memberBlitzRating) entry.blitzRating = row.memberBlitzRating;
+      if (!entry.bulletRating && row.memberBulletRating) entry.bulletRating = row.memberBulletRating;
       if (row.memberUsernameSource === "admin") entry.usernameSource = "admin";
       else if (row.memberUsernameSource && !entry.usernameSource) entry.usernameSource = row.memberUsernameSource;
       entry.played.push({

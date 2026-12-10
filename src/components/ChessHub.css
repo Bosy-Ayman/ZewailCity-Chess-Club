@@ -1197,3 +1197,18 @@
   .chub-night { grid-template-columns: auto minmax(0, 1fr); gap: 12px; padding: 12px 14px; }
   .chub-night-open { grid-column: 1 / -1; justify-self: start; }
 }
+
+/* Current Chess.com ratings, on the player page only: a quiet row under the name,
+   because they are the player's ratings today, not the rating they played at. */
+.chub-player-ratings {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin: 0 0 14px;
+}
+
+.chub-player-ratings-note {
+  font-size: 0.76rem;
+  color: #9a9488;
+}

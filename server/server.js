@@ -7182,7 +7182,7 @@ const attachMemberAvatars = async (payloads) => {
   }
   if (usernames.size === 0) return payloads;
 
-  const select = 'name email chessComUsername chessComUsernameSetBy chessComAvatarUrl chessComDisplayName chessComAvatarFetchedAt';
+  const select = 'name email chessComUsername chessComUsernameSetBy chessComAvatarUrl chessComDisplayName chessComAvatarFetchedAt chessComRapidRating chessComBlitzRating chessComBulletRating';
   const members = await User.find({ chessComProfileLinked: true, chessComUsername: { $in: [...usernames] } })
     .select(select)
     .lean()
@@ -7192,7 +7192,11 @@ const attachMemberAvatars = async (payloads) => {
   // its own, and without hammering Chess.com from a public page.
   const stale = members.filter((member) => {
     const fetchedAt = member.chessComAvatarFetchedAt ? new Date(member.chessComAvatarFetchedAt).getTime() : 0;
-    return !member.chessComAvatarUrl || (Date.now() - fetchedAt) > AVATAR_REFRESH_MS;
+    // A member with no stored rating is refreshed too, so the ratings row fills in
+    // without waiting out the picture's two-week window.
+    return !member.chessComAvatarUrl
+      || !Number(member.chessComRapidRating)
+      || (Date.now() - fetchedAt) > AVATAR_REFRESH_MS;
   }).slice(0, AVATAR_REFRESH_PER_REQUEST);
 
   if (stale.length > 0) {
@@ -7202,11 +7206,20 @@ const attachMemberAvatars = async (payloads) => {
         member.chessComAvatarUrl = profile.avatarUrl || '';
         member.chessComDisplayName = profile.displayName || '';
         member.chessComAvatarFetchedAt = new Date();
+        // Ratings ride along on the same Chess.com response, so the refresh keeps them
+        // current too. These are the player's profile ratings today, never the rating
+        // they played a club night at.
+        if (Number(profile.rapidRating) > 0) member.chessComRapidRating = Number(profile.rapidRating);
+        if (Number(profile.blitzRating) > 0) member.chessComBlitzRating = Number(profile.blitzRating);
+        if (Number(profile.bulletRating) > 0) member.chessComBulletRating = Number(profile.bulletRating);
         await User.updateOne({ _id: member._id }, {
           $set: {
             chessComAvatarUrl: member.chessComAvatarUrl,
             chessComDisplayName: member.chessComDisplayName,
-            chessComAvatarFetchedAt: member.chessComAvatarFetchedAt
+            chessComAvatarFetchedAt: member.chessComAvatarFetchedAt,
+            chessComRapidRating: member.chessComRapidRating || null,
+            chessComBlitzRating: member.chessComBlitzRating || null,
+            chessComBulletRating: member.chessComBulletRating || null
           }
         });
       } catch (_) {
@@ -7223,7 +7236,12 @@ const attachMemberAvatars = async (payloads) => {
       name: member.name || '',
       // 'admin' means the club added this username for the member. The member's own
       // page says so, because a mistyped username shows someone else's results.
-      usernameSource: usernameSource(member)
+      usernameSource: usernameSource(member),
+      // Current profile ratings. Zero or missing means Chess.com has no rating for that
+      // control, and the page then says nothing rather than showing a dash.
+      rapidRating: Number(member.chessComRapidRating) || null,
+      blitzRating: Number(member.chessComBlitzRating) || null,
+      bulletRating: Number(member.chessComBulletRating) || null
     }
   ]));
 
@@ -7235,7 +7253,10 @@ const attachMemberAvatars = async (payloads) => {
         ...row,
         memberAvatarUrl: identity.avatarUrl,
         memberDisplayName: row.memberName || identity.displayName || identity.name || '',
-        memberUsernameSource: identity.usernameSource
+        memberUsernameSource: identity.usernameSource,
+        memberRapidRating: identity.rapidRating,
+        memberBlitzRating: identity.blitzRating,
+        memberBulletRating: identity.bulletRating
       };
     });
     if (payload.featuredGame) {
@@ -7705,6 +7726,9 @@ app.put('/api/admin/members/:id/chesscom-username', requireAdmin, async (req, re
     member.chessComUsernameSetAt = new Date();
     member.chessComDisplayName = (profile && profile.displayName) || '';
     member.chessComAvatarUrl = (profile && profile.avatarUrl) || '';
+    if (profile && Number(profile.rapidRating) > 0) member.chessComRapidRating = Number(profile.rapidRating);
+    if (profile && Number(profile.blitzRating) > 0) member.chessComBlitzRating = Number(profile.blitzRating);
+    if (profile && Number(profile.bulletRating) > 0) member.chessComBulletRating = Number(profile.bulletRating);
     member.chessComAvatarFetchedAt = profile ? new Date() : null;
     if (profile && profile.playerId) member.chessComPlayerId = profile.playerId;
     await member.save();
