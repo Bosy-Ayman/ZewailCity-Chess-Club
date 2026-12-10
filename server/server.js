@@ -7149,7 +7149,7 @@ app.get('/api/chesshub', async (req, res) => {
       .map((p) => ({ ...p.featuredGame, tournamentName: p.name, tournamentSlug: p.slug, timeClass: p.timeClass }));
     return res.json({
       upcoming, live, completed, featuredGames,
-      lastUpdated: now.toISOString()
+      lastUpdated: now.toISOString(),
       // The club plays Thursday to Saturday, so an empty Upcoming tab can still
       // show the next real night instead of nothing.
       nextClubNight: nextClubTournamentNight(now),
