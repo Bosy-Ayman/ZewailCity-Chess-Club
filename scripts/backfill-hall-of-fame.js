@@ -131,7 +131,7 @@ const buildPuzzleCard = (arena, sortedLeaderboard) => {
     championName: p1.name,
     championEmail: p1.email,
     role: 'Puzzle Arena Champion',
-    desc: `🥇 ${arena.title} • ${p1.score} pts (${p1.solvedCount || 0} solved)${p2 ? ` • 🥈 ${p2.name}` : ''}${p3 ? ` • 🥉 ${p3.name}` : ''}`,
+    desc: `🥇 ${arena.title} • ${p1.score} pts (${p1.solvedCount || 0} solved)${p2 ? ` • 🥈 ${stripStudentIdFromName(p2.name)}` : ''}${p3 ? ` • 🥉 ${stripStudentIdFromName(p3.name)}` : ''}`,
     trophies: '1x 🥇'
   };
 };
@@ -139,7 +139,7 @@ const buildPuzzleCard = (arena, sortedLeaderboard) => {
 // Mirrors the Completed branch of PUT /api/tournaments/:id in server/server.js.
 const buildTournamentCard = (tournament) => {
   const podium = Array.isArray(tournament.podium) ? tournament.podium : [];
-  const podiumName = (place) => (podium.find((entry) => Number(entry && entry.place) === place) || {}).name || '';
+  const podiumName = (place) => stripStudentIdFromName((podium.find((entry) => Number(entry && entry.place) === place) || {}).name || '');
   const runnerUp = podiumName(2);
   const thirdPlace = podiumName(3);
   return {
