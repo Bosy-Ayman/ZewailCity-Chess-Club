@@ -1239,3 +1239,15 @@
   font-size: 0.76rem;
   color: #9a9488;
 }
+
+/* The tournament page carries more than a headline, so its hero uses the whole
+   container instead of the 620px column the Hub landing page keeps. */
+.chub-hero-copy--wide { max-width: none; }
+
+.chub-hero-copy--wide .chub-detail-description { max-width: 820px; }
+
+.chub-detail-verified {
+  margin: 10px 0 0;
+  font-size: 0.8rem;
+  color: #9a9488;
+}

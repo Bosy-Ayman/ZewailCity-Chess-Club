@@ -57,6 +57,19 @@ const formatMonth = (value) => {
   return date.toLocaleDateString("en-US", { month: "long", year: "numeric" });
 };
 
+// Chess.com publishes a time control as raw seconds ("600") or base+increment
+// ("180+2"). Nobody reads "600" as ten minutes, so say what it means.
+const formatTimeControl = (value) => {
+  const raw = String(value || "").trim();
+  if (!raw) return "";
+  const [base, increment] = raw.split("+");
+  const seconds = Number(base);
+  if (!Number.isFinite(seconds) || seconds <= 0) return raw;
+  const minutes = seconds % 60 === 0 ? `${seconds / 60} min` : `${Math.round(seconds / 60)} min`;
+  const extra = Number(increment);
+  return Number.isFinite(extra) && extra > 0 ? `${minutes} + ${extra}s` : minutes;
+};
+
 const chessComCardLink = (url) => url || null;
 
 // Every player name leads to that player's own page, whether they are a linked member
@@ -136,7 +149,7 @@ const NightRow = ({ tournament }) => {
         <span className="chub-meta-row">
           <span className="chub-meta-chip">🕒 {formatClubTime(tournament.startsAt)}</span>
           {tournament.timeClass && <span className="chub-meta-chip">⚡ {tournament.timeClass}</span>}
-          {tournament.timeControl && <span className="chub-meta-chip">⏱ {tournament.timeControl}</span>}
+          {tournament.timeControl && <span className="chub-meta-chip">⏱ {formatTimeControl(tournament.timeControl)}</span>}
           {rows.length > 0 && <span className="chub-meta-chip">👥 {rows.length} players</span>}
         </span>
 
@@ -179,7 +192,7 @@ const TournamentCard = ({ tournament, showResults = false, detailPath = true }) 
       <div className="chub-meta-row">
         <span className="chub-meta-chip">🕒 {formatDate(tournament.startsAt)}</span>
         {tournament.timeClass && <span className="chub-meta-chip">⚡ {tournament.timeClass}</span>}
-        {tournament.timeControl && <span className="chub-meta-chip">⏱ {tournament.timeControl}</span>}
+        {tournament.timeControl && <span className="chub-meta-chip">⏱ {formatTimeControl(tournament.timeControl)}</span>}
       </div>
 
       {showResults && rows.length > 0 && (
@@ -620,6 +633,12 @@ export const ChessHubTournamentDetails = () => {
   const featured = tournament.featuredGame;
   const meta = statusMeta(tournament.status);
   const rows = rankRows(tournament.results);
+  // When the stored results were last read from Chess.com. A verification date is
+  // only shown when there is one; an unverified page says nothing rather than guessing.
+  const verifiedSource = tournament.resultsSync?.fetchedAt || tournament.syncedAt || null;
+  const verifiedAt = verifiedSource
+    ? new Date(verifiedSource).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" })
+    : "";
   const podiumRows = rows.filter((row) => Number(row.place) >= 1 && Number(row.place) <= 3).slice(0, 3);
   const restRows = rows.filter((row) => !podiumRows.includes(row));
 
@@ -628,7 +647,7 @@ export const ChessHubTournamentDetails = () => {
       <Header />
       <div className="chub-page">
         <section className="chub-hero">
-          <div className="chub-hero-copy">
+          <div className="chub-hero-copy chub-hero-copy--wide">
             <Link className="chub-back-link" to="/chesshub">← Back to Chess Hub</Link>
             <span className="chub-eyebrow">⚔️ ZC Chess Club</span>
             <h1>{tournament.name}</h1>
@@ -636,9 +655,14 @@ export const ChessHubTournamentDetails = () => {
               <span className={`chub-status-pill chub-status-${meta.key}`}>{meta.label}</span>
               <span className="chub-meta-chip">🕒 {formatDate(tournament.startsAt)}</span>
               {tournament.timeClass && <span className="chub-meta-chip">⚡ {tournament.timeClass}</span>}
-              {tournament.timeControl && <span className="chub-meta-chip">⏱ {tournament.timeControl}</span>}
+              {tournament.timeControl && <span className="chub-meta-chip">⏱ {formatTimeControl(tournament.timeControl)}</span>}
             </div>
             {tournament.description && <p className="chub-detail-description">{tournament.description}</p>}
+            {verifiedAt && (
+              <p className="chub-detail-verified">
+                Results last verified from Chess.com on {verifiedAt}.
+              </p>
+            )}
             {tournament.chessComUrl && (
               <p style={{ margin: "14px 0 0" }}>
                 <a className="chub-link-btn primary" href={tournament.chessComUrl} target="_blank" rel="noopener noreferrer">
