@@ -71,6 +71,18 @@ const ChessHubPlayerPage = () => {
               {player && <ChessHubAvatar src={player.avatarUrl} name={playerDisplayName(player)} size={64} />}
               <h1>{loading ? "Player" : player ? playerDisplayName(player) : "Player not found"}</h1>
             </div>
+            {player && (
+              <div className="chub-player-ratings">
+                {[["Rapid", player.rapidRating], ["Blitz", player.blitzRating], ["Bullet", player.bulletRating]]
+                  .filter(([, value]) => Number(value) > 0)
+                  .map(([label, value]) => (
+                    <span key={label} className="chub-meta-chip">{label} {value}</span>
+                  ))}
+                {[player.rapidRating, player.blitzRating, player.bulletRating].some((value) => Number(value) > 0) && (
+                  <span className="chub-player-ratings-note">Current Chess.com ratings, not the rating on any night below</span>
+                )}
+              </div>
+            )}
             <p className="chub-hero-subtitle">
               {loading
                 ? "Loading this player's record."
