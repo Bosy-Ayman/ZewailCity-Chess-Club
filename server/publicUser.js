@@ -6,7 +6,10 @@ const PUBLIC_USER_FIELDS = [
   'chessComProfileLinked', 'chessComUsername', 'lichessRating', 'lichessRapidRating',
   'lichessBlitzRating', 'lichessBulletRating', 'lichessUsername', 'lichessProfileLinked',
   'chessTitle', 'major', 'batch', 'bio', 'favOpening', 'playstyle', 'verified',
-  'cheers', 'xpPoints', 'clubRoles'
+  'cheers', 'xpPoints', 'clubRoles',
+  // Public archive link the member picks in Profile settings; the Hall of Fame
+  // modal needs it to show the right account instead of guessing from the name.
+  'linkedHistoricalName'
 ];
 
 const PRIVATE_PUBLIC_KEYS = new Set([

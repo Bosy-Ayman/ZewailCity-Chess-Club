@@ -6,19 +6,28 @@
  */
 
 export const ALL_HISTORICAL_PLAYERS = [
-  "Abdelrahman Mohamed",
-  "Bosy Ayman",
-  "Omar Ezz",
-  "Ahmed Elkodariy",
-  "Omar Hafez",
-  "Abdelwahab Hamdi",
-  "Mohamed Eslam",
-  "Salma Ashraf",
-  "Haneen Yasser",
-  "Mazen Ayman",
-  "Raphael Robier",
   "Abdelrahman Mane3",
+  "Abdelrahman Mohamed",
+  "Abdelwahab Hamdi",
+  "Ahmed Elkodariy",
+  "Ahmed Emad",
+  "Amr Khaled",
+  "Arwa Ali Fathey",
+  "Bosy Ayman",
+  "Farah Ahmed",
+  "Haneen Yasser",
+  "Khaled Elsayed",
+  "Makarios Mofid",
+  "Mazen Allam",
+  "Mazen Ayman",
+  "Mohamed Eslam",
+  "Mohamed Ezz",
   "NourEldin Newer",
+  "Noureldin Mohamed",
+  "Omar Ezz",
+  "Omar Hafez",
+  "Raphael Robier",
+  "Salma Ashraf",
   "Youssef Yasser"
 ];
 
@@ -126,39 +135,53 @@ export const HISTORICAL_TOURNAMENTS = [
 ];
 
 /**
- * Checks whether a given user name/email corresponds to a historical player name.
+ * Normalizes a player name for identity comparison: case, spacing, and the
+ * student ID that some account names carry ("Farah Ahmed 202500990").
+ */
+export const normalizeHistoricalPlayerName = (name) => String(name || "")
+  .toLowerCase()
+  .replace(/\s+/g, " ")
+  .trim()
+  .replace(/\s+\d{6,}$/, "")
+  .trim();
+
+/**
+ * Checks whether a registered account is the given historical player.
+ *
+ * Identity only: an explicit archive link wins, otherwise the names must match
+ * exactly once normalized. A partial or reversed substring match is not
+ * evidence of identity ("Mohamed Ezz" is not "Salma Hesham Mohamed Ezzat").
  */
 export const matchUserToHistoricalPlayer = (user, historicalPlayerName) => {
   if (!user || !historicalPlayerName) return false;
 
-  const hName = historicalPlayerName.toLowerCase().trim();
-  const explicitLink = (user.linkedHistoricalName || "").toLowerCase().trim();
-  if (explicitLink && explicitLink === hName) return true;
+  const hName = normalizeHistoricalPlayerName(historicalPlayerName);
+  if (!hName) return false;
 
-  const userName = (user.name || "").toLowerCase().trim();
-  const userEmail = (user.email || "").toLowerCase().trim();
+  const explicitLink = normalizeHistoricalPlayerName(user.linkedHistoricalName);
+  if (explicitLink) return explicitLink === hName;
 
-  // Direct name match or substring match (e.g. "Bosy Ayman Mohamed" matches "Bosy Ayman")
-  if (userName === hName || userName.includes(hName) || hName.includes(userName)) return true;
-
-  // Common email aliases
-  if (hName === "bosy ayman" && (userEmail.includes("bosy") || userEmail.includes("poussy.ayman"))) return true;
-  if (hName === "omar ezz" && (userEmail.includes("ezzomar") || userEmail.includes("omar.ezz"))) return true;
-  if (hName === "abdelrahman mohamed" && (userEmail.includes("abdelrahman.mohamed") || userEmail.includes("abdo.mohamed"))) return true;
-  if (hName === "ahmed elkodariy" && (userEmail.includes("elkodariy") || userEmail.includes("ahmed.elkodariy"))) return true;
-  if (hName === "omar hafez" && userEmail.includes("omar.hafez")) return true;
-
-  return false;
+  return normalizeHistoricalPlayerName(user.name) === hName;
 };
 
 /**
  * Given a historical player name (from Hall of Fame or Tournament Timeline),
- * find their registered website user account.
+ * find the registered website account that is that player.
+ *
+ * A deliberate archive link always beats a name coincidence, so linked accounts
+ * are checked first and only then exact name matches.
  */
 export const findRegisteredUserForHistoricalPlayer = (historicalPlayerName, registeredUsers = []) => {
-  if (!historicalPlayerName || !registeredUsers.length) return null;
+  const hName = normalizeHistoricalPlayerName(historicalPlayerName);
+  if (!hName || !registeredUsers.length) return null;
 
-  return registeredUsers.find(user => matchUserToHistoricalPlayer(user, historicalPlayerName)) || null;
+  const linked = registeredUsers.find(user => normalizeHistoricalPlayerName(user.linkedHistoricalName) === hName);
+  if (linked) return linked;
+
+  return registeredUsers.find(user =>
+    !normalizeHistoricalPlayerName(user.linkedHistoricalName) &&
+    normalizeHistoricalPlayerName(user.name) === hName
+  ) || null;
 };
 
 /**

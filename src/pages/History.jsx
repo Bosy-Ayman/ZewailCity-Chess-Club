@@ -2435,7 +2435,7 @@ export default function EventHistory() {
                             <span style={{ fontSize: "0.82rem", fontWeight: "800", color: "#f3c144" }}>
                               ⚡ Verified Registered Account
                             </span>
-                            <span style={{ fontSize: "0.78rem", color: "#94a3b8" }}>{matchedUser.email}</span>
+                            <span style={{ fontSize: "0.78rem", color: "#94a3b8" }}>{matchedUser.name}</span>
                           </div>
                           <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: "8px" }}>
                             <span style={{ fontSize: "0.84rem", color: "#e2e8f0" }}>
@@ -2466,7 +2466,7 @@ export default function EventHistory() {
                                 </a>
                               ) : null}
                               <a
-                                href={matchedUser.email ? `/profile?email=${encodeURIComponent(matchedUser.email)}` : `/profile?name=${encodeURIComponent(matchedUser.name || selectedPlayerModal.name || "")}`}
+                                href={matchedUser._id ? `/profile?id=${encodeURIComponent(matchedUser._id)}` : `/profile?name=${encodeURIComponent(matchedUser.name || selectedPlayerModal.name || "")}`}
                                 title="View the club profile"
                                 style={{
                                   display: "inline-flex",

@@ -6304,7 +6304,7 @@ app.get('/api/users', async (req, res) => {
     const privateProviderFields = '-googleId -lichessProfileLinkedAt -chessComOwnershipVerified -chessComPlayerId -chessComPendingUsername -chessComPendingPlayerId -chessComVerificationChallengeHash -chessComVerificationExpiresAt -chessComRatingType -lichessRatingType';
     const projection = isAdmin
       ? `-password ${privateProviderFields} -ratingHistory`
-      : 'name role profileImage fideRating chessComRating chessComRapidRating chessComBlitzRating chessComBulletRating chessComProfileLinked chessComUsername lichessRating lichessRapidRating lichessBlitzRating lichessBulletRating lichessUsername chessTitle major batch bio favOpening playstyle verified cheers xpPoints clubRoles lastSeen followers following';
+      : 'name role profileImage fideRating chessComRating chessComRapidRating chessComBlitzRating chessComBulletRating chessComProfileLinked chessComUsername lichessRating lichessRapidRating lichessBlitzRating lichessBulletRating lichessUsername chessTitle major batch bio favOpening playstyle verified cheers xpPoints clubRoles linkedHistoricalName lastSeen followers following';
     const userQuery = isAdmin ? {} : { email: { $ne: 'chesszc@zewailcity.edu.eg' } };
     const [users, totalUsers] = await Promise.all([
       User.find(userQuery).select(projection).sort({ _id: 1 }).skip((page - 1) * pageSize).limit(pageSize).lean(),
