@@ -7251,6 +7251,15 @@ const attachMemberAvatars = async (payloads) => {
   return payloads;
 };
 
+// Member ids first, then the Chess.com face, so any endpoint that lists players
+// returns the same identity: the member's name, their picture and how the username
+// got there.
+const attachMemberIdentity = async (payload) => {
+  const linked = await attachMemberProfileIds(payload);
+  const withAvatars = await attachMemberAvatars([linked]);
+  return (withAvatars && withAvatars[0]) || linked;
+};
+
 app.get('/api/chesshub', async (req, res) => {
   try {
     // Refresh a bounded number of documents on read; everything else serves cached data.
@@ -7298,7 +7307,7 @@ app.get('/api/chesshub/admin', requireTournamentStaff, async (req, res) => {
     const payloads = [];
     for (const doc of docs) {
       if (doc.isModified && doc.isModified()) await doc.save().catch(() => {});
-      payloads.push(await attachMemberProfileIds(serializeChessHubTournament(doc, { includeAdminData: true })));
+      payloads.push(await attachMemberIdentity(serializeChessHubTournament(doc, { includeAdminData: true })));
     }
     return res.json({ tournaments: payloads });
   } catch (err) {
@@ -7330,7 +7339,7 @@ app.get('/api/chesshub/:slug', async (req, res) => {
     if (!isStaff) return res.status(404).json({ error: 'Tournament not found in the Chess Hub.' });
     await syncChessHubTournament(doc).catch(() => {});
     if (doc.isModified && doc.isModified()) await doc.save().catch(() => {});
-    return res.json(await attachMemberProfileIds(serializeChessHubTournament(doc, { includeAdminData: true })));
+    return res.json(await attachMemberIdentity(serializeChessHubTournament(doc, { includeAdminData: true })));
   } catch (err) {
     console.error('Chess Hub detail error:', err.message);
     return res.status(500).json({ error: 'Failed to load the tournament.' });
@@ -7413,7 +7422,7 @@ app.put('/api/chesshub/admin/:slug', requireTournamentStaff, async (req, res) =>
       doc.finishesAtOverride = date;
     } else if (body.clearFinishesAtOverride) doc.finishesAtOverride = undefined;
     await doc.save();
-    return res.json(await attachMemberProfileIds(serializeChessHubTournament(doc, { includeAdminData: true })));
+    return res.json(await attachMemberIdentity(serializeChessHubTournament(doc, { includeAdminData: true })));
   } catch (err) {
     console.error('Chess Hub edit error:', err.message);
     return res.status(500).json({ error: 'Failed to save the tournament edits.' });
@@ -7509,7 +7518,7 @@ app.put('/api/chesshub/admin/:slug/results', requireTournamentStaff, async (req,
     }
     doc.manualResultsUpdatedAt = new Date();
     await doc.save();
-    return res.json(await attachMemberProfileIds(serializeChessHubTournament(doc, { includeAdminData: true })));
+    return res.json(await attachMemberIdentity(serializeChessHubTournament(doc, { includeAdminData: true })));
   } catch (err) {
     console.error('Chess Hub results error:', err.message);
     return res.status(500).json({ error: 'Failed to save the tournament results.' });
@@ -7769,7 +7778,7 @@ app.put('/api/chesshub/admin/:slug/featured-game', requireTournamentStaff, async
       };
     }
     await doc.save();
-    return res.json(await attachMemberProfileIds(serializeChessHubTournament(doc, { includeAdminData: true })));
+    return res.json(await attachMemberIdentity(serializeChessHubTournament(doc, { includeAdminData: true })));
   } catch (err) {
     console.error('Chess Hub featured game error:', err.message);
     return res.status(500).json({ error: 'Failed to save the featured game.' });
@@ -7792,7 +7801,7 @@ app.put('/api/chesshub/admin/:slug/publish', requireTournamentStaff, async (req,
     }
     doc.published = wantPublished;
     await doc.save();
-    return res.json(await attachMemberProfileIds(serializeChessHubTournament(doc, { includeAdminData: true })));
+    return res.json(await attachMemberIdentity(serializeChessHubTournament(doc, { includeAdminData: true })));
   } catch (err) {
     console.error('Chess Hub publish error:', err.message);
     return res.status(500).json({ error: 'Failed to update the publish state.' });
@@ -7857,7 +7866,7 @@ app.put('/api/chesshub/admin/candidates/:slug/approve', requireTournamentStaff, 
     await candidate.save();
     return res.json({
       candidate: serializeCandidate(candidate),
-      tournament: await attachMemberProfileIds(serializeChessHubTournament(result.tournament, { includeAdminData: true })),
+      tournament: await attachMemberIdentity(serializeChessHubTournament(result.tournament, { includeAdminData: true })),
       created: result.created
     });
   } catch (err) {
