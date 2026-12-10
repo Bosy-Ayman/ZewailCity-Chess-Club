@@ -7349,6 +7349,79 @@ app.get('/api/chesshub/identity-repair', async (req, res) => {
   }
 });
 
+// A Chess.com username can sit on a member without a rating ever being fetched: an
+// admin-added username and the flag repair both attach the identity without asking
+// Chess.com for stats. Those records hold zero, which reads as "no rating" on the
+// member's profile and would make the tournament page's biggest rating gap wrong.
+// This fetches the public profile through the same path a member's own connect uses
+// and writes it with the same helper. One member failing never stops the rest, and a
+// zero never overwrites a rating the member already has (the helper only writes > 0).
+const syncMemberChessComRatings = async ({ onlyMissing = false, budget = 25 } = {}) => {
+  const query = { chessComUsername: { $nin: ['', null] } };
+  if (onlyMissing) {
+    query.$or = [
+      { chessComRapidRating: { $in: [0, null] } },
+      { chessComBlitzRating: { $in: [0, null] } },
+      { chessComBulletRating: { $in: [0, null] } }
+    ];
+  } else {
+    query.$or = [
+      { chessComLastSyncedAt: null },
+      { chessComLastSyncedAt: { $lt: new Date(Date.now() - 20 * 60 * 60 * 1000) } }
+    ];
+  }
+  const limit = Math.max(1, Math.min(60, Number(budget) || 25));
+  const candidates = await User.find(query)
+    .select('name email chessComUsername chessComRapidRating chessComBlitzRating chessComBulletRating')
+    .limit(limit)
+    .lean();
+  const filled = [];
+  const failed = [];
+  for (const member of candidates) {
+    try {
+      const profile = await fetchChessComProfile(member.chessComUsername);
+      const user = await User.findById(member._id);
+      if (!user) {
+        failed.push({ username: member.chessComUsername, error: 'member not found' });
+        continue;
+      }
+      const before = {
+        rapid: user.chessComRapidRating || 0,
+        blitz: user.chessComBlitzRating || 0,
+        bullet: user.chessComBulletRating || 0
+      };
+      applyChessComIdentity(user, profile, { source: 'backfill', setByEmail: user.email });
+      user.chessComLastSyncedAt = new Date();
+      await user.save();
+      filled.push({
+        name: user.name || '',
+        username: user.chessComUsername || '',
+        before,
+        after: {
+          rapid: user.chessComRapidRating || 0,
+          blitz: user.chessComBlitzRating || 0,
+          bullet: user.chessComBulletRating || 0
+        }
+      });
+    } catch (error) {
+      failed.push({ username: member.chessComUsername, error: error.message });
+    }
+  }
+  return { ranAt: new Date().toISOString(), candidates: candidates.length, filled, failed };
+};
+
+// The record of the ratings fill. Names, Chess.com usernames and ratings only, which
+// the Hub already shows publicly.
+app.get('/api/chesshub/ratings-backfill', async (req, res) => {
+  try {
+    const result = await syncMemberChessComRatings({ onlyMissing: true, budget: 40 });
+    clearCache('community_top_players_v1');
+    return res.json(result);
+  } catch (error) {
+    return res.status(500).json({ error: 'The ratings fill could not run.' });
+  }
+});
+
 app.get('/api/chesshub', async (req, res) => {
   try {
     // Once per process: members whose id exists but whose linked flag is false would
@@ -8035,7 +8108,11 @@ app.get('/api/cron/chesshub-results', async (req, res) => {
     // Tournaments whose standings were already synced never re-enter the pass
     // above, so a small second pass gives them a featured game from the same data.
     const featuredPicks = await resultsSyncWorker.runFeaturedPickPass();
-    return res.json({ success: true, timezone: CLUB_TIME_ZONE, summary, featuredPicks });
+    // A username attached by an admin keeps its ratings current from here, instead of
+    // freezing at the value it had (or zero) the day it was attached. Bounded, so the
+    // pass stays inside the cron's wall time; the rest refresh on later nights.
+    const ratings = await syncMemberChessComRatings({ budget: 6 }).catch((err) => ({ error: err.message }));
+    return res.json({ success: true, timezone: CLUB_TIME_ZONE, summary, featuredPicks, ratings });
   } catch (err) {
     console.error('[ResultsSync] Scheduled pass failed:', err.message);
     return res.status(500).json({ error: 'Results sync pass failed.' });
