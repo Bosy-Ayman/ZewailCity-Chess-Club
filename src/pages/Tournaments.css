@@ -1118,43 +1118,4 @@ tbody tr:hover {
   .t-card-meta-row {
     grid-template-columns: 1fr;
   }
-}
-/* =========================================================
-   ICON-SET ALIGNMENT
-   Lucide icons replace the emoji that used to sit in these
-   slots. Sizing/alignment only - no colour, spacing or type
-   values are changed.
-========================================================= */
-.t-format-badge,
-.t-btn-details,
-.t-btn-join,
-.t-btn-joined,
-.t-reg-label {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-}
-
-.t-btn-details,
-.t-btn-join,
-.t-btn-joined {
-  justify-content: center;
-}
-
-.t-status-pill svg,
-.t-format-badge svg,
-.t-btn-join svg,
-.t-btn-joined svg {
-  flex-shrink: 0;
-}
-
-.t-meta-icon {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-}
-
-.t-meta-icon svg {
-  width: 15px;
-  height: 15px;
-}
+}
