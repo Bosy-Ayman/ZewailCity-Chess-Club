@@ -80,7 +80,6 @@ const ChessHubPgnReplay = ({ pgn, white, black, result, description, sourceUrl, 
     return <div className="chub-replay-empty">Could not replay this game - the PGN looks empty.</div>;
   }
 
-  const toMove = ply > 0 && moves[ply - 1] ? moves[ply - 1].color : "w";
   const movePairs = [];
   for (let i = 0; i < moves.length; i += 2) {
     movePairs.push({
@@ -97,7 +96,7 @@ const ChessHubPgnReplay = ({ pgn, white, black, result, description, sourceUrl, 
       <div className="chub-replay-board-col">
         <Chessboard
           position={fen}
-          boardOrientation={toMove === "b" ? "black" : "white"}
+          boardOrientation="white"
           arePiecesDraggable={false}
           boardWidth={compact ? 320 : 420}
         />
