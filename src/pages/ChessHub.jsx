@@ -155,6 +155,19 @@ const TournamentCard = ({ tournament, showResults = false, detailPath = true }) 
   );
 };
 
+const CLUB_TIME_ZONE = "Africa/Cairo";
+
+// Club times are always shown in Cairo time, which is the club's own clock, never the
+// visitor's. The API hands over a real instant, so this only formats it.
+const formatClubTime = (value) => {
+  if (!value) return "";
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return "";
+  return new Intl.DateTimeFormat("en-US", {
+    hour: "numeric", minute: "2-digit", timeZone: CLUB_TIME_ZONE
+  }).format(date);
+};
+
 const formatClubDay = (key) => {
   const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(key || ""));
   if (!match) return "";
@@ -170,9 +183,14 @@ const NextClubNight = ({ next }) => {
   return (
     <div className="chub-next-night">
       <span className="chub-next-night-label">{next.isToday ? "Club night tonight" : "Next club night"}</span>
-      <h3 className="chub-next-night-title">{formatClubDay(next.dateKey) || next.dayName}</h3>
+      <h3 className="chub-next-night-title">
+        {formatClubDay(next.dateKey) || next.dayName}
+        {next.startAt ? ` · ${formatClubTime(next.startAt)}` : ""}
+      </h3>
       <p className="chub-next-night-body">
-        Club arenas run Thursday, Friday and Saturday evenings on Chess.com. Results are published here once the arena finishes.
+        Club arenas run Thursday, Friday and Saturday evenings on Chess.com, all times Cairo time.
+        {next.startAt && next.startIsTypical ? " This is the club's usual start time." : ""}
+        {" "}Results are published here once the arena finishes.
       </p>
       <a className="chub-link-btn primary" href="https://www.chess.com/club/zewail-city-ust" target="_blank" rel="noopener noreferrer">
         Join the club on Chess.com ↗
@@ -300,7 +318,15 @@ const ChessHubPage = () => {
           <div className="chub-hero-stats" aria-label="Chess Hub summary statistics">
             <StatTile value={loading ? "–" : totalTournaments} label="Tournaments" />
             <StatTile value={loading ? "–" : tabCounts.results} label="Completed" />
-            <StatTile value={loading ? "–" : tabCounts.upcoming} label="Upcoming" />
+            {!loading && tabCounts.upcoming === 0 && data?.nextClubNight ? (
+              <StatTile
+                value={[data.nextClubNight.isToday ? "Tonight" : (formatClubDay(data.nextClubNight.dateKey) || data.nextClubNight.dayName).split(",")[0],
+                  formatClubTime(data.nextClubNight.startAt)].filter(Boolean).join(" ")}
+                label="Next club night"
+              />
+            ) : (
+              <StatTile value={loading ? "–" : tabCounts.upcoming} label="Upcoming" />
+            )}
           </div>
         </section>
 
