@@ -6013,7 +6013,8 @@ const serializeClubHistoryRecord = (doc) => {
 };
 
 // Public read: the frontend renders whichever records exist; if the collection
-// is somehow empty the page falls back to the same static content that was migrated.
+// is somehow empty the page falls back to the same static content that was
+// migrated (clubHistoryDefaults.js). Member emails are never exposed.
 app.get('/api/club-history', async (req, res) => {
   try {
     const records = await ClubHistoryRecord.find({}).sort({ order: 1 }).lean();
