@@ -14,6 +14,7 @@ import MemberReviewsModal from "../components/MemberReviewsModal";
 import { ListRowsSkeleton } from "../components/Skeleton";
 import { canEditPuzzleContent, canManagePuzzleChallenges, canViewTrainingAnalytics, getAccessibleAdminTabs } from "../utils/adminAccess";
 import ChessHubAdmin from "../components/ChessHubAdmin";
+import ChessHubMemberUsernameCard from "../components/ChessHubMemberUsernameCard";
 
 // API Base URL - works for both local and production
 const API_BASE = process.env.REACT_APP_API_URL || (process.env.NODE_ENV === "production" ? "" : "http://localhost:5000");
@@ -3001,6 +3002,8 @@ const PrettyRoleData = ({ data }) => {
           )}
 
           {/* Tab 4: Manage Users */}
+          {hasLoadedDashboard && activeTab === "manage-users" && <ChessHubMemberUsernameCard />}
+
           {hasLoadedDashboard && activeTab === "manage-users" && (() => {
             const filteredUsers = users.filter((u) => {
               const query = (userSearch || "").trim().toLowerCase();
