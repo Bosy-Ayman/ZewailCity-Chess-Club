@@ -10,8 +10,8 @@
 //
 // Safe by construction:
 //   - dry run unless you pass --apply;
-//   - it only ever inserts club_history_records, and only where the stableId is
-//     absent, so a second run writes nothing at all;
+//   - it only changes club_history_records or adds a missing achievement to an existing card,
+//     so a second run writes nothing at all;
 //   - it never sends an email, notification or broadcast, and never edits the
 //     tournament or puzzle-challenge documents themselves;
 //   - a card an admin deleted on purpose (a club_history_deletions tombstone)
@@ -37,6 +37,7 @@ for (const envFile of [path.join(__dirname, '..', 'server', '.env'), path.join(_
 const mongoose = require('mongoose');
 const { clubWallClockToDate, CLUB_TIME_ZONE } = require('../server/clubSchedule');
 const { stripStudentIdFromName } = require('../server/emailDelivery');
+const { findCardForName, recordAchievement, tournamentCategory } = require('../server/hallOfFame');
 
 // --- Connection: the same URI and options the server connects with ----------
 
@@ -87,7 +88,12 @@ const createModels = () => {
       desc: String,
       image: String,
       trophies: String,
-      category: String
+      category: String,
+      achievements: [{ eventKey: String, label: String, place: Number, category: String, _id: false }],
+      aliases: [String],
+      legacyDesc: String,
+      legacyTrophies: String,
+      supersededBy: String
     }, { timestamps: true }),
     'club_history_records'
   );
@@ -144,6 +150,7 @@ const buildTournamentCard = (tournament) => {
   const thirdPlace = podiumName(3);
   return {
     source: 'tournament',
+    category: tournamentCategory(tournament.type, tournament.title),
     label: String(tournament.title || '(untitled tournament)'),
     stableId: `winner-tournament-${tournament._id}`,
     championName: tournament.winner,
@@ -319,6 +326,7 @@ const insertCard = async ({ card, ClubHistoryRecord }) => ClubHistoryRecord.find
       role: card.role,
       desc: card.desc,
       trophies: card.trophies,
+      achievements: [card.achievement],
       image: card.image
     }
   },
@@ -351,7 +359,7 @@ const main = async () => {
     return;
   }
 
-  await mongoose.connect(uri, getMongoOptions());
+  await mongoose.connect(uri, { ...getMongoOptions(), autoIndex: false, autoCreate: false });
   try {
     const models = createModels();
     const databaseName = mongoose.connection.name;
@@ -364,14 +372,38 @@ const main = async () => {
     const inputs = await fetchBackfillInputs(models);
     const plan = planBackfill(inputs);
 
+    // One card per person: a missing win for someone who already has a card is
+    // added to that card as an achievement instead of becoming a second card.
+    const personCards = await models.ClubHistoryRecord.find({ kind: 'winner', supersededBy: { $exists: false } }).select('-image').lean();
+    const foldInto = [];
+    plan.cards = plan.cards.filter((card) => {
+      const category = card.source === 'puzzle' ? 'puzzle' : card.category;
+      card.achievement = { eventKey: card.stableId, label: card.label, place: 1, category };
+      const person = findCardForName(personCards, card.championName);
+      if (!person) {
+        personCards.push({ kind: 'winner', name: card.championName, stableId: card.stableId, achievements: [card.achievement] });
+        return true;
+      }
+      foldInto.push({ person, achievement: card.achievement });
+      return false;
+    });
+
     const cards = [];
     for (const card of plan.cards) {
       const withImage = await resolveCardImage({ card, User: models.User });
       cards.push({ ...withImage, name: stripStudentIdFromName(withImage.championName) });
     }
 
-    if (cards.length === 0) {
+    const foldPending = foldInto.filter(({ person, achievement }) => !(person.achievements || []).some((a) => a.eventKey === achievement.eventKey));
+    if (foldPending.length > 0) {
+      console.log(`${foldPending.length} win${foldPending.length === 1 ? '' : 's'} to add to an existing person card:`);
+      foldPending.forEach(({ person, achievement }) => console.log(`  - ${person.name}: 🥇 ${achievement.label}`));
+      console.log('');
+    }
+    if (cards.length === 0 && foldPending.length === 0) {
       console.log('Nothing to backfill: every completed tournament and closed puzzle challenge already has its card.');
+    } else if (cards.length === 0) {
+      console.log('No new cards needed.');
     } else {
       console.log(`${cards.length} missing card${cards.length === 1 ? '' : 's'}:`);
       console.log('');
@@ -398,10 +430,10 @@ const main = async () => {
 
     console.log('');
     if (!apply) {
-      if (cards.length === 0) {
+      if (cards.length === 0 && foldPending.length === 0) {
         console.log('Dry run: nothing to do, 0 records written.');
       } else {
-        console.log(`Dry run: 0 records written. Re-run with --apply to insert ${cards.length} record${cards.length === 1 ? '' : 's'}.`);
+        console.log(`Dry run: 0 records written. Re-run with --apply to insert ${cards.length} record${cards.length === 1 ? '' : 's'} and add ${foldPending.length} win${foldPending.length === 1 ? '' : 's'} to existing cards.`);
       }
       return;
     }
@@ -411,7 +443,14 @@ const main = async () => {
       await insertCard({ card, ClubHistoryRecord: models.ClubHistoryRecord });
       written += 1;
     }
-    console.log(`Applied: ${written} club-history record${written === 1 ? '' : 's'} inserted. No notifications or emails were sent.`);
+    for (const { person, achievement } of foldPending) {
+      const target = await models.ClubHistoryRecord.findOne({ stableId: person.stableId }).lean();
+      if (!target || !await recordAchievement(models.ClubHistoryRecord, target, achievement)) {
+        throw new Error(`Could not add achievement to ${person.stableId}`);
+      }
+      written += 1;
+    }
+    console.log(`Applied ${written} club-history updates. No notifications or emails were sent.`);
   } finally {
     await mongoose.disconnect();
   }

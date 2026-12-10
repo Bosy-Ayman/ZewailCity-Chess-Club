@@ -93,6 +93,7 @@ const {
 } = require('./chessHub');
 const { fetchTournamentResults, toDraftResults, formatDraftText } = require('./chessHubResults');
 const { CLUB_HISTORY_SEED, validateClubHistorySeed, slug, filterSeedAgainstTombstones } = require('./clubHistorySeed');
+const { findCardForName, recordAchievement, tournamentCategory, computeBoysPodium } = require('./hallOfFame');
 const { createDiscoveryWorker } = require('./chessHubDiscoveryWorker');
 const { createResultsSyncWorker } = require('./chessHubResultsSync');
 const { CLUB_TIME_ZONE, CLUB_TOURNAMENT_DAY_NAMES, clubWallClockToDate, getClubDateKey, getClubWeekdayName, isClubTournamentDay } = require('./clubSchedule');
@@ -625,6 +626,15 @@ const ClubHistoryRecordSchema = new mongoose.Schema({
   badge: String,
   avatar: String,
   tied: [{ name: String, avatar: String, badge: String }],
+  // One card per person: the wins behind the card (eventKey is the idempotency
+  // key), other spellings of the person's name, and the card that absorbed this
+  // one when two cards for the same person were merged (the read endpoint skips it).
+  achievements: [{ eventKey: String, label: String, place: Number, category: String, _id: false }],
+  aliases: [String],
+  legacyDesc: String,
+  legacyTrophies: String,
+  supersededBy: String,
+  placementOverride: Boolean,
   // highboard_term fields
   year: String,
   isCurrent: Boolean,
@@ -3257,7 +3267,9 @@ const puzzleArenaChampionCard = (arena, sortedLeaderboard) => {
     championEmail: p1.email,
     role: 'Puzzle Arena Champion',
     desc: `🥇 ${arena.title} • ${p1.score} pts (${p1.solvedCount || 0} solved)${p2 ? ` • 🥈 ${stripStudentIdFromName(p2.name)}` : ''}${p3 ? ` • 🥉 ${stripStudentIdFromName(p3.name)}` : ''}`,
-    trophies: '1x 🥇'
+    trophies: '1x 🥇',
+    eventLabel: String(arena.title || 'Puzzle Challenge'),
+    category: 'puzzle'
   };
 };
 
@@ -3363,7 +3375,8 @@ async function checkAndAutoBroadcastPuzzleTournaments(surfaceErrors = false) {
       .select('title leaderboard').lean();
     if (arenas.length > 0) {
       const existingCards = await ClubHistoryRecord.find({ stableId: { $regex: '^winner-puzzle-' } }).select('stableId').lean();
-      const knownCards = new Set(existingCards.map((card) => card.stableId));
+      const mergedWins = await ClubHistoryRecord.distinct('achievements.eventKey', { kind: 'winner', 'achievements.category': 'puzzle' });
+      const knownCards = new Set([...existingCards.map((card) => card.stableId), ...mergedWins]);
       for (const arena of arenas) {
         if (knownCards.has(`winner-puzzle-${arena._id}`)) continue;
         const sorted = [...arena.leaderboard].sort((a, b) => (b.score || 0) - (a.score || 0));
@@ -6092,7 +6105,7 @@ app.get('/api/users/:email/tournaments', async (req, res) => {
 
 const serializeClubHistoryRecord = (doc) => {
   const source = typeof doc?.toObject === 'function' ? doc.toObject() : (doc || {});
-  const { _id, kind, stableId, order, createdAt, updatedAt, ...rest } = source;
+  const { _id, kind, stableId, order, createdAt, updatedAt, aliases, legacyDesc, legacyTrophies, supersededBy, placementOverride, ...rest } = source;
   // /api/club-history is public: the optional member email is an internal
   // account reference and must never be exposed in the payload.
   if (Array.isArray(rest.members)) {
@@ -6110,7 +6123,7 @@ app.get('/api/club-history', async (req, res) => {
     const podiums = [];
     const highboard = [];
     for (const doc of records) {
-      if (doc.kind === 'winner') winners.push(serializeClubHistoryRecord(doc));
+      if (doc.kind === 'winner') { if (!doc.supersededBy) winners.push(serializeClubHistoryRecord(doc)); }
       else if (doc.kind === 'podium') podiums.push(serializeClubHistoryRecord(doc));
       else if (doc.kind === 'highboard_term') highboard.push(serializeClubHistoryRecord(doc));
     }
@@ -6121,6 +6134,16 @@ app.get('/api/club-history', async (req, res) => {
     for (const p of podiums) {
       const bucket = p.podium === 'girls' ? podiumGirls : podiumBoys;
       bucket[p.place] = p;
+    }
+    // The boys / open podium is computed from the winner cards' achievements
+    // (golds, then silvers, then bronzes; campus and team events only). The
+    // stored slots stay as the fallback when no card carries achievements yet.
+    const computedBoys = computeBoysPodium(records);
+    if (computedBoys) {
+      for (const place of ['gold', 'silver', 'bronze']) {
+        if (computedBoys[place]) podiumBoys[place] = computedBoys[place];
+        else delete podiumBoys[place];
+      }
     }
     highboard.sort((a, b) => String(b.year || '').localeCompare(String(a.year || '')));
     return res.json({ winners, podiumBoys, podiumGirls, highboard });
@@ -6227,24 +6250,40 @@ app.delete('/api/club-history/:stableId', requireAdmin, async (req, res) => {
 // A completed tournament or a closed puzzle arena becomes one Hall of Fame card.
 // The stableId is keyed to the event itself, so re-saving the tournament or the
 // next cron pass updates the same card instead of adding a second one.
-const syncChampionClubHistoryRecord = async ({ stableId, championName, championEmail, role, desc, trophies }) => {
+const findPersonCard = async (name) => {
+  const cards = await ClubHistoryRecord.find({ kind: 'winner', supersededBy: { $exists: false } })
+    .select('-image').lean();
+  return findCardForName(cards, name);
+};
+
+const syncChampionClubHistoryRecord = async ({ stableId, championName, championEmail, role, desc, trophies, eventLabel, category, place = 1 }) => {
   try {
     if (!stableId || !isRealMatchPlayerName(championName)) return null;
     // A card an admin deleted on purpose stays deleted.
     const tombstone = await ClubHistoryDeletion.findOne({ stableId }).lean();
     if (tombstone) return null;
+    // An event card that was merged into a person's card is not recreated.
+    const merged = await ClubHistoryRecord.findOne({ stableId, $or: [{ supersededBy: { $exists: true } }, { placementOverride: true }] }).select('_id').lean();
+    if (merged) return null;
+    const achievement = eventLabel ? { eventKey: stableId.replace(/-(silver|bronze)$/, ''), label: eventLabel, place, category: category || 'open' } : null;
+    const championUserByEmail = championEmail
+      ? await User.findOne({ email: String(championEmail).trim().toLowerCase() }).select('name profileImage')
+      : null;
+    const peopleName = championUserByEmail?.name || championName;
+    if (achievement) {
+      const person = await findPersonCard(peopleName) || (peopleName !== championName ? await findPersonCard(championName) : null);
+      if (person) return await recordAchievement(ClubHistoryRecord, person, achievement);
+    }
 
     let image = '';
-    const championUser = championEmail
-      ? await User.findOne({ email: String(championEmail).trim().toLowerCase() }).select('profileImage')
-      : await User.findOne({
+    const championUser = championUserByEmail || await User.findOne({
         name: new RegExp(`^\\s*${String(championName).trim().replace(/[-[\]{}()*+?.,\\^$|#\s]/g, '\\$&')}\\s*$`, 'i')
       }).select('profileImage');
     if (championUser && championUser.profileImage) image = championUser.profileImage;
 
     return await ClubHistoryRecord.findOneAndUpdate(
       { stableId },
-      { $set: { kind: 'winner', stableId, name: stripStudentIdFromName(championName), role, desc, trophies, image: image || '/Icons/unknown.png' } },
+      { $setOnInsert: { kind: 'winner', stableId, name: stripStudentIdFromName(championName), role, desc, trophies, image: image || '/Icons/unknown.png', ...(achievement ? { achievements: [achievement] } : {}) } },
       { upsert: true, new: true, setDefaultsOnInsert: true }
     );
   } catch (err) {
@@ -9612,13 +9651,26 @@ app.put('/api/tournaments/:id', requireTournamentStaff, async (req, res) => {
       const podiumName = (place) => stripStudentIdFromName((podium.find((entry) => Number(entry.place) === place) || {}).name || '');
       const runnerUp = podiumName(2);
       const thirdPlace = podiumName(3);
+      const category = tournamentCategory(updatedTournament.type, updatedTournament.title);
       await syncChampionClubHistoryRecord({
         stableId: `winner-tournament-${updatedTournament._id}`,
         championName: updatedTournament.winner,
         role: `${updatedTournament.type || 'Tournament'} Champion`,
         desc: `🥇 ${updatedTournament.title}${runnerUp ? ` • 🥈 ${runnerUp}` : ''}${thirdPlace ? ` • 🥉 ${thirdPlace}` : ''}`,
-        trophies: '1x 🥇'
+        trophies: '1x 🥇',
+        eventLabel: updatedTournament.title,
+        category
       });
+      for (const [place, name, suffix, medal] of [[2, runnerUp, 'silver', '🥈'], [3, thirdPlace, 'bronze', '🥉']]) {
+        if (!name) continue;
+        const label = `${updatedTournament.title} ${place === 2 ? 'Runner-up' : '3rd Place'}`;
+        await syncChampionClubHistoryRecord({
+          stableId: `winner-tournament-${updatedTournament._id}-${suffix}`,
+          championName: name, role: place === 2 ? 'Runner-up' : '3rd Place',
+          desc: `${medal} ${label}`, trophies: `1x ${medal}`,
+          eventLabel: label, place, category
+        });
+      }
     }
 
     res.json({ message: 'Tournament updated successfully!', data: updatedTournament });
