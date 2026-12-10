@@ -5,10 +5,14 @@
    ===================================================================== */
 
 /* Override the body variant on the hub so it always sits on the rich black */
+/* Same shell values as every other public page (see the shared shell in
+   index.css): 1200px canvas, 64px of top offset under the fixed header. */
 .chub-page {
-  max-width: 1180px;
+  width: 100%;
+  max-width: 1200px;
   margin: 0 auto;
-  padding: 132px 24px 80px;
+  padding: 64px 24px 80px;
+  box-sizing: border-box;
   color: var(--text-primary, #eceff4);
   font-family: var(--font-body, "Inter", system-ui, sans-serif);
 }
@@ -29,12 +33,14 @@
 
 .chub-hero-copy { max-width: 620px; }
 
+/* The site's page-title scale (.site-page-title in index.css). The gradient is
+   kept on purpose: it is the Hub's own colour, not a size. */
 .chub-hero h1 {
-  font-size: clamp(2rem, 4.5vw, 2.9rem);
-  line-height: 1.1;
-  margin: 0 0 10px;
+  font-size: clamp(1.8rem, 3vw, 2.5rem);
+  line-height: 1.15;
+  margin: 0 0 14px;
   font-weight: 800;
-  letter-spacing: -0.01em;
+  letter-spacing: 0;
   background: linear-gradient(120deg, #f3c144 0%, #ffe89e 45%, #6ee7b7 100%);
   -webkit-background-clip: text;
   background-clip: text;
@@ -542,7 +548,7 @@
   background:
     radial-gradient(1200px 240px at 50% -80px, rgba(243, 193, 68, 0.14), transparent),
     rgba(255, 255, 255, 0.04);
-  border-radius: 18px;
+  border-radius: 16px;
   padding: 22px;
   margin: 12px 0 24px;
 }
