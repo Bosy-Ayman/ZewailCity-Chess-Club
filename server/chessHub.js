@@ -160,7 +160,8 @@ const extractTournamentGamesFromArchive = (archiveData, urlId) => {
 // Components:
 //   - decisive result beats a draw (checkmate finish scores highest)
 //   - longer, eventful games score higher than 8-move trades
-//   - upsets: a lower-rated player beating a clearly higher-rated one
+//   - rating gaps: a lower-rated player beating a clearly higher-rated one (profile
+//     ratings; club arena games are unrated)
 //   - rated games count for more than unrated ones
 const scoreGameCandidate = (game) => {
   if (!game || !game.pgn) return { score: 0, reasons: [] };
@@ -200,7 +201,7 @@ const scoreGameCandidate = (game) => {
       const favouriteLost = (whiteElo > blackElo && blackWon) || (blackElo > whiteElo && whiteWon);
       if (favouriteLost) {
         score += Math.min(25, Math.round(gap / 20));
-        reasons.push(`upset (${gap} rating gap)`);
+        reasons.push(`rating gap (${gap} points)`);
       }
     }
     if (/time_control|TimeControl/.test(pgn)) score += 0;
@@ -215,7 +216,7 @@ const scoreGameCandidate = (game) => {
 //   * the game must have a decisive result (1-0 or 0-1); draws are never picked,
 //   * the game must last at least 20 moves, so an early blunder is not a highlight,
 //   * among the games that pass those two, the highest scoreGameCandidate wins,
-//     which favours a checkmate finish, a longer game and a real rating upset.
+//     which favours a checkmate finish, a longer game and a large rating gap.
 // Everything the pick used is returned as plain signals so the interface can name
 // them instead of pretending to know which game was prettiest.
 
@@ -254,7 +255,9 @@ const describePick = (candidate, moves) => {
     const favouriteLost = (whiteElo > blackElo && !whiteWon) || (blackElo > whiteElo && whiteWon);
     if (gap >= 100 && favouriteLost) {
       const winner = whiteWon ? candidate.white : candidate.black;
-      signals.push('upset: ' + winner + ' was rated ' + gap + ' points lower');
+      // Club games are unrated, so this is the players' profile rating, not a rating
+      // at stake in the game. The wording has to say that and nothing more.
+      signals.push('rating gap: ' + winner + ' was rated ' + gap + ' points lower on their profile');
     }
   }
   return signals;
