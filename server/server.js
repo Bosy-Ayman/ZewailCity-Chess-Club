@@ -95,7 +95,7 @@ const { fetchTournamentResults, toDraftResults, formatDraftText } = require('./c
 const { CLUB_HISTORY_SEED, validateClubHistorySeed, slug, filterSeedAgainstTombstones } = require('./clubHistorySeed');
 const { createDiscoveryWorker } = require('./chessHubDiscoveryWorker');
 const { createResultsSyncWorker } = require('./chessHubResultsSync');
-const { CLUB_TIME_ZONE, CLUB_TOURNAMENT_DAY_NAMES, getClubDateKey, getClubWeekdayName, isClubTournamentDay } = require('./clubSchedule');
+const { CLUB_TIME_ZONE, CLUB_TOURNAMENT_DAY_NAMES, clubWallClockToDate, getClubDateKey, getClubWeekdayName, isClubTournamentDay } = require('./clubSchedule');
 const {
   scoreCandidate,
   mergeDiscovery,
@@ -2471,11 +2471,30 @@ function parseMatchDateTime(matchTimeStr, fallbackDateStr = null) {
   if (!matchTimeStr || typeof matchTimeStr !== 'string') return null;
   const str = matchTimeStr.trim();
   if (!str || str === 'TBD' || str === 'Pending') return null;
+  // The club types match times in Africa/Cairo, so a value without an explicit
+  // zone is a Cairo wall clock, never the runtime's own (UTC on Vercel).
+  const hasExplicitZone = /(?:[zZ]|[+-]\d{2}:?\d{2})$/.test(str);
 
   // Pattern 1: ISO or standard YYYY-MM-DD HH:MM
   if (/^\d{4}-\d{2}-\d{2}/.test(str)) {
-    const d = new Date(str.replace(' ', 'T'));
-    if (!isNaN(d.getTime())) return d;
+    const iso = str.replace(' ', 'T');
+    if (hasExplicitZone) {
+      const zoned = new Date(iso);
+      if (!isNaN(zoned.getTime())) return zoned;
+    } else {
+      const isoParts = iso.match(/^(\d{4})-(\d{2})-(\d{2})(?:[T ](\d{1,2}):(\d{2})(?::(\d{2}))?)?/);
+      if (isoParts) {
+        const cairoMatch = clubWallClockToDate(
+          parseInt(isoParts[1], 10),
+          parseInt(isoParts[2], 10) - 1,
+          parseInt(isoParts[3], 10),
+          parseInt(isoParts[4] || '0', 10),
+          parseInt(isoParts[5] || '0', 10),
+          parseInt(isoParts[6] || '0', 10)
+        );
+        if (cairoMatch) return cairoMatch;
+      }
+    }
   }
 
   // Pattern 2: "Oct 4, 10:00 AM" or "Sep 15, 2:30 PM" or "Jan 1, 14:00"
@@ -2486,7 +2505,10 @@ function parseMatchDateTime(matchTimeStr, fallbackDateStr = null) {
     if (monthIdx >= 0) {
       const day = parseInt(m[2], 10);
       const fallbackDate = String(fallbackDateStr || '').match(/^(\d{4})-(\d{2})-(\d{2})$/);
-      let year = fallbackDate ? parseInt(fallbackDate[1], 10) : new Date().getFullYear();
+      const clubTodayKey = getClubDateKey();
+      let year = fallbackDate
+        ? parseInt(fallbackDate[1], 10)
+        : (clubTodayKey ? parseInt(clubTodayKey.slice(0, 4), 10) : new Date().getFullYear());
       if (fallbackDate) {
         const fallbackMonth = parseInt(fallbackDate[2], 10) - 1;
         const fallbackDay = parseInt(fallbackDate[3], 10);
@@ -2501,7 +2523,7 @@ function parseMatchDateTime(matchTimeStr, fallbackDateStr = null) {
         if (ampm === 'PM' && hour < 12) hour += 12;
         if (ampm === 'AM' && hour === 12) hour = 0;
       }
-      return new Date(year, monthIdx, day, hour, minute, 0);
+      return clubWallClockToDate(year, monthIdx, day, hour, minute, 0);
     }
   }
 
@@ -2514,16 +2536,34 @@ function parseMatchDateTime(matchTimeStr, fallbackDateStr = null) {
       const ampm = (timeMatch[3] || '').toUpperCase();
       if (ampm === 'PM' && hour < 12) hour += 12;
       if (ampm === 'AM' && hour === 12) hour = 0;
-      const d = new Date(fallbackDateStr);
-      if (!isNaN(d.getTime())) {
-        d.setHours(hour, minute, 0, 0);
-        return d;
+      const fallbackKey = String(fallbackDateStr).match(/^(\d{4})-(\d{2})-(\d{2})/);
+      if (fallbackKey) {
+        const cairoMatch = clubWallClockToDate(
+          parseInt(fallbackKey[1], 10),
+          parseInt(fallbackKey[2], 10) - 1,
+          parseInt(fallbackKey[3], 10),
+          hour,
+          minute,
+          0
+        );
+        if (cairoMatch) return cairoMatch;
       }
     }
   }
 
   const directDate = new Date(str);
-  if (!isNaN(directDate.getTime())) return directDate;
+  if (!isNaN(directDate.getTime())) {
+    if (hasExplicitZone) return directDate;
+    const cairoMatch = clubWallClockToDate(
+      directDate.getFullYear(),
+      directDate.getMonth(),
+      directDate.getDate(),
+      directDate.getHours(),
+      directDate.getMinutes(),
+      directDate.getSeconds()
+    );
+    return cairoMatch || directDate;
+  }
   return null;
 }
 
@@ -2850,6 +2890,25 @@ const isValidCronSecret = (req, expectedSecret) => {
   if (!provided || provided.length !== expectedSecret.length) return false;
   return crypto.timingSafeEqual(Buffer.from(provided), Buffer.from(expectedSecret));
 };
+
+// Serverless (Vercel) has no long-lived process, so the 15-minute match reminder
+// check is driven over HTTP by an external scheduler instead of setInterval.
+app.get('/api/cron/match-reminders', async (req, res) => {
+  const cronSecret = process.env.CRON_SECRET;
+  if (!cronSecret) {
+    return res.status(503).json({ error: 'CRON_SECRET is not configured' });
+  }
+  if (!isValidCronSecret(req, cronSecret)) {
+    return res.status(401).json({ error: 'Unauthorized cron request' });
+  }
+
+  try {
+    await checkAndDispatch15MinuteReminders();
+    res.json({ success: true, checkedAt: new Date().toISOString() });
+  } catch (error) {
+    res.status(500).json({ error: 'Failed to run match reminders' });
+  }
+});
 
 let emailQueueInFlight = null;
 
