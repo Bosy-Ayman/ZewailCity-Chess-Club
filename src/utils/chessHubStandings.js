@@ -1,0 +1,90 @@
+// Shared Chess Hub standings maths.
+//
+// The Season table and a single player's page both read the standings the site
+// already stores, so both call these functions instead of each keeping a copy. That
+// is what stops the two pages from ever disagreeing about a player's points.
+
+// Standings map to a stable display order without inventing information: rows that
+// Chess.com did not rank (place === null) stay unranked, at the end, in API order.
+export const rankRows = (results) =>
+  (results || [])
+    .filter((row) => row && row.username)
+    .map((row, index) => ({ ...row, _index: index }))
+    .sort((a, b) => {
+      const ap = Number.isFinite(Number(a.place)) ? Number(a.place) : Number.POSITIVE_INFINITY;
+      const bp = Number.isFinite(Number(b.place)) ? Number(b.place) : Number.POSITIVE_INFINITY;
+      if (ap !== bp) return ap - bp;
+      return a._index - b._index;
+    });
+
+export const hasPoints = (row) => row.points !== null && row.points !== undefined;
+
+// A linked member is the real person, so they are keyed by profile id. A raw Chess.com
+// handle is only a handle, so it is keyed by the handle itself and never merged into a
+// member just because the names look alike.
+export const playerKeyOf = (row) =>
+  row && row.memberProfileId
+    ? `m:${row.memberProfileId}`
+    : `u:${String((row && row.username) || "").toLowerCase()}`;
+
+export const playerPath = (key) => `/chesshub/player/${encodeURIComponent(key)}`;
+
+export const playerDisplayName = (entry) => (entry && (entry.memberName || entry.username)) || "";
+
+// One entry per player across every completed tournament, with the tournaments they
+// played listed underneath so a player page needs no second source.
+export const buildSeasonStandings = (completed) => {
+  const players = new Map();
+  for (const tournament of completed || []) {
+    for (const row of rankRows(tournament.results)) {
+      const key = playerKeyOf(row);
+      const entry = players.get(key) || {
+        key,
+        username: row.username,
+        memberName: row.memberName,
+        memberProfileId: row.memberProfileId || null,
+        tournaments: 0,
+        points: 0,
+        hasPoints: false,
+        wins: 0,
+        bestPlace: null,
+        played: []
+      };
+      entry.tournaments += 1;
+      if (hasPoints(row)) {
+        entry.points += Number(row.points) || 0;
+        entry.hasPoints = true;
+      }
+      const place = Number(row.place);
+      if (Number.isFinite(place) && place >= 1) {
+        if (place === 1) entry.wins += 1;
+        entry.bestPlace = entry.bestPlace === null ? place : Math.min(entry.bestPlace, place);
+      }
+      if (!entry.memberProfileId && row.memberProfileId) {
+        entry.memberProfileId = row.memberProfileId;
+        entry.memberName = row.memberName;
+      }
+      entry.played.push({
+        slug: tournament.slug,
+        name: tournament.name,
+        startsAt: tournament.startsAt,
+        place: Number.isFinite(place) && place >= 1 ? place : null,
+        points: hasPoints(row) ? Number(row.points) || 0 : null
+      });
+      players.set(key, entry);
+    }
+  }
+
+  const standings = [...players.values()].sort((a, b) =>
+    b.points - a.points ||
+    b.wins - a.wins ||
+    b.tournaments - a.tournaments ||
+    (a.bestPlace === null ? 999 : a.bestPlace) - (b.bestPlace === null ? 999 : b.bestPlace) ||
+    String(a.username).localeCompare(String(b.username))
+  );
+  standings.forEach((entry, index) => { entry.seasonPlace = index + 1; });
+  for (const entry of standings) {
+    entry.played.sort((a, b) => new Date(b.startsAt || 0) - new Date(a.startsAt || 0));
+  }
+  return standings;
+};
