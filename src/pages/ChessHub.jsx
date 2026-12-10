@@ -315,6 +315,9 @@ const ChessHubPage = () => {
               Club tournaments on Chess.com — schedules, live arenas, verified results and featured games, all in one dashboard.
             </p>
             <Link className="chub-link-btn" to="/tournaments">Club tournaments on this site</Link>
+            <p className="chub-season-note">
+              Members: link your Chess.com account on your profile and your name and results appear here automatically.
+            </p>
           </div>
           <div className="chub-hero-stats" aria-label="Chess Hub summary statistics">
             <StatTile value={loading ? "–" : totalTournaments} label="Tournaments" />
