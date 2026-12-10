@@ -154,6 +154,32 @@ const TournamentCard = ({ tournament, showResults = false, detailPath = true }) 
   );
 };
 
+const formatClubDay = (key) => {
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(key || ""));
+  if (!match) return "";
+  const date = new Date(Date.UTC(Number(match[1]), Number(match[2]) - 1, Number(match[3]), 12));
+  return date.toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric", timeZone: "UTC" });
+};
+
+// The Upcoming tab stays useful between arenas: the club plays Thursday to Saturday
+// evenings, so the next one is a real date from the club's own schedule, not a
+// placeholder tournament invented to fill the space.
+const NextClubNight = ({ next }) => {
+  if (!next) return null;
+  return (
+    <div className="chub-next-night">
+      <span className="chub-next-night-label">{next.isToday ? "Club night tonight" : "Next club night"}</span>
+      <h3 className="chub-next-night-title">{formatClubDay(next.dateKey) || next.dayName}</h3>
+      <p className="chub-next-night-body">
+        Club arenas run Thursday, Friday and Saturday evenings on Chess.com. Results are published here once the arena finishes.
+      </p>
+      <a className="chub-link-btn primary" href="https://www.chess.com/club/zewail-city-ust" target="_blank" rel="noopener noreferrer">
+        Join the club on Chess.com ↗
+      </a>
+    </div>
+  );
+};
+
 const StatTile = ({ value, label }) => (
   <div className="chub-stat">
     <span className="chub-stat-value">{value}</span>
@@ -191,6 +217,11 @@ const ChessHubPage = () => {
     archive: data?.completed?.length || 0
   };
 
+  // A tab with nothing in it is an empty promise, so only tabs that can show
+  // something are rendered. Upcoming always stays: it carries the next club night.
+  const visibleTabs = TABS.filter((tab) => tab.id === "upcoming" || (tabCounts[tab.id] || 0) > 0);
+  const shownTab = visibleTabs.some((tab) => tab.id === activeTab) ? activeTab : "upcoming";
+
   const totalTournaments =
     (data?.upcoming?.length || 0) + (data?.live?.length || 0) + (data?.completed?.length || 0);
 
@@ -226,15 +257,15 @@ const ChessHubPage = () => {
         </section>
 
         <nav className="chub-tabs" role="tablist" aria-label="Chess Hub sections">
-          {TABS.map((tab) => {
+          {visibleTabs.map((tab) => {
             const count = tabCounts[tab.id] || 0;
             return (
               <button
                 key={tab.id}
                 type="button"
                 role="tab"
-                aria-selected={activeTab === tab.id}
-                className={`chub-tab ${activeTab === tab.id ? "active" : ""}`}
+                aria-selected={shownTab === tab.id}
+                className={`chub-tab ${shownTab === tab.id ? "active" : ""}`}
                 onClick={() => setActiveTab(tab.id)}
               >
                 <span className="chub-tab-label">{tab.label}</span>
@@ -260,7 +291,7 @@ const ChessHubPage = () => {
         {!loading && !error && data && (
           <>
             {/* Live tournaments — always surfaced on top, whatever tab is open */}
-            {data.live?.length > 0 && activeTab !== "live" && (
+            {data.live?.length > 0 && shownTab !== "live" && (
               <>
                 <h2 className="chub-section-title"><span className="chub-live-dot" aria-hidden="true" />Running now</h2>
                 <div className="chub-grid">
@@ -269,17 +300,21 @@ const ChessHubPage = () => {
               </>
             )}
 
-            {activeTab === "upcoming" && (
+            {shownTab === "upcoming" && (
               data.upcoming?.length ? (
                 <div className="chub-grid">
                   {data.upcoming.map((tournament) => <TournamentCard key={tournament.slug} tournament={tournament} />)}
                 </div>
               ) : (
-                <div className="chub-empty">No tournaments are scheduled right now. Check back soon — new club arenas are announced here.</div>
+                data.nextClubNight ? (
+                  <NextClubNight next={data.nextClubNight} />
+                ) : (
+                  <div className="chub-empty">No tournaments are scheduled right now. Check back soon — new club arenas are announced here.</div>
+                )
               )
             )}
 
-            {activeTab === "live" && (
+            {shownTab === "live" && (
               data.live?.length ? (
                 <div className="chub-grid">
                   {data.live.map((tournament) => <TournamentCard key={tournament.slug} tournament={tournament} />)}
@@ -289,7 +324,7 @@ const ChessHubPage = () => {
               )
             )}
 
-            {activeTab === "results" && (
+            {shownTab === "results" && (
               data.completed?.length ? (
                 <div className="chub-grid">
                   {[...data.completed].slice(0, 6).map((tournament) => (
@@ -301,7 +336,7 @@ const ChessHubPage = () => {
               )
             )}
 
-            {activeTab === "games" && (
+            {shownTab === "games" && (
               data.featuredGames?.length ? (
                 data.featuredGames.map((game) => (
                   <div className="chub-featured-card" key={`${game.tournamentSlug}-${game.url || game.white}`}>
@@ -325,7 +360,7 @@ const ChessHubPage = () => {
               )
             )}
 
-            {activeTab === "archive" && (
+            {shownTab === "archive" && (
               data.completed?.length ? (
                 <div className="chub-archive">
                   {archiveGroups.map(([month, tournaments]) => (
