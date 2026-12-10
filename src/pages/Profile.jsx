@@ -3632,10 +3632,15 @@ const deriveAuthorityRoleFromClubRoles = (roles) => {
                             </div>
                           </>
                         ) : (
-                          <button type="button" className="rating-provider-button rating-provider-brand chesscom-connect-button" onClick={() => handleChessComConnect()} disabled={isChessComLoading}>
-                            <img src="/Icons/chess_com.png" alt="" className="rating-provider-logo chesscom-logo" />
-                            <span>{isChessComLoading ? "Connecting…" : "Connect Chess.com"}</span>
-                          </button>
+                          <>
+                            <button type="button" className="rating-provider-button rating-provider-brand chesscom-connect-button" onClick={() => handleChessComConnect()} disabled={isChessComLoading}>
+                              <img src="/Icons/chess_com.png" alt="" className="rating-provider-logo chesscom-logo" />
+                              <span>{isChessComLoading ? "Connecting…" : "Connect Chess.com"}</span>
+                            </button>
+                            <span className="rating-provider-status">
+                              Linking your Chess.com account is what puts your name and your tournament results on the club's Chess Hub.
+                            </span>
+                          </>
                         )}
                       </div>
                     </div>
