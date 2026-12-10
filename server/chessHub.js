@@ -64,6 +64,30 @@ const linkResultsToMembers = (results, memberDocs) => {
   });
 };
 
+// Automatic results arrive with a Chess.com username and nothing else, so a row the
+// manual paths never touched has no member behind it. This fills the member fields
+// from the member's linked Chess.com account. Emails stay admin-only: a row keeps a
+// memberEmail it already carried and never gains one here.
+const linkStandingsToMembers = (rows, memberDocs) => {
+  const byUsername = new Map();
+  for (const member of Array.isArray(memberDocs) ? memberDocs : []) {
+    const username = String((member && member.chessComUsername) || '').trim().toLowerCase();
+    if (username && !byUsername.has(username)) byUsername.set(username, member);
+  }
+  return (Array.isArray(rows) ? rows : []).map((row) => {
+    const username = String((row && row.username) || '').trim().toLowerCase();
+    const member = username ? byUsername.get(username) : null;
+    if (!member) return row;
+    const linked = {
+      ...row,
+      memberName: stripStudentIdFromName(member.name || '') || row.memberName || ''
+    };
+    if ('memberEmail' in row) linked.memberEmail = String(member.email || '').trim().toLowerCase();
+    if (member._id) linked.memberProfileId = String(member._id);
+    return linked;
+  });
+};
+
 // Merge helper: manual results are the authoritative display when they cover a
 // place; auto rows fill the remaining places underneath.
 const buildPublicStandings = (doc) => {
@@ -215,6 +239,7 @@ module.exports = {
   computeHubStatus,
   parseManualStandingsText,
   linkResultsToMembers,
+  linkStandingsToMembers,
   buildPublicStandings,
   extractPgnHeader,
   toChessComGameUrl,

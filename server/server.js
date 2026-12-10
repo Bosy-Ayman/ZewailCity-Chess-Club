@@ -85,6 +85,7 @@ const {
   computeHubStatus,
   parseManualStandingsText,
   linkResultsToMembers,
+  linkStandingsToMembers,
   buildPublicStandings,
   extractTournamentGamesFromArchive,
   toGameCandidate,
@@ -7099,13 +7100,26 @@ const registerTournamentFromUrlId = async (urlId, email) => {
 // Resolves profile ids for standings rows so the frontend can link achievements to
 // member profiles without ever exposing emails privately.
 const attachMemberProfileIds = async (payload) => {
-  const emails = [...new Set((payload.results || []).map((r) => r.memberEmail).filter(Boolean))];
-  if (emails.length === 0) return payload;
-  const members = await User.find({ email: { $in: emails } }).select('email _id').lean().catch(() => []);
-  const byEmail = new Map(members.map((m) => [String(m.email || '').trim().toLowerCase(), String(m._id)]));
-  for (const row of payload.results || []) {
-    row.memberProfileId = byEmail.get(row.memberEmail) || null;
-  }
+  const rows = Array.isArray(payload.results) ? payload.results : [];
+  if (rows.length === 0) return payload;
+  const emails = [...new Set(rows.map((r) => String(r.memberEmail || '').trim().toLowerCase()).filter(Boolean))];
+  const usernames = [...new Set(rows.map((r) => String(r.username || '').trim().toLowerCase()).filter(Boolean))];
+  const filters = [];
+  if (emails.length > 0) filters.push({ email: { $in: emails } });
+  if (usernames.length > 0) filters.push({ chessComProfileLinked: true, chessComUsername: { $in: usernames } });
+  if (filters.length === 0) return payload;
+  const members = await User.find({ $or: filters })
+    .select('email name chessComUsername _id')
+    .lean()
+    .catch(() => []);
+  const byEmail = new Map(members
+    .filter((member) => member.email)
+    .map((member) => [String(member.email).trim().toLowerCase(), String(member._id)]));
+  payload.results = linkStandingsToMembers(rows, members).map((row) => {
+    if (row.memberProfileId) return row;
+    const email = String(row.memberEmail || '').trim().toLowerCase();
+    return email && byEmail.has(email) ? { ...row, memberProfileId: byEmail.get(email) } : row;
+  });
   return payload;
 };
 
