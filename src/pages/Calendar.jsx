@@ -472,6 +472,11 @@ export default function Calendar() {
                             )}
                           </span>
                         </div>
+                      ) : ev.type === "club-night" ? (
+                        <div className="cal-cell-match-row">
+                          <span className="cal-cell-time">{ev.time}</span>
+                          <span className="cal-cell-match-names">Club night</span>
+                        </div>
                       ) : (
                         ev.title
                       )}
