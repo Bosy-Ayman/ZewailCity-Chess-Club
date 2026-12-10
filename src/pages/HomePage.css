@@ -7200,10 +7200,10 @@
 }
 
 /* =========================================================
-   LIVE BANNER MARKERS + ICON-SET ALIGNMENT
+   LIVE BANNER MARKERS
    One status chip and one quiet meta line instead of three
-   chips wrapping onto two rows. Sizing/alignment only - no
-   colour, spacing or type values are changed.
+   chips wrapping onto two rows. Structure only - the chip
+   keeps its emoji, and no colour or type values change.
 ========================================================= */
 .live-tourney-submeta {
   flex-wrap: nowrap;
@@ -7212,9 +7212,6 @@
 }
 
 .live-round-badge {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
   white-space: nowrap;
 }
 
@@ -7240,17 +7237,6 @@
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-}
-
-.live-swords-icon {
-  display: inline-flex;
-  align-items: center;
-}
-
-.news-countdown-label {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
 }
 
 @media (max-width: 768px) {

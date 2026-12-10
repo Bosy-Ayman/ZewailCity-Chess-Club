@@ -3297,38 +3297,3 @@ input.history-search-input::placeholder,
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-
-/* =========================================================
-   ICON-SET ALIGNMENT
-   Lucide icons replace the emoji that used to sit in these
-   slots. Sizing/alignment only - no colour, spacing or type
-   values are changed.
-========================================================= */
-.badge-icon,
-.tab-icon,
-.search-icon,
-.history-item-icon,
-.history-mobile-nav-active-icon,
-.history-mobile-nav-menu-icon,
-.history-menu-icon {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-}
-
-.filter-chip svg,
-.podium-toggle-btn svg,
-.tc-view-timeline-btn svg,
-.board-member-unidentified-tag svg {
-  flex-shrink: 0;
-}
-
-.filter-chip svg {
-  margin-right: 6px;
-  vertical-align: -2px;
-}
-
-.board-member-unidentified-tag svg {
-  margin-right: 5px;
-  vertical-align: -2px;
-}
