@@ -7252,3 +7252,19 @@
   align-items: center;
   gap: 6px;
 }
+
+@media (max-width: 768px) {
+  /* On a phone the banner is centred, so stack the two markers instead of
+     truncating the venue. */
+  .live-tourney-submeta {
+    flex-direction: column;
+    align-items: center;
+    gap: 8px;
+  }
+
+  .live-meta-venue {
+    overflow: visible;
+    text-overflow: clip;
+    white-space: normal;
+  }
+}
