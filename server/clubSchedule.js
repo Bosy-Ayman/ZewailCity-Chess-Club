@@ -18,12 +18,29 @@ const WEEKDAY_NAMES = Object.freeze(['Sunday', 'Monday', 'Tuesday', 'Wednesday',
 
 let weekdayFormatter = null;
 let dateFormatter = null;
+let offsetFormatter = null;
 
 const getWeekdayFormatter = () => {
   if (!weekdayFormatter) {
     weekdayFormatter = new Intl.DateTimeFormat('en-US', { timeZone: CLUB_TIME_ZONE, weekday: 'short' });
   }
   return weekdayFormatter;
+};
+
+const getOffsetFormatter = () => {
+  if (!offsetFormatter) {
+    offsetFormatter = new Intl.DateTimeFormat('en-US', {
+      timeZone: CLUB_TIME_ZONE,
+      year: 'numeric',
+      month: '2-digit',
+      day: '2-digit',
+      hour: '2-digit',
+      minute: '2-digit',
+      second: '2-digit',
+      hour12: false
+    });
+  }
+  return offsetFormatter;
 };
 
 const getDateFormatter = () => {
@@ -83,11 +100,38 @@ const isClubTournamentDay = (at = undefined) => {
   return index !== null && CLUB_TOURNAMENT_DAYS.includes(index);
 };
 
+// Milliseconds Africa/Cairo is ahead of UTC at the given instant.
+const getClubOffsetMs = (instant) => {
+  const parts = getOffsetFormatter().formatToParts(instant);
+  const pick = (type) => Number(parts.find((part) => part.type === type)?.value);
+  const wallClockAsUtc = Date.UTC(
+    pick('year'),
+    pick('month') - 1,
+    pick('day'),
+    pick('hour') % 24,
+    pick('minute'),
+    pick('second')
+  );
+  return wallClockAsUtc - instant.getTime();
+};
+
+/**
+ * The real instant for a wall-clock time the club wrote down in Africa/Cairo.
+ * `monthIndex` is 0-based, like Date.UTC. Returns null when the parts are unusable.
+ */
+const clubWallClockToDate = (year, monthIndex, day, hour = 0, minute = 0, second = 0) => {
+  const asIfUtc = Date.UTC(year, monthIndex, day, hour, minute, second);
+  if (!Number.isFinite(asIfUtc)) return null;
+  const guess = new Date(asIfUtc);
+  return new Date(asIfUtc - getClubOffsetMs(guess));
+};
+
 module.exports = {
   CLUB_TIME_ZONE,
   CLUB_TOURNAMENT_DAYS,
   CLUB_TOURNAMENT_DAY_NAMES,
   clubNow,
+  clubWallClockToDate,
   getClubDateKey,
   getClubWeekday,
   getClubWeekdayName,
