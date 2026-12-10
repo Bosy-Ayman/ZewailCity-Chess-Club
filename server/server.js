@@ -98,6 +98,13 @@ const { CLUB_HISTORY_SEED, validateClubHistorySeed, slug, filterSeedAgainstTombs
 const { findCardForName, recordAchievement, tournamentCategory, computeBoysPodium } = require('./hallOfFame');
 const { createDiscoveryWorker } = require('./chessHubDiscoveryWorker');
 const { createResultsSyncWorker } = require('./chessHubResultsSync');
+const {
+  normalizeChessComUsername,
+  usernameSource,
+  planUsernameAttach,
+  initialsOf,
+  safeAvatarUrl
+} = require('./chessHubMemberUsername');
 const { CLUB_TIME_ZONE, CLUB_TOURNAMENT_DAY_NAMES, clubWallClockToDate, getClubDateKey, getClubWeekdayName, isClubTournamentDay, nextClubTournamentNight } = require('./clubSchedule');
 const {
   scoreCandidate,
@@ -1236,6 +1243,11 @@ const fetchChessComProfile = async (username) => {
 
   return {
     username: player.username,
+    // The name and picture the player chose on Chess.com. The admin control shows
+    // them so the club can see it found the right person before saving.
+    displayName: String(player.name || '').trim(),
+    avatarUrl: safeAvatarUrl(player.avatar),
+    profileUrl: String(player.url || `https://www.chess.com/member/${encodeURIComponent(player.username)}`),
     playerId: Number.isSafeInteger(playerId) && playerId > 0 ? playerId : null,
     location: player.location || '',
     ...getChessComRating(stats)
@@ -3981,6 +3993,12 @@ app.post('/api/profile/chesscom/connect', async (req, res) => {
     user.chessComBulletRating = chessComProfile.bulletRating;
     user.chessComRatingType = chessComProfile.ratingType;
     user.chessComProfileLinked = true;
+    user.chessComUsernameSetBy = 'member';
+    user.chessComUsernameSetByEmail = String(user.email || '').trim().toLowerCase();
+    user.chessComUsernameSetAt = new Date();
+    user.chessComDisplayName = chessComProfile.displayName || '';
+    user.chessComAvatarUrl = chessComProfile.avatarUrl || '';
+    user.chessComAvatarFetchedAt = new Date();
     user.chessComPendingUsername = '';
     user.chessComPendingPlayerId = null;
     user.chessComVerificationChallengeHash = '';
@@ -7140,6 +7158,99 @@ const attachMemberProfileIds = async (payload) => {
   return payload;
 };
 
+// Fills in the Chess.com face for everyone the Hub lists. Avatars are cached on the
+// member record, so a page view normally costs no external request. A few stale
+// records are refreshed per request at most, and a failed lookup simply leaves the
+// initials fallback in place.
+const AVATAR_REFRESH_MS = 14 * 24 * 3600 * 1000;
+const AVATAR_REFRESH_PER_REQUEST = 3;
+
+const attachMemberAvatars = async (payloads) => {
+  const usernames = new Set();
+  for (const payload of payloads || []) {
+    for (const row of payload.results || []) {
+      const username = String(row.username || '').trim().toLowerCase();
+      if (username) usernames.add(username);
+    }
+    const featured = payload.featuredGame;
+    if (featured) {
+      for (const name of [featured.white, featured.black]) {
+        const username = String(name || '').trim().toLowerCase();
+        if (username) usernames.add(username);
+      }
+    }
+  }
+  if (usernames.size === 0) return payloads;
+
+  const select = 'name email chessComUsername chessComUsernameSetBy chessComAvatarUrl chessComDisplayName chessComAvatarFetchedAt';
+  const members = await User.find({ chessComProfileLinked: true, chessComUsername: { $in: [...usernames] } })
+    .select(select)
+    .lean()
+    .catch(() => []);
+
+  // A bounded refresh keeps existing members' pictures current without a cron of
+  // its own, and without hammering Chess.com from a public page.
+  const stale = members.filter((member) => {
+    const fetchedAt = member.chessComAvatarFetchedAt ? new Date(member.chessComAvatarFetchedAt).getTime() : 0;
+    return !member.chessComAvatarUrl || (Date.now() - fetchedAt) > AVATAR_REFRESH_MS;
+  }).slice(0, AVATAR_REFRESH_PER_REQUEST);
+
+  if (stale.length > 0) {
+    await Promise.all(stale.map(async (member) => {
+      try {
+        const profile = await fetchChessComProfile(member.chessComUsername);
+        member.chessComAvatarUrl = profile.avatarUrl || '';
+        member.chessComDisplayName = profile.displayName || '';
+        member.chessComAvatarFetchedAt = new Date();
+        await User.updateOne({ _id: member._id }, {
+          $set: {
+            chessComAvatarUrl: member.chessComAvatarUrl,
+            chessComDisplayName: member.chessComDisplayName,
+            chessComAvatarFetchedAt: member.chessComAvatarFetchedAt
+          }
+        });
+      } catch (_) {
+        // A missing or unreachable profile leaves the initials fallback, nothing else.
+      }
+    }));
+  }
+
+  const byUsername = new Map(members.map((member) => [
+    String(member.chessComUsername || '').toLowerCase(),
+    {
+      avatarUrl: safeAvatarUrl(member.chessComAvatarUrl),
+      displayName: member.chessComDisplayName || '',
+      name: member.name || '',
+      // 'admin' means the club added this username for the member. The member's own
+      // page says so, because a mistyped username shows someone else's results.
+      usernameSource: usernameSource(member)
+    }
+  ]));
+
+  for (const payload of payloads || []) {
+    payload.results = (payload.results || []).map((row) => {
+      const identity = byUsername.get(String(row.username || '').trim().toLowerCase());
+      if (!identity) return row;
+      return {
+        ...row,
+        memberAvatarUrl: identity.avatarUrl,
+        memberDisplayName: row.memberName || identity.displayName || identity.name || '',
+        memberUsernameSource: identity.usernameSource
+      };
+    });
+    if (payload.featuredGame) {
+      const white = byUsername.get(String(payload.featuredGame.white || '').trim().toLowerCase());
+      const black = byUsername.get(String(payload.featuredGame.black || '').trim().toLowerCase());
+      payload.featuredGame = {
+        ...payload.featuredGame,
+        whiteAvatarUrl: white ? white.avatarUrl : '',
+        blackAvatarUrl: black ? black.avatarUrl : ''
+      };
+    }
+  }
+  return payloads;
+};
+
 app.get('/api/chesshub', async (req, res) => {
   try {
     // Refresh a bounded number of documents on read; everything else serves cached data.
@@ -7161,6 +7272,7 @@ app.get('/api/chesshub', async (req, res) => {
     const upcoming = byStatus.upcoming.sort((a, b) => new Date(a.startsAt || 0) - new Date(b.startsAt || 0));
     const live = byStatus.live.sort(sortByStartDesc);
     const completed = byStatus.completed.sort(sortByStartDesc);
+    await attachMemberAvatars(payloads);
     const featuredGames = payloads
       .filter((p) => p.featuredGame)
       .map((p) => ({ ...p.featuredGame, tournamentName: p.name, tournamentSlug: p.slug, timeClass: p.timeClass }));
@@ -7465,6 +7577,164 @@ app.get('/api/chesshub/admin/:slug/game-candidates', requireTournamentStaff, asy
   } catch (err) {
     console.error('Chess Hub game candidates error:', err.message);
     return res.status(500).json({ error: 'Failed to search for tournament games.' });
+  }
+});
+
+// --- Admin: attach a Chess.com username to a club member --------------------------
+// Most members never connect their own account, so the club needs to be able to do
+// it for them. A mistyped username would put someone else's results on a member's
+// record, so every write records who did it, and a username the member connected
+// themselves is never replaced without an explicit confirmation.
+
+const memberUsernameSummary = (member) => ({
+  id: String(member._id),
+  name: member.name || '',
+  email: member.email || '',
+  chessComUsername: member.chessComUsername || '',
+  usernameSource: usernameSource(member),
+  setAt: member.chessComUsernameSetAt || null,
+  setByEmail: member.chessComUsernameSetByEmail || '',
+  displayName: member.chessComDisplayName || '',
+  avatarUrl: safeAvatarUrl(member.chessComAvatarUrl),
+  initials: initialsOf(member.name || member.email)
+});
+
+app.get('/api/admin/chesscom/lookup', requireAdmin, async (req, res) => {
+  try {
+    const parsed = normalizeChessComUsername(req.query.username);
+    if (!parsed.valid) return res.status(400).json({ error: parsed.reason });
+    const profile = await fetchChessComProfile(parsed.username);
+    const owner = await User.findOne({ chessComProfileLinked: true, chessComUsername: parsed.key })
+      .select('name email _id')
+      .lean()
+      .catch(() => null);
+    return res.json({
+      exists: true,
+      username: profile.username,
+      displayName: profile.displayName || '',
+      avatarUrl: profile.avatarUrl || '',
+      profileUrl: profile.profileUrl,
+      location: profile.location || '',
+      rapidRating: profile.rapidRating || null,
+      blitzRating: profile.blitzRating || null,
+      bulletRating: profile.bulletRating || null,
+      owner: owner ? { id: String(owner._id), name: owner.name || owner.email || '' } : null
+    });
+  } catch (error) {
+    if (error.statusCode === 404) {
+      return res.status(404).json({ exists: false, error: 'Chess.com has no player with that username.' });
+    }
+    return res.status(error.statusCode || 502).json({
+      error: error.message || 'Chess.com could not be asked about that username.'
+    });
+  }
+});
+
+app.get('/api/admin/members/search', requireAdmin, async (req, res) => {
+  try {
+    const query = String(req.query.q || '').trim();
+    if (query.length < 2) return res.json({ members: [] });
+    const pattern = new RegExp(query.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'i');
+    const members = await User.find({
+      $or: [{ name: pattern }, { email: pattern }, { chessComUsername: pattern }]
+    })
+      .select('name email chessComUsername chessComProfileLinked chessComUsernameSetBy chessComUsernameSetByEmail chessComUsernameSetAt chessComAvatarUrl chessComDisplayName')
+      .limit(10)
+      .lean();
+    return res.json({ members: members.map(memberUsernameSummary) });
+  } catch (error) {
+    return res.status(500).json({ error: 'Members could not be searched.' });
+  }
+});
+
+app.put('/api/admin/members/:id/chesscom-username', requireAdmin, async (req, res) => {
+  try {
+    const memberId = String(req.params.id || '');
+    if (!mongoose.isValidObjectId(memberId)) return res.status(400).json({ error: 'A valid member is required.' });
+    const member = await User.findById(memberId);
+    if (!member) return res.status(404).json({ error: 'Member not found.' });
+
+    const parsed = normalizeChessComUsername(req.body?.username);
+    if (!parsed.valid) return res.status(400).json({ error: parsed.reason });
+
+    // One Chess.com account, one member. Case-insensitive, because Chess.com treats
+    // usernames that way.
+    const escapeRe = (value) => value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    const owner = await User.findOne({
+      chessComUsername: new RegExp(`^${escapeRe(parsed.username)}$`, 'i'),
+      _id: { $ne: member._id }
+    }).select('name email _id').lean();
+
+    const plan = planUsernameAttach({ target: member, owner });
+    if (!plan.ok) {
+      return res.status(409).json({
+        error: plan.error,
+        conflict: Boolean(plan.conflict),
+        owner: owner ? { id: String(owner._id), name: owner.name || owner.email || '' } : null
+      });
+    }
+
+    // Chess.com is asked for the profile so the avatar and display name come along.
+    // This is a fetch, not a checkpoint: if Chess.com is down or has no such player,
+    // the username still saves and the page falls back to initials. The admin never
+    // has to stop and confirm anything.
+    const replaced = usernameSource(member) === 'member' ? String(member.chessComUsername || '') : '';
+    let profile = null;
+    let lookupNote = '';
+    try {
+      profile = await fetchChessComProfile(parsed.username);
+    } catch (error) {
+      lookupNote = error.statusCode === 404
+        ? 'Chess.com has no player with that username, so no picture was found.'
+        : 'Chess.com could not be reached, so no picture was found.';
+    }
+
+    member.chessComUsername = (profile && profile.username) || parsed.username;
+    member.chessComProfileLinked = true;
+    member.chessComUsernameSetBy = 'admin';
+    member.chessComUsernameSetByEmail = String(req.authEmail || '').trim().toLowerCase();
+    member.chessComUsernameSetAt = new Date();
+    member.chessComDisplayName = (profile && profile.displayName) || '';
+    member.chessComAvatarUrl = (profile && profile.avatarUrl) || '';
+    member.chessComAvatarFetchedAt = profile ? new Date() : null;
+    if (profile && profile.playerId) member.chessComPlayerId = profile.playerId;
+    await member.save();
+
+    return res.json({
+      success: true,
+      member: memberUsernameSummary(member),
+      // A plain record of what happened, shown as one quiet line: it replaces a
+      // username the member had linked themselves.
+      replacedMemberUsername: replaced,
+      note: lookupNote
+    });
+  } catch (error) {
+    console.error('Admin username attach failed:', error.message);
+    return res.status(500).json({ error: 'The Chess.com username could not be saved.' });
+  }
+});
+
+app.delete('/api/admin/members/:id/chesscom-username', requireAdmin, async (req, res) => {
+  try {
+    const memberId = String(req.params.id || '');
+    if (!mongoose.isValidObjectId(memberId)) return res.status(400).json({ error: 'A valid member is required.' });
+    const member = await User.findById(memberId);
+    if (!member) return res.status(404).json({ error: 'Member not found.' });
+
+    member.chessComUsername = '';
+    member.chessComProfileLinked = false;
+    member.chessComUsernameSetBy = '';
+    member.chessComUsernameSetByEmail = String(req.authEmail || '').trim().toLowerCase();
+    member.chessComUsernameSetAt = new Date();
+    member.chessComDisplayName = '';
+    member.chessComAvatarUrl = '';
+    member.chessComAvatarFetchedAt = null;
+    await member.save();
+
+    return res.json({ success: true, member: memberUsernameSummary(member) });
+  } catch (error) {
+    console.error('Admin username clear failed:', error.message);
+    return res.status(500).json({ error: 'The Chess.com username could not be cleared.' });
   }
 });
 
