@@ -5,16 +5,24 @@ import Footer from "../components/Footer";
 import { findRegisteredUserForHistoricalPlayer, matchUserToHistoricalPlayer } from "../utils/tournamentWinners";
 import { compressImage, safeFetchJson } from "../utils/api";
 import { HISTORICAL_TOURNAMENT_COUNT } from "../utils/historicalTournamentCount";
-import {
-  DEFAULT_HALL_WINNERS,
-  DEFAULT_BOYS_PODIUM,
-  DEFAULT_GIRLS_PODIUM,
-  DEFAULT_HIGHBOARD_HISTORY
-} from "../utils/clubHistoryDefaults";
 import { HistoryArchiveSkeleton } from "../components/Skeleton";
 import "./History.css";
 
 const API_BASE = process.env.REACT_APP_API_URL || (process.env.NODE_ENV === "production" ? "" : "http://localhost:5000");
+
+// Podium slots are filled only from the database. These helpers keep the
+// render safe when the API returns nothing (loading or error): every slot is
+// still an object, and hasPodiumSlots tells the page whether to show a podium
+// at all.
+const EMPTY_PODIUM_SLOT = { name: "", badge: "", stats: "", avatar: "/Icons/unknown.png" };
+
+const withPodiumSlots = (podium) => ({
+  gold: { ...EMPTY_PODIUM_SLOT, ...((podium && podium.gold) || {}) },
+  silver: { ...EMPTY_PODIUM_SLOT, tied: [], ...((podium && podium.silver) || {}) },
+  bronze: { ...EMPTY_PODIUM_SLOT, ...((podium && podium.bronze) || {}) }
+});
+
+const hasPodiumSlots = (podium) => Boolean(podium && (podium.gold || podium.silver || podium.bronze));
 
 // A helper component for scroll-reveal animations using Intersection Observer
 const ScrollReveal = ({ children, className = "" }) => {
@@ -300,43 +308,41 @@ export default function EventHistory() {
   const [highboardYearFilter, setHighboardYearFilter] = useState("all");
   const [registeredUsers, setRegisteredUsers] = useState([]);
 
-  // Database-driven club history (Hall of Fame & Winners + High Board History).
-  // Values stay null until /api/club-history responds; the useMemo below then
-  // falls back to the migrated defaults, so the page never renders empty.
-  const [dbWinners, setDbWinners] = useState(null);
+  // Club history (Hall of Fame & Winners + High Board History) comes only from
+  // the database through /api/club-history. There is no static fallback
+  // content: an empty answer renders an empty section.
+  const [dbWinners, setDbWinners] = useState([]);
   const [dbPodiumBoys, setDbPodiumBoys] = useState(null);
   const [dbPodiumGirls, setDbPodiumGirls] = useState(null);
-  const [highboardHistory, setHighboardHistory] = useState(DEFAULT_HIGHBOARD_HISTORY);
-  // 'loading' → 'live' (records came from the database) or 'fallback' (the API
-  // failed and the page is showing the migrated static archive). The banner
-  // keeps fallback data from being mistaken for live database data.
+  const [highboardHistory, setHighboardHistory] = useState([]);
+  // 'loading' while the request is in flight, then 'live' (the database
+  // answered) or 'error' (the request failed and the sections stay empty).
   const [clubHistoryStatus, setClubHistoryStatus] = useState("loading");
   const [recordModal, setRecordModal] = useState(null); // {kind, record, ...}
 
   const fetchClubHistory = async () => {
     try {
       const res = await fetch(`${API_BASE}/api/club-history`);
-      if (!res.ok) {
-        setClubHistoryStatus("fallback");
-        return;
-      }
+      if (!res.ok) throw new Error(`Request failed with status ${res.status}`);
       const data = await res.json();
-      if (Array.isArray(data.winners) && data.winners.length > 0) setDbWinners(data.winners);
-      if (data.podiumBoys && Object.keys(data.podiumBoys).length > 0) setDbPodiumBoys(data.podiumBoys);
-      if (data.podiumGirls && Object.keys(data.podiumGirls).length > 0) setDbPodiumGirls(data.podiumGirls);
-      if (Array.isArray(data.highboard) && data.highboard.length > 0) {
-        setHighboardHistory(data.highboard.map((t) => ({
-          _id: t._id,
-          stableId: t.stableId,
-          year: t.year,
-          isCurrent: Boolean(t.isCurrent),
-          members: Array.isArray(t.members) ? t.members : []
-        })));
-      }
+      setDbWinners(Array.isArray(data.winners) ? data.winners : []);
+      setDbPodiumBoys(data.podiumBoys && Object.keys(data.podiumBoys).length > 0 ? data.podiumBoys : null);
+      setDbPodiumGirls(data.podiumGirls && Object.keys(data.podiumGirls).length > 0 ? data.podiumGirls : null);
+      setHighboardHistory(
+        Array.isArray(data.highboard)
+          ? data.highboard.map((t) => ({
+              _id: t._id,
+              stableId: t.stableId,
+              year: t.year,
+              isCurrent: Boolean(t.isCurrent),
+              members: Array.isArray(t.members) ? t.members : []
+            }))
+          : []
+      );
       setClubHistoryStatus("live");
     } catch (err) {
       console.warn("Could not load club history from the database:", err);
-      setClubHistoryStatus("fallback");
+      setClubHistoryStatus("error");
     }
   };
 
@@ -478,8 +484,7 @@ export default function EventHistory() {
     "Rana Ahmed": "/Images/highboard/24-25/Rana.jpg"
   };
 
-  // Highboard history now comes from the database (see /api/club-history);
-  // DEFAULT_HIGHBOARD_HISTORY holds the migrated records as a fallback.
+  // Highboard history comes only from the database (see /api/club-history).
 
   // Enhanced historical events with photos, categories, and full highlights
   // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -924,13 +929,12 @@ export default function EventHistory() {
       })
       .sort((a, b) => b.score - a.score || b.gold - a.gold);
 
-    // Podiums and the champions gallery come from the database
-    // (Hall of Fame & Winners); the defaults are the migrated historical content.
-    // Podium slots merge one-by-one so a deleted slot falls back to its default
-    // instead of breaking the podium render.
-    const boysPodium = { ...DEFAULT_BOYS_PODIUM, ...(dbPodiumBoys || {}) };
-    const girlsPodium = { ...DEFAULT_GIRLS_PODIUM, ...(dbPodiumGirls || {}) };
-    const championsGallery = (dbWinners && dbWinners.length > 0) ? dbWinners : DEFAULT_HALL_WINNERS;
+    // Podiums and the champions gallery come straight from the database
+    // (Hall of Fame & Winners). Nothing is merged with static content, so a
+    // slot deleted in the admin tools simply disappears.
+    const boysPodium = withPodiumSlots(dbPodiumBoys);
+    const girlsPodium = withPodiumSlots(dbPodiumGirls);
+    const championsGallery = dbWinners || [];
     return { sortedPlayers: sorted, championsGallery, boysPodium, girlsPodium };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [avatarMap, defaultHistoricalEvents, pastEvents, dbWinners, dbPodiumBoys, dbPodiumGirls]);
@@ -1582,9 +1586,10 @@ export default function EventHistory() {
         ============================== */}
         {activeTab === "halloffame" && (
           <div className="hall-of-fame-container">
-            {clubHistoryStatus === "fallback" && (
+            {clubHistoryStatus === "loading" && <HistoryArchiveSkeleton count={6} />}
+            {clubHistoryStatus === "error" && (
               <div className="ch-history-fallback-banner glass-panel">
-                📜 The live database could not be reached — showing the archived static records below. Additions made through admin tools may not appear until the connection is restored.
+                📜 The live database could not be reached — the Hall of Fame is empty until the connection is restored. Nothing is shown from a static copy.
               </div>
             )}
             {isAdmin && (
@@ -1607,6 +1612,7 @@ export default function EventHistory() {
             )}
 
             {/* Podium Category Toggle Bar */}
+            {clubHistoryStatus === "live" && (hasPodiumSlots(dbPodiumBoys) || hasPodiumSlots(dbPodiumGirls)) && (
             <div className="podium-toggle-bar">
               <button
                 className={`podium-toggle-btn ${podiumCategory === "both" ? "active" : ""}`}
@@ -1627,9 +1633,10 @@ export default function EventHistory() {
                 🏆 Boys Champions Podium
               </button>
             </div>
+            )}
 
             {/* 👑 GIRLS PODIUM */}
-            {(podiumCategory === "girls" || podiumCategory === "both") && (
+            {(podiumCategory === "girls" || podiumCategory === "both") && clubHistoryStatus === "live" && hasPodiumSlots(dbPodiumGirls) && (
               <ScrollReveal>
                 <div className="champions-podium-card glass-panel girls-podium-card">
                   <div className="podium-header">
@@ -1706,7 +1713,7 @@ export default function EventHistory() {
             )}
 
             {/* 🏆 BOYS / OPEN PODIUM */}
-            {(podiumCategory === "boys" || podiumCategory === "both") && (
+            {(podiumCategory === "boys" || podiumCategory === "both") && clubHistoryStatus === "live" && hasPodiumSlots(dbPodiumBoys) && (
               <ScrollReveal>
                 <div className="champions-podium-card glass-panel boys-podium-card">
                   <div className="podium-header">
@@ -1815,6 +1822,7 @@ export default function EventHistory() {
                 </p>
               </div>
 
+              {championsGallery.length > 0 && (
               <div className="champions-cards-grid">
                 {championsGallery.map((champ, cIdx) => (
                   <ScrollReveal key={cIdx}>
@@ -1843,6 +1851,7 @@ export default function EventHistory() {
                   </ScrollReveal>
                 ))}
               </div>
+              )}
             </div>
 
 
@@ -1854,9 +1863,10 @@ export default function EventHistory() {
         ============================== */}
         {activeTab === "highboard" && (
           <div className="board-history-container">
-            {clubHistoryStatus === "fallback" && (
+            {clubHistoryStatus === "loading" && <HistoryArchiveSkeleton count={4} />}
+            {clubHistoryStatus === "error" && (
               <div className="ch-history-fallback-banner glass-panel">
-                📜 The live database could not be reached — showing the archived static records below. Additions made through admin tools may not appear until the connection is restored.
+                📜 The live database could not be reached — the board history is empty until the connection is restored. Nothing is shown from a static copy.
               </div>
             )}
             {isAdmin && (
@@ -2468,4 +2478,3 @@ export default function EventHistory() {
     </div>
   );
 }
-
