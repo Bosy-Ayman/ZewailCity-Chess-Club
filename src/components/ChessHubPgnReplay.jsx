@@ -6,7 +6,7 @@ import "./ChessHub.css";
 // Interactive replay of a club featured game: loads a PGN, steps move by move,
 // supports keyboard arrows and a simple autoplay loop. Purely visual - no moves
 // can be played from the board, so this can never corrupt a live game.
-const ChessHubPgnReplay = ({ pgn, white, black, result, description, sourceUrl, compact = false }) => {
+const ChessHubPgnReplay = ({ pgn, white, black, result, description, sourceUrl, compact = false, startAtEnd = false }) => {
   const moves = useMemo(() => {
     try {
       const replay = new Chess();
@@ -28,9 +28,9 @@ const ChessHubPgnReplay = ({ pgn, white, black, result, description, sourceUrl, 
   const timerRef = useRef(null);
 
   useEffect(() => {
-    setPly(0);
+    setPly(startAtEnd ? moves.length : 0);
     setAutoplay(false);
-  }, [pgn]);
+  }, [pgn, startAtEnd, moves.length]);
 
   useEffect(() => {
     if (timerRef.current) clearInterval(timerRef.current);
