@@ -177,57 +177,75 @@ const usualClubStart = (tournaments = []) => {
   return best ? { hour: best.hour, minute: best.minute } : null;
 };
 
-/**
- * The next club tournament night, in club-local terms, so the Chess Hub can fill an
- * otherwise empty "Upcoming" tab with something true instead of nothing. A club
- * night stops counting as tonight once its arena window is over (23:00 club time),
- * so a late-night visitor is pointed at the next one.
- *
- * `startAt` is the night's real start: the earliest tournament already scheduled on
- * that date when there is one, otherwise the club's usual slot taken from the stored
- * tournaments, which is flagged with `startIsTypical` so the page can say so.
- */
-const nextClubTournamentNight = (at = undefined, tournaments = []) => {
-  const from = toDate(at);
-  if (!Number.isFinite(from.getTime())) return null;
-  const hour = getClubHour(from);
-  for (let offset = 0; offset <= 7; offset += 1) {
-    if (offset === 0 && hour !== null && hour >= 23) continue;
-    const candidate = new Date(from.getTime() + offset * 86400000);
-    const index = getClubWeekday(candidate);
-    if (index === null || !CLUB_TOURNAMENT_DAYS.includes(index)) continue;
-    const dateKey = getClubDateKey(candidate);
+/** One club night: its club-local date, its real start, and whether that start is the usual slot. */
+const describeClubNight = (candidate, tournaments = []) => {
+  const index = getClubWeekday(candidate);
+  if (index === null || !CLUB_TOURNAMENT_DAYS.includes(index)) return null;
+  const dateKey = getClubDateKey(candidate);
 
-    let startAt = null;
-    let startIsTypical = false;
-    for (const tournament of tournaments || []) {
-      const startsAt = tournament && tournament.startsAt;
-      if (!startsAt) continue;
-      const instant = toDate(startsAt);
-      if (!Number.isFinite(instant.getTime())) continue;
-      if (getClubDateKey(instant) !== dateKey) continue;
-      if (!startAt || instant.getTime() < new Date(startAt).getTime()) startAt = instant.toISOString();
-    }
-    if (!startAt) {
-      const usual = usualClubStart(tournaments);
-      if (usual) {
-        const onNight = dateKeyToClubDate(dateKey, usual.hour, usual.minute);
-        if (onNight) {
-          startAt = onNight.toISOString();
-          startIsTypical = true;
-        }
+  let startAt = null;
+  let startIsTypical = false;
+  for (const tournament of tournaments || []) {
+    const startsAt = tournament && tournament.startsAt;
+    if (!startsAt) continue;
+    const instant = toDate(startsAt);
+    if (!Number.isFinite(instant.getTime())) continue;
+    if (getClubDateKey(instant) !== dateKey) continue;
+    if (!startAt || instant.getTime() < new Date(startAt).getTime()) startAt = instant.toISOString();
+  }
+  if (!startAt) {
+    const usual = usualClubStart(tournaments);
+    if (usual) {
+      const onNight = dateKeyToClubDate(dateKey, usual.hour, usual.minute);
+      if (onNight) {
+        startAt = onNight.toISOString();
+        startIsTypical = true;
       }
     }
-
-    return { dateKey, dayName: WEEKDAY_NAMES[index], isToday: offset === 0, startAt, startIsTypical };
   }
-  return null;
+
+  return { dateKey, dayName: WEEKDAY_NAMES[index], startAt, startIsTypical };
+};
+
+/**
+ * The next `count` club tournament nights, in club-local terms, so the Chess Hub and
+ * the Calendar page can show the club's own schedule instead of an empty stretch. A
+ * club night stops counting as tonight once its arena window is over (23:00 club
+ * time), so a late-night visitor is pointed at the next one.
+ *
+ * `startAt` is that night's real start: the earliest tournament already scheduled on
+ * the date when there is one, otherwise the club's usual slot taken from the stored
+ * tournaments, flagged with `startIsTypical` so a page can say which it is.
+ */
+const clubNightsAhead = (at = undefined, count = 8, tournaments = []) => {
+  const from = toDate(at);
+  if (!Number.isFinite(from.getTime())) return [];
+  const hour = getClubHour(from);
+  const nights = [];
+  for (let offset = 0; offset <= 40 && nights.length < count; offset += 1) {
+    if (offset === 0 && hour !== null && hour >= 23) continue;
+    const candidate = new Date(from.getTime() + offset * 86400000);
+    const night = describeClubNight(candidate, tournaments);
+    if (night) nights.push({ ...night, isToday: offset === 0 });
+  }
+  return nights;
+};
+
+/**
+ * The next club tournament night plus the nights after it, so one call answers both
+ * "when is the next one" and "what is coming up".
+ */
+const nextClubTournamentNight = (at = undefined, tournaments = []) => {
+  const nights = clubNightsAhead(at, 8, tournaments);
+  if (!nights.length) return null;
+  return { ...nights[0], nights };
 };
 
 module.exports = {
   CLUB_TIME_ZONE,
   CLUB_TOURNAMENT_DAYS,
   CLUB_TOURNAMENT_DAY_NAMES,
+  clubNightsAhead,
   clubNow,
   clubWallClockToDate,
   getClubDateKey,
