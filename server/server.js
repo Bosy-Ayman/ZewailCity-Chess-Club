@@ -3189,6 +3189,19 @@ async function notifyPuzzleParticipantsOnce(tournament, marker, type, message) {
   }
 }
 
+// A closed puzzle arena has no winner field: its champion is the leaderboard top.
+const puzzleArenaChampionCard = (arena, sortedLeaderboard) => {
+  const [p1, p2, p3] = sortedLeaderboard;
+  return {
+    stableId: `winner-puzzle-${arena._id}`,
+    championName: p1.name,
+    championEmail: p1.email,
+    role: 'Puzzle Arena Champion',
+    desc: `🥇 ${arena.title} • ${p1.score} pts (${p1.solvedCount || 0} solved)${p2 ? ` • 🥈 ${p2.name}` : ''}${p3 ? ` • 🥉 ${p3.name}` : ''}`,
+    trophies: '1x 🥇'
+  };
+};
+
 // Helper: Automatically check puzzle arenas for start and closed announcements
 async function checkAndAutoBroadcastPuzzleTournaments(surfaceErrors = false) {
   try {
@@ -3277,10 +3290,27 @@ async function checkAndAutoBroadcastPuzzleTournaments(surfaceErrors = false) {
           thirdPlaceScoreOrPoints: p3 ? `${p3.score} pts (${p3.solvedCount || 0} solved)` : '',
           link: `/puzzlechallenge`
         });
+
+        await syncChampionClubHistoryRecord(puzzleArenaChampionCard(t, sorted));
       }
 
       t.winnersBroadcasted = true;
       await t.save();
+    }
+
+    // Arenas that closed before the Hall of Fame existed still get their card.
+    // One lookup for the cards that exist keeps the steady state write-free.
+    const arenas = await PuzzleTournament.find({ winnersBroadcasted: true, 'leaderboard.0': { $exists: true } })
+      .select('title leaderboard').lean();
+    if (arenas.length > 0) {
+      const existingCards = await ClubHistoryRecord.find({ stableId: { $regex: '^winner-puzzle-' } }).select('stableId').lean();
+      const knownCards = new Set(existingCards.map((card) => card.stableId));
+      for (const arena of arenas) {
+        if (knownCards.has(`winner-puzzle-${arena._id}`)) continue;
+        const sorted = [...arena.leaderboard].sort((a, b) => (b.score || 0) - (a.score || 0));
+        if (!sorted[0]) continue;
+        await syncChampionClubHistoryRecord(puzzleArenaChampionCard(arena, sorted));
+      }
     }
   } catch (err) {
     console.warn('[Auto-Broadcast Error]:', err.message);
@@ -6134,6 +6164,35 @@ app.delete('/api/club-history/:stableId', requireAdmin, async (req, res) => {
     return res.status(500).json({ error: 'Failed to delete the club history record.' });
   }
 });
+
+// A completed tournament or a closed puzzle arena becomes one Hall of Fame card.
+// The stableId is keyed to the event itself, so re-saving the tournament or the
+// next cron pass updates the same card instead of adding a second one.
+const syncChampionClubHistoryRecord = async ({ stableId, championName, championEmail, role, desc, trophies }) => {
+  try {
+    if (!stableId || !isRealMatchPlayerName(championName)) return null;
+    // A card an admin deleted on purpose stays deleted.
+    const tombstone = await ClubHistoryDeletion.findOne({ stableId }).lean();
+    if (tombstone) return null;
+
+    let image = '';
+    const championUser = championEmail
+      ? await User.findOne({ email: String(championEmail).trim().toLowerCase() }).select('profileImage')
+      : await User.findOne({
+        name: new RegExp(`^${String(championName).trim().replace(/[-[\]{}()*+?.,\\^$|#\s]/g, '\\$&')}$`, 'i')
+      }).select('profileImage');
+    if (championUser && championUser.profileImage) image = championUser.profileImage;
+
+    return await ClubHistoryRecord.findOneAndUpdate(
+      { stableId },
+      { $set: { kind: 'winner', stableId, name: stripStudentIdFromName(championName), role, desc, trophies, image: image || '/Icons/unknown.png' } },
+      { upsert: true, new: true, setDefaultsOnInsert: true }
+    );
+  } catch (err) {
+    console.warn('[Club History] Could not sync champion card:', err.message);
+    return null;
+  }
+};
 
 app.get('/api/users', async (req, res) => {
   try {
@@ -9378,6 +9437,59 @@ app.delete('/api/tournaments/:id', requireTournamentStaff, async (req, res) => {
   }
 });
 
+// The knockout bracket stores a series score, not a single game: 2-0, 1.5-0.5,
+// 0.5-1.5, 0-2 and the two Armageddon outcomes. Read the winner off that string.
+const getBracketMatchWinner = (match) => {
+  const result = String(match?.result || '').trim().toLowerCase();
+  if (!result || result === 'pending') return '';
+  if (['2-0', '1.5-0.5', '1-0'].includes(result)) return match.white || '';
+  if (['0-2', '0.5-1.5', '0-1'].includes(result)) return match.black || '';
+  if (result.includes('armageddon')) {
+    if (result.includes('white wins')) return match.white || '';
+    if (result.includes('black wins')) return match.black || '';
+  }
+  return '';
+};
+
+// The final is the bracket reset when one was played, otherwise the grand final,
+// otherwise the last decided match of the highest round in a single knockout.
+const getKnockoutFinalMatch = (tournament) => {
+  const matches = Array.isArray(tournament?.matches) ? tournament.matches : [];
+  const bracketReset = matches.find((match) => match.bracket === 'grand_finals_reset');
+  if (bracketReset) return bracketReset;
+  const grandFinal = matches.find((match) => match.bracket === 'grand_finals');
+  if (grandFinal) return grandFinal;
+  const decided = matches.filter(getBracketMatchWinner);
+  if (decided.length === 0) return null;
+  const maxRound = Math.max(...decided.map((match) => Number(match.round) || 1));
+  return decided.filter((match) => (Number(match.round) || 1) === maxRound).pop();
+};
+
+// Completing a knockout used to leave the winner empty, because only 1-0 and 0-1
+// were understood. Settle champion and podium from the bracket, whatever screen
+// the admin completed the tournament from.
+const settleKnockoutChampion = async (tournament) => {
+  if (!tournament || String(tournament.status || '') !== 'Completed') return null;
+  if (tournament.winner || (Array.isArray(tournament.podium) && tournament.podium[0]?.name)) return null;
+  const typeStr = String(tournament.type || '').toLowerCase();
+  const isKnockout = typeStr.includes('knockout') || typeStr.includes('elimination') ||
+    typeStr.includes('single') || typeStr.includes('double');
+  if (!isKnockout) return null;
+
+  const finalMatch = getKnockoutFinalMatch(tournament);
+  if (!finalMatch) return null;
+  const winner = getBracketMatchWinner(finalMatch);
+  if (!isRealMatchPlayerName(winner)) return null;
+  const runnerUp = winner === finalMatch.white ? finalMatch.black : finalMatch.white;
+
+  const podium = [{ place: 1, name: winner }];
+  if (isRealMatchPlayerName(runnerUp)) podium.push({ place: 2, name: runnerUp });
+  tournament.winner = winner;
+  tournament.podium = podium;
+  await tournament.save();
+  return tournament;
+};
+
 // PUT: update tournament status or details by ID
 app.put('/api/tournaments/:id', requireTournamentStaff, async (req, res) => {
   try {
@@ -9393,7 +9505,7 @@ app.put('/api/tournaments/:id', requireTournamentStaff, async (req, res) => {
       return res.json({ message: 'Mock Tournament updated in memory!', data: mockDoc });
     }
 
-    const updatedTournament = await Tournament.findByIdAndUpdate(
+    let updatedTournament = await Tournament.findByIdAndUpdate(
       req.params.id,
       { $set: req.body },
       { returnDocument: 'after' }
@@ -9402,6 +9514,11 @@ app.put('/api/tournaments/:id', requireTournamentStaff, async (req, res) => {
       return res.status(404).json({ error: 'Tournament not found' });
     }
     clearCache('tournaments_all');
+
+    // The bracket stores a series score, so the champion is read from it here
+    // before anything downstream asks the tournament who won.
+    const settledTournament = await settleKnockoutChampion(updatedTournament);
+    if (settledTournament) updatedTournament = settledTournament;
 
     // 🏆 If tournament was marked Completed or winner was set, dispatch champion alert & emails
     if (
@@ -9428,6 +9545,21 @@ app.put('/api/tournaments/:id', requireTournamentStaff, async (req, res) => {
           link: `/tournamentdetails?id=${updatedTournament._id}`
         }).catch(e => console.warn('Tournament status winner broadcast error:', e.message));
       }
+    }
+
+    // Hall of Fame & Winners fills itself: one card per completed champion.
+    if (String(updatedTournament.status || '') === 'Completed' && updatedTournament.winner) {
+      const podium = Array.isArray(updatedTournament.podium) ? updatedTournament.podium : [];
+      const podiumName = (place) => (podium.find((entry) => Number(entry.place) === place) || {}).name || '';
+      const runnerUp = podiumName(2);
+      const thirdPlace = podiumName(3);
+      await syncChampionClubHistoryRecord({
+        stableId: `winner-tournament-${updatedTournament._id}`,
+        championName: updatedTournament.winner,
+        role: `${updatedTournament.type || 'Tournament'} Champion`,
+        desc: `🥇 ${updatedTournament.title}${runnerUp ? ` • 🥈 ${runnerUp}` : ''}${thirdPlace ? ` • 🥉 ${thirdPlace}` : ''}`,
+        trophies: '1x 🥇'
+      });
     }
 
     res.json({ message: 'Tournament updated successfully!', data: updatedTournament });
