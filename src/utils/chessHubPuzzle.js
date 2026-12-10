@@ -97,6 +97,8 @@ export const buildWeeklyPuzzle = (games, weekKey = isoWeekKey()) => {
     result: game.result || "*",
     tournamentName: game.tournamentName || "",
     startsAt: game.startsAt || null,
-    moveCount: moves.length
+    // Plies, and the full move number a person would count (1.e4 e5 = move 1).
+    moveCount: moves.length,
+    moveNumber: Math.ceil(moves.length / 2)
   };
 };

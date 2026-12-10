@@ -209,6 +209,98 @@ const scoreGameCandidate = (game) => {
   return { score, reasons };
 };
 
+// --- Automatic featured-game pick -------------------------------------------------
+// There is no chess engine here, so nothing claims a game is "best". The pick is a
+// stated rule over facts the PGN already carries:
+//   * the game must have a decisive result (1-0 or 0-1); draws are never picked,
+//   * the game must last at least 20 moves, so an early blunder is not a highlight,
+//   * among the games that pass those two, the highest scoreGameCandidate wins,
+//     which favours a checkmate finish, a longer game and a real rating upset.
+// Everything the pick used is returned as plain signals so the interface can name
+// them instead of pretending to know which game was prettiest.
+
+const MOVE_TOKENS = /\d+\.{1,3}/g;
+
+// Bare SAN moves from a PGN movetext: comments (clock annotations included),
+// variations, move numbers and the result token are removed.
+const parsePgnMoves = (pgn) => {
+  const text = String(pgn || '');
+  const movetext = text.includes('\n\n') ? text.slice(text.indexOf('\n\n') + 2) : text;
+  return movetext
+    .replace(/\{[^}]*\}/g, ' ')
+    .replace(/;[^\n]*/g, ' ')
+    .replace(/\([^)]*\)/g, ' ')
+    .replace(MOVE_TOKENS, ' ')
+    .split(/\s+/)
+    .map((token) => token.trim())
+    .filter((token) => token && !['1-0', '0-1', '1/2-1/2', '*'].includes(token));
+};
+
+const FEATURED_PICK_RULE = 'a decisive result and at least 20 full moves';
+
+// parsePgnMoves counts plies; a chess "move" in the ordinary sense is a move by each
+// side, so a 40-ply game is 20 moves.
+const fullMoveCount = (moves) => Math.ceil((Array.isArray(moves) ? moves.length : 0) / 2);
+
+// Signals a pick is allowed to state out loud. Each one is a fact in the PGN.
+const describePick = (candidate, moves) => {
+  const signals = ['decisive result', fullMoveCount(moves) + ' moves'];
+  if (moves.length && /#$/.test(moves[moves.length - 1])) signals.push('checkmate finish');
+  const whiteElo = Number(candidate.whiteElo) || null;
+  const blackElo = Number(candidate.blackElo) || null;
+  if (whiteElo && blackElo) {
+    const gap = Math.abs(whiteElo - blackElo);
+    const whiteWon = candidate.result === '1-0';
+    const favouriteLost = (whiteElo > blackElo && !whiteWon) || (blackElo > whiteElo && whiteWon);
+    if (gap >= 100 && favouriteLost) {
+      const winner = whiteWon ? candidate.white : candidate.black;
+      signals.push('upset: ' + winner + ' was rated ' + gap + ' points lower');
+    }
+  }
+  return signals;
+};
+
+// Picks one game for a tournament. `games` may be raw Chess.com round games (with a
+// pgn) or candidates from toGameCandidate; both are normalised here.
+const pickFeaturedGame = (games) => {
+  const list = Array.isArray(games) ? games : [];
+  const candidates = [];
+  for (const game of list) {
+    const candidate = toGameCandidate(game);
+    if (!candidate) continue;
+    const moves = parsePgnMoves(candidate.pgn);
+    const decisive = candidate.result === '1-0' || candidate.result === '0-1';
+    const qualified = decisive && fullMoveCount(moves) >= 20;
+    const scored = scoreGameCandidate(candidate);
+    candidates.push({
+      candidate,
+      moves,
+      decisive,
+      qualified,
+      score: scored.score,
+      signals: qualified ? describePick(candidate, moves) : []
+    });
+  }
+  const qualifying = candidates.filter((entry) => entry.qualified);
+  qualifying.sort((a, b) =>
+    b.score - a.score ||
+    b.moves.length - a.moves.length ||
+    (b.candidate.endTime || 0) - (a.candidate.endTime || 0) ||
+    String(a.candidate.url || '').localeCompare(String(b.candidate.url || ''))
+  );
+  const best = qualifying[0] || null;
+  return {
+    rule: FEATURED_PICK_RULE,
+    considered: candidates.length,
+    qualifying: qualifying.length,
+    qualified: Boolean(best),
+    game: best ? best.candidate : null,
+    moveCount: best ? fullMoveCount(best.moves) : 0,
+    score: best ? best.score : 0,
+    signals: best ? best.signals : []
+  };
+};
+
 // Deriving a member's achievements from published hub tournaments: the manual
 // results are authoritative, auto rows fill in the remaining places. Only top-3
 // placements count as reportable achievements. XP is intentionally not touched.
@@ -246,5 +338,8 @@ module.exports = {
   toGameCandidate,
   extractTournamentGamesFromArchive,
   scoreGameCandidate,
+  pickFeaturedGame,
+  parsePgnMoves,
+  FEATURED_PICK_RULE,
   deriveMemberAchievements
 };

@@ -21,6 +21,11 @@ const { fetchChessComEndpoint } = require('./chessComApi');
 // inside its wall clock. Rounds beyond the budget are reported, never guessed.
 const MAX_ROUND_FETCHES = 12;
 
+// Round resources already carry every game's PGN. They are kept so the automatic
+// featured-game pick can work from data this pass already downloaded instead of
+// crawling each member's archive. Bounded so a huge arena cannot bloat memory.
+const MAX_GAMES_COLLECTED = 400;
+
 const FORMAT_LABELS = Object.freeze({
   live_arena: 'Live Arena',
   live_swiss: 'Live Swiss',
@@ -215,6 +220,7 @@ const fetchTournamentResults = async (urlId, options = {}) => {
   let roundErrors = 0;
   let groupCount = 0;
   let gamesSeen = 0;
+  const collectedGames = [];
 
   const budget = Math.min(maxRounds, roundUrls.length);
   if (roundUrls.length > budget) {
@@ -238,7 +244,13 @@ const fetchTournamentResults = async (urlId, options = {}) => {
       continue;
     }
     roundsRead += 1;
-    gamesSeen += Array.isArray(round.data.games) ? round.data.games.length : 0;
+    const roundGames = Array.isArray(round.data.games) ? round.data.games : [];
+    gamesSeen += roundGames.length;
+    for (const game of roundGames) {
+      if (collectedGames.length >= MAX_GAMES_COLLECTED) break;
+      const pgn = String((game && game.pgn) || '');
+      if (pgn) collectedGames.push({ pgn, url: String((game && game.url) || '').trim() });
+    }
     if (Array.isArray(round.data.groups)) groupCount += round.data.groups.length;
     const added = collectRound(accumulator, round.data, { roundIndex: index, roundLabel: label });
     if (added === 0) {
@@ -308,6 +320,10 @@ const fetchTournamentResults = async (urlId, options = {}) => {
     roundsTotal: roundUrls.length,
     groupCount,
     gamesSeen,
+    // Every PGN the round resources published, for the automatic featured-game pick.
+    // Nothing outside the server reads this; the admin draft response is explicit.
+    games: collectedGames,
+    gamesTruncated: gamesSeen > collectedGames.length,
     totalPoints: Math.round(totals * 100) / 100,
     winners: winnerInfo.winners,
     winnerBasis: winnerInfo.basis,

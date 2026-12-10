@@ -473,3 +473,20 @@ test('assignPlaces accepts genuine shared places', () => {
   assert.equal(info.basis, 'chess_com_place_finish');
   assert.equal(info.tied, true);
 });
+test('the round PGNs are collected so the featured pick needs no extra fetch', () => {
+  const pgn = '[White "a"]\n[Black "b"]\n[Result "1-0"]\n\n1. e4 e5 1-0';
+  const { fetchEndpoint } = makeFetch({
+    'tournament/thursday-tournament-31115294': { status: 200, data: arenaPayload() },
+    '/thursday-tournament-31115294/1': {
+      status: 200,
+      data: { players: ARENA_STANDINGS, games: [{ pgn, url: 'https://www.chess.com/game/live/1' }, {}] }
+    }
+  });
+  return fetchTournamentResults('thursday-tournament-31115294', { fetchEndpoint }).then((result) => {
+    assert.equal(result.gamesSeen, 2);
+    assert.equal(result.games.length, 1);
+    assert.equal(result.games[0].url, 'https://www.chess.com/game/live/1');
+    assert.equal(result.games[0].pgn, pgn);
+    assert.equal(result.gamesTruncated, true);
+  });
+});
