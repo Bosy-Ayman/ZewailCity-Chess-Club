@@ -5,6 +5,7 @@ import Footer from "../components/Footer";
 import ChessHubPgnReplay from "../components/ChessHubPgnReplay";
 import { withAuthHeader } from "../utils/authHeaders";
 import { buildSeasonStandings, hasPoints, playerKeyOf, playerPath, rankRows } from "../utils/chessHubStandings";
+import { buildWeeklyPuzzle, isoWeekKey } from "../utils/chessHubPuzzle";
 
 const API_BASE = process.env.REACT_APP_API_URL || (process.env.NODE_ENV === "production" ? "" : window.location.origin);
 
@@ -13,6 +14,7 @@ const TABS = [
   { id: "live", label: "Live" },
   { id: "results", label: "Recent Results" },
   { id: "season", label: "Season" },
+  { id: "puzzle", label: "Weekly Puzzle" },
   { id: "games", label: "Featured Games" },
   { id: "archive", label: "Archive" }
 ];
@@ -195,6 +197,7 @@ const ChessHubPage = () => {
   const [error, setError] = useState(null);
   const [loading, setLoading] = useState(true);
   const [activeTab, setActiveTab] = useState("upcoming");
+  const [puzzleRevealed, setPuzzleRevealed] = useState(false);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -218,6 +221,7 @@ const ChessHubPage = () => {
     live: data?.live?.length || 0,
     results: data?.completed?.length || 0,
     season: data?.completed?.length || 0,
+    puzzle: data?.featuredGames?.length ? 1 : 0,
     games: data?.featuredGames?.length || 0,
     archive: data?.completed?.length || 0
   };
@@ -245,6 +249,13 @@ const ChessHubPage = () => {
   // The season table and a single player's page share one aggregation, so the two can
   // never disagree about a player's points.
   const seasonStandings = useMemo(() => buildSeasonStandings(data?.completed), [data]);
+
+  // One puzzle a week, chosen from the stored games by the week number, so it changes
+  // by itself. No engine: the answer is the move the game actually ended on.
+  const weeklyPuzzle = useMemo(() => buildWeeklyPuzzle(data?.featuredGames, isoWeekKey()), [data]);
+
+  useEffect(() => { setPuzzleRevealed(false); }, [weeklyPuzzle && weeklyPuzzle.weekKey]);
+
 
   return (
     <>
@@ -386,6 +397,44 @@ const ChessHubPage = () => {
                 </div>
               ) : (
                 <div className="chub-empty">The season table fills up as soon as a tournament has results.</div>
+              )
+            )}
+
+            {shownTab === "puzzle" && (
+              weeklyPuzzle ? (
+                <div className="chub-featured-card">
+                  <div className="chub-featured-head">
+                    <span className="chub-featured-tag">★ Weekly puzzle</span>
+                    <h3>{weeklyPuzzle.sideToMove} to play</h3>
+                    <span className="chub-meta-chip">{weeklyPuzzle.tournamentName}</span>
+                  </div>
+                  <p className="chub-season-note">
+                    A real club game, stopped one move before it ended. This is not a computer-graded best move: it is the position the player was facing and the move that actually decided the game.
+                    {weeklyPuzzle.isMate ? " The game finished with checkmate, so the move you are looking for is mate." : ""}
+                  </p>
+                  <ChessHubPgnReplay
+                    pgn={weeklyPuzzle.pgn}
+                    white={weeklyPuzzle.white}
+                    black={weeklyPuzzle.black}
+                    result={weeklyPuzzle.result}
+                    description={`${weeklyPuzzle.white} vs ${weeklyPuzzle.black} · ${weeklyPuzzle.tournamentName}`}
+                    startAtEnd
+                  />
+                  {puzzleRevealed ? (
+                    <p className="chub-season-note">
+                      The move played was <strong>{weeklyPuzzle.answer}</strong>
+                      {weeklyPuzzle.isMate ? ", and it was checkmate." : "."} Move {weeklyPuzzle.moveCount} of that game, week {weeklyPuzzle.weekKey}.
+                    </p>
+                  ) : (
+                    <p>
+                      <button type="button" className="chub-link-btn primary" onClick={() => setPuzzleRevealed(true)}>
+                        Reveal the move
+                      </button>
+                    </p>
+                  )}
+                </div>
+              ) : (
+                <div className="chub-empty">No stored game is ready to make a puzzle from yet.</div>
               )
             )}
 
