@@ -3619,6 +3619,7 @@
 ========================================================= */
 .live-tourney-banner-section {
   max-width: 1240px;
+  width: 100%;
   margin: 32px auto 44px;
   padding: 0 20px;
   position: relative;
