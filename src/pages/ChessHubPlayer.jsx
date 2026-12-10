@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import { Link, useParams } from "react-router-dom";
+import { Link, Navigate, useParams } from "react-router-dom";
 import Header from "../components/Header";
 import Footer from "../components/Footer";
 import ChessHubAvatar from "../components/ChessHubAvatar";
@@ -25,7 +25,7 @@ const Stat = ({ value, label }) => (
 
 // One player, read from the same stored standings the Season tab aggregates. Nothing
 // here is fetched from Chess.com: it is the club's own record of what happened.
-const ChessHubPlayerPage = () => {
+const ChessHubPlayerBody = () => {
   const { key } = useParams();
   const [data, setData] = useState(null);
   const [error, setError] = useState(null);
@@ -158,4 +158,17 @@ const ChessHubPlayerPage = () => {
 };
 
 export { playerPath };
+// A linked member has one home: their profile. Any player URL already shared for
+// them, including ones in old emails and the club group, lands on that profile's
+// chess section instead of a page that no longer exists. The redirect sits outside
+// the page body so the body's hooks always run in the same order.
+const ChessHubPlayerPage = () => {
+  const { key } = useParams();
+  const memberKey = /^m:(.+)$/i.exec(String(key || ""));
+  if (memberKey) {
+    return <Navigate to={`/profile?id=${encodeURIComponent(memberKey[1])}#chess`} replace />;
+  }
+  return <ChessHubPlayerBody />;
+};
+
 export default ChessHubPlayerPage;
