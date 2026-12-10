@@ -6238,7 +6238,7 @@ const syncChampionClubHistoryRecord = async ({ stableId, championName, championE
     const championUser = championEmail
       ? await User.findOne({ email: String(championEmail).trim().toLowerCase() }).select('profileImage')
       : await User.findOne({
-        name: new RegExp(`^${String(championName).trim().replace(/[-[\]{}()*+?.,\\^$|#\s]/g, '\\$&')}$`, 'i')
+        name: new RegExp(`^\\s*${String(championName).trim().replace(/[-[\]{}()*+?.,\\^$|#\s]/g, '\\$&')}\\s*$`, 'i')
       }).select('profileImage');
     if (championUser && championUser.profileImage) image = championUser.profileImage;
 

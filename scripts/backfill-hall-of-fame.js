@@ -263,7 +263,7 @@ const resolveCardImage = async ({ card, User }) => {
       member = await User.findOne({ email: String(card.championEmail).trim().toLowerCase() }).select('profileImage').lean();
     }
     if (!member) {
-      member = await User.findOne({ name: new RegExp(`^${escapeRegExp(card.championName)}$`, 'i') }).select('profileImage').lean();
+      member = await User.findOne({ name: new RegExp(`^\\s*${escapeRegExp(String(card.championName).trim())}\\s*$`, 'i') }).select('profileImage').lean();
     }
   } catch (err) {
     console.warn(`Could not look up a member photo for ${card.stableId}: ${err.message}`);
