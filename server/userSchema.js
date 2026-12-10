@@ -23,6 +23,17 @@ const UserSchema = new mongoose.Schema({
   chessComBulletRating: { type: Number, default: 0 },
   chessComPlayerId: { type: Number, default: null },
   chessComUsername: { type: String, default: "" },
+  // Who put this username on the account: the member through their profile, or the
+  // club through the admin control. A mistyped admin username would put someone
+  // else's results on this member, so the difference has to be visible.
+  chessComUsernameSetBy: { type: String, enum: ["", "member", "admin"], default: "" },
+  chessComUsernameSetByEmail: { type: String, trim: true, lowercase: true, default: "" },
+  chessComUsernameSetAt: { type: Date, default: null },
+  // Public Chess.com profile data, cached so the Hub can show a face without
+  // asking Chess.com on every page view.
+  chessComAvatarUrl: { type: String, trim: true, default: "" },
+  chessComDisplayName: { type: String, trim: true, default: "" },
+  chessComAvatarFetchedAt: { type: Date, default: null },
   chessComProfileLinked: { type: Boolean, default: false },
   chessComPendingUsername: { type: String, default: "" },
   chessComPendingPlayerId: { type: Number, default: null },

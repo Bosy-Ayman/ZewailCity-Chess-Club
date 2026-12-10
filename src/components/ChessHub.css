@@ -33,6 +33,58 @@
 
 .chub-hero-copy { max-width: 620px; }
 
+/* A player's face, or their initials. Same surface and border as the chips, the
+   same gold accent as the rest of the Hub; no new colour and no frame. */
+.chub-avatar {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  overflow: hidden;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  background: rgba(255, 255, 255, 0.06);
+  color: #f3c144;
+  font-weight: 700;
+  line-height: 1;
+  letter-spacing: 0.02em;
+}
+
+.chub-avatar img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.chub-player {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.chub-player-head {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  margin: 0 0 14px;
+}
+
+.chub-player-head h1 { margin: 0; }
+
+.chub-featured-players {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.chub-featured-players .chub-player-pair {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
 /* The site's page-title scale (.site-page-title in index.css). The gradient is
    kept on purpose: it is the Hub's own colour, not a size. */
 .chub-hero h1 {

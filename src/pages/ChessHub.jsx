@@ -3,6 +3,7 @@ import { Link, useParams } from "react-router-dom";
 import Header from "../components/Header";
 import Footer from "../components/Footer";
 import ChessHubPgnReplay from "../components/ChessHubPgnReplay";
+import ChessHubAvatar from "../components/ChessHubAvatar";
 import { withAuthHeader } from "../utils/authHeaders";
 import { buildSeasonStandings, hasPoints, playerKeyOf, playerPath, rankRows } from "../utils/chessHubStandings";
 import { buildWeeklyPuzzle, isoWeekKey } from "../utils/chessHubPuzzle";
@@ -61,7 +62,10 @@ const chessComCardLink = (url) => url || null;
 // Every player name leads to that player's own page, whether they are a linked member
 // or a raw Chess.com handle. The player page says which of the two it is showing.
 const PlayerName = ({ row }) => (
-  <Link className="chub-player" to={playerPath(playerKeyOf(row))}>{row.memberName || row.username}</Link>
+  <Link className="chub-player" to={playerPath(playerKeyOf(row))}>
+    <ChessHubAvatar src={row.memberAvatarUrl} name={row.memberName || row.username} size={22} />
+    <span>{row.memberName || row.username}</span>
+  </Link>
 );
 
 // Compact top-three presentation. Shared places are shown as-is, never re-ranked.
@@ -444,7 +448,17 @@ const ChessHubPage = () => {
                   <div className="chub-featured-card" key={`${game.tournamentSlug}-${game.url || game.white}`}>
                     <div className="chub-featured-head">
                       <span className="chub-featured-tag">★ Featured</span>
-                      <h3>{game.white} vs {game.black}</h3>
+                      <h3 className="chub-featured-players">
+                        <span className="chub-player-pair">
+                          <ChessHubAvatar src={game.whiteAvatarUrl} name={game.white} size={20} />
+                          {game.white}
+                        </span>
+                        <span>vs</span>
+                        <span className="chub-player-pair">
+                          <ChessHubAvatar src={game.blackAvatarUrl} name={game.black} size={20} />
+                          {game.black}
+                        </span>
+                      </h3>
                       <span className="chub-meta-chip">🏆 {game.tournamentName}</span>
                     </div>
                     {game.pickedBy === "auto" && (
