@@ -135,7 +135,7 @@ test('member achievements derive from published tournaments only, top three only
 // Best-game suggestion scoring: a display heuristic, never used for standings.
 const { scoreGameCandidate } = require('./chessHub');
 
-test('scoreGameCandidate prefers decisive, longer games and upsets over short draws', () => {
+test('scoreGameCandidate prefers decisive, longer games and rating gaps over short draws', () => {
   const shortDraw = scoreGameCandidate({
     pgn: '[White "a"]\n[Black "b"]\n[Result "1/2-1/2"]\n\n1. e4 e5 2. Nf3 1/2-1/2',
     result: '1/2-1/2'
@@ -145,9 +145,9 @@ test('scoreGameCandidate prefers decisive, longer games and upsets over short dr
     result: '1-0', whiteElo: 1500, blackElo: 1700
   });
   assert.ok(shortDraw.score > 0, 'a draw still gets a baseline score');
-  assert.ok(decisiveMate.score > shortDraw.score, 'decisive mate with upset outscores a quick draw');
+  assert.ok(decisiveMate.score > shortDraw.score, 'decisive mate with a rating gap outscores a quick draw');
   assert.ok(decisiveMate.reasons.includes('decisive result'));
-  assert.ok(decisiveMate.reasons.includes('upset (200 rating gap)'));
+  assert.ok(decisiveMate.reasons.includes('rating gap (200 points)'));
 });
 
 test('scoreGameCandidate ignores empty or unscoreable games', () => {
@@ -221,7 +221,7 @@ test('the pick names only facts it actually used', () => {
     'decisive result',
     '42 moves',
     'checkmate finish',
-    'upset: Low was rated 600 points lower'
+    'rating gap: Low was rated 600 points lower on their profile'
   ]);
 });
 

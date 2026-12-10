@@ -566,7 +566,7 @@ const ChessHubAdmin = () => {
                     {candidates.list.slice(0, 20).map((game) => (
                       <div className={`chub-candidate-item ${game.suggested ? "suggested" : ""}`} key={game.url || `${game.white}-${game.black}-${game.endTime}`}>
                         <strong>{game.white} vs {game.black}</strong>
-                        {game.suggested && <span className="chub-candidate-best">★ Best game</span>}
+                        {game.suggested && <span className="chub-candidate-best">★ Picked by the rule</span>}
                         <span className="chub-candidate-reasons">
                           {Array.isArray(game.reasons) && game.reasons.length > 0 ? game.reasons.join(" · ") : ""}
                         </span>
@@ -584,7 +584,7 @@ const ChessHubAdmin = () => {
                     ))}
                     {candidates.list.some((g) => g.suggested) && (
                       <p style={{ opacity: 0.6, fontSize: "0.78rem", margin: "6px 0 0" }}>
-                        ★ marks the automatically suggested best game (decisive, longer games, checkmate finishes and rating upsets score higher). Review it, then press Feature.
+                        ★ marks the game the automatic rule would pick: a decisive result and at least 20 moves, with checkmate finishes, longer games and larger rating gaps scoring higher. Those ratings are profile ratings — the club's arena games are unrated. Review it, then press Feature.
                       </p>
                     )}
                   </div>
