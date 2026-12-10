@@ -5,7 +5,7 @@ import Footer from "../components/Footer";
 import ChessHubPgnReplay from "../components/ChessHubPgnReplay";
 import ChessHubAvatar from "../components/ChessHubAvatar";
 import { withAuthHeader } from "../utils/authHeaders";
-import { buildSeasonStandings, hasPoints, playerKeyOf, playerPath, rankRows } from "../utils/chessHubStandings";
+import { buildSeasonStandings, hasPoints, playerHref, rankRows } from "../utils/chessHubStandings";
 import { buildWeeklyPuzzle, isoWeekKey } from "../utils/chessHubPuzzle";
 
 const API_BASE = process.env.REACT_APP_API_URL || (process.env.NODE_ENV === "production" ? "" : window.location.origin);
@@ -75,7 +75,7 @@ const chessComCardLink = (url) => url || null;
 // Every player name leads to that player's own page, whether they are a linked member
 // or a raw Chess.com handle. The player page says which of the two it is showing.
 const PlayerName = ({ row }) => (
-  <Link className="chub-player" to={playerPath(playerKeyOf(row))}>
+  <Link className="chub-player" to={playerHref(row)}>
     <ChessHubAvatar src={row.memberAvatarUrl} name={row.memberName || row.username} size={22} />
     <span>{row.memberName || row.username}</span>
   </Link>

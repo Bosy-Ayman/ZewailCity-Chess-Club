@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useRef, useCallback } from "react";
 import { driver } from "driver.js";
 import "driver.js/dist/driver.css";
+import ProfileChessSection from "../components/ProfileChessSection";
 import Header from "../components/Header";
 import Footer from "../components/Footer";
 import { safeFetchJson, safeSetLocalStorage, compressImage, getPlayerAvatarUrl } from "../utils/api";
@@ -4589,6 +4590,16 @@ const deriveAuthorityRoleFromClubRoles = (roles) => {
             </div>
           </div>
         )}
+
+        {/* The person's chess, as part of their profile rather than a second page. */}
+        <ProfileChessSection
+          memberId={ownProfileId}
+          memberRatings={{
+            rapid: profile?.chessComRapidRating,
+            blitz: profile?.chessComBlitzRating,
+            bullet: profile?.chessComBulletRating,
+          }}
+        />
 
         {/* =========================================================================
             10. EXPLORE TOURNAMENTS BANNER (BOTTOM CTA)

@@ -29,6 +29,13 @@ export const playerKeyOf = (row) =>
 
 export const playerPath = (key) => `/chesshub/player/${encodeURIComponent(key)}`;
 
+// Where a person's chess lives: their profile section for a linked member, and the
+// standalone player page only for a Chess.com handle with no member behind it.
+export const memberChessPath = (memberProfileId) => `/profile?id=${encodeURIComponent(memberProfileId)}#chess`;
+
+export const playerHref = (row) =>
+  (row && row.memberProfileId ? memberChessPath(row.memberProfileId) : playerPath(playerKeyOf(row)));
+
 export const playerDisplayName = (entry) => (entry && (entry.memberName || entry.username)) || "";
 
 // One entry per player across every completed tournament, with the tournaments they

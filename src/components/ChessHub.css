@@ -1251,3 +1251,26 @@
   font-size: 0.8rem;
   color: #9a9488;
 }
+
+/* The profile's chess section lists tournaments rather than players, so a name there
+   wraps onto a second line on a phone instead of clipping to "Thursday tourna...". */
+.chub-chess-table .chub-season-player .chub-player > span:last-child {
+  white-space: normal;
+  overflow: visible;
+  text-overflow: clip;
+}
+
+@media (max-width: 480px) {
+  .chub-chess-table .chub-season-head,
+  .chub-chess-table .chub-season-row {
+    grid-template-columns: minmax(96px, 1fr) 60px 52px 56px;
+    gap: 5px;
+  }
+
+  /* The labels have to fit their own columns on a phone, so they get a tighter
+     type treatment here rather than breaking "PLACE" across two lines. */
+  .chub-chess-table .chub-season-head {
+    font-size: 0.62rem;
+    letter-spacing: 0.02em;
+  }
+}
