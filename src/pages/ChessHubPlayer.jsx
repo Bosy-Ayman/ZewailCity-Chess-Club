@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import { Link, useParams } from "react-router-dom";
 import Header from "../components/Header";
 import Footer from "../components/Footer";
+import ChessHubAvatar from "../components/ChessHubAvatar";
 import { buildSeasonStandings, playerDisplayName, playerPath } from "../utils/chessHubStandings";
 
 const API_BASE = process.env.REACT_APP_API_URL || (process.env.NODE_ENV === "production" ? "" : window.location.origin);
@@ -66,13 +67,18 @@ const ChessHubPlayerPage = () => {
         <section className="chub-hero">
           <div className="chub-hero-copy">
             <span className="chub-eyebrow">⚔️ ZC Chess Club</span>
-            <h1>{loading ? "Player" : player ? playerDisplayName(player) : "Player not found"}</h1>
+            <div className={player ? "chub-player-head" : ""}>
+              {player && <ChessHubAvatar src={player.avatarUrl} name={playerDisplayName(player)} size={64} />}
+              <h1>{loading ? "Player" : player ? playerDisplayName(player) : "Player not found"}</h1>
+            </div>
             <p className="chub-hero-subtitle">
               {loading
                 ? "Loading this player's record."
                 : player
                   ? isMember
-                    ? `Linked club member. This record is matched to the Chess.com account ${player.username} through the member's own profile.`
+                    ? player.usernameSource === "admin"
+                      ? `Linked club member. The club attached the Chess.com account ${player.username} to this member, so the record is matched to it by the club rather than connected by the member.`
+                      : `Linked club member. This record is matched to the Chess.com account ${player.username}, which the member connected themselves.`
                     : `${player.username} is a Chess.com username, not a linked club member. Nobody has linked this account to a profile on the site, so this is the handle as Chess.com published it.`
                   : "No stored standings carry this player. Check the season table for the names that do."}
             </p>
