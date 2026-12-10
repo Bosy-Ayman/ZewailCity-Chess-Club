@@ -135,13 +135,59 @@ const getClubHour = (at = undefined) => {
   return Number.isFinite(hour) ? hour % 24 : null;
 };
 
+/** Wall-clock hour and minute in Africa/Cairo, or null when the value is unusable. */
+const getClubClock = (at = undefined) => {
+  const date = toDate(at);
+  if (!Number.isFinite(date.getTime())) return null;
+  const parts = getOffsetFormatter().formatToParts(date);
+  const hour = Number(parts.find((part) => part.type === 'hour')?.value) % 24;
+  const minute = Number(parts.find((part) => part.type === 'minute')?.value);
+  if (!Number.isFinite(hour) || !Number.isFinite(minute)) return null;
+  return { hour, minute };
+};
+
+const dateKeyToClubDate = (dateKey, hour, minute) => {
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(dateKey || ''));
+  if (!match) return null;
+  return clubWallClockToDate(Number(match[1]), Number(match[2]) - 1, Number(match[3]), hour, minute);
+};
+
+// The hour and minute the club usually starts at, taken from the tournaments that
+// are already stored rather than from a number typed in here. Null when there is
+// nothing to learn from yet.
+const usualClubStart = (tournaments = []) => {
+  const counts = new Map();
+  for (const tournament of tournaments || []) {
+    const startsAt = tournament && tournament.startsAt;
+    if (!startsAt) continue;
+    const instant = toDate(startsAt);
+    if (!Number.isFinite(instant.getTime())) continue;
+    const clock = getClubClock(instant);
+    if (!clock) continue;
+    const key = `${clock.hour}:${clock.minute}`;
+    counts.set(key, (counts.get(key) || 0) + 1);
+  }
+  let best = null;
+  for (const [key, count] of counts.entries()) {
+    if (!best || count > best.count) {
+      const [hour, minute] = key.split(':').map(Number);
+      best = { hour, minute, count };
+    }
+  }
+  return best ? { hour: best.hour, minute: best.minute } : null;
+};
+
 /**
  * The next club tournament night, in club-local terms, so the Chess Hub can fill an
  * otherwise empty "Upcoming" tab with something true instead of nothing. A club
  * night stops counting as tonight once its arena window is over (23:00 club time),
  * so a late-night visitor is pointed at the next one.
+ *
+ * `startAt` is the night's real start: the earliest tournament already scheduled on
+ * that date when there is one, otherwise the club's usual slot taken from the stored
+ * tournaments, which is flagged with `startIsTypical` so the page can say so.
  */
-const nextClubTournamentNight = (at = undefined) => {
+const nextClubTournamentNight = (at = undefined, tournaments = []) => {
   const from = toDate(at);
   if (!Number.isFinite(from.getTime())) return null;
   const hour = getClubHour(from);
@@ -150,7 +196,30 @@ const nextClubTournamentNight = (at = undefined) => {
     const candidate = new Date(from.getTime() + offset * 86400000);
     const index = getClubWeekday(candidate);
     if (index === null || !CLUB_TOURNAMENT_DAYS.includes(index)) continue;
-    return { dateKey: getClubDateKey(candidate), dayName: WEEKDAY_NAMES[index], isToday: offset === 0 };
+    const dateKey = getClubDateKey(candidate);
+
+    let startAt = null;
+    let startIsTypical = false;
+    for (const tournament of tournaments || []) {
+      const startsAt = tournament && tournament.startsAt;
+      if (!startsAt) continue;
+      const instant = toDate(startsAt);
+      if (!Number.isFinite(instant.getTime())) continue;
+      if (getClubDateKey(instant) !== dateKey) continue;
+      if (!startAt || instant.getTime() < new Date(startAt).getTime()) startAt = instant.toISOString();
+    }
+    if (!startAt) {
+      const usual = usualClubStart(tournaments);
+      if (usual) {
+        const onNight = dateKeyToClubDate(dateKey, usual.hour, usual.minute);
+        if (onNight) {
+          startAt = onNight.toISOString();
+          startIsTypical = true;
+        }
+      }
+    }
+
+    return { dateKey, dayName: WEEKDAY_NAMES[index], isToday: offset === 0, startAt, startIsTypical };
   }
   return null;
 };
@@ -162,6 +231,7 @@ module.exports = {
   clubNow,
   clubWallClockToDate,
   getClubDateKey,
+  getClubClock,
   getClubHour,
   getClubWeekday,
   getClubWeekdayName,
