@@ -22,6 +22,46 @@ const withPodiumSlots = (podium) => ({
   bronze: { ...EMPTY_PODIUM_SLOT, ...((podium && podium.bronze) || {}) }
 });
 
+// A puzzle challenge is not a tournament, so the champions gallery is split in
+// two: tournament champions first, puzzle challenge winners in their own group
+// below. The server tags every winner card with a stableId that says where the
+// record came from: `winner-puzzle-<id>` for a closed puzzle arena,
+// `winner-tournament-<id>` for a completed tournament, and `winner-<name>` for
+// the hand-written historical records. Only the puzzle prefix is treated as a
+// puzzle winner; everything else, historical records included, stays in the
+// tournament group. The API already returns the records in display order, so
+// filtering keeps the existing order inside each group.
+const PUZZLE_CHAMPION_STABLE_ID_PREFIX = "winner-puzzle-";
+
+const isPuzzleChampion = (champ) =>
+  Boolean(champ) && String(champ.stableId || "").startsWith(PUZZLE_CHAMPION_STABLE_ID_PREFIX);
+
+const championGroupsFrom = (champions) => {
+  const all = Array.isArray(champions) ? champions : [];
+  const puzzleChampions = all.filter(isPuzzleChampion);
+  const tournamentChampions = all.filter((champ) => !isPuzzleChampion(champ));
+  const groups = [];
+  if (tournamentChampions.length > 0) {
+    groups.push({
+      key: "tournament",
+      subtitle: "TOURNAMENTS",
+      title: "🏆 Tournament Champions",
+      desc: "Every campus and inter-university championship our players have won.",
+      champions: tournamentChampions
+    });
+  }
+  if (puzzleChampions.length > 0) {
+    groups.push({
+      key: "puzzle",
+      subtitle: "PUZZLE CHALLENGE",
+      title: "🧩 Puzzle Challenge Winners",
+      desc: "Champions of our puzzle challenge arenas, a separate competition from our tournaments.",
+      champions: puzzleChampions
+    });
+  }
+  return groups;
+};
+
 const hasPodiumSlots = (podium) => Boolean(podium && (podium.gold || podium.silver || podium.bronze));
 
 // A helper component for scroll-reveal animations using Intersection Observer
@@ -939,6 +979,10 @@ export default function EventHistory() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [avatarMap, defaultHistoricalEvents, pastEvents, dbWinners, dbPodiumBoys, dbPodiumGirls]);
 
+  // Tournament champions and puzzle challenge winners are two different
+  // competitions, so the gallery renders one group per kind of winner.
+  const championGroups = championGroupsFrom(championsGallery);
+
   useEffect(() => {
     fetchEvents();
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -1822,36 +1866,47 @@ export default function EventHistory() {
                 </p>
               </div>
 
-              {championsGallery.length > 0 && (
-              <div className="champions-cards-grid">
-                {championsGallery.map((champ, cIdx) => (
-                  <ScrollReveal key={cIdx}>
-                    <div 
-                      className="champion-profile-card glass-panel"
-                      onClick={() => openPlayerModal(champ.name, { avatar: champ.image, role: champ.role, desc: champ.desc })}
-                      style={{ cursor: "pointer" }}
-                    >
-                      <div className="champion-card-top">
-                        <div className="champion-avatar-box">
-                          <img
-                            src={champ.image}
-                            alt={champ.name}
-                            className="champion-photo"
-                            onError={handleImageError}
-                          />
+              {championGroups.map((group) => (
+                <div
+                  key={group.key}
+                  className="champions-group"
+                  style={group.key === "puzzle" ? { marginTop: "48px" } : undefined}
+                >
+                  <div style={{ textAlign: "center", marginBottom: "24px" }}>
+                    <span className="section-subtitle">{group.subtitle}</span>
+                    <h3 className="section-title" style={{ fontSize: "1.35rem", marginBottom: "8px" }}>{group.title}</h3>
+                    <p className="section-desc" style={{ maxWidth: "620px" }}>{group.desc}</p>
+                  </div>
+                  <div className="champions-cards-grid">
+                    {group.champions.map((champ, cIdx) => (
+                      <ScrollReveal key={cIdx}>
+                        <div 
+                          className="champion-profile-card glass-panel"
+                          onClick={() => openPlayerModal(champ.name, { avatar: champ.image, role: champ.role, desc: champ.desc })}
+                          style={{ cursor: "pointer" }}
+                        >
+                          <div className="champion-card-top">
+                            <div className="champion-avatar-box">
+                              <img
+                                src={champ.image}
+                                alt={champ.name}
+                                className="champion-photo"
+                                onError={handleImageError}
+                              />
+                            </div>
+                            <div className="champion-trophy-badge">{champ.trophies}</div>
+                          </div>
+                          <div className="champion-card-body">
+                            <h3 className="champion-name">{champ.name}</h3>
+                            <span className="champion-role-tag">{champ.role}</span>
+                            <p className="champion-desc">{champ.desc}</p>
+                          </div>
                         </div>
-                        <div className="champion-trophy-badge">{champ.trophies}</div>
-                      </div>
-                      <div className="champion-card-body">
-                        <h3 className="champion-name">{champ.name}</h3>
-                        <span className="champion-role-tag">{champ.role}</span>
-                        <p className="champion-desc">{champ.desc}</p>
-                      </div>
-                    </div>
-                  </ScrollReveal>
-                ))}
-              </div>
-              )}
+                      </ScrollReveal>
+                    ))}
+                  </div>
+                </div>
+              ))}
             </div>
 
 
