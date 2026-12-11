@@ -5,15 +5,18 @@
 // Points are the standings Chess.com published for each arena, added up by
 // buildSeasonStandings; a tier therefore claims nothing the stored results do not
 // already show. Chess pieces rather than invented rank names: the club already speaks
-// in them, and they read as one scale rather than six unrelated badges.
+// in them, and they read as one scale rather than a handful of unrelated badges.
 
+// Five bands, Pawn to King. Queen is deliberately not a tier: a club whose strongest
+// players are mostly men should not hand out a Queen badge, so the ladder keeps the
+// pieces that read as ranks and stops at King. The bands are spread over the same
+// points range the six-band ladder used, so the shares stay about what they were.
 export const TIERS = [
-  { id: "pawn", name: "Pawn", glyph: "\u265F", min: 0, next: 20 },
-  { id: "knight", name: "Knight", glyph: "\u265E", min: 20, next: 50 },
-  { id: "bishop", name: "Bishop", glyph: "\u265D", min: 50, next: 80 },
-  { id: "rook", name: "Rook", glyph: "\u265C", min: 80, next: 110 },
-  { id: "queen", name: "Queen", glyph: "\u265B", min: 110, next: 150 },
-  { id: "king", name: "King", glyph: "\u265A", min: 150, next: null }
+  { id: "pawn", name: "Pawn", glyph: "\u265F", min: 0, next: 25 },
+  { id: "knight", name: "Knight", glyph: "\u265E", min: 25, next: 55 },
+  { id: "bishop", name: "Bishop", glyph: "\u265D", min: 55, next: 90 },
+  { id: "rook", name: "Rook", glyph: "\u265C", min: 90, next: 140 },
+  { id: "king", name: "King", glyph: "\u265A", min: 140, next: null }
 ];
 
 const pointsOf = (value) => {
