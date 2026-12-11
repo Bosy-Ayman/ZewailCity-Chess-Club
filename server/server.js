@@ -4908,7 +4908,9 @@ app.get('/api/profile', async (req, res) => {
       // The picture the profile shows, served through our own route. Empty for a member
       // with neither an app photo nor a stored Chess.com face, so the placeholder path
       // is exactly what it was for everyone else.
-      avatarUrl: (user.profileImage || user.chessComAvatarUrl) ? `/api/members/${user._id}/photo` : "",
+      avatarUrl: (user.profileImage || user.chessComAvatarUrl || (user.chessComProfileLinked && user.chessComUsername))
+        ? `/api/members/${user._id}/photo`
+        : "",
       fideRating: user.fideRating || 0,
       fideId: isOwner ? user.fideId || "" : "",
       chessComRating: getLinkedChessComRating(user),
@@ -8265,7 +8267,10 @@ app.get('/api/members/:id/photo', async (req, res) => {
           return res.redirect(302, avatar);
         }
       }
-      return res.status(404).end();
+      // Nothing to show: the site's own placeholder, so a linked account with no picture
+      // on Chess.com keeps the circle it had before rather than an empty one.
+      res.set({ 'Cache-Control': 'public, max-age=3600' });
+      return res.redirect(302, '/Icons/unknown.png');
     }
     const inline = /^data:(image\/(?:png|jpe?g|webp|gif));base64,(.+)$/i.exec(raw);
     if (inline) {
