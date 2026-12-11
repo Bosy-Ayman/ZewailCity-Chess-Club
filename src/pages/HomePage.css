@@ -894,6 +894,28 @@
   opacity: 0.85;
 }
 
+/* Read more expands the full text in place, so a card never sends a reader to a page
+   of its own; a card that also has a real destination shows both actions side by side. */
+.news-mini-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 14px;
+  align-items: center;
+}
+
+button.news-mini-link {
+  background: none;
+  border: none;
+  padding: 0;
+  cursor: pointer;
+  font-family: inherit;
+  text-align: left;
+}
+
+.news-mini-desc {
+  white-space: pre-line;
+}
+
 /* ========================
    Grandmaster Legacy Feature
 ======================== */
@@ -7287,4 +7309,22 @@
     text-overflow: clip;
     white-space: normal;
   }
+}
+
+.news-featured-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  align-items: center;
+}
+
+button.news-cta-btn {
+  font-family: inherit;
+  cursor: pointer;
+}
+
+.news-cta-btn--ghost {
+  background: transparent;
+  border: 1px solid rgba(243, 193, 68, 0.55);
+  color: #f3c144;
 }

@@ -123,14 +123,20 @@ const HomePage = () => {
       category: item.category || "club",
       categoryLabel: item.categoryLabel || "Club",
       title: item.title,
-      // The card shows the opening paragraph; the whole body belongs to the announcement page.
+      // The card shows the opening paragraph and can open the rest in place: an
+      // announcement no longer has a page of its own to send a reader to.
       description: String(item.body || "").split(/\n{2,}/)[0],
+      body: String(item.body || ""),
+      hasMore: String(item.body || "").split(/\n{2,}/).filter((part) => part.trim()).length > 1,
       date: item.date || "",
       image: item.image || null,
-      link: item.link || `/announcements/${item.slug}`,
-      linkLabel: item.linkLabel || "Read more",
+      link: item.link || "",
+      linkLabel: item.linkLabel || "",
     }));
   }, [announcementsPayload]);
+
+  // Which cards have their full text open on the homepage.
+  const [expandedNews, setExpandedNews] = useState({});
 
   const pinnedAnnouncement = announcements.find((a) => a.pinned);
   const otherAnnouncements = announcements.filter((a) => !a.pinned);
@@ -947,7 +953,9 @@ const HomePage = () => {
                   </span>
                 </div>
                 <h3 className="news-featured-title">{featuredAnnouncement.title}</h3>
-                <p className="news-featured-desc">{featuredAnnouncement.description}</p>
+                <p className="news-featured-desc">
+                  {expandedNews[featuredAnnouncement.id] ? featuredAnnouncement.body : featuredAnnouncement.description}
+                </p>
                 {featuredLiveEvent && featuredLiveEvent.startDate && (
                   <div className="news-live-countdown-wrap">
                     <span className="news-countdown-label">⏳ {featuredLiveEvent.eventState === "live" ? "Live now" : `${featuredLiveEvent.title} starts in:`}</span>
@@ -959,10 +967,24 @@ const HomePage = () => {
                     <Calendar size={13} />
                     {featuredAnnouncement.date}
                   </span>
-                  <a href={featuredAnnouncement.link} className="news-cta-btn">
-                    {featuredAnnouncement.linkLabel}
-                    <ExternalLink size={13} />
-                  </a>
+                  <span className="news-featured-actions">
+                    {featuredAnnouncement.hasMore && (
+                      <button
+                        type="button"
+                        className="news-cta-btn news-cta-btn--ghost"
+                        onClick={() => setExpandedNews((prev) => ({ ...prev, [featuredAnnouncement.id]: !prev[featuredAnnouncement.id] }))}
+                        aria-expanded={Boolean(expandedNews[featuredAnnouncement.id])}
+                      >
+                        {expandedNews[featuredAnnouncement.id] ? "Show less" : "Read more"}
+                      </button>
+                    )}
+                    {featuredAnnouncement.link && (
+                      <a href={featuredAnnouncement.link} className="news-cta-btn">
+                        {featuredAnnouncement.linkLabel}
+                        <ExternalLink size={13} />
+                      </a>
+                    )}
+                  </span>
                 </div>
               </div>
             </div>
@@ -992,10 +1014,24 @@ const HomePage = () => {
                   />
                 )}
                 <h4 className="news-mini-title">{item.title}</h4>
-                <p className="news-mini-desc">{item.description}</p>
-                <a href={item.link} className="news-mini-link">
-                  {item.linkLabel} →
-                </a>
+                <p className="news-mini-desc">{expandedNews[item.id] ? item.body : item.description}</p>
+                <div className="news-mini-actions">
+                  {item.hasMore && (
+                    <button
+                      type="button"
+                      className="news-mini-link"
+                      onClick={() => setExpandedNews((prev) => ({ ...prev, [item.id]: !prev[item.id] }))}
+                      aria-expanded={Boolean(expandedNews[item.id])}
+                    >
+                      {expandedNews[item.id] ? "Show less" : "Read more →"}
+                    </button>
+                  )}
+                  {item.link && (
+                    <a href={item.link} className="news-mini-link">
+                      {item.linkLabel || "Open"} →
+                    </a>
+                  )}
+                </div>
               </div>
             ))}
           </div>
