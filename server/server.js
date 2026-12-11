@@ -266,7 +266,7 @@ const memberPhotoVersion = (member) => {
   if (photo) {
     return crypto.createHash('sha1').update(photo).digest('hex').slice(0, 12);
   }
-  const stamp = member && (member.photoUpdatedAt || member.updatedAt);
+  const stamp = member && (member.photoUpdatedAt || member.chessComAvatarFetchedAt || member.updatedAt);
   const time = stamp ? new Date(stamp).getTime() : 0;
   return time > 0 ? String(time) : '';
 };
@@ -970,6 +970,9 @@ const UserSchema = new mongoose.Schema({
   batch: { type: String, default: "" },
   role: { type: String, default: 'member' },
   profileImage: { type: String, default: "" },
+  // When the picture last changed, so the photo URL can carry a version even for a
+  // member whose face comes from a linked Chess.com account.
+  photoUpdatedAt: { type: Date, default: null },
   
   // Chess Profile & Rating Fields
   fideRating: { type: Number, default: 0 },
@@ -6846,7 +6849,7 @@ app.get('/api/homepage', async (req, res) => {
             { email: { $in: Array.from(registrationEmails) } }
           ]
         })
-          .select('name email profileImage chessComProfileLinked chessComUsername chessComAvatarUrl')
+          .select('name email profileImage photoUpdatedAt chessComProfileLinked chessComUsername chessComAvatarUrl chessComAvatarFetchedAt')
           .lean()
           .catch(() => []);
         const registrationNamesByEmail = new Map();
@@ -7040,7 +7043,7 @@ app.get('/api/tournaments/:id', async (req, res) => {
         { email: { $in: nameArray } },
         { email: { $in: Array.from(registrationEmails) } }
       ]
-    }).select('name email profileImage major batch fideRating fideId chessComRating chessComProfileLinked chessComUsername chessComAvatarUrl lichessRating lichessUserId rating chessTitle favOpening bio cheers availability').lean().catch(() => []);
+    }).select('name email profileImage photoUpdatedAt major batch fideRating fideId chessComRating chessComProfileLinked chessComUsername chessComAvatarUrl lichessRating lichessUserId rating chessTitle favOpening bio cheers availability').lean().catch(() => []);
 
     const playerAvatars = {};
     const playerProfiles = {};
@@ -7618,7 +7621,7 @@ const attachMemberAvatars = async (payloads) => {
   }
   if (usernames.size === 0) return payloads;
 
-  const select = 'name email profileImage chessComUsername chessComUsernameSetBy chessComProfileLinked chessComAvatarUrl chessComDisplayName chessComAvatarFetchedAt chessComRapidRating chessComBlitzRating chessComBulletRating';
+  const select = 'name email profileImage photoUpdatedAt chessComUsername chessComUsernameSetBy chessComProfileLinked chessComAvatarUrl chessComDisplayName chessComAvatarFetchedAt chessComRapidRating chessComBlitzRating chessComBulletRating';
   // A member can be linked to a standings row by email without a username ever being
   // written on their record, and those members were never looked at at all: the query
   // only matched stored usernames. The row carries the handle Chess.com published, so
