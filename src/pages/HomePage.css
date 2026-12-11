@@ -848,12 +848,32 @@
   overflow-wrap: break-word;
 }
 
+.news-mini-image {
+  height: 132px;
+  border-radius: 12px;
+  background-size: cover;
+  background-position: top center;
+  border: 1px solid rgba(243, 193, 68, 0.14);
+  margin-bottom: 2px;
+}
+
+@media (max-width: 600px) {
+  .news-mini-image {
+    height: 108px;
+    background-size: contain;
+    background-repeat: no-repeat;
+    background-color: #14110c;
+  }
+}
+
 .news-mini-desc {
   font-size: 0.87rem;
   color: #bab19c;
   line-height: 1.6;
   margin: 0;
   flex-grow: 1;
+  /* Announcement copy is written with its own line breaks, and they are kept. */
+  white-space: pre-line;
 }
 
 .news-mini-link {
