@@ -231,6 +231,9 @@ const edgeCacheMiddleware = (req, res, next) => {
   if (personalised) return next();
   const rule = EDGE_CACHE_RULES.find((entry) => entry.test(req.path || ''));
   if (!rule) return next();
+  // Set it up front as well as at send time: some handlers replace the header, and the
+  // edge directive has to survive either way.
+  res.set('Cache-Control', `public, s-maxage=${rule.sMaxAge}, stale-while-revalidate=${rule.swr}`);
   const sendJson = res.json.bind(res);
   res.json = (body) => {
     if (res.statusCode === 200) {
