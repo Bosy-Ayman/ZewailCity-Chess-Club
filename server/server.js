@@ -4905,6 +4905,10 @@ app.get('/api/profile', async (req, res) => {
       batch: user.batch || "",
       role: user.role || "member",
       profileImage: user.profileImage || "",
+      // The picture the profile shows, served through our own route. Empty for a member
+      // with neither an app photo nor a stored Chess.com face, so the placeholder path
+      // is exactly what it was for everyone else.
+      avatarUrl: (user.profileImage || user.chessComAvatarUrl) ? `/api/members/${user._id}/photo` : "",
       fideRating: user.fideRating || 0,
       fideId: isOwner ? user.fideId || "" : "",
       chessComRating: getLinkedChessComRating(user),
@@ -8254,7 +8258,9 @@ app.get('/api/members/:id/photo', async (req, res) => {
       if (handle) {
         const avatar = await fetchChessComAvatarOnly(handle).catch(() => '');
         if (avatar) {
-          User.updateOne({ _id: member._id }, { $set: { chessComAvatarUrl: avatar, chessComAvatarFetchedAt: new Date() } }).catch(() => {});
+          // Awaited: a fire-and-forget write is lost when the function returns, which is
+          // why the stored copy never converged.
+          await User.updateOne({ _id: member._id }, { $set: { chessComAvatarUrl: avatar, chessComAvatarFetchedAt: new Date() } }).catch(() => {});
           res.set(cacheHeaders);
           return res.redirect(302, avatar);
         }
