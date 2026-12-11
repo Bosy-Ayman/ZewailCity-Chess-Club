@@ -8,6 +8,7 @@ import { withAuthHeader } from "../utils/authHeaders";
 import { buildSeasonStandings, hasPoints, playerHref, playerKeyOf, rankRows } from "../utils/chessHubStandings";
 import { buildWeeklyPuzzle, isoWeekKey } from "../utils/chessHubPuzzle";
 import { TIERS, tierForPoints, tierProgress } from "../utils/chessHubTiers";
+import ChampionPodium from "../components/ChampionPodium";
 
 const API_BASE = process.env.REACT_APP_API_URL || (process.env.NODE_ENV === "production" ? "" : window.location.origin);
 
@@ -762,32 +763,20 @@ const ChessHubPage = () => {
   );
 };
 
-// The tournament page used to leave the right third of the screen empty. This is what
-// fills it: the winner at a size you can recognise, and the tournament's own numbers.
-// Every line is a fact the page already holds; nothing here is estimated.
-const WinnerSpotlight = ({ winner, tournament, rows, verifiedAt }) => {
-  if (!winner) return null;
-  const name = winner.memberName || winner.username;
+// The right column of the tournament page: the night's own numbers. Who won belongs to
+// the podium in the standings column, so nothing here repeats a name or a face.
+const TournamentFacts = ({ tournament, rows, verifiedAt }) => {
+  const first = rows.find((row) => Number(row.place) === 1) || null;
   const second = rows.find((row) => Number(row.place) === 2) || null;
-  const margin = second && hasPoints(winner) && hasPoints(second)
-    ? Number(winner.points) - Number(second.points)
+  const margin = first && second && hasPoints(first) && hasPoints(second)
+    ? Number(first.points) - Number(second.points)
     : null;
   return (
-    <aside className="chub-spotlight" aria-label={`Winner: ${name}`}>
-      <span className="chub-spotlight-kicker">Winner</span>
-      <span className="chub-spotlight-face">
-        <ChessHubAvatar src={winner.memberAvatarUrl} fallbackSrc={winner.memberChessComAvatarUrl} name={name} size={132} />
-      </span>
-      <Link className="chub-spotlight-name" to={playerHref(winner)}>{name}</Link>
-      {hasPoints(winner) && (
-        <span className="chub-spotlight-points">
-          {winner.points}
-          <span>points</span>
-        </span>
-      )}
+    <aside className="chub-spotlight" aria-label="Tournament facts">
+      <span className="chub-spotlight-kicker">Tournament facts</span>
       <dl className="chub-spotlight-facts">
         <div><dt>Players</dt><dd>{rows.length}</dd></div>
-        {margin !== null && <div><dt>Winning margin</dt><dd>{margin} pts</dd></div>}
+        {margin !== null && <div><dt>Margin over 2nd</dt><dd>{margin} pts</dd></div>}
         <div><dt>Played</dt><dd>{formatDate(tournament.startsAt)}</dd></div>
         {tournament.timeClass && <div><dt>Time class</dt><dd>{tournament.timeClass}</dd></div>}
         {tournament.timeControl && <div><dt>Time control</dt><dd>{formatTimeControl(tournament.timeControl)}</dd></div>}
@@ -848,12 +837,10 @@ export const ChessHubTournamentDetails = () => {
   const verifiedAt = verifiedSource
     ? new Date(verifiedSource).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" })
     : "";
-  // The winner has their own panel on this page, so the podium carries the runners-up
-  // only: nobody appears twice, and the numbered table picks up at the next place.
-  const topThree = rows.filter((row) => Number(row.place) >= 1 && Number(row.place) <= 3).slice(0, 3);
-  const winnerRow = topThree[0] || null;
-  const podiumRunners = topThree.filter((row) => row !== winnerRow);
-  const restRows = rows.filter((row) => !topThree.includes(row));
+  // The podium reads 1, 2, 3 with the big faces, and the numbered table carries on
+  // from the next published place, so nobody is listed twice and nothing is skipped.
+  const podiumRows = rows.filter((row) => Number(row.place) >= 1 && Number(row.place) <= 3).slice(0, 3);
+  const restRows = rows.filter((row) => !podiumRows.includes(row));
 
   return (
     <>
@@ -904,23 +891,30 @@ export const ChessHubTournamentDetails = () => {
           </div>
         )}
 
-        <div className={`chub-detail-layout${rows.length <= 1 ? " chub-detail-layout--solo" : ""}`}>
+        <div className="chub-detail-layout">
           <div className="chub-detail-main">
-            {rows.length > 1 ? (
+            {rows.length ? (
               <>
                 <h2 className="chub-section-title">🏁 Final standings</h2>
                 <div className="chub-detail-standings">
-                  <Podium rows={podiumRunners} avatarSize={64} />
+                  <ChampionPodium
+                    entries={podiumRows.map((row) => ({
+                      place: Number(row.place),
+                      name: row.memberName || row.username,
+                      score: hasPoints(row) ? row.points : null,
+                      avatarUrl: row.memberAvatarUrl,
+                      fallbackAvatarUrl: row.memberChessComAvatarUrl,
+                      href: playerHref(row)
+                    }))}
+                  />
                   {restRows.length > 0 && <RankedList rows={restRows} />}
                 </div>
               </>
-            ) : rows.length === 1 ? (
-              <div className="chub-empty">Only one player finished this tournament, so the winner panel holds the whole result.</div>
             ) : (
               <div className="chub-empty">{tournament.status === "completed" ? "Results are being verified by the committee." : "Standings appear when the tournament finishes."}</div>
             )}
           </div>
-          <WinnerSpotlight winner={winnerRow} tournament={tournament} rows={rows} verifiedAt={verifiedAt} />
+          <TournamentFacts tournament={tournament} rows={rows} verifiedAt={verifiedAt} />
         </div>
       </div>
       <Footer />

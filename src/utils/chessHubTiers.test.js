@@ -1,6 +1,11 @@
 import { TIERS, tierBandsLabel, tierForPoints, tierProgress } from "./chessHubTiers";
 
 describe("chess hub tiers", () => {
+  test("the ladder is five bands, Pawn to King, with no Queen", () => {
+    expect(TIERS.map((tier) => tier.id)).toEqual(["pawn", "knight", "bishop", "rook", "king"]);
+    expect(TIERS.some((tier) => tier.id === "queen")).toBe(false);
+  });
+
   test("bands are ordered and start at zero", () => {
     expect(TIERS[0].min).toBe(0);
     for (let i = 1; i < TIERS.length; i += 1) {
@@ -11,10 +16,10 @@ describe("chess hub tiers", () => {
 
   test("a score lands in the band it belongs to, including both edges", () => {
     expect(tierForPoints(0).id).toBe("pawn");
-    expect(tierForPoints(19).id).toBe("pawn");
-    expect(tierForPoints(20).id).toBe("knight");
-    expect(tierForPoints(117).id).toBe("queen");
-    expect(tierForPoints(150).id).toBe("king");
+    expect(tierForPoints(24).id).toBe("pawn");
+    expect(tierForPoints(25).id).toBe("knight");
+    expect(tierForPoints(117).id).toBe("rook");
+    expect(tierForPoints(140).id).toBe("king");
   });
 
   test("an unpublished or junk score is the bottom tier, not an error", () => {
@@ -25,7 +30,7 @@ describe("chess hub tiers", () => {
   });
 
   test("progress measures the current band and the points left to the next tier", () => {
-    const mid = tierProgress(35);
+    const mid = tierProgress(40);
     expect(mid.tier.id).toBe("knight");
     expect(mid.next.id).toBe("bishop");
     expect(mid.toNext).toBe(15);
@@ -41,8 +46,10 @@ describe("chess hub tiers", () => {
     expect(top.percent).toBe(100);
   });
 
-  test("the legend names every band with its floor", () => {
-    expect(tierBandsLabel()).toContain("Queen 110+");
+  test("the legend names every band with its floor and never mentions Queen", () => {
     expect(tierBandsLabel()).toContain("Pawn 0+");
+    expect(tierBandsLabel()).toContain("Rook 90+");
+    expect(tierBandsLabel()).toContain("King 140+");
+    expect(tierBandsLabel()).not.toContain("Queen");
   });
 });

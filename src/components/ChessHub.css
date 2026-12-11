@@ -1461,11 +1461,6 @@
   border-color: rgba(243, 193, 68, 0.4);
   background: rgba(243, 193, 68, 0.1);
 }
-.chub-tier-queen {
-  color: #f3c144;
-  border-color: rgba(243, 193, 68, 0.62);
-  background: rgba(243, 193, 68, 0.16);
-}
 .chub-tier-king {
   color: #181611;
   background: linear-gradient(120deg, #f3c144, #ffe89e 60%, #6ee7b7);
@@ -2066,19 +2061,13 @@
 
 .chub-detail-main { min-width: 0; }
 
-/* A night with a single finisher has no table to sit beside the winner panel, so the
-   panel takes the width instead of leaving an empty column. */
-.chub-detail-layout--solo { grid-template-columns: minmax(0, 1fr); }
-.chub-detail-layout--solo .chub-spotlight { position: static; order: -1; }
-
 .chub-spotlight {
   position: sticky;
   top: 84px;
   display: flex;
   flex-direction: column;
-  align-items: center;
-  gap: 10px;
-  padding: 22px 20px 20px;
+  gap: 6px;
+  padding: 20px 20px 14px;
   border-radius: 18px;
   border: 1px solid rgba(243, 193, 68, 0.4);
   background:
@@ -2093,35 +2082,6 @@
   letter-spacing: 0.18em;
   text-transform: uppercase;
   color: #f3c144;
-}
-
-.chub-spotlight-face .chub-avatar {
-  box-shadow: 0 0 0 3px rgba(243, 193, 68, 0.5), 0 0 0 10px rgba(243, 193, 68, 0.08);
-}
-
-.chub-spotlight-name {
-  font-family: var(--font-display, "Space Grotesk", system-ui, sans-serif);
-  font-size: 1.15rem;
-  font-weight: 700;
-  color: #fff;
-  text-decoration: none;
-}
-.chub-spotlight-name:hover { color: #f3c144; text-decoration: underline; }
-
-.chub-spotlight-points {
-  font-family: var(--font-mono, monospace);
-  font-size: 2rem;
-  font-weight: 800;
-  line-height: 1;
-  color: #f3c144;
-  font-variant-numeric: tabular-nums;
-}
-.chub-spotlight-points span {
-  margin-left: 6px;
-  font-size: 0.66rem;
-  letter-spacing: 0.1em;
-  text-transform: uppercase;
-  color: #a4aec0;
 }
 
 .chub-spotlight-facts {
@@ -2157,12 +2117,20 @@
   text-align: right;
 }
 
-/* A bigger podium, on the tournament page only. */
+/* The tournament page shows the podium at 1, 2, 3, so first place carries the biggest
+   face on the page: bigger slot, gold rim and a lift above the other two. */
 .chub-podium--faces .chub-podium-slot { padding: 16px 12px 16px; gap: 8px; }
 .chub-podium--faces .chub-podium-name { font-size: 0.95rem; }
-.chub-podium--faces .chub-podium-1 { padding-top: 20px; padding-bottom: 20px; }
+.chub-podium--faces .chub-podium-1 { padding-top: 22px; padding-bottom: 22px; }
 .chub-podium--faces .chub-podium-rank { font-size: 1.3rem; }
 .chub-podium--faces .chub-podium-1 .chub-podium-rank { font-size: 1.6rem; }
+.chub-podium--faces .chub-podium-1 .chub-avatar {
+  box-shadow: 0 0 0 3px rgba(243, 193, 68, 0.55), 0 0 0 9px rgba(243, 193, 68, 0.09);
+}
+
+/* The shared club podium is also used here, so its name can be a link to the player. */
+.podium-name-link { display: block; text-decoration: none; }
+.podium-name-link:hover { color: #f3c144; text-decoration: underline; }
 
 .chub-podium-link { color: inherit; text-decoration: none; }
 .chub-podium-link:hover { color: #f3c144; text-decoration: underline; }
@@ -2183,4 +2151,12 @@
   .chub-spotlight-facts div { flex-direction: column; align-items: flex-start; gap: 2px; }
   .chub-spotlight-facts dd { text-align: left; }
   .chub-podium--faces .chub-podium-slot { padding: 12px 10px; }
+}
+
+/* The club podium is drawn for a wide celebration card. On a phone its faces sit closer
+   to the pedestal, so the rank tag needs a little more room to stay fully readable. */
+@media (max-width: 640px) {
+  .chub-detail-standings .podium-avatar-box { margin-bottom: -8px; }
+  .chub-detail-standings .podium-pedestal { padding-top: 22px; padding-left: 6px; padding-right: 6px; }
+  .chub-detail-standings .podium-name { max-width: 100%; }
 }
