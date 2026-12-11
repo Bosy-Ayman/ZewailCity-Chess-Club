@@ -7438,3 +7438,58 @@ button.news-cta-btn {
 .news-featured-card .news-featured-image {
   min-height: 240px;
 }
+
+/* Lighthouse: the slide dots were 7px targets, well under the 24px minimum. The button
+   is now a 24px hit area with the visible dot drawn inside it, so the look stays and the
+   target is reachable with a thumb. */
+.hero-slide-dots { gap: 2px; }
+
+.hero-dot {
+  position: relative;
+  width: 24px;
+  height: 24px;
+  background: transparent;
+  border-radius: 999px;
+}
+
+.hero-dot::after {
+  content: "";
+  position: absolute;
+  inset: 8px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.42);
+  transition: inset 0.3s ease, background 0.3s ease;
+}
+
+.hero-dot.active {
+  width: 24px;
+  background: transparent;
+  box-shadow: none;
+}
+
+.hero-dot.active::after {
+  inset: 8px 2px;
+  background: #f3c144;
+  box-shadow: 0 0 10px rgba(243, 193, 68, 0.6);
+}
+
+/* Small text on the dark theme was below the contrast ratio: these lift the muted greys
+   to a readable weight without changing the palette. */
+.news-mini-desc,
+.news-modal-body,
+.hero-stat-lbl {
+  color: rgba(255, 255, 255, 0.84);
+}
+
+.news-date {
+  color: rgba(255, 255, 255, 0.78);
+}
+
+/* The card actions are text links; give them a real hit area without changing the look. */
+.news-mini-link,
+.news-mini-actions button.news-mini-link {
+  min-height: 24px;
+  display: inline-flex;
+  align-items: center;
+  padding: 3px 0;
+}

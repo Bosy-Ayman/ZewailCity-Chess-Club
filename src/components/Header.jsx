@@ -435,7 +435,7 @@ const Header = ({ sidebarOpen: externalSidebarOpen, toggleSidebar: externalToggl
             <img src="/Icons/chess-clublogo.png" alt="ZC Chess Club Logo" />
           </div>
           <Link to="/">
-            <h2 className="logo-text">ZC Chess Club</h2>
+            <span className="logo-text">ZC Chess Club</span>
           </Link>
         </div>
 

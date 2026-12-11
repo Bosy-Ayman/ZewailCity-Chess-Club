@@ -91,14 +91,19 @@ const HomePage = () => {
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const toggleSidebar = () => setSidebarOpen(!sidebarOpen);
 
+  // The hero photographs are the heaviest thing on the page, so each one is served as
+  // WebP at the width it is displayed at, with the original JPEG as the fallback for a
+  // browser that cannot take WebP. Small screens get the 800px file, not the 1600px one.
   const heroSlides = [
-    "/Images/Tournaments/2024-2025/KingQuest1_1.jpg",
-    "/Images/Tournaments/2024-2025/KingQuest2.jpg",
-    "/Images/Tournaments/2025-2026/TeamsTournament.jpg",
-    "/Images/Tournaments/2024-2025/NileUni.jpg",
-    "/Images/Tournaments/2018-2019/adhamfawzy.jpg",
-    "/Images/Tournaments/2025-2026/AASTUni.jpg",
+    "/Images/Tournaments/2024-2025/KingQuest1_1",
+    "/Images/Tournaments/2024-2025/KingQuest2",
+    "/Images/Tournaments/2025-2026/TeamsTournament",
+    "/Images/Tournaments/2024-2025/NileUni",
+    "/Images/Tournaments/2018-2019/adhamfawzy",
+    "/Images/Tournaments/2025-2026/AASTUni",
   ];
+
+  const heroBackground = (base, small) => `image-set(url("${base}-${small ? 800 : 1600}.webp") type("image/webp"), url("${base}.jpg") type("image/jpeg"))`;
   const [heroIndex, setHeroIndex] = useState(0);
 
   useEffect(() => {
@@ -652,6 +657,7 @@ const HomePage = () => {
   return (
     <div className="homepage">
       <Header sidebarOpen={sidebarOpen} toggleSidebar={toggleSidebar} />
+      <main>
 
       {/* 👑 Executive Administrator Mode Active Ribbon */}
       {isAdmin && (
@@ -682,7 +688,7 @@ const HomePage = () => {
             <div
               key={src}
               className={`hero-slide${i === heroIndex ? " active" : ""}`}
-              style={{ backgroundImage: i === heroIndex || i === (heroIndex + 1) % heroSlides.length ? `url('${src}')` : "none" }}
+              style={{ backgroundImage: i === heroIndex || i === (heroIndex + 1) % heroSlides.length ? heroBackground(src, width < 700) : "none" }}
             />
           ))}
         </div>
@@ -729,7 +735,7 @@ const HomePage = () => {
           </div>
 
           {/* Hero Slide Navigation Dots */}
-          <div className="hero-slide-dots" role="tablist" aria-label="Hero background image selector">
+          <div className="hero-slide-dots" role="group" aria-label="Hero background image selector">
             {heroSlides.map((_, idx) => (
               <button
                 key={idx}
@@ -1017,7 +1023,7 @@ const HomePage = () => {
                     {item.date}
                   </span>
                 </div>
-                <h4 className="news-mini-title">{item.title}</h4>
+                <h3 className="news-mini-title">{item.title}</h3>
                 <p className="news-mini-desc">{item.description}</p>
                 <div className="news-mini-actions">
                   {item.hasMore && (
@@ -1564,6 +1570,7 @@ const HomePage = () => {
         </div>
       </section> */}
 
+      </main>
       <Footer />
     </div>
   );
