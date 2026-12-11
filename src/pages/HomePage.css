@@ -588,6 +588,18 @@
   align-items: flex-end;
 }
 
+/* On a phone the card is tall and narrow, so a wide screenshot behind the copy turns
+   into noise under the text. The picture is shown whole at the top instead, framed on
+   the card's own dark ground, and the copy sits on clean space below it. */
+@media (max-width: 600px) {
+  .news-featured-image {
+    background-size: contain;
+    background-repeat: no-repeat;
+    background-position: top center;
+    padding-top: 150px;
+  }
+}
+
 .news-featured-overlay {
   position: absolute;
   inset: 0;
@@ -684,6 +696,8 @@
   line-height: 1.65;
   margin: 0 0 22px;
   max-width: 600px;
+  /* Announcement copy is written with its own line breaks, and they are kept. */
+  white-space: pre-line;
 }
 
 /* Countdown Timer */
