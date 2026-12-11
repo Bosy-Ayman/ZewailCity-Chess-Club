@@ -699,30 +699,6 @@ const deriveAuthorityRoleFromClubRoles = (roles) => {
   };
 
   useEffect(() => {
-    // Chess Hub tournament achievements (top-3 in our chess.com club tournaments).
-    // Public endpoint; derived from published hub tournaments only.
-    const profileEmail = String(profile?.email || '').trim().toLowerCase();
-    const memberId = profile?._id || profile?.id;
-    // A visitor's copy of a profile carries no email, so the page asks by member id:
-    // without this the section was invisible to everyone who was not signed in.
-    const achievementsUrl = memberId
-      ? `${API_BASE}/api/chesshub/member/${encodeURIComponent(memberId)}/achievements`
-      : profileEmail
-        ? `${API_BASE}/api/chesshub/achievements/${encodeURIComponent(profileEmail)}`
-        : '';
-    if (!achievementsUrl || profile?.isUnregistered) { setChessHubAchievements([]); setChessHubAchievementsLoading(false); return undefined; }
-    let achievementsMounted = true;
-    setChessHubAchievementsLoading(true);
-    safeFetchJson(achievementsUrl)
-      .then((data) => {
-        if (achievementsMounted) setChessHubAchievements(Array.isArray(data?.achievements) ? data.achievements : []);
-      })
-      .catch(() => { if (achievementsMounted) setChessHubAchievements([]); })
-      .finally(() => { if (achievementsMounted) setChessHubAchievementsLoading(false); });
-    return () => { achievementsMounted = false; };
-  }, [profile?.id, profile?._id, profile?.email, profile?.isUnregistered]);
-
-  useEffect(() => {
     const targetId = profile?.id || profile?._id;
     if (activeTab !== "progress" || (!targetId && !profile?.email) || profile?.isUnregistered) return undefined;
     let isMounted = true;
@@ -1617,8 +1593,6 @@ const deriveAuthorityRoleFromClubRoles = (roles) => {
   };
 
   const ownProfileId = profile?._id || profile?.id;
-  const [chessHubAchievements, setChessHubAchievements] = useState([]);
-  const [chessHubAchievementsLoading, setChessHubAchievementsLoading] = useState(true);
   // A shareable link must uniquely identify the profile regardless of how it was
   // reached: the raw location.href can carry transient view state (tabs, walkthrough
   // params) or, on one's own profile, no identity at all. '?id=' is resolved on load
@@ -3217,46 +3191,6 @@ const deriveAuthorityRoleFromClubRoles = (roles) => {
           }}
         />
 
-        {chessHubAchievementsLoading && (
-          <section className="chub-profile-achievements dashboard-section" aria-busy="true">
-            <h3>⚔️ Chess Hub Tournament Achievements</h3>
-            <ListRowsSkeleton rows={3} showAvatar={false} />
-          </section>
-        )}
-
-        {!chessHubAchievementsLoading && chessHubAchievements.length > 0 && (
-          <section className="chub-profile-achievements dashboard-section">
-            <h3>⚔️ Chess Hub Tournament Achievements</h3>
-            <ul className="chub-achievement-list">
-              {chessHubAchievements.slice(0, 6).map((achievement) => {
-                const medals = { 1: "🥇 1st", 2: "🥈 2nd", 3: "🥉 3rd" };
-                return (
-                  <li key={`${achievement.tournamentSlug || achievement.tournamentName}-${achievement.place}-${achievement.date || ''}`}>
-                    <span className="chub-achievement-place">{medals[achievement.place] || `#${achievement.place}`}</span>
-                    {achievement.tournamentSlug ? (
-                      <RouterLink
-                        className="chub-achievement-title"
-                        to={`/chesshub/${achievement.tournamentSlug}`}
-                      >
-                        {achievement.tournamentName}
-                      </RouterLink>
-                    ) : (
-                      <span className="chub-achievement-title">{achievement.tournamentName}</span>
-                    )}
-                    <span className="chub-achievement-meta">
-                      {achievement.timeClass ? `${achievement.timeClass} · ` : ""}
-                      {achievement.points ? `${achievement.points} pts` : ""}
-                      {achievement.date ? ` · ${new Date(achievement.date).toLocaleDateString("en-US", { month: "short", year: "numeric" })}` : ""}
-                    </span>
-                  </li>
-                );
-              })}
-              {chessHubAchievements.length > 6 && (
-                <li className="chub-achievement-meta">…and {chessHubAchievements.length - 6} more tournaments</li>
-              )}
-            </ul>
-          </section>
-        )}
           </div>
         )}
 
