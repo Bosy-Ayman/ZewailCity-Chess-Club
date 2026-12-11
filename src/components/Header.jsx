@@ -705,7 +705,7 @@ const Header = ({ sidebarOpen: externalSidebarOpen, toggleSidebar: externalToggl
               <div className="mobile-menu-section-label">Club</div>
               {NAV_ITEMS.filter(({ to }) => ["/clubroles", "/announcements", "/about", "/contact"].includes(to)).map(({ to, label, icon, badge }) => (
                 <NavLink key={to} to={to} onClick={toggleSidebar} className={({ isActive }) => `mobile-sidebar-link ${isActive ? "mobile-sidebar-link--active" : ""}`}>
-                  <span className="mobile-sidebar-link-icon">{icon}</span><span style={{ flex: 1 }}>{label === "About" ? "About Us" : label === "Contact" ? "Contact Us" : label}</span>
+                  <span className="mobile-sidebar-link-icon">{icon}</span><span style={{ flex: 1 }}>{label === "About" ? "About Us" : label === "Contact" ? "Contact Us" : label === "News" ? "Announcements" : label}</span>
                   {badge && <span className="mobile-nav-badge">{badge}</span>}
                 </NavLink>
               ))}
