@@ -222,9 +222,22 @@ const app = express();
 // Edge caching for the read-only, non-personalised API. Vercel's edge serves a repeat
 // without running the function, which is the cheapest CPU there is. One place, not route
 // by route, and a route that already set its own Cache-Control keeps it.
+// Every entry below is a read that returns the same bytes for every anonymous visitor.
+// A signed-in request carries an Authorization header or a cookie and skips this whole
+// middleware, so nothing member-specific can be served from the edge by mistake.
 const EDGE_CACHE_RULES = [
+  // The one payload the homepage is built from: tournaments, the live board, the puzzle
+  // challenges and the member list, all aggregated in a single invocation.
+  { test: (p) => p === '/api/homepage', sMaxAge: 60, swr: 300 },
   { test: (p) => p === '/api/chesshub' || p.startsWith('/api/chesshub/'), sMaxAge: 60, swr: 300 },
-  { test: (p) => p === '/api/tournaments' || /^\/api\/tournaments\/[^/]+$/.test(p), sMaxAge: 60, swr: 300 },
+  { test: (p) => p === '/api/tournaments' || p === '/api/tournaments/live' || /^\/api\/tournaments\/[^/]+$/.test(p), sMaxAge: 60, swr: 300 },
+  { test: (p) => p === '/api/puzzle-tournaments' || /^\/api\/puzzle-tournaments\/[^/]+$/.test(p), sMaxAge: 60, swr: 300 },
+  { test: (p) => p === '/api/announcements' || /^\/api\/announcements\/[^/]+$/.test(p), sMaxAge: 120, swr: 600 },
+  { test: (p) => p === '/api/users', sMaxAge: 60, swr: 300 },
+  { test: (p) => p === '/api/players/avatars', sMaxAge: 300, swr: 600 },
+  { test: (p) => p.startsWith('/api/community/'), sMaxAge: 120, swr: 600 },
+  { test: (p) => p === '/api/history' || p.startsWith('/api/history/'), sMaxAge: 300, swr: 900 },
+  { test: (p) => p === '/api/events' || p === '/api/calendar' || p.startsWith('/api/calendar/'), sMaxAge: 120, swr: 600 },
   { test: (p) => p === '/api/profile', sMaxAge: 30, swr: 300 },
   { test: (p) => /^\/api\/users\/[^/]+\/tournaments$/.test(p), sMaxAge: 60, swr: 300 }
 ];
@@ -7014,6 +7027,22 @@ app.get('/api/users', async (req, res) => {
     const page = Math.max(1, Number.parseInt(req.query.page, 10) || 1);
     const pageSize = Math.min(250, Math.max(1, Number.parseInt(req.query.limit, 10) || 250));
 
+    // The member list is the same for every anonymous visitor and costs a full users scan
+    // plus a completed-tournament scan. Build it once per instance per minute instead of
+    // once per request: the edge cache covers repeat traffic, this covers requests that
+    // arrive together or land on a different instance.
+    const listCacheKey = requestUser ? null : `users_list_${page}_${pageSize}`;
+    if (listCacheKey) {
+      const cachedList = getCached(listCacheKey);
+      if (cachedList) {
+        res.set('X-Total-Count', String(cachedList.total))
+          .set('X-Page', String(page))
+          .set('X-Page-Size', String(pageSize))
+          .set('Cache-Control', 'public, max-age=15, stale-while-revalidate=30');
+        return res.json(cachedList.users);
+      }
+    }
+
     // Phone is private: only returned to authenticated admins
     const privateProviderFields = '-googleId -lichessProfileLinkedAt -chessComOwnershipVerified -chessComPlayerId -chessComPendingUsername -chessComPendingPlayerId -chessComVerificationChallengeHash -chessComVerificationExpiresAt -chessComRatingType -lichessRatingType';
     const projection = isAdmin
@@ -7097,7 +7126,10 @@ app.get('/api/users', async (req, res) => {
     });
     res.set('X-Total-Count', String(totalUsers)).set('X-Page', String(page)).set('X-Page-Size', String(pageSize));
     if (requestUser) res.set('Cache-Control', 'private, no-store');
-    else res.set('Cache-Control', 'public, max-age=15, stale-while-revalidate=30');
+    else {
+      res.set('Cache-Control', 'public, max-age=15, stale-while-revalidate=30');
+      if (listCacheKey) setCached(listCacheKey, { users: usersWithOnlineStatus, total: totalUsers }, 60_000);
+    }
     res.json(usersWithOnlineStatus);
   } catch (error) {
     res.status(500).json({ error: 'Failed to fetch users' });
@@ -8704,7 +8736,7 @@ app.get('/api/chesshub/admin/:slug/game-candidates', requireTournamentStaff, asy
           error: outcome?.error ? String(outcome.error.message || outcome.error).slice(0, 200) : ''
         });
         if (outcome?.status === 200) report.ok = true;
-        report.archiveGames += games;
+        report.archiveGames += archiveGames.length;
         report.matched += matched.length;
         for (const game of matched) {
           // The same game sits in both players' archives, so the list is deduplicated by
