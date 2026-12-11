@@ -876,7 +876,7 @@ const Header = ({ sidebarOpen: externalSidebarOpen, toggleSidebar: externalToggl
                     </Link>
                     {(isExec || userRole === 'oc') && (
                       <Link to="/admin?tab=announcements" className="drawer-link drawer-link--sub" onClick={closeUserDrawer}>
-                        <span className="drawer-link-icon">📰</span> Announcements
+                        <span className="drawer-link-icon">📰</span> Announcements editor
                       </Link>
                     )}
 
