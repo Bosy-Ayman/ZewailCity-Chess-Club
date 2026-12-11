@@ -7,6 +7,7 @@ import ChessHubAvatar from "../components/ChessHubAvatar";
 import { withAuthHeader } from "../utils/authHeaders";
 import { buildSeasonStandings, hasPoints, playerHref, playerKeyOf, rankRows } from "../utils/chessHubStandings";
 import { buildWeeklyPuzzle, isoWeekKey } from "../utils/chessHubPuzzle";
+import AddPuzzleToChallenge from "../components/AddPuzzleToChallenge";
 import { TIERS, tierForPoints, tierProgress } from "../utils/chessHubTiers";
 import ChampionPodium from "../components/ChampionPodium";
 import { CardGridSkeleton, SkeletonBox, TournamentCardGridSkeleton } from "../components/Skeleton";
@@ -670,8 +671,16 @@ const ChessHubPage = () => {
                     <span className="chub-meta-chip">{weeklyPuzzle.tournamentName}</span>
                   </div>
                   <p className="chub-season-note">
-                    A real club game, stopped one move before it ended. This is not a computer-graded best move: it is the position the player was facing and the move that actually decided the game.
-                    {weeklyPuzzle.isMate ? " The game finished with checkmate, so the move you are looking for is mate." : ""}
+                    {weeklyPuzzle.white} vs {weeklyPuzzle.black}
+                    {weeklyPuzzle.tournamentName ? `, ${weeklyPuzzle.tournamentName}` : ""}. You are looking at move {weeklyPuzzle.moveNumber}, with {weeklyPuzzle.sideToMove} to play.
+                  </p>
+                  <p className="chub-season-note">
+                    {weeklyPuzzle.isMate
+                      ? "The game ended right here: mate in one. Find it before you scroll."
+                      : "The next move ended the game. Find the move that finished it."}
+                  </p>
+                  <p className="chub-season-note chub-puzzle-fineprint">
+                    The answer is the move that was actually played, not an engine's suggestion.
                   </p>
                   <ChessHubPgnReplay
                     pgn={weeklyPuzzle.pgn}
@@ -681,6 +690,7 @@ const ChessHubPage = () => {
                     description={`${weeklyPuzzle.white} vs ${weeklyPuzzle.black} · ${weeklyPuzzle.tournamentName}`}
                     startAtEnd
                   />
+                  <AddPuzzleToChallenge puzzle={weeklyPuzzle} />
                   {puzzleRevealed ? (
                     <p className="chub-season-note">
                       The move played was <strong>{weeklyPuzzle.answer}</strong>

@@ -2202,3 +2202,10 @@
   .chub-detail-standings .podium-pedestal { padding-top: 22px; padding-left: 6px; padding-right: 6px; }
   .chub-detail-standings .podium-name { max-width: 100%; }
 }
+
+/* The small print under the weekly puzzle: it states what the answer is, so it should
+   read as a footnote, not as another instruction. */
+.chub-puzzle-fineprint {
+  color: rgba(255, 255, 255, 0.55);
+  font-size: 0.82rem;
+}
