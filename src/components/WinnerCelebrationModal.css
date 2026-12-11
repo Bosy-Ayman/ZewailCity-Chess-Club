@@ -181,6 +181,9 @@
 .podium-avatar-box.gold-box {
   width: 96px;
   height: 96px;
+  /* The crown stands above the face with a gap, so the champion's face moves down
+     rather than the crown resting on his hair. */
+  margin-top: 30px;
 }
 
 .podium-avatar {
@@ -225,7 +228,8 @@
 
 .winner-champion-crown {
   position: absolute !important;
-  top: -26px !important;
+  top: auto !important;
+  bottom: calc(100% + 5px) !important;
   left: 50% !important;
   transform: translateX(-50%) !important;
   width: 46px !important;
@@ -273,10 +277,16 @@
   50% { opacity: 1; transform: scale(1.1); }
 }
 
+/* A medal is a badge on the photo, not a sticker over it. It sits on the circle's rim
+   at the lower right, centred on the edge so half of it hangs outside, which keeps the
+   face clear. 15% is where the 45-degree point of a circle sits inside its own box, so
+   the same rule lands on the rim whatever size the avatar is. The ring is the card
+   colour, so the badge separates from the picture instead of merging with it. */
 .podium-medal {
   position: absolute;
-  bottom: 2px;
-  right: -2px;
+  right: 15%;
+  bottom: 15%;
+  transform: translate(50%, 50%);
   background: rgba(18, 16, 12, 0.95);
   border-radius: 50%;
   width: 28px;
@@ -285,13 +295,14 @@
   align-items: center;
   justify-content: center;
   font-size: 1rem;
-  border: 2px solid;
+  border: 2px solid #17140e;
+  z-index: 6;
   box-shadow: 0 2px 8px rgba(0, 0, 0, 0.8);
 }
 
-.medal-gold { border-color: #f3c144; }
-.medal-silver { border-color: #d1d5db; }
-.medal-bronze { border-color: #cd7f32; }
+.medal-gold { box-shadow: 0 0 0 1.5px rgba(243, 193, 68, 0.75), 0 2px 6px rgba(0, 0, 0, 0.55); }
+.medal-silver { box-shadow: 0 0 0 1.5px rgba(209, 213, 219, 0.75), 0 2px 6px rgba(0, 0, 0, 0.55); }
+.medal-bronze { box-shadow: 0 0 0 1.5px rgba(205, 127, 50, 0.8), 0 2px 6px rgba(0, 0, 0, 0.55); }
 
 /* Pedestals */
 .podium-pedestal {
@@ -493,9 +504,16 @@
   .podium-avatar-box.gold-box {
     width: 76px;
     height: 76px;
+    margin-top: 26px;
+  }
+  .podium-medal {
+    width: 24px;
+    height: 24px;
+    font-size: 0.85rem;
   }
   .winner-champion-crown {
-    top: -24px !important;
+    top: auto !important;
+    bottom: calc(100% + 4px) !important;
     width: 38px !important;
     height: 30px !important;
   }
@@ -563,6 +581,13 @@
   .podium-avatar-box.gold-box {
     width: 64px;
     height: 64px;
+    margin-top: 24px;
+  }
+
+  .podium-medal {
+    width: 22px;
+    height: 22px;
+    font-size: 0.8rem;
   }
 
   .podium-avatar {
