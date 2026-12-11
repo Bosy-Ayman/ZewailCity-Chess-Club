@@ -8312,19 +8312,68 @@ app.get('/api/chesshub/admin/:slug/game-candidates', requireTournamentStaff, asy
     const members = await loadChubMembersByUsername([...participantUsernames]).catch(() => []);
     const usernames = members.map((m) => m.chessComUsername.toLowerCase());
     const candidates = [];
-    for (const username of usernames) {
-      for (const ym of months) {
-        if (candidates.length >= 60) break;
-        try {
-          const response = await fetchChessComEndpoint(`player/${encodeURIComponent(username)}/games/${ym}`);
-          if (response.status === 200) {
-            for (const game of extractTournamentGamesFromArchive(response.data, doc.urlID)) {
-              if (candidates.length < 60) candidates.push(game);
-            }
+
+    // Every archive call is made once per member per month and reused, retried once on a
+    // rate limit, and recorded. A failure is a fact the committee can read, not silence:
+    // a rate limit and a tournament with no games used to look exactly the same here.
+    const archiveCache = new Map();
+    const fetchArchive = async (username, ym) => {
+      const key = `${username}|${ym}`;
+      if (archiveCache.has(key)) return archiveCache.get(key);
+      const attempt = async () => fetchChessComEndpoint(`player/${encodeURIComponent(username)}/games/${ym}`);
+      let outcome;
+      try {
+        outcome = await attempt();
+      } catch (error) {
+        const status = Number(error?.httpStatus) || 0;
+        const retryable = status === 429 || status >= 500 || error?.code === 'CHESS_COM_NETWORK_ERROR';
+        if (retryable) {
+          await new Promise((resolve) => setTimeout(resolve, 800));
+          try {
+            outcome = await attempt();
+          } catch (retryError) {
+            outcome = { status: Number(retryError?.httpStatus) || 0, error: retryError };
           }
-        } catch (_) { /* one member's archive failing must not empty the list */ }
+        } else {
+          outcome = { status, error };
+        }
       }
+      archiveCache.set(key, outcome);
+      return outcome;
+    };
+
+    const memberReports = [];
+    for (const member of members) {
+      const username = String(member.chessComUsername || '').toLowerCase();
+      if (!username) continue;
+      const report = { username, memberName: member.name || '', months: [], matched: 0, archiveGames: 0, ok: false };
+      for (const ym of months) {
+        const outcome = await fetchArchive(username, ym);
+        const games = Array.isArray(outcome?.data?.games) ? outcome.data.games.length : 0;
+        const matched = outcome?.status === 200
+          ? extractTournamentGamesFromArchive(outcome.data, doc.urlID)
+          : [];
+        report.months.push({
+          month: ym,
+          status: Number(outcome?.status) || 0,
+          archiveGames: games,
+          matched: matched.length,
+          error: outcome?.error ? String(outcome.error.message || outcome.error).slice(0, 200) : ''
+        });
+        if (outcome?.status === 200) report.ok = true;
+        report.archiveGames += games;
+        report.matched += matched.length;
+        for (const game of matched) {
+          // The same game sits in both players' archives, so the list is deduplicated by
+          // the game's own URL before it reaches the committee.
+          if (candidates.length < 60 && !candidates.some((existing) => existing.url === game.url)) {
+            candidates.push(game);
+          }
+        }
+      }
+      memberReports.push(report);
     }
+
     candidates.sort((a, b) => (b.endTime || 0) - (a.endTime || 0));
     // Suggest the most exciting game so the committee does not have to review
     // all of them. The suggestion is advisory: the admin still picks the featured
@@ -8340,12 +8389,35 @@ app.get('/api/chesshub/admin/:slug/game-candidates', requireTournamentStaff, asy
       pgnLength: pgn.length,
       ...(suggestedUrl && rest.url === suggestedUrl ? { pgn, suggested: true } : {})
     }));
+    // Why the list is empty, in words the committee can act on, instead of a bare
+    // "no candidate games found".
+    let emptyReason = '';
+    if (!list.length) {
+      if (!participantUsernames.size) {
+        emptyReason = 'This tournament has no stored results yet, so there are no participants to look up.';
+      } else if (!usernames.length) {
+        emptyReason = `None of the ${participantUsernames.size} participants is linked to a club member with a Chess.com username, so there is no archive to search.`;
+      } else if (memberReports.every((report) => report.months.every((month) => month.status !== 200))) {
+        const statuses = [...new Set(memberReports.flatMap((report) => report.months.map((month) => month.status)))].join(', ');
+        emptyReason = `Every Chess.com archive request failed (HTTP ${statuses || 'unknown'}). That is an upstream problem, not a tournament without games.`;
+      } else {
+        emptyReason = `The archives were reachable but none of their games belongs to this tournament (id ${doc.urlID}) in ${months.join(', ')}.`;
+      }
+    }
+
     return res.json({
       candidates: list,
       usernamesScanned: usernames,
       months,
       autoPickRule: autoPick.rule,
-      autoPickSignals: autoPick.signals
+      autoPickSignals: autoPick.signals,
+      diagnostics: {
+        participants: participantUsernames.size,
+        linkedMembers: usernames.length,
+        members: memberReports,
+        totalMatched: memberReports.reduce((sum, report) => sum + report.matched, 0),
+        emptyReason
+      }
     });
   } catch (err) {
     console.error('Chess Hub game candidates error:', err.message);

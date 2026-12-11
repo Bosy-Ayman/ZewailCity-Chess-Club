@@ -195,7 +195,7 @@ const ChessHubAdmin = () => {
     setMessage(null);
     try {
       const data = await api(`/api/chesshub/admin/${tournament.slug}/game-candidates`);
-      setCandidates({ slug: tournament.slug, list: data.candidates || [] });
+      setCandidates({ slug: tournament.slug, list: data.candidates || [], diagnostics: data.diagnostics || null });
       if ((data.candidates || []).length === 0) {
         notify("ok", "No games found in linked members' public archives for this tournament — you can still paste a PGN below.");
       }
@@ -565,7 +565,30 @@ const ChessHubAdmin = () => {
                 {candidates?.slug === tournament.slug && (
                   <div>
                     <h4 style={{ margin: "14px 0 4px" }}>Candidate games</h4>
-                    {candidates.list.length === 0 && <p style={{ opacity: 0.7 }}>No candidate games found.</p>}
+                    {candidates.list.length === 0 && (
+                      <div style={{ opacity: 0.85 }}>
+                        <p style={{ margin: "0 0 6px" }}>
+                          {candidates.diagnostics?.emptyReason || "No candidate games found."}
+                        </p>
+                        {candidates.diagnostics && (
+                          <ul className="chub-admin-warnings">
+                            <li>
+                              Participants with a stored result: {candidates.diagnostics.participants};
+                              linked to a club member: {candidates.diagnostics.linkedMembers};
+                              games matched in the archives: {candidates.diagnostics.totalMatched}.
+                            </li>
+                            {(candidates.diagnostics.members || []).map((member) => (
+                              <li key={member.username}>
+                                {member.username || "(no handle)"}
+                                {member.memberName ? ` (${member.memberName})` : ""}: {(member.months || []).map((month) => (
+                                  `${month.month} → HTTP ${month.status || "n/a"}, ${month.archiveGames} games in the archive, ${month.matched} in this tournament`
+                                )).join("; ")}
+                              </li>
+                            ))}
+                          </ul>
+                        )}
+                      </div>
+                    )}
                     {candidates.list.slice(0, 20).map((game) => (
                       <div className={`chub-candidate-item ${game.suggested ? "suggested" : ""}`} key={game.url || `${game.white}-${game.black}-${game.endTime}`}>
                         <strong>{game.white} vs {game.black}</strong>
