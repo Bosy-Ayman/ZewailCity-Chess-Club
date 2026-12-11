@@ -213,6 +213,46 @@ const predictionRateLimit = createRateLimiter({ windowMs: 60_000, max: 30 });
 const publicApiRateLimit = createRateLimiter({ windowMs: 60_000, max: 180 });
 const publicMutationRateLimit = createRateLimiter({ windowMs: 60_000, max: 30 });
 const app = express();
+
+// Edge caching for the read-only, non-personalised API. Vercel's edge serves a repeat
+// without running the function, which is the cheapest CPU there is. One place, not route
+// by route, and a route that already set its own Cache-Control keeps it.
+const EDGE_CACHE_RULES = [
+  { test: (p) => p === '/api/chesshub' || p.startsWith('/api/chesshub/'), sMaxAge: 60, swr: 300 },
+  { test: (p) => p === '/api/tournaments' || /^\/api\/tournaments\/[^/]+$/.test(p), sMaxAge: 60, swr: 300 },
+  { test: (p) => p === '/api/profile', sMaxAge: 30, swr: 300 },
+  { test: (p) => /^\/api\/users\/[^/]+\/tournaments$/.test(p), sMaxAge: 60, swr: 300 }
+];
+
+const edgeCacheMiddleware = (req, res, next) => {
+  if (req.method !== 'GET') return next();
+  const personalised = Boolean(req.headers.authorization || req.headers.cookie)
+    || req.query.me === '1' || req.query.me === 1;
+  if (personalised) return next();
+  const rule = EDGE_CACHE_RULES.find((entry) => entry.test(req.path || ''));
+  if (!rule) return next();
+  const sendJson = res.json.bind(res);
+  res.json = (body) => {
+    if (res.statusCode === 200 && !res.get('Cache-Control')) {
+      res.set('Cache-Control', `public, s-maxage=${rule.sMaxAge}, stale-while-revalidate=${rule.swr}`);
+    }
+    return sendJson(body);
+  };
+  return next();
+};
+
+app.use(edgeCacheMiddleware);
+
+// One rule for every member avatar in the app: the app photo, then the Chess.com face
+// of the account they linked, then a linked handle the photo route can resolve on
+// demand. Everything is served by our own photo route.
+const memberPhotoUrl = (member) => {
+  if (!member || !member._id) return '';
+  const hasPicture = Boolean(member.profileImage || member.chessComAvatarUrl);
+  const linkedHandle = Boolean(member.chessComProfileLinked && member.chessComUsername);
+  return hasPicture || linkedHandle ? `/api/members/${member._id}/photo` : '';
+};
+
 app.set('trust proxy', 1);
 app.disable('x-powered-by');
 const PORT = process.env.PORT || 5000;
@@ -3697,10 +3737,10 @@ const handleHeartbeat = async (req, res) => {
     // If email provided, verify and enrich with User record if available
     if (cleanEmail) {
       try {
-        const u = await User.findOne({ email: cleanEmail }).select('name profileImage role');
+        const u = await User.findOne({ email: cleanEmail }).select('name profileImage role chessComUsername chessComProfileLinked chessComAvatarUrl');
         if (u) {
           if (u.name) resolvedName = stripStudentIdFromName(u.name);
-          if (u.profileImage && !resolvedAvatar) resolvedAvatar = u.profileImage;
+          if (!resolvedAvatar) resolvedAvatar = memberPhotoUrl(u);
           if (u.role) resolvedRole = u.role;
           await User.updateOne({ _id: u._id }, { $set: { lastSeen: now } }).catch(() => {});
         }
@@ -4886,14 +4926,14 @@ app.get('/api/profile', async (req, res) => {
     const followersList = followerEmails.length > 0
       ? await User.find(
           { email: { $in: followerEmails.map(e => new RegExp(`^${e}$`, 'i')) } },
-          { _id: 1, name: 1, profileImage: 1, role: 1, chessTitle: 1, fideRating: 1, chessComRating: 1, major: 1, verified: 1 }
+          { _id: 1, name: 1, profileImage: 1, role: 1, chessTitle: 1, fideRating: 1, chessComRating: 1, major: 1, verified: 1, chessComUsername: 1, chessComProfileLinked: 1, chessComAvatarUrl: 1 }
         )
       : [];
 
     const followingList = followingEmails.length > 0
       ? await User.find(
           { email: { $in: followingEmails.map(e => new RegExp(`^${e}$`, 'i')) } },
-          { _id: 1, name: 1, profileImage: 1, role: 1, chessTitle: 1, fideRating: 1, chessComRating: 1, major: 1, verified: 1 }
+          { _id: 1, name: 1, profileImage: 1, role: 1, chessTitle: 1, fideRating: 1, chessComRating: 1, major: 1, verified: 1, chessComUsername: 1, chessComProfileLinked: 1, chessComAvatarUrl: 1 }
         )
       : [];
 
@@ -4942,8 +4982,8 @@ app.get('/api/profile', async (req, res) => {
       followingCount: Math.max(followingList.length, (user.following || []).length),
       followers: [],
       following: [],
-      followersList: followersList.map(toPublicNetworkUser),
-      followingList: followingList.map(toPublicNetworkUser),
+      followersList: followersList.map((member) => toPublicNetworkUser({ ...member, profileImage: memberPhotoUrl(member) })),
+      followingList: followingList.map((member) => toPublicNetworkUser({ ...member, profileImage: memberPhotoUrl(member) })),
       challenges: isOwner ? (user.challenges || []).map(challenge => {
         const safeChallenge = challenge.toObject ? challenge.toObject() : { ...challenge };
         delete safeChallenge.fromEmail;
