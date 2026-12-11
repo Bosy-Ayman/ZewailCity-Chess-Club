@@ -7272,7 +7272,7 @@ const attachMemberAvatars = async (payloads) => {
   }
   if (usernames.size === 0) return payloads;
 
-  const select = 'name email profileImage chessComUsername chessComUsernameSetBy chessComAvatarUrl chessComDisplayName chessComAvatarFetchedAt chessComRapidRating chessComBlitzRating chessComBulletRating';
+  const select = 'name email profileImage chessComUsername chessComUsernameSetBy chessComProfileLinked chessComAvatarUrl chessComDisplayName chessComAvatarFetchedAt chessComRapidRating chessComBlitzRating chessComBulletRating';
   // A member can be linked to a standings row by email without a username ever being
   // written on their record, and those members were never looked at at all: the query
   // only matched stored usernames. The row carries the handle Chess.com published, so
@@ -7352,9 +7352,12 @@ const attachMemberAvatars = async (payloads) => {
       // because the account is linked: a similar display name is not an identity.
       appAvatarUrl: member.profileImage ? `/api/members/${member._id}/photo` : '',
       chessComAvatarUrl: safeAvatarUrl(member.chessComAvatarUrl),
-      // Either picture is served by our own endpoint, so the page never hotlinks
-      // Chess.com on render; the route falls back to the stored Chess.com face.
-      avatarUrl: (member.profileImage || member.chessComAvatarUrl) ? `/api/members/${member._id}/photo` : '',
+      // One rule for every surface: the app photo, then the stored Chess.com face, then
+      // a linked handle the photo route can resolve on demand. All of it is served by
+      // our own endpoint, so no page hotlinks Chess.com.
+      avatarUrl: (member.profileImage || member.chessComAvatarUrl || (member.chessComProfileLinked && member.chessComUsername))
+        ? `/api/members/${member._id}/photo`
+        : '',
       displayName: member.chessComDisplayName || '',
       name: member.name || '',
       // 'admin' means the club added this username for the member. The member's own
