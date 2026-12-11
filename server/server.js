@@ -7255,6 +7255,27 @@ const AVATAR_REFRESH_MS = 14 * 24 * 3600 * 1000;
 const AVATAR_REFRESH_PER_REQUEST = 3;
 const AVATAR_RETRY_MS = 10 * 60 * 1000;
 
+// A handle that is not linked to a member still has a face on Chess.com. Resolved on
+// demand, kept for a day in memory, and served through our own route so no page
+// hotlinks Chess.com.
+const chessComHandleAvatarCache = new Map();
+const CHESS_COM_HANDLE_TTL_MS = 24 * 3600 * 1000;
+
+const resolveHandleAvatar = async (handle) => {
+  const key = String(handle || '').trim().toLowerCase();
+  if (!key) return '';
+  const hit = chessComHandleAvatarCache.get(key);
+  if (hit && Date.now() - hit.at < CHESS_COM_HANDLE_TTL_MS) return hit.url;
+  try {
+    const url = await fetchChessComAvatarOnly(key);
+    chessComHandleAvatarCache.set(key, { url: url || '', at: Date.now() });
+    return url || '';
+  } catch (_) {
+    chessComHandleAvatarCache.set(key, { url: '', at: Date.now() });
+    return '';
+  }
+};
+
 const attachMemberAvatars = async (payloads) => {
   const usernames = new Set();
   for (const payload of payloads || []) {
@@ -7394,6 +7415,23 @@ const attachMemberAvatars = async (payloads) => {
         memberBulletRating: identity.bulletRating
       };
     });
+    // Rows with no member behind them still get a face from the handle itself.
+    let budget = 3;
+    for (const payload of payloads || []) {
+      const rows = payload.results || [];
+      for (let i = 0; i < rows.length; i += 1) {
+        const row = rows[i];
+        if (row.memberAvatarUrl) continue;
+        const handle = String(row.username || '').trim();
+        if (!handle) continue;
+        const cached = chessComHandleAvatarCache.get(handle.toLowerCase());
+        if (!cached && budget <= 0) continue;
+        if (!cached) budget -= 1;
+        const url = await resolveHandleAvatar(handle);
+        if (!url) continue;
+        rows[i] = { ...row, memberAvatarUrl: `/api/chesshub/avatar/${encodeURIComponent(handle)}`, memberChessComAvatarUrl: url };
+      }
+    }
     if (payload.featuredGame) {
       const white = byUsername.get(String(payload.featuredGame.white || '').trim().toLowerCase());
       const black = byUsername.get(String(payload.featuredGame.black || '').trim().toLowerCase());
@@ -7639,6 +7677,14 @@ app.get('/api/chesshub/diag/chesscom/:handle', async (req, res) => {
   } catch (err) {
     return res.json({ handle, url, error: err.message, name: err.name });
   }
+});
+
+// The face of a Chess.com handle that is not linked to a member.
+app.get('/api/chesshub/avatar/:handle', async (req, res) => {
+  const url = await resolveHandleAvatar(req.params.handle);
+  if (!url) return res.redirect(302, '/Icons/unknown.png');
+  res.set({ 'Cache-Control': 'public, max-age=86400, s-maxage=604800' });
+  return res.redirect(302, url);
 });
 
 app.get('/api/chesshub/member/:id/achievements', async (req, res) => {
