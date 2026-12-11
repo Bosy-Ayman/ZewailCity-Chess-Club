@@ -186,8 +186,11 @@ const LeaderboardPodium = ({ rows }) => {
 const Podium = ({ rows, avatarSize = 0 }) => {
   const top = rows.filter((row) => Number(row.place) >= 1 && Number(row.place) <= 3);
   if (!top.length) return null;
+  // Two places sit side by side instead of leaving a third track empty, and a single
+  // place stays a card rather than stretching across the whole row.
+  const shape = top.length === 2 ? " chub-podium--pair" : top.length === 1 ? " chub-podium--solo" : "";
   return (
-    <div className={`chub-podium${avatarSize ? " chub-podium--faces" : ""}`} aria-label="Top finishers">
+    <div className={`chub-podium${avatarSize ? " chub-podium--faces" : ""}${shape}`} aria-label="Top finishers">
       {top.map((row) => {
         const name = row.memberName || row.username;
         // First place is the biggest face on the page, second and third are still big
@@ -845,8 +848,12 @@ export const ChessHubTournamentDetails = () => {
   const verifiedAt = verifiedSource
     ? new Date(verifiedSource).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" })
     : "";
-  const podiumRows = rows.filter((row) => Number(row.place) >= 1 && Number(row.place) <= 3).slice(0, 3);
-  const restRows = rows.filter((row) => !podiumRows.includes(row));
+  // The winner has their own panel on this page, so the podium carries the runners-up
+  // only: nobody appears twice, and the numbered table picks up at the next place.
+  const topThree = rows.filter((row) => Number(row.place) >= 1 && Number(row.place) <= 3).slice(0, 3);
+  const winnerRow = topThree[0] || null;
+  const podiumRunners = topThree.filter((row) => row !== winnerRow);
+  const restRows = rows.filter((row) => !topThree.includes(row));
 
   return (
     <>
@@ -897,19 +904,23 @@ export const ChessHubTournamentDetails = () => {
           </div>
         )}
 
-        <div className="chub-detail-layout">
+        <div className={`chub-detail-layout${rows.length <= 1 ? " chub-detail-layout--solo" : ""}`}>
           <div className="chub-detail-main">
-            <h2 className="chub-section-title">🏁 Final standings</h2>
-            {rows.length ? (
-              <div className="chub-detail-standings">
-                <Podium rows={podiumRows} avatarSize={64} />
-                {restRows.length > 0 && <RankedList rows={restRows} />}
-              </div>
+            {rows.length > 1 ? (
+              <>
+                <h2 className="chub-section-title">🏁 Final standings</h2>
+                <div className="chub-detail-standings">
+                  <Podium rows={podiumRunners} avatarSize={64} />
+                  {restRows.length > 0 && <RankedList rows={restRows} />}
+                </div>
+              </>
+            ) : rows.length === 1 ? (
+              <div className="chub-empty">Only one player finished this tournament, so the winner panel holds the whole result.</div>
             ) : (
               <div className="chub-empty">{tournament.status === "completed" ? "Results are being verified by the committee." : "Standings appear when the tournament finishes."}</div>
             )}
           </div>
-          <WinnerSpotlight winner={podiumRows[0] || null} tournament={tournament} rows={rows} verifiedAt={verifiedAt} />
+          <WinnerSpotlight winner={winnerRow} tournament={tournament} rows={rows} verifiedAt={verifiedAt} />
         </div>
       </div>
       <Footer />

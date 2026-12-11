@@ -2066,6 +2066,11 @@
 
 .chub-detail-main { min-width: 0; }
 
+/* A night with a single finisher has no table to sit beside the winner panel, so the
+   panel takes the width instead of leaving an empty column. */
+.chub-detail-layout--solo { grid-template-columns: minmax(0, 1fr); }
+.chub-detail-layout--solo .chub-spotlight { position: static; order: -1; }
+
 .chub-spotlight {
   position: sticky;
   top: 84px;
@@ -2161,6 +2166,12 @@
 
 .chub-podium-link { color: inherit; text-decoration: none; }
 .chub-podium-link:hover { color: #f3c144; text-decoration: underline; }
+
+/* The tournament page shows the winner in their own panel, so its podium carries the
+   runners-up: two cards side by side, or one card that keeps a card's width instead of
+   stretching across the row. */
+.chub-podium.chub-podium--pair { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.chub-podium.chub-podium--solo { grid-template-columns: minmax(0, 1fr); max-width: 300px; margin-inline: auto; }
 
 @media (max-width: 980px) {
   .chub-detail-layout { grid-template-columns: minmax(0, 1fr); }
