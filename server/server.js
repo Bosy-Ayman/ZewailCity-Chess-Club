@@ -6787,6 +6787,74 @@ app.get('/api/homepage', async (req, res) => {
     const liveRaw = tournamentsRaw
       .filter((t) => t.status === 'Ongoing' || t.status === 'In Progress')
       .sort((left, right) => new Date(right.startDate || 0) - new Date(left.startDate || 0))[0] || null;
+
+    // The live board card draws a face for both sides of every match, so those names are
+    // resolved to members here, the same way the tournament page does it: app photo first,
+    // then the linked Chess.com face, through the one member photo route. A player who is
+    // only a name in the bracket keeps the client's own fallback.
+    const livePlayerAvatars = {};
+    if (liveRaw) {
+      const boardNames = new Set();
+      (liveRaw.matches || []).forEach((match) => {
+        [match.white, match.black].forEach((name) => {
+          const clean = String(name || '').trim();
+          if (clean) boardNames.add(clean);
+        });
+      });
+      const nameArray = Array.from(boardNames);
+      if (nameArray.length) {
+        const liveRegistrations = await Tournament.findById(liveRaw._id).select('registrations').lean().catch(() => null);
+        const registrationEmails = new Set(
+          (liveRegistrations?.registrations || [])
+            .map((r) => String(r.email || '').trim().toLowerCase())
+            .filter(Boolean)
+        );
+        // Match rows carry the name with the student ID stripped, while an account name
+        // keeps it, so the lookup has to accept the stripped form as a prefix.
+        const namePrefixFilters = nameArray.map((name) => ({
+          name: new RegExp(`^${name.replace(/[-[\]{}()*+?.,\\^$|#\s]/g, '\\$&')}(?:\\s|$)`, 'i')
+        }));
+        const liveUsers = await User.find({
+          $or: [
+            ...namePrefixFilters,
+            { email: { $in: nameArray } },
+            { email: { $in: Array.from(registrationEmails) } }
+          ]
+        })
+          .select('name email profileImage chessComProfileLinked chessComUsername chessComAvatarUrl')
+          .lean()
+          .catch(() => []);
+        const registrationNamesByEmail = new Map();
+        (liveRegistrations?.registrations || []).forEach((r) => {
+          const email = String(r.email || '').trim().toLowerCase();
+          const name = String(r.name || '').trim();
+          if (!email || !name) return;
+          if (!registrationNamesByEmail.has(email)) registrationNamesByEmail.set(email, []);
+          registrationNamesByEmail.get(email).push(name);
+        });
+        liveUsers.forEach((u) => {
+          const photo = memberPhotoUrl(u);
+          if (!photo) return;
+          const rawName = String(u.name || '').trim();
+          const strippedName = stripStudentIdFromName(rawName);
+          if (rawName) livePlayerAvatars[rawName] = photo;
+          if (strippedName) livePlayerAvatars[strippedName] = livePlayerAvatars[strippedName] || photo;
+          if (u.email) livePlayerAvatars[String(u.email).trim()] = photo;
+          // Key the map by the exact string the board row prints.
+          nameArray.forEach((boardName) => {
+            if (stripStudentIdFromName(boardName).toLowerCase() === strippedName.toLowerCase()) {
+              livePlayerAvatars[boardName] = photo;
+            }
+          });
+          const aliases = registrationNamesByEmail.get(String(u.email || '').trim().toLowerCase()) || [];
+          aliases.forEach((alias) => {
+            livePlayerAvatars[alias] = photo;
+            const strippedAlias = stripStudentIdFromName(alias);
+            if (strippedAlias) livePlayerAvatars[strippedAlias] = livePlayerAvatars[strippedAlias] || photo;
+          });
+        });
+      }
+    }
     const liveTournament = liveRaw ? sanitizeTournamentNames({
       _id: liveRaw._id,
       title: liveRaw.title,
@@ -6801,6 +6869,7 @@ app.get('/api/homepage', async (req, res) => {
       matches: liveRaw.matches || [],
       rounds: liveRaw.rounds || [],
       currentRound: liveRaw.currentRound,
+      playerAvatars: livePlayerAvatars,
     }) : null;
 
     const twoMinsAgo = new Date(Date.now() - 2 * 60 * 1000);
@@ -8939,7 +9008,14 @@ app.get('/api/players/avatars', async (req, res) => {
     const avatarMap = {};
     users.forEach(u => {
       if (u.name) {
-        avatarMap[u.name.trim()] = u.profileImage;
+        const rawName = String(u.name).trim();
+        avatarMap[rawName] = u.profileImage;
+        // Rows print the name with the student ID stripped, so the map answers to that
+        // form too; the first member wins when two accounts share a name.
+        const strippedName = stripStudentIdFromName(rawName);
+        if (strippedName && strippedName !== rawName && !avatarMap[strippedName]) {
+          avatarMap[strippedName] = u.profileImage;
+        }
       }
     });
     res.set('Cache-Control', 'public, max-age=300, stale-while-revalidate=600').json({ avatars: avatarMap });

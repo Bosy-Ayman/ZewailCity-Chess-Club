@@ -629,6 +629,9 @@ const HomePage = () => {
   const championshipCount = Math.max(liveStats.tournaments || 0, historicalChampionships);
 
   const liveSchedule = getLiveTournamentMatches(liveTournament, clockNow);
+  // Faces on the live board come from the server's member-keyed map, so both sides of a
+  // match resolve the same way; the global name map is only a backstop.
+  const liveBoardAvatars = { ...customAvatars, ...(liveTournament?.playerAvatars || {}) };
   const liveTournamentType = (liveTournament?.type || "").toLowerCase();
   const isLiveKnockout = liveTournamentType.includes("knockout") || liveTournamentType.includes("elimination");
 
@@ -824,7 +827,7 @@ const HomePage = () => {
                             <div className="live-player-cell live-player-white">
                               <div className="live-avatar-frame">
                                 <LazyImage
-                                  src={getPlayerAvatarUrl(match.white, customAvatars)}
+                                  src={getPlayerAvatarUrl(match.white, liveBoardAvatars)}
                                   alt={match.white}
                                   width={48}
                                   height={48}
@@ -845,7 +848,7 @@ const HomePage = () => {
                             <div className="live-player-cell live-player-black">
                               <div className="live-avatar-frame">
                                 <LazyImage
-                                  src={getPlayerAvatarUrl(match.black, customAvatars)}
+                                  src={getPlayerAvatarUrl(match.black, liveBoardAvatars)}
                                   alt={match.black}
                                   width={48}
                                   height={48}
