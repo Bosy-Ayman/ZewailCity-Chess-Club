@@ -706,13 +706,15 @@ const deriveAuthorityRoleFromClubRoles = (roles) => {
       : profileEmail
         ? `${API_BASE}/api/chesshub/achievements/${encodeURIComponent(profileEmail)}`
         : '';
-    if (!achievementsUrl || profile?.isUnregistered) { setChessHubAchievements([]); return undefined; }
+    if (!achievementsUrl || profile?.isUnregistered) { setChessHubAchievements([]); setChessHubAchievementsLoading(false); return undefined; }
     let achievementsMounted = true;
+    setChessHubAchievementsLoading(true);
     safeFetchJson(achievementsUrl)
       .then((data) => {
         if (achievementsMounted) setChessHubAchievements(Array.isArray(data?.achievements) ? data.achievements : []);
       })
-      .catch(() => { if (achievementsMounted) setChessHubAchievements([]); });
+      .catch(() => { if (achievementsMounted) setChessHubAchievements([]); })
+      .finally(() => { if (achievementsMounted) setChessHubAchievementsLoading(false); });
     return () => { achievementsMounted = false; };
   }, [profile?.id, profile?._id, profile?.email, profile?.isUnregistered]);
 
@@ -1612,6 +1614,7 @@ const deriveAuthorityRoleFromClubRoles = (roles) => {
 
   const ownProfileId = profile?._id || profile?.id;
   const [chessHubAchievements, setChessHubAchievements] = useState([]);
+  const [chessHubAchievementsLoading, setChessHubAchievementsLoading] = useState(true);
   // A shareable link must uniquely identify the profile regardless of how it was
   // reached: the raw location.href can carry transient view state (tabs, walkthrough
   // params) or, on one's own profile, no identity at all. '?id=' is resolved on load
@@ -3208,7 +3211,14 @@ const deriveAuthorityRoleFromClubRoles = (roles) => {
           }}
         />
 
-        {chessHubAchievements.length > 0 && (
+        {chessHubAchievementsLoading && (
+          <section className="chub-profile-achievements dashboard-section" aria-busy="true">
+            <h3>⚔️ Chess Hub Tournament Achievements</h3>
+            <ListRowsSkeleton rows={3} showAvatar={false} />
+          </section>
+        )}
+
+        {!chessHubAchievementsLoading && chessHubAchievements.length > 0 && (
           <section className="chub-profile-achievements dashboard-section">
             <h3>⚔️ Chess Hub Tournament Achievements</h3>
             <ul className="chub-achievement-list">
