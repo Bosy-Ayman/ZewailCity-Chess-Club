@@ -256,11 +256,29 @@ app.use(edgeCacheMiddleware);
 // One rule for every member avatar in the app: the app photo, then the Chess.com face
 // of the account they linked, then a linked handle the photo route can resolve on
 // demand. Everything is served by our own photo route.
+// The version travels in the URL, so a new picture is a new URL: the browser and the
+// CDN treat it as a miss and fetch the new face, while the old URL ages out on its own.
+// It is derived from the picture itself, which changes exactly when the picture changes
+// and needs no extra write to stay true; a member whose picture only exists as a linked
+// Chess.com account falls back to the timestamps we do keep.
+const memberPhotoVersion = (member) => {
+  const photo = String((member && (member.profileImage || member.chessComAvatarUrl)) || '');
+  if (photo) {
+    return crypto.createHash('sha1').update(photo).digest('hex').slice(0, 12);
+  }
+  const stamp = member && (member.photoUpdatedAt || member.updatedAt);
+  const time = stamp ? new Date(stamp).getTime() : 0;
+  return time > 0 ? String(time) : '';
+};
+
 const memberPhotoUrl = (member) => {
   if (!member || !member._id) return '';
   const hasPicture = Boolean(member.profileImage || member.chessComAvatarUrl);
   const linkedHandle = Boolean(member.chessComProfileLinked && member.chessComUsername);
-  return hasPicture || linkedHandle ? `/api/members/${member._id}/photo` : '';
+  if (!hasPicture && !linkedHandle) return '';
+  const version = memberPhotoVersion(member);
+  const base = `/api/members/${member._id}/photo`;
+  return version ? `${base}?v=${version}` : base;
 };
 
 app.set('trust proxy', 1);
@@ -4961,9 +4979,7 @@ app.get('/api/profile', async (req, res) => {
       // The picture the profile shows, served through our own route. Empty for a member
       // with neither an app photo nor a stored Chess.com face, so the placeholder path
       // is exactly what it was for everyone else.
-      avatarUrl: (user.profileImage || user.chessComAvatarUrl || (user.chessComProfileLinked && user.chessComUsername))
-        ? `/api/members/${user._id}/photo`
-        : "",
+      avatarUrl: memberPhotoUrl(user),
       fideRating: user.fideRating || 0,
       fideId: isOwner ? user.fideId || "" : "",
       chessComRating: getLinkedChessComRating(user),
@@ -5983,15 +5999,24 @@ const updateProfileImageHandler = async (req, res) => {
 
     const user = await User.findOneAndUpdate(
       { email: emailRegex },
-      { $set: { profileImage } },
+      { $set: { profileImage, photoUpdatedAt: new Date() } },
       { returnDocument: 'after' }
     );
 
     if (!user) {
       return res.status(404).json({ error: 'User account not found' });
     }
-    
-    res.json({ message: 'Profile image updated successfully', profileImage: user.profileImage });
+
+    // Every cached list that carries this member's face has to let go of it, and the
+    // photo URL's version changes with the picture so the image cache misses too.
+    clearCache();
+
+    res.json({
+      message: 'Profile image updated successfully',
+      profileImage: user.profileImage,
+      photoUrl: memberPhotoUrl(user),
+      photoVersion: memberPhotoVersion(user)
+    });
   } catch (error) {
     res.status(500).json({ error: 'Failed to update profile image' });
   }
@@ -7671,14 +7696,12 @@ const attachMemberAvatars = async (payloads) => {
       // The member's own profile picture wins, then the Chess.com face of the account
       // they linked, and only then the initials. The Chess.com picture is used only
       // because the account is linked: a similar display name is not an identity.
-      appAvatarUrl: member.profileImage ? `/api/members/${member._id}/photo` : '',
+      appAvatarUrl: member.profileImage ? memberPhotoUrl(member) : '',
       chessComAvatarUrl: safeAvatarUrl(member.chessComAvatarUrl),
       // One rule for every surface: the app photo, then the stored Chess.com face, then
       // a linked handle the photo route can resolve on demand. All of it is served by
       // our own endpoint, so no page hotlinks Chess.com.
-      avatarUrl: (member.profileImage || member.chessComAvatarUrl || (member.chessComProfileLinked && member.chessComUsername))
-        ? `/api/members/${member._id}/photo`
-        : '',
+      avatarUrl: memberPhotoUrl(member),
       displayName: member.chessComDisplayName || '',
       name: member.name || '',
       // 'admin' means the club added this username for the member. The member's own
