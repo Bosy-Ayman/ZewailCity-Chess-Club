@@ -4947,6 +4947,9 @@ app.get('/api/profile', async (req, res) => {
         )
       : [];
 
+    if (!req.headers.authorization && !req.headers.cookie && req.query.me !== '1') {
+      res.set('Cache-Control', 'public, s-maxage=30, stale-while-revalidate=300');
+    }
     res.json({
       id: user._id,
       name: stripStudentIdFromName(user.name || ""),
@@ -7646,6 +7649,11 @@ app.get('/api/chesshub', async (req, res) => {
     const featuredGames = payloads
       .filter((p) => p.featuredGame)
       .map((p) => ({ ...p.featuredGame, tournamentName: p.name, tournamentSlug: p.slug, timeClass: p.timeClass }));
+    // Set on the response itself, immediately before it is sent: the app-level
+    // middleware's header was being replaced on this route.
+    if (!req.headers.authorization && !req.headers.cookie) {
+      res.set('Cache-Control', 'public, s-maxage=60, stale-while-revalidate=300');
+    }
     return res.json({
       upcoming, live, completed, featuredGames,
       lastUpdated: now.toISOString(),
