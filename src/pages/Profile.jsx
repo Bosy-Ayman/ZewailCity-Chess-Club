@@ -1724,7 +1724,7 @@ const deriveAuthorityRoleFromClubRoles = (roles) => {
                     >
                       <div 
                         className="profile-user-img" 
-                        style={{ backgroundImage: `url("${profile.profileImage || getPlayerAvatarUrl(profile.name) || '/Icons/unknown.png'}")` }}
+                        style={{ backgroundImage: `url("${profile.avatarUrl || profile.profileImage || getPlayerAvatarUrl(profile.name) || '/Icons/unknown.png'}")` }}
                       >
                         <div className="profile-img-overlay">
                           <Camera size={26} />
@@ -1735,7 +1735,7 @@ const deriveAuthorityRoleFromClubRoles = (roles) => {
                   ) : (
                     <div 
                       className="profile-user-img" 
-                      style={{ backgroundImage: `url("${profile.profileImage || getPlayerAvatarUrl(profile.name) || '/Icons/unknown.png'}")` }}
+                      style={{ backgroundImage: `url("${profile.avatarUrl || profile.profileImage || getPlayerAvatarUrl(profile.name) || '/Icons/unknown.png'}")` }}
                     />
                   )}
                   <div className="avatar-status-dot" title="Active ZC Member" />
