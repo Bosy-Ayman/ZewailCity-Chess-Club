@@ -5,8 +5,9 @@ import Footer from "../components/Footer";
 import ChessHubPgnReplay from "../components/ChessHubPgnReplay";
 import ChessHubAvatar from "../components/ChessHubAvatar";
 import { withAuthHeader } from "../utils/authHeaders";
-import { buildSeasonStandings, hasPoints, playerHref, rankRows } from "../utils/chessHubStandings";
+import { buildSeasonStandings, hasPoints, playerHref, playerKeyOf, rankRows } from "../utils/chessHubStandings";
 import { buildWeeklyPuzzle, isoWeekKey } from "../utils/chessHubPuzzle";
+import { TIERS, tierForPoints, tierProgress } from "../utils/chessHubTiers";
 
 const API_BASE = process.env.REACT_APP_API_URL || (process.env.NODE_ENV === "production" ? "" : window.location.origin);
 
@@ -81,6 +82,106 @@ const PlayerName = ({ row }) => (
   </Link>
 );
 
+// A season tier turns a points total into a rank with a next step. The bands live in
+// chessHubTiers.js, so the leader card, the podium and the table cannot disagree about
+// which tier a player is in.
+const TierChip = ({ points, compact = false }) => {
+  const tier = tierForPoints(points);
+  return (
+    <span
+      className={`chub-tier chub-tier-${tier.id}${compact ? " chub-tier--compact" : ""}`}
+      title={`${tier.name} tier — from ${tier.min} season points`}
+    >
+      <span className="chub-tier-glyph" aria-hidden="true">{tier.glyph}</span>
+      <span className="chub-tier-name">{tier.name}</span>
+    </span>
+  );
+};
+
+// Progress through the current tier band. It is drawn from the score alone, so nothing
+// here recomputes on scroll and nothing needs a second data source.
+const XpBar = ({ points, label }) => {
+  const progress = tierProgress(points);
+  return (
+    <span
+      className="chub-xp"
+      role="progressbar"
+      aria-valuemin={0}
+      aria-valuemax={100}
+      aria-valuenow={progress.percent}
+      aria-label={label || `${progress.tier.name} tier progress`}
+    >
+      <span className="chub-xp-fill" style={{ width: `${progress.percent}%` }} />
+    </span>
+  );
+};
+
+// Who is leading the season, next to the title, so the Hub opens on a standing instead
+// of on whatever the schedule happens to hold. It repeats only what the stored results
+// already say; a visitor who is not a member sees the same card as everyone else.
+const SeasonLeader = ({ leader, playerCount }) => {
+  if (!leader) return null;
+  const progress = tierProgress(leader.points);
+  const name = leader.memberName || leader.username;
+  return (
+    <aside className="chub-leader" aria-label="Season leader">
+      <span className="chub-leader-kicker">Season leader</span>
+      <div className="chub-leader-body">
+        <span className="chub-leader-crest">
+          <ChessHubAvatar src={leader.avatarUrl} name={name} size={52} />
+          <span className="chub-leader-glyph" aria-hidden="true">{progress.tier.glyph}</span>
+        </span>
+        <span className="chub-leader-id">
+          <Link className="chub-leader-name" to={playerHref(leader)}>{name}</Link>
+          <TierChip points={leader.points} compact />
+        </span>
+      </div>
+      <div className="chub-leader-score">
+        <span className="chub-leader-points">{leader.hasPoints ? leader.points : "–"}</span>
+        <span className="chub-leader-points-label">season points</span>
+      </div>
+      <XpBar points={leader.points} label={`${name} tier progress`} />
+      <span className="chub-leader-next">
+        {progress.atTop
+          ? "Top tier — King ♚"
+          : `${progress.toNext} more ${progress.toNext === 1 ? "point" : "points"} to ${progress.next.name} ${progress.next.glyph}`}
+      </span>
+      <span className="chub-leader-meta">
+        <span>{leader.tournaments} {leader.tournaments === 1 ? "night" : "nights"}</span>
+        <span>{leader.wins} {leader.wins === 1 ? "win" : "wins"}</span>
+        {leader.bestPlace ? <span>best #{leader.bestPlace}</span> : null}
+        {playerCount ? <span>{playerCount} ranked players</span> : null}
+      </span>
+    </aside>
+  );
+};
+
+// The top three of the season as a podium, carrying the same tier and progress
+// treatment the leader card uses, so a standing reads the same everywhere on the page.
+const LeaderboardPodium = ({ rows }) => {
+  const top = (rows || []).slice(0, 3);
+  if (!top.length) return null;
+  return (
+    <div className="chub-lb-podium" aria-label="Top three of the season">
+      {top.map((row, index) => {
+        const place = index + 1;
+        const name = row.memberName || row.username;
+        return (
+          <article key={row.key} className={`chub-lb-slot chub-lb-slot-${place}`}>
+            <span className="chub-lb-place" aria-hidden="true">{MEDALS[place] || `#${place}`}</span>
+            <ChessHubAvatar src={row.avatarUrl} name={name} size={place === 1 ? 54 : 42} />
+            <Link className="chub-lb-name" to={playerHref(row)}>{name}</Link>
+            <TierChip points={row.points} compact />
+            <span className="chub-lb-points">{row.hasPoints ? row.points : "–"}<span>pts</span></span>
+            <XpBar points={row.points} label={`${name} tier progress`} />
+            <span className="chub-lb-meta">{row.tournaments} nights · {row.wins} wins</span>
+          </article>
+        );
+      })}
+    </div>
+  );
+};
+
 // Compact top-three presentation. Shared places are shown as-is, never re-ranked.
 const Podium = ({ rows }) => {
   const top = rows.filter((row) => Number(row.place) >= 1 && Number(row.place) <= 3);
@@ -126,12 +227,15 @@ const nightParts = (value) => {
   return { day: format({ weekday: "short" }), date: format({ month: "short", day: "numeric" }) };
 };
 
-const NightRow = ({ tournament }) => {
+const NightRow = ({ tournament, seasonPointsByKey }) => {
   const rows = useMemo(() => rankRows(tournament.results), [tournament.results]);
   const top = rows.filter((row) => Number(row.place) >= 1 && Number(row.place) <= 3).slice(0, 3);
   const winner = top[0] || null;
   const meta = statusMeta(tournament.status);
   const when = nightParts(tournament.startsAt);
+  // A night's own points are that night's score, not a season standing, so the tier on
+  // a winner comes from the season table rather than from the row underneath it.
+  const winnerSeasonPoints = winner ? seasonPointsByKey?.get(playerKeyOf(winner)) : undefined;
 
   return (
     <Link className="chub-night" to={`/chesshub/${tournament.slug}`}>
@@ -158,6 +262,7 @@ const NightRow = ({ tournament }) => {
             <span className="chub-night-medal" aria-hidden="true">{MEDALS[winner.place] || `#${winner.place}`}</span>
             <ChessHubAvatar src={winner.memberAvatarUrl} name={winner.memberName || winner.username} size={24} />
             <span className="chub-night-winner-name">{winner.memberName || winner.username}</span>
+            {winnerSeasonPoints !== undefined && <TierChip points={winnerSeasonPoints} compact />}
             {hasPoints(winner) && <span className="chub-night-winner-points">{winner.points} pts</span>}
             {top.length > 1 && (
               <span className="chub-night-runners">
@@ -244,18 +349,39 @@ const formatClubDay = (key) => {
 // placeholder tournament invented to fill the space.
 const NextClubNight = ({ next }) => {
   if (!next) return null;
+  const nights = Array.isArray(next.nights) ? next.nights.slice(0, 3) : [];
   return (
-    <div className="chub-next-night">
-      <span className="chub-next-night-label">{next.isToday ? "Club night tonight" : "Next club night"}</span>
-      <h3 className="chub-next-night-title">
-        {formatClubDay(next.dateKey) || next.dayName}
-        {next.startAt ? ` · ${formatClubTime(next.startAt)}` : ""}
+    <div className="chub-arena-card">
+      <div className="chub-arena-head">
+        <span className="chub-arena-badge">
+          <span className="chub-live-dot" aria-hidden="true" />
+          {next.isToday ? "Arena opens tonight" : "Next arena"}
+        </span>
+        <span className="chub-arena-kicker">Thursday · Friday · Saturday</span>
+      </div>
+
+      <h3 className="chub-arena-title">
+        <span className="chub-arena-date">{formatClubDay(next.dateKey) || next.dayName}</span>
+        {next.startAt && <span className="chub-arena-time">{formatClubTime(next.startAt)}</span>}
       </h3>
+
       <p className="chub-next-night-body">
         Club arenas run Thursday, Friday and Saturday evenings on Chess.com, all times Cairo time.
         {next.startAt && next.startIsTypical ? " This is the club's usual start time." : ""}
         {" "}Results are published here once the arena finishes.
       </p>
+
+      {nights.length > 1 && (
+        <ul className="chub-arena-nights" aria-label="The next club nights">
+          {nights.map((night) => (
+            <li key={night.dateKey}>
+              {night.isToday ? "Tonight" : formatClubDay(night.dateKey)}
+              {night.startAt ? ` · ${formatClubTime(night.startAt)}` : ""}
+            </li>
+          ))}
+        </ul>
+      )}
+
       <a className="chub-link-btn primary" href="https://www.chess.com/club/zewail-city-ust" target="_blank" rel="noopener noreferrer">
         Join the club on Chess.com ↗
       </a>
@@ -327,6 +453,18 @@ const ChessHubPage = () => {
   // never disagree about a player's points.
   const seasonStandings = useMemo(() => buildSeasonStandings(data?.completed), [data]);
 
+  // Bars in the season table are drawn against the leader's score: the only scale on
+  // the page every player can be compared to.
+  const seasonLeaderPoints = seasonStandings.length ? Number(seasonStandings[0].points) || 0 : 0;
+
+  // The same lookup, keyed, so a night's winner can show the tier they hold in the
+  // season rather than the points of the single night they won.
+  const seasonPointsByKey = useMemo(() => {
+    const map = new Map();
+    for (const player of seasonStandings) map.set(player.key, player.hasPoints ? player.points : 0);
+    return map;
+  }, [seasonStandings]);
+
   // One puzzle a week, chosen from the stored games by the week number, so it changes
   // by itself. No engine: the answer is the move the game actually ended on.
   const weeklyPuzzle = useMemo(() => buildWeeklyPuzzle(data?.featuredGames, isoWeekKey()), [data]);
@@ -337,33 +475,37 @@ const ChessHubPage = () => {
   return (
     <>
       <Header />
-      <div className="chub-page">
-        <section className="chub-hero">
+      <div className="chub-page chub-hub">
+        <section className="chub-hero chub-hero--arena">
           <div className="chub-hero-copy">
             <span className="chub-eyebrow">⚔️ ZC Chess Club</span>
             <h1>Chess Hub</h1>
             <p className="chub-hero-subtitle">
               Club tournaments on Chess.com — schedules, live arenas, verified results and featured games, all in one dashboard.
             </p>
-            <Link className="chub-link-btn" to="/tournaments">Club tournaments on this site</Link>
+            <div className="chub-hero-actions">
+              <Link className="chub-link-btn" to="/tournaments">Club tournaments on this site</Link>
+            </div>
             <p className="chub-season-note">
               Members: link your Chess.com account on your profile and your name and results appear here automatically.
             </p>
           </div>
-          <div className="chub-hero-stats" aria-label="Chess Hub summary statistics">
-            <StatTile value={loading ? "–" : totalTournaments} label="Tournaments" />
-            <StatTile value={loading ? "–" : tabCounts.results} label="Completed" />
-            {!loading && tabCounts.upcoming === 0 && data?.nextClubNight ? (
-              <StatTile
-                value={[data.nextClubNight.isToday ? "Tonight" : (formatClubDay(data.nextClubNight.dateKey) || data.nextClubNight.dayName).split(",")[0],
-                  formatClubTime(data.nextClubNight.startAt)].filter(Boolean).join(" ")}
-                label="Next club night"
-              />
-            ) : (
-              <StatTile value={loading ? "–" : tabCounts.upcoming} label="Upcoming" />
-            )}
-          </div>
+          <SeasonLeader leader={seasonStandings[0]} playerCount={seasonStandings.length} />
         </section>
+
+        <div className="chub-hero-stats chub-stat-rail" aria-label="Chess Hub summary statistics">
+          <StatTile value={loading ? "–" : totalTournaments} label="Tournaments" />
+          <StatTile value={loading ? "–" : tabCounts.results} label="Completed" />
+          <StatTile value={loading ? "–" : seasonStandings.length} label="Players" />
+          {!loading && tabCounts.upcoming === 0 && data?.nextClubNight ? (
+            <StatTile
+              value={data.nextClubNight.isToday ? "Tonight" : (formatClubDay(data.nextClubNight.dateKey) || data.nextClubNight.dayName)}
+              label={[formatClubTime(data.nextClubNight.startAt), "next club night"].filter(Boolean).join(" \u00B7 ")}
+            />
+          ) : (
+            <StatTile value={loading ? "–" : tabCounts.upcoming} label="Upcoming" />
+          )}
+        </div>
 
         <nav className="chub-tabs" role="tablist" aria-label="Chess Hub sections">
           {visibleTabs.map((tab) => {
@@ -398,7 +540,7 @@ const ChessHubPage = () => {
         )}
 
         {!loading && !error && data && (
-          <>
+          <div className="chub-tabpanel" key={shownTab}>
             {/* Live tournaments — always surfaced on top, whatever tab is open */}
             {data.live?.length > 0 && shownTab !== "live" && (
               <>
@@ -437,7 +579,7 @@ const ChessHubPage = () => {
               data.completed?.length ? (
                 <div className="chub-night-list">
                   {[...data.completed].slice(0, 9).map((tournament) => (
-                    <NightRow key={tournament.slug} tournament={tournament} />
+                    <NightRow key={tournament.slug} tournament={tournament} seasonPointsByKey={seasonPointsByKey} />
                   ))}
                 </div>
               ) : (
@@ -451,26 +593,44 @@ const ChessHubPage = () => {
                   <p className="chub-season-note">
                     Every completed tournament on this page counts once. Points are the scores Chess.com published for each arena, added up; only players with a published standing are listed.
                   </p>
-                  <div className="chub-season-table" role="table" aria-label="Season standings">
+                  <LeaderboardPodium rows={seasonStandings} />
+                  <div className="chub-season-table chub-leaderboard" role="table" aria-label="Season standings">
                     <div className="chub-season-head" role="row">
-                      <span role="columnheader">#</span>
-                      <span role="columnheader">Player</span>
-                      <span role="columnheader">Played</span>
-                      <span role="columnheader">Wins</span>
-                      <span role="columnheader">Best</span>
-                      <span role="columnheader">Points</span>
+                      <span role="columnheader" className="chub-col-place">#</span>
+                      <span role="columnheader" className="chub-col-player">Player</span>
+                      <span role="columnheader" className="chub-col-tier">Tier</span>
+                      <span role="columnheader" className="chub-col-num">Played</span>
+                      <span role="columnheader" className="chub-col-num">Wins</span>
+                      <span role="columnheader" className="chub-col-num">Best</span>
+                      <span role="columnheader" className="chub-col-points">Points</span>
                     </div>
                     {seasonStandings.slice(0, 20).map((player, index) => (
-                      <div className="chub-season-row" role="row" key={player.key}>
-                        <span className="chub-season-place">{index + 1}</span>
-                        <span className="chub-season-player"><PlayerName row={player} /></span>
-                        <span className="chub-season-num">{player.tournaments}</span>
-                        <span className="chub-season-num">{player.wins || "–"}</span>
-                        <span className="chub-season-num">{player.bestPlace ? MEDALS[player.bestPlace] || `#${player.bestPlace}` : "–"}</span>
-                        <span className="chub-season-points">{player.hasPoints ? player.points : "–"}</span>
+                      <div
+                        className={`chub-season-row chub-lb-row${index < 3 ? " chub-lb-row-top" : ""}`}
+                        role="row"
+                        key={player.key}
+                        style={{ "--pct": `${seasonLeaderPoints ? Math.round(((player.hasPoints ? player.points : 0) / seasonLeaderPoints) * 100) : 0}%` }}
+                      >
+                        <span className="chub-col-place" role="cell">{index + 1}</span>
+                        <span className="chub-col-player" role="cell"><PlayerName row={player} /></span>
+                        <span className="chub-col-tier" role="cell"><TierChip points={player.points} compact /></span>
+                        <span className="chub-col-num" role="cell">{player.tournaments}</span>
+                        <span className="chub-col-num" role="cell">{player.wins || "–"}</span>
+                        <span className="chub-col-num" role="cell">{player.bestPlace ? MEDALS[player.bestPlace] || `#${player.bestPlace}` : "–"}</span>
+                        <span className="chub-col-points" role="cell">{player.hasPoints ? player.points : "–"}</span>
                       </div>
                     ))}
                   </div>
+                  <p className="chub-tier-legend">
+                    <span className="chub-tier-legend-label">Tiers by season points</span>
+                    {TIERS.map((tier) => (
+                      <span key={tier.id} className={`chub-tier chub-tier-${tier.id} chub-tier--legend`}>
+                        <span className="chub-tier-glyph" aria-hidden="true">{tier.glyph}</span>
+                        <span className="chub-tier-name">{tier.name}</span>
+                        <span className="chub-tier-min">{tier.min}+</span>
+                      </span>
+                    ))}
+                  </p>
                 </div>
               ) : (
                 <div className="chub-empty">The season table fills up as soon as a tournament has results.</div>
@@ -580,7 +740,7 @@ const ChessHubPage = () => {
                 <div className="chub-empty">The archive fills up once tournaments finish and results are verified.</div>
               )
             )}
-          </>
+          </div>
         )}
       </div>
       <Footer />
