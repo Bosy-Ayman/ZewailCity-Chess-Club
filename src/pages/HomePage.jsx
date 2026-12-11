@@ -129,7 +129,6 @@ const HomePage = () => {
       body: String(item.body || ""),
       hasMore: String(item.body || "").split(/\n{2,}/).filter((part) => part.trim()).length > 1,
       date: item.date || "",
-      image: item.image || null,
       link: item.link || "",
       linkLabel: item.linkLabel || "",
     }));
@@ -956,10 +955,7 @@ const HomePage = () => {
         {/* Featured / Pinned announcement */}
         {featuredAnnouncement && (
           <div className="news-featured-card">
-            <div
-              className="news-featured-image"
-              style={{ backgroundImage: `url("${featuredAnnouncement.image}")` }}
-            >
+            <div className="news-featured-image">
               <div className="news-featured-overlay" />
               <div className="news-featured-body">
                 <div className="news-featured-badges">
@@ -1021,14 +1017,6 @@ const HomePage = () => {
                     {item.date}
                   </span>
                 </div>
-                {item.image && (
-                  <div
-                    className="news-mini-image"
-                    style={{ backgroundImage: `url("${item.image}")` }}
-                    role="img"
-                    aria-label={item.title}
-                  />
-                )}
                 <h4 className="news-mini-title">{item.title}</h4>
                 <p className="news-mini-desc">{item.description}</p>
                 <div className="news-mini-actions">
@@ -1079,9 +1067,6 @@ const HomePage = () => {
                 )}
               </div>
               <h3 id="news-modal-title" className="news-modal-title">{openAnnouncement.title}</h3>
-              {openAnnouncement.image && (
-                <img className="news-modal-image" src={openAnnouncement.image} alt="" loading="lazy" />
-              )}
               <div className="news-modal-body">
                 {String(openAnnouncement.body || openAnnouncement.description || "")
                   .split(/\n{2,}/)

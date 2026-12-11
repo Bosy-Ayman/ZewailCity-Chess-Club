@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
-import { safeFetchJson, compressImage } from "../utils/api";
+import { safeFetchJson } from "../utils/api";
 import { withAuthHeader } from "../utils/authHeaders";
 import "./AnnouncementAdmin.css";
 
@@ -32,7 +32,6 @@ const AnnouncementAdmin = ({ canPublish = false }) => {
   const [notice, setNotice] = useState("");
   const [editingId, setEditingId] = useState(null);
   const [form, setForm] = useState(EMPTY_FORM);
-  const [imageData, setImageData] = useState("");
   const [saving, setSaving] = useState(false);
 
   const load = useCallback(async () => {
@@ -73,16 +72,6 @@ const AnnouncementAdmin = ({ canPublish = false }) => {
     setNotice("");
   };
 
-  const handleImage = async (event) => {
-    const file = event.target.files?.[0];
-    if (!file) return;
-    try {
-      const compressed = await compressImage(file, 1200, 700, 0.82);
-      setImageData(compressed);
-    } catch (err) {
-      setError("That picture could not be read.");
-    }
-  };
 
   const save = async () => {
     setSaving(true);
@@ -97,17 +86,8 @@ const AnnouncementAdmin = ({ canPublish = false }) => {
         body: JSON.stringify(payload)
       });
       if (saved?.error) { setError(saved.error); return; }
-      if (imageData && saved?.id) {
-        const withImage = await safeFetchJson(`${API_BASE}/api/admin/announcements/${saved.id}/image`, {
-          method: "POST",
-          headers: withAuthHeader({ "Content-Type": "application/json" }),
-          body: JSON.stringify({ image: imageData })
-        });
-        if (withImage?.error) { setError(withImage.error); return; }
-      }
       setNotice(editingId ? "Saved." : "Draft created.");
       setEditingId(saved?.id || null);
-      setImageData("");
       await load();
     } catch (err) {
       setError("Could not save the announcement.");
@@ -166,9 +146,6 @@ const AnnouncementAdmin = ({ canPublish = false }) => {
                 </span>
               </div>
               <div className="announcement-admin-row-body">
-                {item.image
-                  ? <img className="announcement-admin-thumb" src={item.image} alt="" loading="lazy" />
-                  : <span className="announcement-admin-noimg">No picture</span>}
                 <span className="announcement-admin-row-meta">
                   {item.categoryLabel}
                   {item.status === "published" && item.date ? ` · ${item.date}` : ""}
@@ -222,20 +199,6 @@ const AnnouncementAdmin = ({ canPublish = false }) => {
             <input type="checkbox" checked={form.pinned} onChange={(e) => setForm({ ...form, pinned: e.target.checked })} />
             Pin to the top of the homepage
           </label>
-          <div className="announcement-admin-picture">
-            <label>
-              Picture
-              <input type="file" accept="image/png,image/jpeg,image/webp" onChange={handleImage} />
-            </label>
-            {imageData && (
-              <>
-                <img className="announcement-admin-preview" src={imageData} alt="The picture that will be published" />
-                <div className="announcement-admin-picture-actions">
-                  <button type="button" className="announcement-admin-remove" onClick={() => setImageData("")}>Remove this picture</button>
-                </div>
-              </>
-            )}
-          </div>
           <div className="announcement-admin-save">
             <button type="submit" className="chub-admin-btn" disabled={saving}>{saving ? "Saving…" : "Save draft"}</button>
           </div>

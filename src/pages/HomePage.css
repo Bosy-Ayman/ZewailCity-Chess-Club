@@ -7425,3 +7425,16 @@ button.news-cta-btn {
   .news-modal { padding: 20px 18px 22px; max-height: 88vh; }
   .news-modal-title { font-size: 1.22rem; }
 }
+
+/* Announcements no longer carry a picture: the featured card gets a gold-tinted panel so
+   it still reads as a card rather than an empty box, and the text does the work. */
+.news-featured-image {
+  background-image:
+    radial-gradient(130% 130% at 12% 0%, rgba(243, 193, 68, 0.18), rgba(23, 20, 15, 0.96) 62%),
+    linear-gradient(160deg, #1d1810, #12100c);
+  background-repeat: no-repeat;
+}
+
+.news-featured-card .news-featured-image {
+  min-height: 240px;
+}
