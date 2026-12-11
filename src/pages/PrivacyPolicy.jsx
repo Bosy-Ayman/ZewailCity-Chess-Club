@@ -108,7 +108,7 @@ const PrivacyPolicy = () => {
           <section>
             <h2>8. Contact Us</h2>
             <p>
-              If you have any questions about this privacy policy or our privacy practices, please contact the club administration at <a href="mailto:zcchessclub@gmail.com">zcchessclub@gmail.com</a>.
+              If you have any questions about this privacy policy or our privacy practices, please contact the club administration at <a href="mailto:chesszc@zewailcity.edu.eg">chesszc@zewailcity.edu.eg</a>.
             </p>
           </section>
         </div>
