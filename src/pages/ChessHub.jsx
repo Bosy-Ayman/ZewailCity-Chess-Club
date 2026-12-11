@@ -183,18 +183,29 @@ const LeaderboardPodium = ({ rows }) => {
 };
 
 // Compact top-three presentation. Shared places are shown as-is, never re-ranked.
-const Podium = ({ rows }) => {
+const Podium = ({ rows, avatarSize = 0 }) => {
   const top = rows.filter((row) => Number(row.place) >= 1 && Number(row.place) <= 3);
   if (!top.length) return null;
   return (
-    <div className="chub-podium" aria-label="Top finishers">
-      {top.map((row) => (
-        <div key={`${row.place}-${row.username}`} className={`chub-podium-slot chub-podium-${row.place}`}>
-          <span className="chub-podium-rank">{MEDALS[row.place] || `#${row.place}`}</span>
-          <span className="chub-podium-name"><PlayerName row={row} /></span>
-          {hasPoints(row) && <span className="chub-podium-points">{row.points}</span>}
-        </div>
-      ))}
+    <div className={`chub-podium${avatarSize ? " chub-podium--faces" : ""}`} aria-label="Top finishers">
+      {top.map((row) => {
+        const name = row.memberName || row.username;
+        // First place is the biggest face on the page, second and third are still big
+        // enough to recognise a person. A card keeps the small size it already had.
+        const face = avatarSize ? Math.round(avatarSize * (Number(row.place) === 1 ? 1.25 : 1)) : 0;
+        return (
+          <div key={`${row.place}-${row.username}`} className={`chub-podium-slot chub-podium-${row.place}`}>
+            <span className="chub-podium-rank">{MEDALS[row.place] || `#${row.place}`}</span>
+            {face > 0 && (
+              <ChessHubAvatar src={row.memberAvatarUrl} fallbackSrc={row.memberChessComAvatarUrl} name={name} size={face} />
+            )}
+            <span className="chub-podium-name">
+              {face > 0 ? <Link className="chub-podium-link" to={playerHref(row)}>{name}</Link> : <PlayerName row={row} />}
+            </span>
+            {hasPoints(row) && <span className="chub-podium-points">{row.points}</span>}
+          </div>
+        );
+      })}
     </div>
   );
 };
@@ -748,6 +759,41 @@ const ChessHubPage = () => {
   );
 };
 
+// The tournament page used to leave the right third of the screen empty. This is what
+// fills it: the winner at a size you can recognise, and the tournament's own numbers.
+// Every line is a fact the page already holds; nothing here is estimated.
+const WinnerSpotlight = ({ winner, tournament, rows, verifiedAt }) => {
+  if (!winner) return null;
+  const name = winner.memberName || winner.username;
+  const second = rows.find((row) => Number(row.place) === 2) || null;
+  const margin = second && hasPoints(winner) && hasPoints(second)
+    ? Number(winner.points) - Number(second.points)
+    : null;
+  return (
+    <aside className="chub-spotlight" aria-label={`Winner: ${name}`}>
+      <span className="chub-spotlight-kicker">Winner</span>
+      <span className="chub-spotlight-face">
+        <ChessHubAvatar src={winner.memberAvatarUrl} fallbackSrc={winner.memberChessComAvatarUrl} name={name} size={132} />
+      </span>
+      <Link className="chub-spotlight-name" to={playerHref(winner)}>{name}</Link>
+      {hasPoints(winner) && (
+        <span className="chub-spotlight-points">
+          {winner.points}
+          <span>points</span>
+        </span>
+      )}
+      <dl className="chub-spotlight-facts">
+        <div><dt>Players</dt><dd>{rows.length}</dd></div>
+        {margin !== null && <div><dt>Winning margin</dt><dd>{margin} pts</dd></div>}
+        <div><dt>Played</dt><dd>{formatDate(tournament.startsAt)}</dd></div>
+        {tournament.timeClass && <div><dt>Time class</dt><dd>{tournament.timeClass}</dd></div>}
+        {tournament.timeControl && <div><dt>Time control</dt><dd>{formatTimeControl(tournament.timeControl)}</dd></div>}
+        {verifiedAt && <div><dt>Verified</dt><dd>{verifiedAt}</dd></div>}
+      </dl>
+    </aside>
+  );
+};
+
 // Tournament detail / archive page for one tournament.
 // Route: /chesshub/:slug (also the "Details" link from every card).
 export const ChessHubTournamentDetails = () => {
@@ -851,15 +897,20 @@ export const ChessHubTournamentDetails = () => {
           </div>
         )}
 
-        <h2 className="chub-section-title">🏁 Final standings</h2>
-        {rows.length ? (
-          <div className="chub-detail-standings">
-            <Podium rows={podiumRows} />
-            {restRows.length > 0 && <RankedList rows={restRows} />}
+        <div className="chub-detail-layout">
+          <div className="chub-detail-main">
+            <h2 className="chub-section-title">🏁 Final standings</h2>
+            {rows.length ? (
+              <div className="chub-detail-standings">
+                <Podium rows={podiumRows} avatarSize={64} />
+                {restRows.length > 0 && <RankedList rows={restRows} />}
+              </div>
+            ) : (
+              <div className="chub-empty">{tournament.status === "completed" ? "Results are being verified by the committee." : "Standings appear when the tournament finishes."}</div>
+            )}
           </div>
-        ) : (
-          <div className="chub-empty">{tournament.status === "completed" ? "Results are being verified by the committee." : "Standings appear when the tournament finishes."}</div>
-        )}
+          <WinnerSpotlight winner={podiumRows[0] || null} tournament={tournament} rows={rows} verifiedAt={verifiedAt} />
+        </div>
       </div>
       <Footer />
     </>
