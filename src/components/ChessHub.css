@@ -1274,3 +1274,692 @@
     letter-spacing: 0.02em;
   }
 }
+
+/* =====================================================================
+   Chess Hub landing — the competitive surface
+   ---------------------------------------------------------------------
+   Everything here is scoped to .chub-hub, the landing page only, so the
+   player page, the admin tools and a member's profile chess section keep
+   the look they already have. Same palette as the rest of the Hub: the
+   club's black, its gold (#f3c144) and its mint (#6ee7b7). No new colours,
+   no animation library, no scroll listeners: the motion is CSS keyframes
+   that run once on mount, and the bars are widths computed at render.
+   ===================================================================== */
+
+/* ----------- Hero: copy + the season leader ----------------------- */
+
+.chub-hub .chub-hero--arena {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(272px, 336px);
+  align-items: stretch;
+  gap: 26px;
+  margin: 8px 0 18px;
+  padding-bottom: 24px;
+}
+
+.chub-hub .chub-hero--arena .chub-hero-copy {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  max-width: 640px;
+}
+
+.chub-hub .chub-hero-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin: 4px 0 0;
+}
+
+/* The season leader: the one thing the eye should land on first. */
+.chub-leader {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 16px 18px 16px;
+  border-radius: 16px;
+  border: 1px solid rgba(243, 193, 68, 0.35);
+  background:
+    radial-gradient(120% 130% at 100% 0%, rgba(243, 193, 68, 0.16), transparent 62%),
+    linear-gradient(180deg, rgba(243, 193, 68, 0.07), rgba(255, 255, 255, 0.02));
+  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.35);
+  overflow: hidden;
+  transition: transform 0.2s ease, border-color 0.2s ease, box-shadow 0.2s ease;
+}
+
+.chub-leader::after {
+  content: "";
+  position: absolute;
+  inset: 6px;
+  border-radius: 12px;
+  border: 1px solid rgba(243, 193, 68, 0.13);
+  pointer-events: none;
+}
+
+.chub-leader:hover {
+  transform: translateY(-3px);
+  border-color: rgba(243, 193, 68, 0.65);
+  box-shadow: 0 16px 40px rgba(243, 193, 68, 0.16);
+}
+
+.chub-leader-kicker {
+  font-size: 0.66rem;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  font-weight: 800;
+  color: #f3c144;
+}
+
+.chub-leader-body { display: flex; align-items: center; gap: 12px; }
+
+.chub-leader-crest { position: relative; display: inline-flex; flex: none; }
+
+.chub-leader-crest .chub-avatar {
+  box-shadow: 0 0 0 2px rgba(243, 193, 68, 0.5), 0 0 0 6px rgba(243, 193, 68, 0.08);
+}
+
+.chub-leader-glyph {
+  position: absolute;
+  right: -7px;
+  bottom: -7px;
+  width: 25px;
+  height: 25px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  background: #181611;
+  border: 1px solid rgba(243, 193, 68, 0.55);
+  color: #f3c144;
+  font-size: 0.95rem;
+  line-height: 1;
+}
+
+.chub-leader-id { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; min-width: 0; }
+
+.chub-leader-name {
+  font-family: var(--font-display, "Space Grotesk", system-ui, sans-serif);
+  font-size: 1.02rem;
+  font-weight: 700;
+  color: #fff;
+  text-decoration: none;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.chub-leader-name:hover { color: #f3c144; text-decoration: underline; }
+
+.chub-leader-score { display: flex; align-items: baseline; gap: 8px; }
+
+.chub-leader-points {
+  font-family: var(--font-mono, monospace);
+  font-size: 1.95rem;
+  font-weight: 800;
+  line-height: 1;
+  color: #f3c144;
+  font-variant-numeric: tabular-nums;
+}
+
+.chub-leader-points-label {
+  font-size: 0.66rem;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  font-weight: 700;
+  color: #a4aec0;
+}
+
+.chub-leader-next { font-size: 0.74rem; color: #cfc9bd; }
+
+.chub-leader-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+  padding-top: 9px;
+  border-top: 1px dashed rgba(255, 255, 255, 0.1);
+  font-size: 0.72rem;
+  color: #9a9488;
+}
+
+/* ----------- Tier chips and the XP bar ---------------------------- */
+
+.chub-tier {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 2px 9px 2px 6px;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  background: rgba(255, 255, 255, 0.04);
+  font-size: 0.71rem;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  white-space: nowrap;
+  color: #c4cbd8;
+}
+
+.chub-tier-glyph { font-size: 0.98em; line-height: 1; }
+.chub-tier--compact { padding: 1px 8px 1px 5px; font-size: 0.68rem; }
+
+.chub-tier-pawn { color: #a4aec0; }
+.chub-tier-knight {
+  color: #d7efe6;
+  border-color: rgba(110, 231, 183, 0.32);
+  background: rgba(110, 231, 183, 0.07);
+}
+.chub-tier-bishop {
+  color: #9fe6c9;
+  border-color: rgba(110, 231, 183, 0.45);
+  background: rgba(110, 231, 183, 0.12);
+}
+.chub-tier-rook {
+  color: #f3d38a;
+  border-color: rgba(243, 193, 68, 0.4);
+  background: rgba(243, 193, 68, 0.1);
+}
+.chub-tier-queen {
+  color: #f3c144;
+  border-color: rgba(243, 193, 68, 0.62);
+  background: rgba(243, 193, 68, 0.16);
+}
+.chub-tier-king {
+  color: #181611;
+  background: linear-gradient(120deg, #f3c144, #ffe89e 60%, #6ee7b7);
+  border-color: rgba(243, 193, 68, 0.8);
+  box-shadow: 0 0 12px rgba(243, 193, 68, 0.28);
+}
+
+.chub-xp {
+  display: block;
+  width: 100%;
+  height: 6px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.08);
+  box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.5);
+  overflow: hidden;
+}
+
+.chub-xp-fill {
+  display: block;
+  height: 100%;
+  border-radius: 999px;
+  background: linear-gradient(90deg, #f3c144, #ffe89e 70%, #6ee7b7);
+  box-shadow: 0 0 10px rgba(243, 193, 68, 0.45);
+}
+
+/* ----------- The numbers strip ------------------------------------ */
+
+.chub-hub .chub-stat-rail {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 10px;
+  margin: 0 0 22px;
+}
+
+.chub-hub .chub-stat {
+  position: relative;
+  min-width: 0;
+  padding: 12px 14px;
+  border-radius: 12px;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.05), rgba(255, 255, 255, 0.015));
+  overflow: hidden;
+}
+
+.chub-hub .chub-stat::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 0;
+  height: 2px;
+  background: linear-gradient(90deg, rgba(243, 193, 68, 0.85), rgba(110, 231, 183, 0.5));
+  opacity: 0.45;
+  transition: opacity 0.2s ease;
+}
+
+.chub-hub .chub-stat:hover::after { opacity: 0.95; }
+
+.chub-hub .chub-stat-value {
+  font-family: var(--font-mono, monospace);
+  font-variant-numeric: tabular-nums;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  max-width: 100%;
+}
+
+/* ----------- Tabs: a bar with a lit selection ---------------------- */
+
+.chub-hub .chub-tab:hover { transform: translateY(-1px); }
+
+.chub-hub .chub-tab.active {
+  box-shadow: 0 0 0 1px rgba(243, 193, 68, 0.5), 0 6px 18px rgba(243, 193, 68, 0.22);
+}
+
+/* One rise per tab switch: the panel is keyed on the tab, so React remounts it. */
+@keyframes chub-rise {
+  from { opacity: 0; transform: translateY(10px); }
+  to   { opacity: 1; transform: none; }
+}
+
+.chub-hub .chub-tabpanel { animation: chub-rise 0.3s ease both; }
+
+/* ----------- Cards: entry stagger and a hover lift ---------------- */
+
+.chub-hub .chub-card {
+  border-radius: 16px;
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.05), rgba(255, 255, 255, 0.015));
+}
+
+.chub-hub .chub-card::before {
+  content: "";
+  position: absolute;
+  left: 16px;
+  right: 16px;
+  top: 0;
+  height: 2px;
+  border-radius: 0 0 3px 3px;
+  background: linear-gradient(90deg, rgba(243, 193, 68, 0.9), rgba(110, 231, 183, 0.45));
+  opacity: 0.32;
+  transition: opacity 0.2s ease;
+}
+
+.chub-hub .chub-card:hover {
+  transform: translateY(-3px);
+  box-shadow: 0 16px 34px rgba(0, 0, 0, 0.4);
+}
+
+.chub-hub .chub-card:hover::before { opacity: 0.9; }
+
+.chub-hub .chub-card h3,
+.chub-hub .chub-card-title { font-family: var(--font-display, "Space Grotesk", system-ui, sans-serif); }
+
+.chub-hub .chub-grid > *,
+.chub-hub .chub-night-list > * {
+  animation: chub-rise 0.42s cubic-bezier(0.2, 0.7, 0.3, 1) both;
+}
+
+.chub-hub .chub-grid > :nth-child(1), .chub-hub .chub-night-list > :nth-child(1) { animation-delay: 0.02s; }
+.chub-hub .chub-grid > :nth-child(2), .chub-hub .chub-night-list > :nth-child(2) { animation-delay: 0.07s; }
+.chub-hub .chub-grid > :nth-child(3), .chub-hub .chub-night-list > :nth-child(3) { animation-delay: 0.12s; }
+.chub-hub .chub-grid > :nth-child(4), .chub-hub .chub-night-list > :nth-child(4) { animation-delay: 0.17s; }
+.chub-hub .chub-grid > :nth-child(5), .chub-hub .chub-night-list > :nth-child(5) { animation-delay: 0.22s; }
+.chub-hub .chub-grid > :nth-child(6), .chub-hub .chub-night-list > :nth-child(6) { animation-delay: 0.27s; }
+.chub-hub .chub-grid > :nth-child(n + 7), .chub-hub .chub-night-list > :nth-child(n + 7) { animation-delay: 0.3s; }
+
+.chub-hub .chub-night:hover { transform: translateY(-2px); }
+
+/* Section headings get a rule that carries the eye to the content. */
+.chub-hub .chub-section-title { font-family: var(--font-display, "Space Grotesk", system-ui, sans-serif); }
+
+.chub-hub .chub-section-title::after {
+  content: "";
+  flex: 1 1 auto;
+  height: 1px;
+  margin-left: 4px;
+  background: linear-gradient(90deg, rgba(243, 193, 68, 0.32), rgba(243, 193, 68, 0));
+}
+
+/* ----------- Arena panel: the night that is coming ----------------- */
+
+.chub-arena-card {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 12px;
+  padding: 20px 22px 22px;
+  border-radius: 16px;
+  border: 1px solid rgba(243, 193, 68, 0.3);
+  background:
+    radial-gradient(120% 150% at 0% 0%, rgba(243, 193, 68, 0.14), transparent 58%),
+    rgba(255, 255, 255, 0.03);
+  overflow: hidden;
+  animation: chub-rise 0.4s ease both;
+}
+
+.chub-arena-card::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background-image: repeating-linear-gradient(135deg, rgba(243, 193, 68, 0.05) 0 2px, transparent 2px 11px);
+  opacity: 0.55;
+  pointer-events: none;
+}
+
+.chub-arena-head {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  width: 100%;
+}
+
+.chub-arena-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 12px;
+  border-radius: 999px;
+  border: 1px solid rgba(239, 68, 68, 0.45);
+  background: rgba(239, 68, 68, 0.14);
+  color: #fca5a5;
+  font-size: 0.68rem;
+  font-weight: 800;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+}
+
+.chub-arena-kicker {
+  font-size: 0.66rem;
+  font-weight: 700;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: #9a9488;
+}
+
+.chub-arena-title {
+  position: relative;
+  display: flex;
+  align-items: baseline;
+  gap: 14px;
+  flex-wrap: wrap;
+  margin: 0;
+}
+
+.chub-arena-date {
+  font-family: var(--font-display, "Space Grotesk", system-ui, sans-serif);
+  font-size: 1.5rem;
+  font-weight: 800;
+  color: #fff;
+}
+
+.chub-arena-time {
+  font-family: var(--font-mono, monospace);
+  font-size: 1.7rem;
+  font-weight: 800;
+  color: #f3c144;
+  font-variant-numeric: tabular-nums;
+}
+
+.chub-arena-nights {
+  position: relative;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.chub-arena-nights li {
+  padding: 4px 10px;
+  border-radius: 8px;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  background: rgba(0, 0, 0, 0.28);
+  color: #cfc9bd;
+  font-size: 0.75rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.chub-arena-nights li:first-child {
+  border-color: rgba(243, 193, 68, 0.5);
+  color: #f3c144;
+}
+
+.chub-arena-card .chub-link-btn { position: relative; }
+
+/* ----------- Season leaderboard: podium + ranked rows -------------- */
+
+.chub-lb-podium {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  align-items: end;
+  gap: 14px;
+  margin: 4px 0 6px;
+}
+
+.chub-lb-slot {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  padding: 16px 14px 16px;
+  border-radius: 16px;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.05), rgba(255, 255, 255, 0.015));
+  text-align: center;
+  animation: chub-rise 0.45s ease both;
+  transition: transform 0.2s ease, border-color 0.2s ease, box-shadow 0.2s ease;
+}
+
+.chub-lb-slot:hover { transform: translateY(-3px); }
+
+/* 2nd, 1st, 3rd across the row: the winner stands in the middle and stands taller. */
+.chub-lb-slot-1 {
+  order: 2;
+  padding-top: 20px;
+  border-color: rgba(243, 193, 68, 0.6);
+  background:
+    radial-gradient(120% 90% at 50% 0%, rgba(243, 193, 68, 0.2), transparent 62%),
+    linear-gradient(180deg, rgba(243, 193, 68, 0.1), rgba(255, 255, 255, 0.02));
+  box-shadow: 0 12px 34px rgba(243, 193, 68, 0.14);
+}
+
+.chub-lb-slot-2 { order: 1; border-color: rgba(203, 213, 225, 0.35); }
+.chub-lb-slot-3 { order: 3; border-color: rgba(180, 83, 9, 0.5); }
+
+.chub-lb-place { font-size: 1.05rem; line-height: 1; }
+.chub-lb-slot-1 .chub-lb-place { font-size: 1.3rem; }
+
+.chub-lb-name {
+  font-family: var(--font-display, "Space Grotesk", system-ui, sans-serif);
+  font-weight: 700;
+  color: #fff;
+  text-decoration: none;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.chub-lb-name:hover { color: #f3c144; text-decoration: underline; }
+
+.chub-lb-points {
+  font-family: var(--font-mono, monospace);
+  font-size: 1.45rem;
+  font-weight: 800;
+  line-height: 1;
+  color: #f3c144;
+  font-variant-numeric: tabular-nums;
+}
+
+.chub-lb-slot-2 .chub-lb-points,
+.chub-lb-slot-3 .chub-lb-points { font-size: 1.2rem; color: #e8dcc0; }
+
+.chub-lb-points span {
+  margin-left: 4px;
+  font-size: 0.62rem;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: #9a9488;
+}
+
+.chub-lb-meta { font-size: 0.72rem; color: #9a9488; }
+
+/* The ranked table below the podium: seven columns, and a fill behind each row that
+   shows how far a score is from the leader's. */
+.chub-hub .chub-leaderboard { gap: 6px; }
+
+.chub-hub .chub-leaderboard .chub-season-head,
+.chub-hub .chub-leaderboard .chub-season-row {
+  grid-template-columns: 34px minmax(0, 1fr) 116px 62px 52px 58px 74px;
+}
+
+.chub-hub .chub-leaderboard .chub-season-head {
+  position: sticky;
+  top: 64px;
+  z-index: 2;
+  background: rgba(24, 22, 17, 0.94);
+  backdrop-filter: blur(6px);
+}
+
+.chub-lb-row { position: relative; overflow: hidden; }
+
+.chub-lb-row::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  top: 0;
+  bottom: 0;
+  width: var(--pct, 0%);
+  background: linear-gradient(90deg, rgba(243, 193, 68, 0.16), rgba(243, 193, 68, 0.015));
+  pointer-events: none;
+}
+
+.chub-lb-row:hover::before {
+  background: linear-gradient(90deg, rgba(243, 193, 68, 0.24), rgba(243, 193, 68, 0.05));
+}
+
+.chub-lb-row > * { position: relative; z-index: 1; }
+
+.chub-lb-row-top { box-shadow: inset 2px 0 0 rgba(243, 193, 68, 0.55); }
+
+.chub-col-place { text-align: right; font-weight: 700; color: #a4aec0; font-variant-numeric: tabular-nums; }
+.chub-col-num { text-align: right; color: #a4aec0; font-variant-numeric: tabular-nums; }
+.chub-col-points {
+  text-align: right;
+  font-family: var(--font-mono, monospace);
+  font-weight: 800;
+  color: #f3c144;
+  font-variant-numeric: tabular-nums;
+}
+
+.chub-hub .chub-leaderboard .chub-season-head .chub-col-points { color: #a4aec0; }
+
+.chub-tier-legend {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin: 2px 0 0;
+  font-size: 0.76rem;
+  color: #9a9488;
+}
+
+.chub-tier-legend-label {
+  margin-right: 4px;
+  font-size: 0.66rem;
+  font-weight: 800;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: #a4aec0;
+}
+
+.chub-tier--legend { opacity: 0.92; }
+
+/* ----------- Responsive ------------------------------------------- */
+
+@media (max-width: 900px) {
+  .chub-hub .chub-hero--arena { grid-template-columns: 1fr; gap: 18px; }
+  .chub-hub .chub-hero--arena .chub-hero-copy { max-width: none; }
+  .chub-hub .chub-leaderboard .chub-season-head,
+  .chub-hub .chub-leaderboard .chub-season-row {
+    grid-template-columns: 30px minmax(0, 1fr) 104px 56px 46px 52px 68px;
+    gap: 8px;
+  }
+}
+
+@media (max-width: 640px) {
+  .chub-hub .chub-stat-rail { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+
+  /* Podium stacks, and the winner still comes first. */
+  .chub-lb-podium { grid-template-columns: 1fr; }
+  .chub-lb-slot-1 { order: -1; padding-top: 16px; }
+
+  /* The row keeps rank, player, tier and points; the three counting columns go. */
+  .chub-hub .chub-leaderboard .chub-season-head,
+  .chub-hub .chub-leaderboard .chub-season-row {
+    grid-template-columns: 26px minmax(0, 1fr) 40px 56px;
+    gap: 8px;
+    padding: 8px 10px;
+  }
+
+  .chub-hub .chub-leaderboard .chub-col-num { display: none; }
+  .chub-hub .chub-leaderboard .chub-tier-name { display: none; }
+  .chub-hub .chub-leaderboard .chub-tier { padding: 2px 5px; }
+
+  /* The base rule hides the first cell on a phone; the rank is worth its 26px here. */
+  .chub-hub .chub-leaderboard .chub-season-head > :first-child,
+  .chub-hub .chub-leaderboard .chub-season-row > :first-child { display: block; }
+
+  .chub-hub .chub-leaderboard .chub-season-head { position: static; }
+
+  .chub-arena-title { gap: 6px 12px; }
+  .chub-arena-date { font-size: 1.25rem; }
+  .chub-arena-time { font-size: 1.45rem; }
+  .chub-hub .chub-hero--arena { margin-bottom: 14px; }
+}
+
+/* Anyone who asked their system for less motion gets none of it. */
+@media (prefers-reduced-motion: reduce) {
+  .chub-hub .chub-tabpanel,
+  .chub-hub .chub-grid > *,
+  .chub-hub .chub-night-list > *,
+  .chub-lb-slot,
+  .chub-arena-card {
+    animation: none !important;
+  }
+  .chub-hub .chub-card:hover,
+  .chub-hub .chub-night:hover,
+  .chub-leader:hover,
+  .chub-lb-slot:hover,
+  .chub-hub .chub-tab:hover { transform: none; }
+  .chub-xp-fill { transition: none; }
+}
+
+/* Small print for the tier legend and the ranked table's player cell. */
+.chub-tier-min {
+  font-family: var(--font-mono, monospace);
+  font-size: 0.66rem;
+  opacity: 0.72;
+}
+
+.chub-hub .chub-leaderboard .chub-col-player { min-width: 0; }
+
+.chub-hub .chub-leaderboard .chub-col-player .chub-player {
+  display: flex;
+  min-width: 0;
+}
+
+.chub-hub .chub-leaderboard .chub-col-player .chub-player > span:last-child {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* A stat value is allowed to wrap: "Tonight 9:00 PM" is a real value and a truncated
+   one reads as a broken page, so it shrinks instead of clipping. */
+.chub-hub .chub-stat-value { white-space: normal; overflow-wrap: anywhere; }
+
+@media (max-width: 900px) {
+  .chub-hub .chub-stat-value { font-size: 1.2rem; }
+}
+
+@media (max-width: 640px) {
+  .chub-hub .chub-stat-value { font-size: 1.05rem; }
+  .chub-lb-slot { padding: 12px 12px 14px; gap: 6px; }
+  .chub-lb-slot-1 { padding-top: 14px; }
+  .chub-lb-meta { font-size: 0.68rem; }
+}
+
+/* A podium inside a tournament card is three narrow columns; without an explicit
+   zero minimum the names push the third slot out through the card's border. */
+.chub-hub .chub-podium { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+
+.chub-hub .chub-podium-slot,
+.chub-hub .chub-podium-slot .chub-podium-name { min-width: 0; }
