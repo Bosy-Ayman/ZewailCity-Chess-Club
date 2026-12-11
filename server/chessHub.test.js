@@ -238,3 +238,21 @@ test('a longer game wins when two games score the same way', () => {
 test('plies are counted as moves the way a person counts them', () => {
   assert.equal(parsePgnMoves('1. e4 e5 2. Nf3 {[%clk 0:03:00]} Nc6 1-0').length, 4);
 });
+
+// Chess.com names one tournament two ways: the API path we store, and the numeric id
+// inside the game's PGN header. Both must match, exactly, and nothing else may.
+test('a tournament id matches whether it is stored as a slug or as the numeric id', () => {
+  const archive = {
+    games: [
+      { url: 'https://www.chess.com/game/live/1', pgn: '[Tournament "https://www.chess.com/tournament/live/arena/redirect-to/31238462"]\n[White "A"]\n[Black "B"]\n[Result "1-0"]\n1. e4 e5 1-0' },
+      { url: 'https://www.chess.com/game/live/2', pgn: '[Tournament "https://api.chess.com/pub/tournament/saturdays-tournament-31238462"]\n[White "C"]\n[Black "D"]\n[Result "0-1"]\n1. d4 d5 0-1' },
+      { url: 'https://www.chess.com/game/live/3', pgn: '[Tournament "https://www.chess.com/tournament/live/arena/redirect-to/31238463"]\n[White "E"]\n[Black "F"]\n[Result "1-0"]\n1. c4 c5 1-0' },
+      { url: 'https://www.chess.com/game/live/4', pgn: '[White "G"]\n[Black "H"]\n[Result "1-0"]\n1. e4 c5 1-0' }
+    ]
+  };
+  assert.equal(extractTournamentGamesFromArchive(archive, 'saturdays-tournament-31238462').length, 2);
+  assert.equal(extractTournamentGamesFromArchive(archive, '31238462').length, 2);
+  assert.equal(extractTournamentGamesFromArchive(archive, '31238463').length, 1);
+  assert.equal(extractTournamentGamesFromArchive(archive, '3123846').length, 0);
+  assert.equal(extractTournamentGamesFromArchive(archive, '').length, 0);
+});

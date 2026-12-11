@@ -145,13 +145,22 @@ const toGameCandidate = (game) => {
 // Filters archive payloads (pub/player/{user}/games/{Y}/{M} responses) down to the
 // games that belong to one tournament url-ID.
 const extractTournamentGamesFromArchive = (archiveData, urlId) => {
-  const expected = String(urlId || '');
+  // Chess.com names the same tournament two ways: the API path we store
+  // ("saturdays-tournament-31238462") and the id inside the game's PGN header
+  // (".../redirect-to/31238462"). Matching only the stored form silently found nothing
+  // for every tournament registered by slug, so both forms are accepted, each as a
+  // whole id at the end of the header rather than a loose substring.
+  const raw = String(urlId || '').trim();
+  const numeric = (raw.match(/(\d+)$/) || [])[1] || '';
+  const ids = [...new Set([raw, numeric].filter(Boolean))];
+  if (!ids.length) return [];
+  const patterns = ids.map((id) => new RegExp(`(?:^|[/-])${id.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}$`));
   return (Array.isArray(archiveData?.games) ? archiveData.games : [])
     .map(toGameCandidate)
     .filter(Boolean)
     .filter((game) => {
       const header = String(game.tournamentUrlHeader || '');
-      return expected && new RegExp(`(?:^|/)${expected.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}$`).test(header);
+      return Boolean(header) && patterns.some((pattern) => pattern.test(header));
     });
 };
 
