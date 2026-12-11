@@ -123,7 +123,8 @@ const HomePage = () => {
       category: item.category || "club",
       categoryLabel: item.categoryLabel || "Club",
       title: item.title,
-      description: item.body || "",
+      // The card shows the opening paragraph; the whole body belongs to the announcement page.
+      description: String(item.body || "").split(/\n{2,}/)[0],
       date: item.date || "",
       image: item.image || null,
       link: item.link || `/announcements/${item.slug}`,
