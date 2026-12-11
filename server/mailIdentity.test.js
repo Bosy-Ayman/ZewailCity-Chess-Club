@@ -2,9 +2,9 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const { clubFromAddress, clubReplyToAddress, DEFAULT_CLUB_REPLY_TO } = require('./mailIdentity');
 
-test('a reply goes to the club inbox by default', () => {
-  assert.equal(clubReplyToAddress({}), 'zcchessclub@zewailcity.edu.eg');
-  assert.equal(DEFAULT_CLUB_REPLY_TO, 'zcchessclub@zewailcity.edu.eg');
+test('a reply goes to the club account that actually operates the mail', () => {
+  assert.equal(clubReplyToAddress({}), 'chesszc@zewailcity.edu.eg');
+  assert.equal(DEFAULT_CLUB_REPLY_TO, 'chesszc@zewailcity.edu.eg');
 });
 
 test('the reply address can be overridden without touching code', () => {

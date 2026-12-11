@@ -6,7 +6,7 @@
 // the club's real published inbox rather than wherever the From address happens to point.
 // Both values live here, once, and both can be overridden by environment variables.
 
-const DEFAULT_CLUB_REPLY_TO = 'zcchessclub@zewailcity.edu.eg';
+const DEFAULT_CLUB_REPLY_TO = 'chesszc@zewailcity.edu.eg';
 
 const clubReplyToAddress = (env = process.env) =>
   String((env && env.MAIL_REPLY_TO) || DEFAULT_CLUB_REPLY_TO).trim();
