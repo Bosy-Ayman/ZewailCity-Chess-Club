@@ -233,8 +233,15 @@ const edgeCacheMiddleware = (req, res, next) => {
   if (!rule) return next();
   const sendJson = res.json.bind(res);
   res.json = (body) => {
-    if (res.statusCode === 200 && !res.get('Cache-Control')) {
-      res.set('Cache-Control', `public, s-maxage=${rule.sMaxAge}, stale-while-revalidate=${rule.swr}`);
+    if (res.statusCode === 200) {
+      const existing = String(res.get('Cache-Control') || '');
+      // A route that set a browser max-age keeps it; the edge directive is added here so
+      // a repeat view never runs the function. Anything already edge-cacheable is left
+      // exactly as the route wrote it.
+      if (!/s-maxage/i.test(existing)) {
+        const browserPart = existing && !/no-store|private/i.test(existing) ? `${existing}, ` : '';
+        res.set('Cache-Control', `${browserPart}public, s-maxage=${rule.sMaxAge}, stale-while-revalidate=${rule.swr}`);
+      }
     }
     return sendJson(body);
   };
