@@ -106,8 +106,21 @@ const HomePage = () => {
 
   const announcements = [
     {
-      id: 1,
+      id: 4,
       pinned: true,
+      category: "tournament",
+      categoryLabel: "Chess Hub",
+      title: "⚔️ Introducing Chess Hub",
+      description:
+        "Every club night now has a home. All Chess.com club tournaments in one page: who played, where you finished, and the points you earned.\n\nPawn 0 · Knight 25 · Bishop 55 · Rook 90 · King 140\n\nLink your Chess.com account on your profile and your results show up automatically.",
+      date: "Dec 11, 2026",
+      image: "/Images/News/chesshub-season-leaderboard.jpg",
+      link: "/chesshub",
+      linkLabel: "Open Chess Hub",
+    },
+    {
+      id: 1,
+      pinned: false,
       category: "tournament",
       categoryLabel: "Tournament",
       title: "ZC Rapid Championship — Coming Soon",
@@ -958,13 +971,11 @@ const HomePage = () => {
                 </div>
                 <h3 className="news-featured-title">{featuredAnnouncement.title}</h3>
                 <p className="news-featured-desc">{featuredAnnouncement.description}</p>
-                {featuredLiveEvent && featuredLiveEvent.startDate ? (
+                {featuredLiveEvent && featuredLiveEvent.startDate && (
                   <div className="news-live-countdown-wrap">
                     <span className="news-countdown-label">⏳ {featuredLiveEvent.eventState === "live" ? "Live now" : `${featuredLiveEvent.title} starts in:`}</span>
                     {featuredLiveEvent.eventState === "upcoming" && <CountdownTimer targetDate={`${featuredLiveEvent.startDate}T${featuredLiveEvent.startTime || "00:00"}:00`} />}
                   </div>
-                ) : (
-                  <CountdownTimer targetDate="2026-10-20T18:00:00" />
                 )}
                 <div className="news-featured-footer">
                   <span className="news-date">
