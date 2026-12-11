@@ -633,11 +633,15 @@ const HomePage = () => {
         ? `${featuredLiveEvent.title} is live in the ZC tactics arena. Register, solve the puzzles, and climb the leaderboard.`
         : `${featuredLiveEvent.title || featuredLiveEvent.name} is on the club calendar. Check the schedule, register your place, and compete for the podium.`,
       date: featuredLiveEvent.startDate,
-      image: featuredLiveEvent.image || (featuredLiveEvent.eventKind === "puzzle" ? "/Images/Tournaments/2025-2026/PuzzleChallenge.jpg" : pinnedAnnouncement.image),
+      image: featuredLiveEvent.image || (featuredLiveEvent.eventKind === "puzzle" ? "/Images/Tournaments/2025-2026/PuzzleChallenge.jpg" : "/Images/Tournaments/2024-2025/KingQuest1_3.png"),
       link: featuredLiveEvent.eventKind === "puzzle" ? "/puzzlechallenge" : "/tournaments",
       linkLabel: featuredLiveEvent.eventKind === "puzzle" ? "Enter Puzzle Arena" : "View Tournament"
     }
     : pinnedAnnouncement;
+
+  // A live club event takes the featured slot while it runs, and the pinned
+  // announcement must not disappear with it: it moves to the top of the list below.
+  const newsCards = featuredLiveEvent ? announcements : otherAnnouncements;
   const historicalChampionships = HISTORICAL_TOURNAMENT_COUNT;
   const championshipCount = Math.max(liveStats.tournaments || 0, historicalChampionships);
 
@@ -993,9 +997,9 @@ const HomePage = () => {
         )}
 
         {/* Smaller announcement cards */}
-        {otherAnnouncements.length > 0 && (
+        {newsCards.length > 0 && (
           <div className="news-cards-grid">
-            {otherAnnouncements.map((item) => (
+            {newsCards.map((item) => (
               <div key={item.id} className="news-mini-card">
                 <div className="news-mini-header">
                   <span className={`news-category-tag news-category-tag--${item.category}`}>
