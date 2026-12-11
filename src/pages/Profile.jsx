@@ -648,10 +648,14 @@ const deriveAuthorityRoleFromClubRoles = (roles) => {
         }
       }
 
-      // Fetch User's Tournaments
+      // Fetch this member's tournaments, keyed by the profile being viewed, so the
+      // numbers belong to the person on the page whether or not the visitor is them.
       try {
-        const tourData = await safeFetchJson(`${API_BASE}/api/users/me/tournaments`, { headers: withAuthHeader() });
-        setTournaments(tourData || []);
+        const memberKey = profData.id || profData._id;
+        const tourData = memberKey
+          ? await safeFetchJson(`${API_BASE}/api/members/${encodeURIComponent(memberKey)}/tournaments`, { headers: withAuthHeader() })
+          : [];
+        setTournaments(Array.isArray(tourData) ? tourData : []);
       } catch (tErr) {
         setTournaments([]);
       }
@@ -2876,8 +2880,10 @@ const deriveAuthorityRoleFromClubRoles = (roles) => {
             ) : (
               <div className="tournament-grid-dashboard">
                 {activeTournaments.map((t) => {
-                  const reg = t.registrations?.find((r) => r.email && profile?.email && r.email.toLowerCase() === profile.email.toLowerCase());
-                  const isPlayer = (t.playersList || []).some((p) => typeof p === 'string' ? p.toLowerCase() === (profile?.name || '').toLowerCase() : p.name && (p.name.toLowerCase() === (profile?.name || '').toLowerCase() || (profile?.email && p.email && p.email.toLowerCase() === profile.email.toLowerCase())));
+                  const reg = t.myRegistration || t.registrations?.find((r) => r.email && profile?.email && r.email.toLowerCase() === profile.email.toLowerCase());
+                  const isPlayer = t.myPlayersList != null
+                    ? !!t.myPlayersList
+                    : (t.playersList || []).some((p) => typeof p === 'string' ? p.toLowerCase() === (profile?.name || '').toLowerCase() : p.name && (p.name.toLowerCase() === (profile?.name || '').toLowerCase() || (profile?.email && p.email && p.email.toLowerCase() === profile.email.toLowerCase())));
                   const isCompleted = t.status === "Completed" || t.status === "completed" || t.status === "closed" || t.status === "Finished";
                   const isPuzzle = t.category === "puzzle" || (t.type || "").toLowerCase().includes("puzzle");
 
