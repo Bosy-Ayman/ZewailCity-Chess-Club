@@ -268,7 +268,12 @@ const memberPhotoVersion = (member) => {
   }
   const stamp = member && (member.photoUpdatedAt || member.chessComAvatarFetchedAt || member.updatedAt);
   const time = stamp ? new Date(stamp).getTime() : 0;
-  return time > 0 ? String(time) : '';
+  if (time > 0) return String(time);
+  // Nothing stored yet: the face is still going to be resolved from the linked handle,
+  // so the handle itself seeds the version. Every member then has a versioned URL, and
+  // the first resolution replaces this seed with the picture's own hash.
+  const handle = String((member && member.chessComUsername) || '').trim().toLowerCase();
+  return handle ? crypto.createHash('sha1').update(`handle:${handle}`).digest('hex').slice(0, 12) : '';
 };
 
 const memberPhotoUrl = (member) => {
