@@ -114,7 +114,7 @@ const HomePage = () => {
       description:
         "Every club night now has a home. All Chess.com club tournaments in one page: who played, where you finished, and the points you earned.\n\nPawn 0 · Knight 25 · Bishop 55 · Rook 90 · King 140\n\nLink your Chess.com account on your profile and your results show up automatically.",
       date: "Dec 11, 2026",
-      image: "/Images/News/chesshub-season-leaderboard.jpg",
+      image: "/Images/News/chesshub-season-card.jpg",
       link: "/chesshub",
       linkLabel: "Open Chess Hub",
     },
