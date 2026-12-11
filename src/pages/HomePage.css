@@ -1755,8 +1755,11 @@
 
 .podium-medal-badge {
   position: absolute;
-  bottom: 0px;
-  right: 0px;
+  /* Same rule as the Chess Hub podium: the badge is centred on the avatar's
+     lower-right rim so half of it hangs outside and the face stays clear. */
+  right: 15%;
+  bottom: 15%;
+  transform: translate(50%, 50%);
   font-size: 1.15rem;
   background: rgba(18, 16, 12, 0.95);
   border-radius: 50%;
@@ -1766,28 +1769,25 @@
   align-items: center;
   justify-content: center;
   box-shadow: 0 3px 8px rgba(0, 0, 0, 0.7);
-  border: 1.5px solid rgba(255, 255, 255, 0.2);
+  border: 2px solid #17140e;
   z-index: 2;
   pointer-events: none;
   line-height: 1;
 }
 
 .podium-medal-badge.badge-gold {
-  border-color: rgba(243, 193, 68, 0.6);
   background: radial-gradient(circle, rgba(46, 38, 20, 0.95) 0%, rgba(18, 16, 12, 0.98) 100%);
-  box-shadow: 0 2px 8px rgba(243, 193, 68, 0.35);
+  box-shadow: 0 0 0 1.5px rgba(243, 193, 68, 0.75), 0 2px 6px rgba(0, 0, 0, 0.55);
 }
 
 .podium-medal-badge.badge-silver {
-  border-color: rgba(200, 200, 210, 0.5);
   background: radial-gradient(circle, rgba(34, 34, 38, 0.95) 0%, rgba(18, 16, 12, 0.98) 100%);
-  box-shadow: 0 2px 8px rgba(192, 192, 192, 0.3);
+  box-shadow: 0 0 0 1.5px rgba(209, 213, 219, 0.75), 0 2px 6px rgba(0, 0, 0, 0.55);
 }
 
 .podium-medal-badge.badge-bronze {
-  border-color: rgba(205, 127, 50, 0.5);
   background: radial-gradient(circle, rgba(38, 30, 24, 0.95) 0%, rgba(18, 16, 12, 0.98) 100%);
-  box-shadow: 0 2px 8px rgba(205, 127, 50, 0.3);
+  box-shadow: 0 0 0 1.5px rgba(205, 127, 50, 0.8), 0 2px 6px rgba(0, 0, 0, 0.55);
 }
 
 .podium-info {
@@ -3235,8 +3235,8 @@
     width: 24px;
     height: 24px;
     font-size: 0.95rem;
-    bottom: -3px;
-    right: -3px;
+    right: 15%;
+    bottom: 15%;
     box-shadow: 0 2px 6px rgba(0, 0, 0, 0.6);
   }
 

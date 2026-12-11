@@ -83,6 +83,8 @@ body:has(.home-admin-ribbon) .global-winner-alert-bar,
 .global-winner-avatar-wrap {
   position: relative;
   flex-shrink: 0;
+  /* Room above the face for the crown. */
+  margin-top: 16px;
 }
 
 .global-winner-avatar {
@@ -96,8 +98,14 @@ body:has(.home-admin-ribbon) .global-winner-alert-bar,
 
 .global-winner-crown {
   position: absolute;
-  top: -10px;
-  right: -6px;
+  /* Same rule as the podium crown: it stands above the circle with a gap, centred on
+     it, never on the hair. The bar gives the face room above it so the crown stays
+     inside the bar instead of hanging over its edge. */
+  top: auto;
+  bottom: calc(100% + 3px);
+  left: 50%;
+  right: auto;
+  transform: translateX(-50%);
   font-size: 0.95rem;
   filter: drop-shadow(0 1px 4px rgba(0, 0, 0, 0.8));
 }
@@ -240,8 +248,8 @@ body:has(.home-admin-ribbon) .global-winner-alert-bar,
 
   .global-winner-crown {
     font-size: 0.8rem;
-    top: -8px;
-    right: -4px;
+    top: auto;
+    bottom: calc(100% + 2px);
   }
 
   .global-winner-badge-row {
