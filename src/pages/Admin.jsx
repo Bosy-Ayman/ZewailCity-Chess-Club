@@ -1748,6 +1748,9 @@ const PrettyRoleData = ({ data }) => {
                             className={`admin-mobile-menu-item ${isActive ? "active-item" : ""}`}
                             onClick={() => {
                               setActiveTab(item.id);
+                              // Keep the address bar honest: ?tab= must name the tab on screen,
+                              // otherwise a shared link opens a different tab than it claims.
+                              navigate(`/admin?tab=${item.id}`);
                               setMobileMenuOpen(false);
                             }}
                           >
@@ -1782,7 +1785,7 @@ const PrettyRoleData = ({ data }) => {
                     key={item.id}
                     type="button"
                     className={`tab-btn ${activeTab === item.id ? "active" : ""}`}
-                    onClick={() => setActiveTab(item.id)}
+                    onClick={() => { setActiveTab(item.id); navigate(`/admin?tab=${item.id}`); }}
                   >
                     {item.icon} {item.label} {item.badge !== null && item.badge !== undefined ? `(${item.badge})` : ""}
                   </button>

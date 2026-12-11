@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { safeFetchJson, compressImage } from "../utils/api";
 import { withAuthHeader } from "../utils/authHeaders";
+import "./AnnouncementAdmin.css";
 
 const API_BASE = process.env.REACT_APP_API_URL || (process.env.NODE_ENV === "production" ? "" : window.location.origin);
 
@@ -158,14 +159,22 @@ const AnnouncementAdmin = ({ canPublish = false }) => {
           {!loading && items.length === 0 && <p>No announcements yet.</p>}
           {items.map((item) => (
             <div key={item.id} className={`announcement-admin-row${item.pinned ? " pinned" : ""}`}>
-              {item.image ? <img src={item.image} alt="" /> : <span className="announcement-admin-noimg">No picture</span>}
+              <div className="announcement-admin-row-head">
+                <strong className="announcement-admin-row-title">{item.title}</strong>
+                <span className={`announcement-admin-status announcement-admin-status--${item.status === "published" ? "published" : "draft"}`}>
+                  {item.status === "published" ? "Published" : "Draft"}
+                </span>
+              </div>
               <div className="announcement-admin-row-body">
-                <strong>{item.title}</strong>
-                <span className="announcement-admin-meta">
-                  {item.categoryLabel} · {item.status === "published" ? `Published ${item.date}` : "Draft"}
+                {item.image
+                  ? <img className="announcement-admin-thumb" src={item.image} alt="" loading="lazy" />
+                  : <span className="announcement-admin-noimg">No picture</span>}
+                <span className="announcement-admin-row-meta">
+                  {item.categoryLabel}
+                  {item.status === "published" && item.date ? ` · ${item.date}` : ""}
                   {item.pinned ? " · Pinned" : ""}
                 </span>
-                <div className="announcement-admin-actions">
+                <div className="announcement-admin-row-actions">
                   <button type="button" onClick={() => startEdit(item)}>Edit</button>
                   {canPublish && (
                     item.status === "published"
@@ -179,7 +188,7 @@ const AnnouncementAdmin = ({ canPublish = false }) => {
           ))}
         </div>
 
-        <form className="announcement-admin-form" onSubmit={(event) => { event.preventDefault(); save(); }}>
+        <form className="announcement-admin-editor announcement-admin-form" onSubmit={(event) => { event.preventDefault(); save(); }}>
           <h3>{editingId ? "Edit announcement" : "New announcement"}</h3>
           <label>
             Title
@@ -213,11 +222,20 @@ const AnnouncementAdmin = ({ canPublish = false }) => {
             <input type="checkbox" checked={form.pinned} onChange={(e) => setForm({ ...form, pinned: e.target.checked })} />
             Pin to the top of the homepage
           </label>
-          <label>
-            Picture
-            <input type="file" accept="image/png,image/jpeg,image/webp" onChange={handleImage} />
-          </label>
-          {imageData && <img className="announcement-admin-preview" src={imageData} alt="Preview" />}
+          <div className="announcement-admin-picture">
+            <label>
+              Picture
+              <input type="file" accept="image/png,image/jpeg,image/webp" onChange={handleImage} />
+            </label>
+            {imageData && (
+              <>
+                <img className="announcement-admin-preview" src={imageData} alt="The picture that will be published" />
+                <div className="announcement-admin-picture-actions">
+                  <button type="button" className="announcement-admin-remove" onClick={() => setImageData("")}>Remove this picture</button>
+                </div>
+              </>
+            )}
+          </div>
           <div className="announcement-admin-save">
             <button type="submit" className="chub-admin-btn" disabled={saving}>{saving ? "Saving…" : "Save draft"}</button>
           </div>
