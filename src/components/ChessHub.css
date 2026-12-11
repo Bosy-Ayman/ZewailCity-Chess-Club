@@ -396,7 +396,10 @@
 .chub-podium {
   display: grid;
   gap: 8px;
-  grid-template-columns: 1fr 1.15fr 1fr;     /* 2nd, 1st, 3rd */
+  /* 2nd, 1st, 3rd. The middle track is wider, but every track can shrink below its
+     content: without that, three long player names push the third place out through
+     the card's right edge and it is clipped. */
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.15fr) minmax(0, 1fr);
   align-items: end;
 }
 
@@ -407,6 +410,7 @@
   align-items: center;
   justify-content: center;
   gap: 4px;
+  min-width: 0;
   padding: 10px 8px 12px;
   border: 1px solid rgba(255, 255, 255, 0.1);
   background: rgba(0, 0, 0, 0.2);
@@ -1957,9 +1961,30 @@
   .chub-lb-meta { font-size: 0.68rem; }
 }
 
-/* A podium inside a tournament card is three narrow columns; without an explicit
-   zero minimum the names push the third slot out through the card's border. */
-.chub-hub .chub-podium { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+/* A podium inside a tournament card sits in a narrow column; the base rule already
+   lets each place shrink, so nothing here needs to force a width. What a card does
+   need is the places, the list and the buttons on one measure: same 18px inset,
+   same gap between blocks. */
+.chub-hub .chub-card .chub-podium { gap: 8px; }
 
-.chub-hub .chub-podium-slot,
-.chub-hub .chub-podium-slot .chub-podium-name { min-width: 0; }
+.chub-hub .chub-card .chub-podium-slot { padding: 8px 6px 10px; }
+
+.chub-hub .chub-card .chub-podium-slot .chub-podium-name { font-size: 0.8rem; }
+
+.chub-hub .chub-card .chub-podium-slot .chub-podium-points { font-size: 0.74rem; }
+
+/* Archive cards carry a podium, a ranked list and two buttons. Three across a 1200px
+   page squeezed each of them into 373px, which is what made the podium overflow and
+   the names truncate to two letters. Two across gives each card 568px at 1280 and
+   418px at 900, and one card per row below 760. */
+@media (min-width: 760px) {
+  .chub-hub .chub-archive .chub-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+
+.chub-hub .chub-archive .chub-card { padding: 18px 18px 16px; gap: 12px; }
+
+/* The standings block is the part that varies in height, so it takes the slack and
+   keeps the buttons on the card's bottom edge instead of leaving a hole above them. */
+.chub-hub .chub-archive .chub-card-standings { flex: 1 1 auto; }
+
+.chub-hub .chub-archive .chub-card .chub-more-players { margin-top: auto; }
