@@ -1334,8 +1334,24 @@ const deriveAuthorityRoleFromClubRoles = (roles) => {
   const highestRating = Math.max(
     profile?.fideRating || 0,
     profile?.chessComRating || 0,
+    profile?.chessComRapidRating || 0,
+    profile?.chessComBlitzRating || 0,
+    profile?.chessComBulletRating || 0,
     profile?.lichessRating || 0
   );
+
+  // Chess.com stores three separate ratings and the card reads those. The single
+  // chessComRating field is the older one and can still be zero for a member whose
+  // rapid, blitz and bullet numbers are all real, so it is only the last resort.
+  const chessComControls = [
+    { key: "rapid", label: "Rapid", value: Number(profile?.chessComRapidRating) || 0 },
+    { key: "blitz", label: "Blitz", value: Number(profile?.chessComBlitzRating) || 0 },
+    { key: "bullet", label: "Bullet", value: Number(profile?.chessComBulletRating) || 0 }
+  ].filter((control) => control.value > 0);
+  const chessComLegacy = Number(profile?.chessComRating) || 0;
+  const chessComLead = chessComControls[0] || (chessComLegacy > 0
+    ? { key: "legacy", label: profile?.chessComRatingType || "Rapid / Blitz", value: chessComLegacy }
+    : null);
 
   const tournamentAchievements = getUserTournamentAchievements(profile, tournaments);
   const activeTournaments = tournaments.filter(t => !(t.status === "Completed" || t.status === "completed" || t.status === "closed" || t.status === "Finished"));
@@ -2069,15 +2085,21 @@ const deriveAuthorityRoleFromClubRoles = (roles) => {
               )}
             </div>
             <div className="rating-score-container">
-              <span className="rating-score">{profile?.chessComRating ? profile.chessComRating : "Unrated"}</span>
-              {profile?.chessComRating > 0 && <span className="rating-delta green">{profile.chessComRatingType || "Rapid / Blitz"}</span>}
+              {chessComLead ? (
+                <>
+                  <span className="rating-score">{chessComLead.value}</span>
+                  <span className="rating-delta green">{chessComLead.label}</span>
+                </>
+              ) : (
+                <span className="rating-score">Unrated</span>
+              )}
             </div>
             <div className="rating-subtext">
-              {profile?.chessComUsername && (
+              {profile?.chessComUsername && chessComControls.length > 0 && (
                 <div className="rating-provider-breakdown">
-                  <span>Rapid <strong>{profile.chessComRapidRating || "—"}</strong></span>
-                  <span>Blitz <strong>{profile.chessComBlitzRating || "—"}</strong></span>
-                  <span>Bullet <strong>{profile.chessComBulletRating || "—"}</strong></span>
+                  {chessComControls.map((control) => (
+                    <span key={control.key}>{control.label} <strong>{control.value}</strong></span>
+                  ))}
                 </div>
               )}
               {profile?.chessComUsername ? (
@@ -3648,7 +3670,7 @@ const deriveAuthorityRoleFromClubRoles = (roles) => {
 
                     <div className="form-group">
                       <label><Award size={13} /> Chess.com Rating</label>
-                      <span className="rating-provider-status">{profile?.chessComRating > 0 ? profile.chessComRating : "Connect a public profile to load ratings"}</span>
+                      <span className="rating-provider-status">{chessComLead ? chessComLead.value : "Connect a public profile to load ratings"}</span>
                     </div>
 
                     <div className="form-group">

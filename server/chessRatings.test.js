@@ -2,7 +2,8 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const {
   getChessComRating,
-  getLichessRating
+  getLichessRating,
+  getLinkedChessComRatingFromUser
 } = require('./chessRatings');
 
 test('returns both Chess.com rapid and blitz ratings and prefers rapid', () => {
@@ -13,7 +14,8 @@ test('returns both Chess.com rapid and blitz ratings and prefers rapid', () => {
     rating: 1820,
     ratingType: 'Rapid',
     rapidRating: 1820,
-    blitzRating: 1690
+    blitzRating: 1690,
+    bulletRating: 0
   });
 });
 
@@ -24,7 +26,8 @@ test('uses Chess.com blitz when rapid is unavailable', () => {
     rating: 1690,
     ratingType: 'Blitz',
     rapidRating: 0,
-    blitzRating: 1690
+    blitzRating: 1690,
+    bulletRating: 0
   });
 });
 
@@ -37,7 +40,8 @@ test('returns active Lichess rapid and blitz ratings without falling back to cla
     rating: 1810,
     ratingType: 'Rapid',
     rapidRating: 1810,
-    blitzRating: 1720
+    blitzRating: 1720,
+    bulletRating: 0
   });
 });
 
@@ -49,7 +53,8 @@ test('ignores inactive Lichess ratings and falls back to active blitz', () => {
     rating: 1640,
     ratingType: 'Blitz',
     rapidRating: 0,
-    blitzRating: 1640
+    blitzRating: 1640,
+    bulletRating: 0
   });
 });
 
@@ -62,6 +67,52 @@ test('does not use Lichess classical rating when rapid and blitz are inactive', 
     rating: 0,
     ratingType: 'Unrated',
     rapidRating: 0,
-    blitzRating: 0
+    blitzRating: 0,
+    bulletRating: 0
   });
+});
+
+test('reads a linked member rating from the controls before the older single field', () => {
+  assert.equal(getLinkedChessComRatingFromUser({
+    chessComProfileLinked: true,
+    chessComRating: 0,
+    chessComRapidRating: 1804,
+    chessComBlitzRating: 1610,
+    chessComBulletRating: 1426
+  }), 1804);
+});
+
+test('falls through to blitz, then bullet, when rapid is missing', () => {
+  assert.equal(getLinkedChessComRatingFromUser({
+    chessComProfileLinked: true,
+    chessComRating: 0,
+    chessComRapidRating: 0,
+    chessComBlitzRating: 1394,
+    chessComBulletRating: 1327
+  }), 1394);
+  assert.equal(getLinkedChessComRatingFromUser({
+    chessComProfileLinked: true,
+    chessComRapidRating: 0,
+    chessComBlitzRating: 0,
+    chessComBulletRating: 900
+  }), 900);
+});
+
+test('uses the single field only when no control rating is stored', () => {
+  assert.equal(getLinkedChessComRatingFromUser({
+    chessComProfileLinked: true,
+    chessComRating: 1500,
+    chessComRapidRating: 0,
+    chessComBlitzRating: 0,
+    chessComBulletRating: 0
+  }), 1500);
+});
+
+test('a member with no linked profile has no Chess.com rating', () => {
+  assert.equal(getLinkedChessComRatingFromUser({
+    chessComProfileLinked: false,
+    chessComRating: 1500,
+    chessComRapidRating: 1804
+  }), 0);
+  assert.equal(getLinkedChessComRatingFromUser(null), 0);
 });
