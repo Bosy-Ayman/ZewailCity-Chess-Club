@@ -7,6 +7,7 @@ import Footer from "../components/Footer";
 import { Search, Users, Send, Mail, Bell, CheckCircle2, Sparkles, X } from "lucide-react";
 import "./Admin.css";
 import { safeFetchJson, compressImage } from "../utils/api";
+import AnnouncementAdmin from "../components/AnnouncementAdmin";
 import { withAuthHeader } from "../utils/authHeaders";
 import TrainingTracksGraph, { inferTraineeSkillAssessment } from "../components/TrainingTracksGraph";
 import TraineeAttendanceTable from "../components/TraineeAttendanceTable";
@@ -1597,6 +1598,14 @@ const PrettyRoleData = ({ data }) => {
               desc: "Create tactical puzzles and arena competitions",
               roles: ['admin', 'president', 'vice_president', 'oc'],
               badge: puzzlesList.length > 0 ? puzzlesList.length : null
+            },
+            {
+              id: "announcements",
+              label: "Announcements",
+              icon: "\u{1F4F0}",
+              desc: "Write the homepage news cards, with pictures",
+              roles: ['admin', 'president', 'vice_president', 'oc'],
+              badge: null
             },
             {
               id: "broadcast",
@@ -4131,6 +4140,9 @@ const PrettyRoleData = ({ data }) => {
             <ChessHubAdmin />
           )}
 
+          {hasLoadedDashboard && activeTab === "announcements" && (
+            <AnnouncementAdmin canPublish={["admin", "president", "vice_president"].includes(String(userRole || "").toLowerCase())} />
+          )}
           {hasLoadedDashboard && activeTab === "broadcast" && (
             <div className="admin-broadcast-container">
               <div className="form-card admin-broadcast-card">

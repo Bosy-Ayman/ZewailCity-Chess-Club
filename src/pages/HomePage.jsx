@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback } from "react";
+import React, { useState, useEffect, useCallback, useMemo } from "react";
 import Header from "../components/Header";
 import Footer from "../components/Footer";
 import {
@@ -14,11 +14,13 @@ import { getPlayerAvatarUrl, safeFetchJson } from "../utils/api";
 import { useSWRData } from "../utils/swrCache";
 import { getCurrentTournamentRound, getLiveTournamentMatches } from "../utils/liveTournamentMatches";
 import { HISTORICAL_TOURNAMENT_COUNT } from "../utils/historicalTournamentCount";
+
 import { withAuthHeader } from "../utils/authHeaders";
 import { TacticianGridSkeleton, LiveTournamentSkeleton } from "../components/Skeleton";
 import LazyImage from "../components/LazyImage";
 import DataErrorBanner from "../components/DataErrorBanner";
 import "./HomePage.css";
+const ANNOUNCEMENTS_URL = `${process.env.REACT_APP_API_URL || (process.env.NODE_ENV === "production" ? "" : window.location.origin)}/api/announcements`;
 
 const CountUp = ({ end, duration = 2000, suffix = "" }) => {
   const [count, setCount] = useState(0);
@@ -104,47 +106,30 @@ const HomePage = () => {
     return () => clearInterval(interval);
   }, [heroSlides.length]);
 
-  const announcements = [
-    {
-      id: 4,
-      pinned: true,
-      category: "tournament",
-      categoryLabel: "Chess Hub",
-      title: "⚔️ Introducing Chess Hub",
-      description:
-        "Every club night now has a home. All Chess.com club tournaments in one page: who played, where you finished, and the points you earned.\n\nPawn 0 · Knight 25 · Bishop 55 · Rook 90 · King 140\n\nLink your Chess.com account on your profile and your results show up automatically.",
-      date: "Dec 11, 2026",
-      image: "/Images/News/chesshub-season-card.jpg",
-      link: "/chesshub",
-      linkLabel: "Open Chess Hub",
-    },
-    {
-      id: 2,
-      pinned: false,
-      category: "puzzle",
-      categoryLabel: "Puzzle Challenge",
-      title: "Weekly Puzzle is Live!",
-      description:
-        "A new tactical puzzle challenge has been posted. Solve it to earn points and climb the leaderboard.",
-      date: "Aug 27, 2026",
-      image: null,
-      link: "/puzzlechallenge",
-      linkLabel: "Solve Now",
-    },
-    {
-      id: 3,
-      pinned: false,
-      category: "recruitment",
-      categoryLabel: "Join Us",
-      title: "Club Applications Now Open",
-      description:
-        "We are recruiting for the Organizing Committee, HR, PR, Multimedia, and Training departments. Apply before spots fill up!",
-      date: "Aug 25, 2026",
-      image: null,
-      link: "/clubroles",
-      linkLabel: "Apply Now",
-    },
-  ];
+  // The cards come from the announcements API now: the club writes them in the admin
+  // panel, and only what is published reaches the homepage.
+  const { data: announcementsPayload } = useSWRData(
+    "announcements",
+    () => safeFetchJson(ANNOUNCEMENTS_URL),
+    { staleTimeMs: 60000 }
+  );
+
+  const announcements = useMemo(() => {
+    const list = Array.isArray(announcementsPayload) ? announcementsPayload : [];
+    return list.map((item) => ({
+      id: item.id || item.slug,
+      slug: item.slug,
+      pinned: Boolean(item.pinned),
+      category: item.category || "club",
+      categoryLabel: item.categoryLabel || "Club",
+      title: item.title,
+      description: item.body || "",
+      date: item.date || "",
+      image: item.image || null,
+      link: item.link || `/announcements/${item.slug}`,
+      linkLabel: item.linkLabel || "Read more",
+    }));
+  }, [announcementsPayload]);
 
   const pinnedAnnouncement = announcements.find((a) => a.pinned);
   const otherAnnouncements = announcements.filter((a) => !a.pinned);
