@@ -58,6 +58,7 @@ const {
 } = require('./feedbackWarnings');
 const { getEntrantEligibilityRound, getNewlyCreatedPairings, getPairingIdentity } = require('./tournamentPairings');
 const { planFixtureNotice, correctionNoticeKey, normalizeMatchTime } = require('./matchNotices');
+const { clubFromAddress, clubReplyToAddress } = require('./mailIdentity');
 const {
   buildPredictionVoterAudit,
   isPredictionAdminRole,
@@ -1863,6 +1864,7 @@ const getEmailTransporter = () => {
 const sendWithResend = async (mailOptions) => {
   const payload = {
     from: mailOptions.from,
+    ...(mailOptions.replyTo ? { reply_to: mailOptions.replyTo } : {}),
     to: [mailOptions.to],
     subject: mailOptions.subject,
     text: mailOptions.text,
@@ -2073,9 +2075,7 @@ const deliverEmailNow = async ({
       return { success: true, simulated: true };
     }
 
-    const fromAddress = resendConfigured
-      ? String(process.env.RESEND_FROM || '').trim()
-      : process.env.SMTP_FROM || (process.env.SMTP_USER ? `"Zewail City Chess Club" <${process.env.SMTP_USER}>` : '');
+    const fromAddress = clubFromAddress(process.env);
     if (!fromAddress || (!resendConfigured && !transporter)) {
       const error = 'No transactional email provider is configured. Set RESEND_API_KEY and RESEND_FROM, or SMTP_USER and SMTP_PASS (with optional SMTP_HOST, defaulting to smtp.gmail.com).';
       await updateEmailSendLog(logId, { status: 'failed', attempts: 0, lastError: error });
@@ -2091,6 +2091,9 @@ const deliverEmailNow = async ({
     const preferenceLink = preferenceEmail ? getEmailPreferenceUrl(preferenceEmail) : '';
     const mailOptions = {
       from: fromAddress,
+      // One place, for every message the club sends: a reply reaches the club's real
+      // published inbox instead of the address the transport happens to send from.
+      replyTo: clubReplyToAddress(process.env),
       to: validation.email,
       subject,
       text: text || subject,
