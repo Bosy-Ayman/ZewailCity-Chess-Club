@@ -13,7 +13,8 @@ const {
 } = require('./puzzleProgress');
 const {
   getChessComRating,
-  getLichessRating
+  getLichessRating,
+  getLinkedChessComRatingFromUser
 } = require('./chessRatings');
 const { buildClubTopPlayers } = require('./topPlayers');
 const { generateOtp, hashOtp, evaluateOtp, otpExpiry, canResendOtp, MAX_ATTEMPTS: OTP_MAX_ATTEMPTS, RESEND_COOLDOWN_MS } = require('./signupOtp');
@@ -1201,9 +1202,12 @@ const appendRatingSnapshotIfChanged = (user, updateFields, source) => {
 const getLinkedLichessRating = (user) => user?.lichessUserId
   ? Number(user.lichessRating) || 0
   : 0;
-const getLinkedChessComRating = (user) => user?.chessComProfileLinked
-  ? Number(user.chessComRating) || 0
-  : 0;
+// The Chess.com number every list, standings table and profile shows for a member.
+// It reads the three control ratings first, because the single chessComRating field
+// is the older one and can still hold zero while rapid is real.
+const getLinkedChessComRating = (user) => (user?.chessComProfileLinked
+  ? getLinkedChessComRatingFromUser(user)
+  : 0);
 
 const createExternalApiError = (message, statusCode = 502) => Object.assign(new Error(message), { statusCode });
 const fetchExternalApi = async (url, options, provider) => {
@@ -6372,6 +6376,10 @@ app.get('/api/users', async (req, res) => {
         uObj.chessComRapidRating = 0;
         uObj.chessComBlitzRating = 0;
         uObj.chessComBulletRating = 0;
+      } else {
+        // Every list reads this one field, so it answers from the control ratings
+        // rather than the older copy that can be zero while the member is rated.
+        uObj.chessComRating = getLinkedChessComRating(uObj);
       }
       const lichessOAuthLinked = Boolean(uObj.lichessUserId);
       uObj.lichessProfileLinked = lichessOAuthLinked;
@@ -7064,7 +7072,12 @@ const applyChessComIdentity = (user, profile, { source, setByEmail } = {}) => {
   user.chessComDisplayName = profile.displayName || '';
   user.chessComAvatarUrl = profile.avatarUrl || '';
   user.chessComAvatarFetchedAt = profile.avatarUrl ? new Date() : null;
-  if (Number(profile.rapidRating) > 0) user.chessComRapidRating = Number(profile.rapidRating);
+  if (Number(profile.rapidRating) > 0) {
+    user.chessComRapidRating = Number(profile.rapidRating);
+    // Keep the older single-value field in step with the control it has always stood
+    // for, so nothing that still reads it is left showing a stale zero.
+    user.chessComRating = Number(profile.rapidRating);
+  }
   if (Number(profile.blitzRating) > 0) user.chessComBlitzRating = Number(profile.blitzRating);
   if (Number(profile.bulletRating) > 0) user.chessComBulletRating = Number(profile.bulletRating);
   return user;
@@ -7269,16 +7282,18 @@ const attachMemberAvatars = async (payloads) => {
         if (Number(profile.rapidRating) > 0) member.chessComRapidRating = Number(profile.rapidRating);
         if (Number(profile.blitzRating) > 0) member.chessComBlitzRating = Number(profile.blitzRating);
         if (Number(profile.bulletRating) > 0) member.chessComBulletRating = Number(profile.bulletRating);
-        await User.updateOne({ _id: member._id }, {
-          $set: {
-            chessComAvatarUrl: member.chessComAvatarUrl,
-            chessComDisplayName: member.chessComDisplayName,
-            chessComAvatarFetchedAt: member.chessComAvatarFetchedAt,
-            chessComRapidRating: member.chessComRapidRating || null,
-            chessComBlitzRating: member.chessComBlitzRating || null,
-            chessComBulletRating: member.chessComBulletRating || null
-          }
-        });
+        const avatarUpdate = {
+          chessComAvatarUrl: member.chessComAvatarUrl,
+          chessComDisplayName: member.chessComDisplayName,
+          chessComAvatarFetchedAt: member.chessComAvatarFetchedAt,
+          chessComRapidRating: member.chessComRapidRating || null,
+          chessComBlitzRating: member.chessComBlitzRating || null,
+          chessComBulletRating: member.chessComBulletRating || null
+        };
+        // Same rule as the identity helper: rapid is what the older single-value field
+        // has always held, so it follows rapid here too.
+        if (Number(member.chessComRapidRating) > 0) avatarUpdate.chessComRating = Number(member.chessComRapidRating);
+        await User.updateOne({ _id: member._id }, { $set: avatarUpdate });
       } catch (_) {
         // A missing or unreachable profile leaves the initials fallback, nothing else.
       }
@@ -7410,11 +7425,41 @@ const syncMemberChessComRatings = async ({ onlyMissing = false, budget = 25 } = 
   return { ranAt: new Date().toISOString(), candidates: candidates.length, filled, failed };
 };
 
+// The three controls are the source of truth and the single chessComRating field is a
+// copy of rapid. Records written by a sync that only wrote the controls hold zero
+// there, which is what made a rated member read as unrated. This copies rapid over
+// without asking Chess.com anything, so it is safe to run on every backfill.
+const repairLegacyChessComRating = async () => {
+  const candidates = await User.find({
+    chessComRapidRating: { $gt: 0 },
+    $or: [
+      { chessComRating: { $in: [0, null] } },
+      { chessComRating: { $exists: false } }
+    ]
+  }).select('name email chessComUsername chessComRating chessComRapidRating').lean();
+  const repaired = [];
+  for (const member of candidates) {
+    const rapid = Number(member.chessComRapidRating) || 0;
+    if (rapid <= 0) continue;
+    await User.updateOne({ _id: member._id }, { $set: { chessComRating: rapid } });
+    repaired.push({
+      name: member.name || '',
+      username: member.chessComUsername || '',
+      before: Number(member.chessComRating) || 0,
+      after: rapid
+    });
+  }
+  return { ranAt: new Date().toISOString(), candidates: candidates.length, repaired };
+};
+
 // The record of the ratings fill. Names, Chess.com usernames and ratings only, which
 // the Hub already shows publicly.
 app.get('/api/chesshub/ratings-backfill', async (req, res) => {
   try {
     const result = await syncMemberChessComRatings({ onlyMissing: true, budget: 40 });
+    // The single-value field is a copy of rapid, so repair it in the same pass: the
+    // members whose ratings were already filled are exactly the ones it missed.
+    result.legacy = await repairLegacyChessComRating();
     clearCache('community_top_players_v1');
     return res.json(result);
   } catch (error) {

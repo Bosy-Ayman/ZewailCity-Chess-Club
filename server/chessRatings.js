@@ -36,7 +36,19 @@ const getLichessRating = (perfs = {}) => {
   };
 };
 
+// The Chess.com number a member's card should lead with: rapid, then blitz, then
+// bullet. The single chessComRating field predates those three controls and can lag
+// behind them, so it is the last resort rather than the first answer.
+const getLinkedChessComRatingFromUser = (user) => {
+  if (!user || !user.chessComProfileLinked) return 0;
+  return toPositiveRating(user.chessComRapidRating)
+    || toPositiveRating(user.chessComBlitzRating)
+    || toPositiveRating(user.chessComBulletRating)
+    || toPositiveRating(user.chessComRating);
+};
+
 module.exports = {
   getChessComRating,
-  getLichessRating
+  getLichessRating,
+  getLinkedChessComRatingFromUser
 };
