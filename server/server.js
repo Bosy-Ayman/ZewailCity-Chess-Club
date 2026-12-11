@@ -7614,6 +7614,24 @@ app.get('/api/chesshub/:slug', async (req, res) => {
 // new collection has to be kept in sync (and no XP is touched, per the plan).
 // The public profile does not carry an email, so a visitor's page asks for the
 // achievements by member id. Same derivation, keyed on the member's own address.
+// One-off diagnostic: does this function reach Chess.com at all, and what does the
+// player endpoint answer from here? Raw fetch, no wrapper, so the status is the truth.
+app.get('/api/chesshub/diag/chesscom/:handle', async (req, res) => {
+  const handle = String(req.params.handle || '').trim();
+  if (!handle) return res.status(400).json({ error: 'A handle is required.' });
+  const url = `https://api.chess.com/pub/player/${encodeURIComponent(handle)}`;
+  try {
+    const started = Date.now();
+    const response = await fetch(url, { headers: { 'User-Agent': 'ZC Chess Club (https://zc-chess-club.vercel.app)' } });
+    const body = await response.text();
+    let avatar = null;
+    try { avatar = JSON.parse(body).avatar || null; } catch (_) {}
+    return res.json({ handle, url, status: response.status, ms: Date.now() - started, avatar, bodyStart: body.slice(0, 160) });
+  } catch (err) {
+    return res.json({ handle, url, error: err.message, name: err.name });
+  }
+});
+
 app.get('/api/chesshub/member/:id/achievements', async (req, res) => {
   try {
     const id = String(req.params.id || '');
@@ -8219,16 +8237,29 @@ app.post('/api/chesshub/admin/results-backfill', requireTournamentStaff, async (
 app.get('/api/members/:id/photo', async (req, res) => {
   try {
     if (!mongoose.Types.ObjectId.isValid(String(req.params.id || ''))) return res.status(400).end();
-    const member = await User.findById(req.params.id).select('profileImage chessComAvatarUrl').lean();
+    const member = await User.findById(req.params.id).select('profileImage chessComAvatarUrl chessComUsername').lean();
     const raw = String((member && member.profileImage) || '').trim();
+    const cacheHeaders = { 'Cache-Control': 'public, max-age=86400, s-maxage=604800, stale-while-revalidate=86400' };
     if (!raw) {
-      // No picture of their own: the face of the Chess.com account they linked, if we
-      // have stored one. Sent through this endpoint so the browser never loads it from
-      // Chess.com itself, and cached for a day here and a week at the CDN.
-      const chessComAvatar = safeAvatarUrl(member && member.chessComAvatarUrl);
-      if (!chessComAvatar) return res.status(404).end();
-      res.set('Cache-Control', 'public, max-age=86400, s-maxage=604800');
-      return res.redirect(302, chessComAvatar);
+      // No picture of their own: the face of the Chess.com account they linked, served
+      // through this endpoint so the browser never loads it from Chess.com itself.
+      const stored = safeAvatarUrl(member && member.chessComAvatarUrl);
+      if (stored) {
+        res.set(cacheHeaders);
+        return res.redirect(302, stored);
+      }
+      // Nothing stored yet: resolve it now rather than making the member wait for the
+      // nightly fill, and keep the answer on the record so the stored copy converges.
+      const handle = String((member && member.chessComUsername) || '').trim();
+      if (handle) {
+        const avatar = await fetchChessComAvatarOnly(handle).catch(() => '');
+        if (avatar) {
+          User.updateOne({ _id: member._id }, { $set: { chessComAvatarUrl: avatar, chessComAvatarFetchedAt: new Date() } }).catch(() => {});
+          res.set(cacheHeaders);
+          return res.redirect(302, avatar);
+        }
+      }
+      return res.status(404).end();
     }
     const inline = /^data:(image\/(?:png|jpe?g|webp|gif));base64,(.+)$/i.exec(raw);
     if (inline) {
