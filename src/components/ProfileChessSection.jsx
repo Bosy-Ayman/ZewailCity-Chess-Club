@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import { buildSeasonStandings } from "../utils/chessHubStandings";
+import { ListRowsSkeleton, SkeletonBox } from "./Skeleton";
 import "./ChessHub.css";
 
 const API_BASE = process.env.REACT_APP_API_URL || (process.env.NODE_ENV === "production" ? "" : window.location.origin);
@@ -57,7 +58,24 @@ const ProfileChessSection = ({ memberId, memberRatings }) => {
           </p>
         )}
 
-        {!failed && !data && <p className="chub-season-note" style={{ margin: 0 }}>Loading this member&apos;s club results…</p>}
+        {!failed && !data && (
+          <div aria-busy="true">
+            <div className="chub-meta-row" style={{ marginBottom: "14px" }}>
+              <SkeletonBox width="104px" height="26px" borderRadius="999px" />
+              <SkeletonBox width="92px" height="26px" borderRadius="999px" />
+              <SkeletonBox width="88px" height="26px" borderRadius="999px" />
+            </div>
+            <div className="chub-hero-stats" style={{ marginBottom: "16px" }}>
+              {[0, 1, 2, 3].map((tile) => (
+                <div className="chub-stat" key={`chess-tile-skeleton-${tile}`}>
+                  <SkeletonBox width="46px" height="27px" />
+                  <SkeletonBox width="74px" height="11px" style={{ marginTop: "8px" }} />
+                </div>
+              ))}
+            </div>
+            <ListRowsSkeleton rows={4} showAvatar={false} />
+          </div>
+        )}
 
         {!failed && data && !entry && (
           <p className="chub-season-note" style={{ margin: 0 }}>

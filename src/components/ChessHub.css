@@ -829,6 +829,10 @@
 
 .chub-loading .chub-card { min-height: 150px; opacity: 0.55; }
 
+/* The Hub's own loading state is the app's shared skeleton component, in the shape of
+   the cards and rows it stands in for, so a Hub page loads the same way as the rest. */
+.chub-loading-skeleton { margin: 8px 0 24px; }
+
 /* ----------- 12. Profile achievements strip ----------------------- */
 
 .chub-profile-achievements {

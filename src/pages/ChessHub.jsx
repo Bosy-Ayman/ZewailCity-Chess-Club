@@ -9,6 +9,7 @@ import { buildSeasonStandings, hasPoints, playerHref, playerKeyOf, rankRows } fr
 import { buildWeeklyPuzzle, isoWeekKey } from "../utils/chessHubPuzzle";
 import { TIERS, tierForPoints, tierProgress } from "../utils/chessHubTiers";
 import ChampionPodium from "../components/ChampionPodium";
+import { CardGridSkeleton, SkeletonBox, TournamentCardGridSkeleton } from "../components/Skeleton";
 
 const API_BASE = process.env.REACT_APP_API_URL || (process.env.NODE_ENV === "production" ? "" : window.location.origin);
 
@@ -509,16 +510,16 @@ const ChessHubPage = () => {
         </section>
 
         <div className="chub-hero-stats chub-stat-rail" aria-label="Chess Hub summary statistics">
-          <StatTile value={loading ? "–" : totalTournaments} label="Tournaments" />
-          <StatTile value={loading ? "–" : tabCounts.results} label="Completed" />
-          <StatTile value={loading ? "–" : seasonStandings.length} label="Players" />
+          <StatTile value={loading ? <SkeletonBox width="42px" height="26px" /> : totalTournaments} label="Tournaments" />
+          <StatTile value={loading ? <SkeletonBox width="42px" height="26px" /> : tabCounts.results} label="Completed" />
+          <StatTile value={loading ? <SkeletonBox width="42px" height="26px" /> : seasonStandings.length} label="Players" />
           {!loading && tabCounts.upcoming === 0 && data?.nextClubNight ? (
             <StatTile
               value={data.nextClubNight.isToday ? "Tonight" : (formatClubDay(data.nextClubNight.dateKey) || data.nextClubNight.dayName)}
               label={[formatClubTime(data.nextClubNight.startAt), "next club night"].filter(Boolean).join(" \u00B7 ")}
             />
           ) : (
-            <StatTile value={loading ? "–" : tabCounts.upcoming} label="Upcoming" />
+            <StatTile value={loading ? <SkeletonBox width="42px" height="26px" /> : tabCounts.upcoming} label="Upcoming" />
           )}
         </div>
 
@@ -542,8 +543,8 @@ const ChessHubPage = () => {
         </nav>
 
         {loading && (
-          <div className="chub-loading" aria-label="Loading tournaments">
-            {[0, 1, 2].map((i) => <div key={i} className="chub-card skeleton-pulse" />)}
+          <div className="chub-loading-skeleton" aria-busy="true">
+            <TournamentCardGridSkeleton count={3} />
           </div>
         )}
 
@@ -810,7 +811,14 @@ export const ChessHubTournamentDetails = () => {
     return (
       <>
         <Header />
-        <div className="chub-page"><div className="chub-loading"><div className="chub-card skeleton-pulse" /></div></div>
+        <div className="chub-page">
+          <div className="chub-loading-skeleton" aria-busy="true">
+            <SkeletonBox width="100%" height="196px" borderRadius="18px" />
+            <div style={{ marginTop: "18px" }}>
+              <CardGridSkeleton count={2} minHeight={168} />
+            </div>
+          </div>
+        </div>
         <Footer />
       </>
     );
