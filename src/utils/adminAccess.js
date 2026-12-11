@@ -54,12 +54,16 @@ export const getAccessibleAdminTabs = (userRole) => {
   );
 
   if (isExec) {
-    return ["chess-hub", "add-tournament", "tournaments-list", "applications", "manage-users", "manage-puzzles", "broadcast", "inquiries", "tournament-feedback", "training-tracks"];
+    // Every tab an executive can open. A tab missing from this list is not merely hidden:
+    // the dashboard validates ?tab= against this list, so a link to a missing tab bounced
+    // the viewer back to the default tab, which is why the Announcements tab appeared to
+    // need several clicks. Keep this list in step with the nav items in Admin.jsx.
+    return ["chess-hub", "add-tournament", "tournaments-list", "applications", "manage-users", "manage-puzzles", "announcements", "broadcast", "inquiries", "tournament-feedback", "training-tracks"];
   }
 
   const tabIds = [];
   if (isHeadHR) tabIds.push("manage-users", "applications", "broadcast", "inquiries");
-  if (isHeadOC) tabIds.push("chess-hub", "add-tournament", "tournaments-list", "manage-puzzles", "inquiries", "tournament-feedback");
+  if (isHeadOC) tabIds.push("chess-hub", "add-tournament", "tournaments-list", "manage-puzzles", "announcements", "inquiries", "tournament-feedback");
   else if (isOCMember) tabIds.push("add-tournament", "tournaments-list", "manage-puzzles", "tournament-feedback");
   if (isHeadPR || isPRMember) tabIds.push("broadcast", "inquiries");
   if (isHeadMedia) tabIds.push("broadcast", "inquiries");
