@@ -605,6 +605,12 @@ const HomePage = () => {
   const featuredAnnouncement = featuredLiveEvent
     ? {
       ...pinnedAnnouncement,
+      // The card is now the live event, not the announcement it borrowed its shape from.
+      // It gets its own id so expanding one card never expands the other, and it has no
+      // body to open, because the text above is written from the event itself.
+      id: `live-${featuredLiveEvent.id || featuredLiveEvent.title || featuredLiveEvent.name || "event"}`,
+      body: "",
+      hasMore: false,
       category: featuredLiveEvent.eventKind === "puzzle" ? "puzzle" : "tournament",
       categoryLabel: featuredLiveEvent.eventKind === "puzzle" ? "Puzzle Challenge" : "Tournament",
       title: featuredLiveEvent.title || featuredLiveEvent.name,
