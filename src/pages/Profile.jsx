@@ -698,9 +698,17 @@ const deriveAuthorityRoleFromClubRoles = (roles) => {
     // Chess Hub tournament achievements (top-3 in our chess.com club tournaments).
     // Public endpoint; derived from published hub tournaments only.
     const profileEmail = String(profile?.email || '').trim().toLowerCase();
-    if (!profileEmail || profile?.isUnregistered) { setChessHubAchievements([]); return undefined; }
+    const memberId = profile?._id || profile?.id;
+    // A visitor's copy of a profile carries no email, so the page asks by member id:
+    // without this the section was invisible to everyone who was not signed in.
+    const achievementsUrl = memberId
+      ? `${API_BASE}/api/chesshub/member/${encodeURIComponent(memberId)}/achievements`
+      : profileEmail
+        ? `${API_BASE}/api/chesshub/achievements/${encodeURIComponent(profileEmail)}`
+        : '';
+    if (!achievementsUrl || profile?.isUnregistered) { setChessHubAchievements([]); return undefined; }
     let achievementsMounted = true;
-    safeFetchJson(`${API_BASE}/api/chesshub/achievements/${encodeURIComponent(profileEmail)}`)
+    safeFetchJson(achievementsUrl)
       .then((data) => {
         if (achievementsMounted) setChessHubAchievements(Array.isArray(data?.achievements) ? data.achievements : []);
       })
