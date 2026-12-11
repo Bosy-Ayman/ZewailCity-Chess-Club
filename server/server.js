@@ -91,6 +91,9 @@ const {
   linkStandingsToMembers,
   buildPublicStandings,
   extractTournamentGamesFromArchive,
+  extractPgnHeader,
+  tournamentIdForms,
+  matchesTournamentId,
   toGameCandidate,
   scoreGameCandidate,
   pickFeaturedGame,
@@ -8682,15 +8685,22 @@ app.get('/api/chesshub/admin/:slug/game-candidates', requireTournamentStaff, asy
       const report = { username, memberName: member.name || '', months: [], matched: 0, archiveGames: 0, ok: false };
       for (const ym of months) {
         const outcome = await fetchArchive(username, ym);
-        const games = Array.isArray(outcome?.data?.games) ? outcome.data.games.length : 0;
+        const archiveGames = Array.isArray(outcome?.data?.games) ? outcome.data.games : [];
         const matched = outcome?.status === 200
           ? extractTournamentGamesFromArchive(outcome.data, doc.urlID)
           : [];
+        // One real [Tournament "..."] value from this member's archive for this month, so a
+        // zero match can be read against what the matcher accepts instead of guessed at.
+        const sampleTournamentHeader = archiveGames
+          .map((game) => extractPgnHeader(String(game?.pgn || ''), 'Tournament'))
+          .find(Boolean) || '';
         report.months.push({
           month: ym,
           status: Number(outcome?.status) || 0,
-          archiveGames: games,
+          archiveGames: archiveGames.length,
           matched: matched.length,
+          sampleTournamentHeader,
+          sampleHeaderMatches: matchesTournamentId(sampleTournamentHeader, doc.urlID),
           error: outcome?.error ? String(outcome.error.message || outcome.error).slice(0, 200) : ''
         });
         if (outcome?.status === 200) report.ok = true;
@@ -8745,6 +8755,8 @@ app.get('/api/chesshub/admin/:slug/game-candidates', requireTournamentStaff, asy
       autoPickRule: autoPick.rule,
       autoPickSignals: autoPick.signals,
       diagnostics: {
+        storedUrlId: doc.urlID || '',
+        acceptedIds: tournamentIdForms(doc.urlID),
         participants: participantUsernames.size,
         linkedMembers: usernames.length,
         members: memberReports,

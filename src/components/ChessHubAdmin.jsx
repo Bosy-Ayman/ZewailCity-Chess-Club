@@ -573,6 +573,10 @@ const ChessHubAdmin = () => {
                         {candidates.diagnostics && (
                           <ul className="chub-admin-warnings">
                             <li>
+                              Tournament id stored: <code>{candidates.diagnostics.storedUrlId || "(empty)"}</code>
+                              {" · "}the matcher accepts: <code>{(candidates.diagnostics.acceptedIds || []).join(" or ") || "(nothing)"}</code>
+                            </li>
+                            <li>
                               Participants with a stored result: {candidates.diagnostics.participants};
                               linked to a club member: {candidates.diagnostics.linkedMembers};
                               games matched in the archives: {candidates.diagnostics.totalMatched}.
@@ -581,7 +585,7 @@ const ChessHubAdmin = () => {
                               <li key={member.username}>
                                 {member.username || "(no handle)"}
                                 {member.memberName ? ` (${member.memberName})` : ""}: {(member.months || []).map((month) => (
-                                  `${month.month} → HTTP ${month.status || "n/a"}, ${month.archiveGames} games in the archive, ${month.matched} in this tournament`
+                                  `${month.month} → HTTP ${month.status || "n/a"}, ${month.archiveGames} games in the archive, ${month.matched} in this tournament, sample header: ${month.sampleTournamentHeader || "(none)"}`
                                 )).join("; ")}
                               </li>
                             ))}

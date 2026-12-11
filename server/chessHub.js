@@ -144,24 +144,35 @@ const toGameCandidate = (game) => {
 
 // Filters archive payloads (pub/player/{user}/games/{Y}/{M} responses) down to the
 // games that belong to one tournament url-ID.
-const extractTournamentGamesFromArchive = (archiveData, urlId) => {
-  // Chess.com names the same tournament two ways: the API path we store
-  // ("saturdays-tournament-31238462") and the id inside the game's PGN header
-  // (".../redirect-to/31238462"). Matching only the stored form silently found nothing
-  // for every tournament registered by slug, so both forms are accepted, each as a
-  // whole id at the end of the header rather than a loose substring.
+// Chess.com names the same tournament two ways: the API path we store
+// ("saturdays-tournament-31238462") and the id inside the game's PGN header
+// (".../redirect-to/31238462"). Matching only the stored form silently found nothing for
+// every tournament registered by slug, so both forms are accepted, each as a whole id at
+// the end of the header rather than a loose substring.
+// Exported so the admin diagnostics can print the exact ids being compared, instead of a
+// zero match leaving the committee to guess what was looked for.
+const tournamentIdForms = (urlId) => {
   const raw = String(urlId || '').trim();
   const numeric = (raw.match(/(\d+)$/) || [])[1] || '';
-  const ids = [...new Set([raw, numeric].filter(Boolean))];
-  if (!ids.length) return [];
-  const patterns = ids.map((id) => new RegExp(`(?:^|[/-])${id.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}$`));
+  return [...new Set([raw, numeric].filter(Boolean))];
+};
+
+const tournamentIdPatterns = (urlId) => tournamentIdForms(urlId)
+  .map((id) => new RegExp(`(?:^|[/-])${id.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}$`));
+
+// Whether one PGN [Tournament "..."] header belongs to the given stored tournament id.
+const matchesTournamentId = (header, urlId) => {
+  const value = String(header || '');
+  if (!value) return false;
+  return tournamentIdPatterns(urlId).some((pattern) => pattern.test(value));
+};
+
+const extractTournamentGamesFromArchive = (archiveData, urlId) => {
+  if (!tournamentIdForms(urlId).length) return [];
   return (Array.isArray(archiveData?.games) ? archiveData.games : [])
     .map(toGameCandidate)
     .filter(Boolean)
-    .filter((game) => {
-      const header = String(game.tournamentUrlHeader || '');
-      return Boolean(header) && patterns.some((pattern) => pattern.test(header));
-    });
+    .filter((game) => matchesTournamentId(game.tournamentUrlHeader, urlId));
 };
 
 // Heuristic "best game" scoring for featured-game candidates. This is a display
@@ -349,6 +360,8 @@ module.exports = {
   toChessComGameUrl,
   toGameCandidate,
   extractTournamentGamesFromArchive,
+  tournamentIdForms,
+  matchesTournamentId,
   scoreGameCandidate,
   pickFeaturedGame,
   parsePgnMoves,
