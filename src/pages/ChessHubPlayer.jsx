@@ -3,6 +3,7 @@ import { Link, Navigate, useParams } from "react-router-dom";
 import Header from "../components/Header";
 import Footer from "../components/Footer";
 import ChessHubAvatar from "../components/ChessHubAvatar";
+import ChessHubInfoTip from "../components/ChessHubInfoTip";
 import { buildSeasonStandings, playerDisplayName, playerPath } from "../utils/chessHubStandings";
 
 const API_BASE = process.env.REACT_APP_API_URL || (process.env.NODE_ENV === "production" ? "" : window.location.origin);
@@ -83,16 +84,26 @@ const ChessHubPlayerBody = () => {
                 )}
               </div>
             )}
-            <p className="chub-hero-subtitle">
-              {loading
-                ? "Loading this player's record."
-                : player
-                  ? isMember
-                    ? player.usernameSource === "admin"
-                      ? `Linked club member. The club attached the Chess.com account ${player.username} to this member, so the record is matched to it by the club rather than connected by the member.`
-                      : `Linked club member. This record is matched to the Chess.com account ${player.username}, which the member connected themselves.`
-                    : `${player.username} is a Chess.com username, not a linked club member. Nobody has linked this account to a profile on the site, so this is the handle as Chess.com published it.`
-                  : "No stored standings carry this player. Check the season table for the names that do."}
+            <p className="chub-hero-subtitle chub-player-status">
+              {loading ? (
+                "Loading this player's record."
+              ) : player ? (
+                <>
+                  <span className="chub-player-status-label">{isMember ? "Linked club member" : "Chess.com handle"}</span>
+                  {/* The explanation is one tap or one key away instead of a paragraph
+                      under every name. Same component wherever the Hub explains a name. */}
+                  <ChessHubInfoTip
+                    label={isMember ? "How this record is matched" : "Why this is a handle, not a member"}
+                    text={isMember
+                      ? (player.usernameSource === "admin"
+                        ? `The club attached the Chess.com account ${player.username} to this member, so the record is matched to it by the club rather than connected by the member.`
+                        : `This record is matched to the Chess.com account ${player.username}, which the member connected themselves.`)
+                      : `${player.username} is a Chess.com username, not a linked club member. Nobody has linked this account to a profile on the site, so this is the handle as Chess.com published it.`}
+                  />
+                </>
+              ) : (
+                "No stored standings carry this player. Check the season table for the names that do."
+              )}
             </p>
             <p>
               <Link className="chub-link-btn" to="/chesshub">Back to the Chess Hub</Link>
