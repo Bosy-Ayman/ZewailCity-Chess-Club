@@ -79,7 +79,15 @@ const chessComCardLink = (url) => url || null;
 // or a raw Chess.com handle. The player page says which of the two it is showing.
 const PlayerName = ({ row }) => (
   <Link className="chub-player" to={playerHref(row)}>
-    <ChessHubAvatar src={row.memberAvatarUrl} fallbackSrc={row.memberChessComAvatarUrl} name={row.memberName || row.username} size={22} />
+    {/* A raw result row carries memberAvatarUrl; a season standings entry carries the
+        same picture as avatarUrl. Reading both keeps one rule for every list on the
+        page instead of initials wherever the field name happens to differ. */}
+    <ChessHubAvatar
+      src={row.memberAvatarUrl || row.avatarUrl}
+      fallbackSrc={row.memberChessComAvatarUrl || row.chessComAvatarUrl}
+      name={row.memberName || row.username}
+      size={22}
+    />
     <span>{row.memberName || row.username}</span>
   </Link>
 );
