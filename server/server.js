@@ -7247,7 +7247,7 @@ const attachMemberProfileIds = async (payload) => {
 // initials fallback in place.
 const AVATAR_REFRESH_MS = 14 * 24 * 3600 * 1000;
 const AVATAR_REFRESH_PER_REQUEST = 3;
-const AVATAR_RETRY_MS = 60 * 60 * 1000;
+const AVATAR_RETRY_MS = 10 * 60 * 1000;
 
 const attachMemberAvatars = async (payloads) => {
   const usernames = new Set();
@@ -7304,9 +7304,9 @@ const attachMemberAvatars = async (payloads) => {
       const fetchedAt = attemptedAt(member);
       // A member with no stored rating is refreshed too, so the ratings row fills in
       // without waiting out the picture's two-week window.
-      // A render request only fills members nobody has ever looked at; everything else
-      // is the nightly pass's job, where there is time to finish the work.
-      const due = !member.chessComAvatarFetchedAt;
+      // A render request retries only a member with no picture whose last look was a
+      // while ago; everything else is the nightly pass's job, where there is time.
+      const due = !member.chessComAvatarUrl && (Date.now() - fetchedAt) > AVATAR_RETRY_MS;
       // An attempt that failed a moment ago is left alone for an hour rather than
       // blocking the queue: the member keeps their initials until the next try.
       return due && (Date.now() - fetchedAt) > AVATAR_RETRY_MS;
