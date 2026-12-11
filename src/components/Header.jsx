@@ -45,6 +45,7 @@ const NAV_ITEMS = [
   { to: "/chesshub", label: "Chess Hub", icon: "⚔️" },
   { to: "/puzzlechallenge", label: "Puzzles", icon: "🧩" },
   { to: "/history", label: "History", icon: "📜" },
+  { to: "/announcements", label: "News", icon: "📰" },
   { to: "/calendar", label: "Calendar", icon: "📅" },
   { to: "/clubroles", label: "Club Roles", icon: "✨", badge: "Hiring" },
   { to: "/about", label: "About", icon: "ℹ️" },
@@ -698,11 +699,11 @@ const Header = ({ sidebarOpen: externalSidebarOpen, toggleSidebar: externalToggl
               <div className="mobile-menu-section-label">Chess Activities</div>
               {NAV_ITEMS.filter(({ to }) => ["/chesshub", "/puzzlechallenge", "/calendar", "/history"].includes(to)).map(({ to, label, icon }) => (
                 <NavLink key={to} to={to} onClick={toggleSidebar} className={({ isActive }) => `mobile-sidebar-link ${isActive ? "mobile-sidebar-link--active" : ""}`}>
-                  <span className="mobile-sidebar-link-icon">{icon}</span><span>{label === "History" ? "History & Archives" : label}</span>
+                  <span className="mobile-sidebar-link-icon">{icon}</span><span>{label === "History" ? "History & Archives" : label === "News" ? "Announcements" : label}</span>
                 </NavLink>
               ))}
               <div className="mobile-menu-section-label">Club</div>
-              {NAV_ITEMS.filter(({ to }) => ["/clubroles", "/about", "/contact"].includes(to)).map(({ to, label, icon, badge }) => (
+              {NAV_ITEMS.filter(({ to }) => ["/clubroles", "/announcements", "/about", "/contact"].includes(to)).map(({ to, label, icon, badge }) => (
                 <NavLink key={to} to={to} onClick={toggleSidebar} className={({ isActive }) => `mobile-sidebar-link ${isActive ? "mobile-sidebar-link--active" : ""}`}>
                   <span className="mobile-sidebar-link-icon">{icon}</span><span style={{ flex: 1 }}>{label === "About" ? "About Us" : label === "Contact" ? "Contact Us" : label}</span>
                   {badge && <span className="mobile-nav-badge">{badge}</span>}
@@ -840,6 +841,9 @@ const Header = ({ sidebarOpen: externalSidebarOpen, toggleSidebar: externalToggl
               <Link to="/history" onClick={closeUserDrawer} className={`drawer-link ${location.pathname === "/history" ? "drawer-link--active" : ""}`}>
                 <span className="drawer-link-icon">📜</span> History & Archives
               </Link>
+              <Link to="/announcements" onClick={closeUserDrawer} className={`drawer-link ${location.pathname.startsWith("/announcements") ? "drawer-link--active" : ""}`}>
+                <span className="drawer-link-icon">📰</span> Announcements
+              </Link>
               <div className="drawer-section-label">Club</div>
               <Link to="/clubroles" onClick={closeUserDrawer} className={`drawer-link ${location.pathname === "/clubroles" ? "drawer-link--active" : ""}`}>
                 <span className="drawer-link-icon">✨</span>
@@ -874,6 +878,11 @@ const Header = ({ sidebarOpen: externalSidebarOpen, toggleSidebar: externalToggl
                     <Link to="/admin" className="drawer-link drawer-link--sub" onClick={closeUserDrawer}>
                       <span className="drawer-link-icon">📊</span> Admin Dashboard
                     </Link>
+                    {(isExec || userRole === 'oc') && (
+                      <Link to="/admin?tab=announcements" className="drawer-link drawer-link--sub" onClick={closeUserDrawer}>
+                        <span className="drawer-link-icon">📰</span> Announcements
+                      </Link>
+                    )}
 
                     {isExec && (
                       <>
