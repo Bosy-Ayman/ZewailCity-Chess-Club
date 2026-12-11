@@ -7254,10 +7254,31 @@ const attachMemberAvatars = async (payloads) => {
   if (usernames.size === 0) return payloads;
 
   const select = 'name email profileImage chessComUsername chessComUsernameSetBy chessComAvatarUrl chessComDisplayName chessComAvatarFetchedAt chessComRapidRating chessComBlitzRating chessComBulletRating';
-  const members = await User.find(chessComUsernameQuery([...usernames]) || { _id: null })
-    .select(select)
-    .lean()
-    .catch(() => []);
+  // A member can be linked to a standings row by email without a username ever being
+  // written on their record, and those members were never looked at at all: the query
+  // only matched stored usernames. The row carries the handle Chess.com published, so
+  // the email path uses that handle for the picture only.
+  const emails = new Set();
+  const handleByEmail = new Map();
+  for (const payload of payloads || []) {
+    for (const row of payload.results || []) {
+      const email = String(row.memberEmail || '').trim().toLowerCase();
+      const username = String(row.username || '').trim().toLowerCase();
+      if (!email) continue;
+      emails.add(email);
+      if (username) handleByEmail.set(email, username);
+    }
+  }
+  const filters = [];
+  const usernameQuery = chessComUsernameQuery([...usernames]);
+  if (usernameQuery) filters.push(usernameQuery);
+  if (emails.size > 0) filters.push({ email: { $in: [...emails] } });
+  const members = filters.length === 0
+    ? []
+    : await User.find({ $or: filters })
+      .select(select)
+      .lean()
+      .catch(() => []);
 
   // A bounded refresh keeps existing members' pictures current without a cron of
   // its own, and without hammering Chess.com from a public page.
@@ -7283,7 +7304,11 @@ const attachMemberAvatars = async (payloads) => {
   if (stale.length > 0) {
     await Promise.all(stale.map(async (member) => {
       try {
-        const profile = await fetchChessComProfile(member.chessComUsername);
+        const handle = String(member.chessComUsername || '').trim()
+          || handleByEmail.get(String(member.email || '').trim().toLowerCase())
+          || '';
+        if (!handle) return;
+        const profile = await fetchChessComProfile(handle);
         member.chessComAvatarUrl = profile.avatarUrl || '';
         member.chessComDisplayName = profile.displayName || '';
         member.chessComAvatarFetchedAt = new Date();
@@ -7322,7 +7347,9 @@ const attachMemberAvatars = async (payloads) => {
       // because the account is linked: a similar display name is not an identity.
       appAvatarUrl: member.profileImage ? `/api/members/${member._id}/photo` : '',
       chessComAvatarUrl: safeAvatarUrl(member.chessComAvatarUrl),
-      avatarUrl: (member.profileImage ? `/api/members/${member._id}/photo` : '') || safeAvatarUrl(member.chessComAvatarUrl),
+      // Either picture is served by our own endpoint, so the page never hotlinks
+      // Chess.com on render; the route falls back to the stored Chess.com face.
+      avatarUrl: (member.profileImage || member.chessComAvatarUrl) ? `/api/members/${member._id}/photo` : '',
       displayName: member.chessComDisplayName || '',
       name: member.name || '',
       // 'admin' means the club added this username for the member. The member's own
@@ -7336,9 +7363,17 @@ const attachMemberAvatars = async (payloads) => {
     }
   ]));
 
+  // Members linked by email rather than by a stored username are found the same way
+  // their standings rows were matched in the first place.
+  const byEmail = new Map(members
+    .filter((member) => member.email)
+    .map((member) => [String(member.email).trim().toLowerCase(), byUsername.get(String(member.chessComUsername || '').toLowerCase())])
+    .filter(([, identity]) => Boolean(identity)));
+
   for (const payload of payloads || []) {
     payload.results = (payload.results || []).map((row) => {
-      const identity = byUsername.get(String(row.username || '').trim().toLowerCase());
+      const identity = byUsername.get(String(row.username || '').trim().toLowerCase())
+        || byEmail.get(String(row.memberEmail || '').trim().toLowerCase());
       if (!identity) return row;
       return {
         ...row,
@@ -8169,9 +8204,17 @@ app.post('/api/chesshub/admin/results-backfill', requireTournamentStaff, async (
 app.get('/api/members/:id/photo', async (req, res) => {
   try {
     if (!mongoose.Types.ObjectId.isValid(String(req.params.id || ''))) return res.status(400).end();
-    const member = await User.findById(req.params.id).select('profileImage').lean();
+    const member = await User.findById(req.params.id).select('profileImage chessComAvatarUrl').lean();
     const raw = String((member && member.profileImage) || '').trim();
-    if (!raw) return res.status(404).end();
+    if (!raw) {
+      // No picture of their own: the face of the Chess.com account they linked, if we
+      // have stored one. Sent through this endpoint so the browser never loads it from
+      // Chess.com itself, and cached for a day here and a week at the CDN.
+      const chessComAvatar = safeAvatarUrl(member && member.chessComAvatarUrl);
+      if (!chessComAvatar) return res.status(404).end();
+      res.set('Cache-Control', 'public, max-age=86400, s-maxage=604800');
+      return res.redirect(302, chessComAvatar);
+    }
     const inline = /^data:(image\/(?:png|jpe?g|webp|gif));base64,(.+)$/i.exec(raw);
     if (inline) {
       res.set('Content-Type', inline[1]);
