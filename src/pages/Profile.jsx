@@ -2005,6 +2005,42 @@ const deriveAuthorityRoleFromClubRoles = (roles) => {
           </section>
         )}
 
+        {/* =========================================================================
+            1b. CHESS HUB — CLUB TOURNAMENT ACHIEVEMENTS (chess.com results)
+           ========================================================================= */}
+        {chessHubAchievements.length > 0 && (
+          <section className="chub-profile-achievements">
+            <h3>⚔️ Chess Hub Tournament Achievements</h3>
+            <ul className="chub-achievement-list">
+              {chessHubAchievements.slice(0, 6).map((achievement) => {
+                const medals = { 1: "🥇 1st", 2: "🥈 2nd", 3: "🥉 3rd" };
+                return (
+                  <li key={`${achievement.tournamentSlug || achievement.tournamentName}-${achievement.place}-${achievement.date || ''}`}>
+                    <span className="chub-achievement-place">{medals[achievement.place] || `#${achievement.place}`}</span>
+                    {achievement.tournamentSlug ? (
+                      <RouterLink
+                        className="chub-achievement-title"
+                        to={`/chesshub/${achievement.tournamentSlug}`}
+                      >
+                        {achievement.tournamentName}
+                      </RouterLink>
+                    ) : (
+                      <span className="chub-achievement-title">{achievement.tournamentName}</span>
+                    )}
+                    <span className="chub-achievement-meta">
+                      {achievement.timeClass ? `${achievement.timeClass} · ` : ""}
+                      {achievement.points ? `${achievement.points} pts` : ""}
+                      {achievement.date ? ` · ${new Date(achievement.date).toLocaleDateString("en-US", { month: "short", year: "numeric" })}` : ""}
+                    </span>
+                  </li>
+                );
+              })}
+              {chessHubAchievements.length > 6 && (
+                <li className="chub-achievement-meta">…and {chessHubAchievements.length - 6} more tournaments</li>
+              )}
+            </ul>
+          </section>
+        )}
 
         {/* =========================================================================
             2. CHESS RATING SUMMARY CARDS (GLASSSMORPHIC GRID)
@@ -2835,7 +2871,7 @@ const deriveAuthorityRoleFromClubRoles = (roles) => {
               </a>
             </div>
 
-            {activeTournaments.length === 0 && (!tournamentAchievements.historicalList || tournamentAchievements.historicalList.length === 0) && chessHubAchievements.length === 0 ? (
+            {activeTournaments.length === 0 && (!tournamentAchievements.historicalList || tournamentAchievements.historicalList.length === 0) ? (
               <div className="empty-state-card glass-panel">
                 <div className="empty-icon-glow">
                   <Trophy size={48} />
@@ -3160,57 +3196,6 @@ const deriveAuthorityRoleFromClubRoles = (roles) => {
                       </div>
                     );
                   })}
-                </div>
-              </div>
-            )}
-
-            {/* Chess Hub placements. They are their own group inside this section, not a
-                second list: the cards above come from the site's own registrations, while
-                these come from the club nights synced out of Chess.com, so they are kept
-                apart on purpose and named for where they came from. */}
-            {chessHubAchievements.length > 0 && (
-              <div className="historical-tournaments-section" style={{ marginTop: "40px" }}>
-                <div className="tournaments-pane-header">
-                  <div>
-                    <h3 className="section-title">♟️ Chess Hub Placements</h3>
-                    <p className="section-subtitle">
-                      Club nights played on Chess.com and synced into the Chess Hub — the place and the points the stored arena results published
-                    </p>
-                  </div>
-                  <a href="/chesshub" className="btn-browse-tournaments">
-                    <Trophy size={16} />
-                    <span>Open Chess Hub</span>
-                  </a>
-                </div>
-                <div className="chub-profile-achievements">
-                <ul className="chub-achievement-list">
-                  {chessHubAchievements.slice(0, 6).map((achievement) => {
-                    const medals = { 1: "🥇 1st", 2: "🥈 2nd", 3: "🥉 3rd" };
-                    return (
-                      <li key={`${achievement.tournamentSlug || achievement.tournamentName}-${achievement.place}-${achievement.date || ''}`}>
-                        <span className="chub-achievement-place">{medals[achievement.place] || `#${achievement.place}`}</span>
-                        {achievement.tournamentSlug ? (
-                          <RouterLink
-                            className="chub-achievement-title"
-                            to={`/chesshub/${achievement.tournamentSlug}`}
-                          >
-                            {achievement.tournamentName}
-                          </RouterLink>
-                        ) : (
-                          <span className="chub-achievement-title">{achievement.tournamentName}</span>
-                        )}
-                        <span className="chub-achievement-meta">
-                          {achievement.timeClass ? `${achievement.timeClass} · ` : ""}
-                          {achievement.points ? `${achievement.points} pts` : ""}
-                          {achievement.date ? ` · ${new Date(achievement.date).toLocaleDateString("en-US", { month: "short", year: "numeric" })}` : ""}
-                        </span>
-                      </li>
-                    );
-                  })}
-                  {chessHubAchievements.length > 6 && (
-                    <li className="chub-achievement-meta">…and {chessHubAchievements.length - 6} more tournaments</li>
-                  )}
-                </ul>
                 </div>
               </div>
             )}
