@@ -77,6 +77,39 @@ const playArenaResolutionHelp = (arenaId) => {
   ].join(' ');
 };
 
+// The club's arenas are named for the weekday they run, and the arena's url-ID is always
+// <name>-<arena id>: friday-tournament-31291020, thursday-tournament-31256622 and so on.
+// Chess.com publishes no endpoint that maps a bare arena id onto its name (pub/tournament/{id}
+// 404s, and the upcoming-arena listing is rendered in the browser, not in its HTML), so the
+// name is found by asking the public API for the handful of forms this club actually uses.
+// Every lookup is a plain read of a public endpoint, and the first hit wins.
+const ARENA_NAME_FORMS = [
+  'friday-tournament',
+  'thursday-tournament',
+  'saturday-tournament',
+  'sunday-tournament',
+  'monday-tournament',
+  'tuesday-tournament',
+  'wednesday-tournament'
+];
+
+// Returns the full url-ID for a bare arena id, or '' when no form resolves. A rate limit
+// stops the search instead of hammering the API with the remaining forms.
+const resolveArenaSlug = async (arenaId, fetchImpl = fetch) => {
+  const id = String(arenaId || '').trim();
+  if (!/^\d{5,}$/.test(id)) return '';
+  for (const form of ARENA_NAME_FORMS) {
+    const candidate = `${form}-${id}`;
+    try {
+      const result = await fetchChessComTournament(candidate, null, fetchImpl);
+      if (result?.data?.name) return candidate;
+    } catch (err) {
+      if (err?.httpStatus === 429 || err?.code === 'CHESS_COM_NETWORK_ERROR') return '';
+    }
+  }
+  return '';
+};
+
 // The API documents 301/304/404/410 semantics and ETag revalidation.
 const fetchChessComEndpoint = async (pathOrUrl, { etag } = {}, fetchImpl = fetch) => {
   const url = /^https?:\/\//i.test(pathOrUrl)
@@ -221,6 +254,7 @@ module.exports = {
   parseTournamentUrlId,
   parsePlayArenaId,
   playArenaResolutionHelp,
+  resolveArenaSlug,
   fetchChessComEndpoint,
   fetchChessComTournament,
   fetchChessComDailyTournamentResults,

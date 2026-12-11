@@ -77,6 +77,7 @@ const {
   parseTournamentUrlId,
   parsePlayArenaId,
   playArenaResolutionHelp,
+  resolveArenaSlug,
   fetchChessComTournament,
   fetchChessComDailyTournamentResults,
   fetchChessComEndpoint,
@@ -8495,17 +8496,22 @@ app.get('/api/chesshub/achievements/:email', async (req, res) => {
 // --- Chess Hub admin endpoints (register, review, publish) ---
 app.post('/api/chesshub/admin/register', requireTournamentStaff, async (req, res) => {
   try {
-    const urlId = parseTournamentUrlId(req.body?.url);
+    let urlId = parseTournamentUrlId(req.body?.url);
     if (!urlId) return res.status(400).json({ error: 'Paste a chess.com tournament URL (e.g. https://www.chess.com/tournament/live/arena/...).' });
-    // A /play/arena/<id> link carries a numeric arena id that the published-data API cannot
-    // resolve. Refuse it with the exact workflow instead of saving a document that never syncs.
+    // A /play/arena/<id> link, or a bare arena id, carries only the number the published-data
+    // API cannot resolve. Rather than send the committee to Chess.com to copy a slug by hand,
+    // ask the public API for the forms this club's arenas actually use.
     const playArenaId = parsePlayArenaId(req.body?.url);
     if (playArenaId) {
-      return res.status(422).json({
-        error: playArenaResolutionHelp(playArenaId),
-        code: 'PLAY_ARENA_ID_REQUIRES_SLUG',
-        arenaId: playArenaId
-      });
+      const resolved = await resolveArenaSlug(playArenaId).catch(() => '');
+      if (!resolved) {
+        return res.status(422).json({
+          error: playArenaResolutionHelp(playArenaId),
+          code: 'PLAY_ARENA_ID_REQUIRES_SLUG',
+          arenaId: playArenaId
+        });
+      }
+      urlId = resolved;
     }
     const existing = await ChessHubTournament.findOne({ urlID: urlId });
     if (existing) return res.status(409).json({ error: 'This tournament is already registered in the Chess Hub.', slug: existing.slug });
