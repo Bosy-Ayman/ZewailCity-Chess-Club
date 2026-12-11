@@ -53,7 +53,6 @@ const AnnouncementAdmin = ({ canPublish = false }) => {
   const startNew = () => {
     setEditingId(null);
     setForm(EMPTY_FORM);
-    setImageData("");
     setNotice("");
   };
 
@@ -68,7 +67,6 @@ const AnnouncementAdmin = ({ canPublish = false }) => {
       linkLabel: item.linkLabel || "",
       pinned: Boolean(item.pinned)
     });
-    setImageData("");
     setNotice("");
   };
 
