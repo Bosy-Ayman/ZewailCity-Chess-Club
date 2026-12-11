@@ -1258,6 +1258,19 @@ const fetchChessComProfile = async (username) => {
   };
 };
 
+// Just the picture. The Hub only needs the avatar, and asking for the stats as well
+// meant a slow or failing ratings call could take the picture down with it.
+const fetchChessComAvatarOnly = async (username) => {
+  const headers = { 'User-Agent': `ZC Chess Club (${getAppBaseUrl()})` };
+  const response = await fetchExternalApi(`https://api.chess.com/pub/player/${encodeURIComponent(username)}`, {
+    headers,
+    signal: AbortSignal.timeout(8000)
+  }, 'Chess.com');
+  if (!response.ok) throw createExternalApiError(`Chess.com profile lookup failed (HTTP ${response.status})`);
+  const player = await response.json();
+  return safeAvatarUrl(player && player.avatar);
+};
+
 const fetchLichessPublicProfile = async (username) => {
   const response = await fetchExternalApi(`https://lichess.org/api/user/${encodeURIComponent(username)}`, {
     headers: { 'User-Agent': `ZC Chess Club (${getAppBaseUrl()})` },
@@ -7291,9 +7304,9 @@ const attachMemberAvatars = async (payloads) => {
       const fetchedAt = attemptedAt(member);
       // A member with no stored rating is refreshed too, so the ratings row fills in
       // without waiting out the picture's two-week window.
-      const due = !member.chessComAvatarUrl
-        || !Number(member.chessComRapidRating)
-        || (Date.now() - fetchedAt) > AVATAR_REFRESH_MS;
+      // A render request only fills members nobody has ever looked at; everything else
+      // is the nightly pass's job, where there is time to finish the work.
+      const due = !member.chessComAvatarFetchedAt;
       // An attempt that failed a moment ago is left alone for an hour rather than
       // blocking the queue: the member keeps their initials until the next try.
       return due && (Date.now() - fetchedAt) > AVATAR_RETRY_MS;
@@ -7308,28 +7321,14 @@ const attachMemberAvatars = async (payloads) => {
           || handleByEmail.get(String(member.email || '').trim().toLowerCase())
           || '';
         if (!handle) return;
-        const profile = await fetchChessComProfile(handle);
-        member.chessComAvatarUrl = profile.avatarUrl || '';
-        member.chessComDisplayName = profile.displayName || '';
+        // Picture only: the nightly pass carries the ratings, and a slow ratings call
+        // must not be able to lose the picture.
+        const avatar = await fetchChessComAvatarOnly(handle);
+        member.chessComAvatarUrl = avatar || '';
         member.chessComAvatarFetchedAt = new Date();
-        // Ratings ride along on the same Chess.com response, so the refresh keeps them
-        // current too. These are the player's profile ratings today, never the rating
-        // they played a club night at.
-        if (Number(profile.rapidRating) > 0) member.chessComRapidRating = Number(profile.rapidRating);
-        if (Number(profile.blitzRating) > 0) member.chessComBlitzRating = Number(profile.blitzRating);
-        if (Number(profile.bulletRating) > 0) member.chessComBulletRating = Number(profile.bulletRating);
-        const avatarUpdate = {
-          chessComAvatarUrl: member.chessComAvatarUrl,
-          chessComDisplayName: member.chessComDisplayName,
-          chessComAvatarFetchedAt: member.chessComAvatarFetchedAt,
-          chessComRapidRating: member.chessComRapidRating || null,
-          chessComBlitzRating: member.chessComBlitzRating || null,
-          chessComBulletRating: member.chessComBulletRating || null
-        };
-        // Same rule as the identity helper: rapid is what the older single-value field
-        // has always held, so it follows rapid here too.
-        if (Number(member.chessComRapidRating) > 0) avatarUpdate.chessComRating = Number(member.chessComRapidRating);
-        await User.updateOne({ _id: member._id }, { $set: avatarUpdate });
+        await User.updateOne({ _id: member._id }, {
+          $set: { chessComAvatarUrl: member.chessComAvatarUrl, chessComAvatarFetchedAt: member.chessComAvatarFetchedAt }
+        });
       } catch (_) {
         // A missing or unreachable profile leaves the initials fallback, nothing else.
         // The attempt is still stamped so this member goes to the back of the queue
@@ -7613,6 +7612,22 @@ app.get('/api/chesshub/:slug', async (req, res) => {
 
 // Member achievements: derived on read from published tournaments' results so no
 // new collection has to be kept in sync (and no XP is touched, per the plan).
+// The public profile does not carry an email, so a visitor's page asks for the
+// achievements by member id. Same derivation, keyed on the member's own address.
+app.get('/api/chesshub/member/:id/achievements', async (req, res) => {
+  try {
+    const id = String(req.params.id || '');
+    if (!mongoose.Types.ObjectId.isValid(id)) return res.status(400).json({ error: 'A member id is required.' });
+    const member = await User.findById(id).select('email').lean();
+    const email = String((member && member.email) || '').trim().toLowerCase();
+    const tournaments = await ChessHubTournament.find({ published: true }).lean();
+    return res.json({ achievements: email ? deriveMemberAchievements(tournaments, email) : [] });
+  } catch (err) {
+    console.error('Chess Hub achievements error:', err.message);
+    return res.status(500).json({ error: 'Failed to load achievements.' });
+  }
+});
+
 app.get('/api/chesshub/achievements/:email', async (req, res) => {
   try {
     const email = String(req.params.email || '').trim().toLowerCase();
@@ -8228,6 +8243,30 @@ app.get('/api/members/:id/photo', async (req, res) => {
   }
 });
 
+// Nightly: fill in the Chess.com face for every linked member who does not have one.
+// This runs where there is time to finish, one picture at a time, and never on a page.
+const fillChessComAvatars = async ({ limit = 80 } = {}) => {
+  const members = await User.find({
+    chessComProfileLinked: true,
+    $or: [{ chessComAvatarUrl: '' }, { chessComAvatarUrl: null }]
+  }).select('email chessComUsername chessComAvatarUrl').limit(limit).lean().catch(() => []);
+  let filled = 0;
+  for (const member of members) {
+    const handle = String(member.chessComUsername || '').trim();
+    if (!handle) continue;
+    try {
+      const avatar = await fetchChessComAvatarOnly(handle);
+      await User.updateOne({ _id: member._id }, {
+        $set: { chessComAvatarUrl: avatar || '', chessComAvatarFetchedAt: new Date() }
+      });
+      if (avatar) filled += 1;
+    } catch (_) {
+      // Try again next night; the member keeps their initials until then.
+    }
+  }
+  return { looked: members.length, filled };
+};
+
 app.get('/api/cron/chesshub-results', async (req, res) => {
   const cronSecret = process.env.CRON_SECRET;
   if (!cronSecret) return res.status(503).json({ error: 'CRON_SECRET is not configured' });
@@ -8242,7 +8281,10 @@ app.get('/api/cron/chesshub-results', async (req, res) => {
     // freezing at the value it had (or zero) the day it was attached. Bounded, so the
     // pass stays inside the cron's wall time; the rest refresh on later nights.
     const ratings = await syncMemberChessComRatings({ budget: 6 }).catch((err) => ({ error: err.message }));
-    return res.json({ success: true, timezone: CLUB_TIME_ZONE, summary, featuredPicks, ratings });
+    // The picture for every linked member who still has none. Same nightly pass, after
+    // the ratings, so a member never loses their face to a slow ratings call.
+    const avatars = await fillChessComAvatars({ limit: 40 }).catch((err) => ({ error: err.message }));
+    return res.json({ success: true, timezone: CLUB_TIME_ZONE, summary, featuredPicks, ratings, avatars });
   } catch (err) {
     console.error('[ResultsSync] Scheduled pass failed:', err.message);
     return res.status(500).json({ error: 'Results sync pass failed.' });
