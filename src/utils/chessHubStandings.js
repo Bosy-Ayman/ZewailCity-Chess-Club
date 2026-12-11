@@ -51,6 +51,7 @@ export const buildSeasonStandings = (completed) => {
         memberName: row.memberName,
         memberProfileId: row.memberProfileId || null,
         avatarUrl: row.memberAvatarUrl || "",
+        chessComAvatarUrl: row.memberChessComAvatarUrl || "",
         rapidRating: row.memberRapidRating || null,
         blitzRating: row.memberBlitzRating || null,
         bulletRating: row.memberBulletRating || null,
@@ -78,6 +79,7 @@ export const buildSeasonStandings = (completed) => {
       }
       // The face and the provenance follow the member row, wherever it appears.
       if (!entry.avatarUrl && row.memberAvatarUrl) entry.avatarUrl = row.memberAvatarUrl;
+      if (!entry.chessComAvatarUrl && row.memberChessComAvatarUrl) entry.chessComAvatarUrl = row.memberChessComAvatarUrl;
       if (!entry.rapidRating && row.memberRapidRating) entry.rapidRating = row.memberRapidRating;
       if (!entry.blitzRating && row.memberBlitzRating) entry.blitzRating = row.memberBlitzRating;
       if (!entry.bulletRating && row.memberBulletRating) entry.bulletRating = row.memberBulletRating;
