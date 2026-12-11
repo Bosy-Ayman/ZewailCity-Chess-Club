@@ -2362,6 +2362,15 @@ const deriveAuthorityRoleFromClubRoles = (roles) => {
                   <span className="tab-badge-count">{activeTournaments.length + (tournamentAchievements?.historicalList?.length || 0)}</span>
                 </button>
 
+                <button
+                  type="button"
+                  className={`dashboard-tab-btn ${activeTab === 'chesshub' ? 'active' : ''}`}
+                  onClick={() => setActiveTab('chesshub')}
+                >
+                  <Swords size={16} />
+                  <span>Chess Hub</span>
+                </button>
+
                 <button 
                   type="button"
                   className={`dashboard-tab-btn ${activeTab === 'challenges' ? 'active' : ''}`}
@@ -3171,6 +3180,60 @@ const deriveAuthorityRoleFromClubRoles = (roles) => {
                 </div>
               </div>
             )}
+          </div>
+        )}
+
+        {/* =========================================================================
+            5A2. TAB CONTENT: CHESS HUB
+            The club's own points and rank system: identity, tiles, ladder, every club
+            night, and the placements that go with them. It is its own section because
+            Championships above is about club championships, not Chess.com results.
+           ========================================================================= */}
+        {activeTab === 'chesshub' && (
+          <div className="profile-tab-pane profile-fade-in">
+        {/* The person's chess, as part of their profile rather than a second page. */}
+        <ProfileChessSection
+          memberId={ownProfileId}
+          memberRatings={{
+            rapid: profile?.chessComRapidRating,
+            blitz: profile?.chessComBlitzRating,
+            bullet: profile?.chessComBulletRating,
+          }}
+        />
+
+        {chessHubAchievements.length > 0 && (
+          <section className="chub-profile-achievements dashboard-section">
+            <h3>⚔️ Chess Hub Tournament Achievements</h3>
+            <ul className="chub-achievement-list">
+              {chessHubAchievements.slice(0, 6).map((achievement) => {
+                const medals = { 1: "🥇 1st", 2: "🥈 2nd", 3: "🥉 3rd" };
+                return (
+                  <li key={`${achievement.tournamentSlug || achievement.tournamentName}-${achievement.place}-${achievement.date || ''}`}>
+                    <span className="chub-achievement-place">{medals[achievement.place] || `#${achievement.place}`}</span>
+                    {achievement.tournamentSlug ? (
+                      <RouterLink
+                        className="chub-achievement-title"
+                        to={`/chesshub/${achievement.tournamentSlug}`}
+                      >
+                        {achievement.tournamentName}
+                      </RouterLink>
+                    ) : (
+                      <span className="chub-achievement-title">{achievement.tournamentName}</span>
+                    )}
+                    <span className="chub-achievement-meta">
+                      {achievement.timeClass ? `${achievement.timeClass} · ` : ""}
+                      {achievement.points ? `${achievement.points} pts` : ""}
+                      {achievement.date ? ` · ${new Date(achievement.date).toLocaleDateString("en-US", { month: "short", year: "numeric" })}` : ""}
+                    </span>
+                  </li>
+                );
+              })}
+              {chessHubAchievements.length > 6 && (
+                <li className="chub-achievement-meta">…and {chessHubAchievements.length - 6} more tournaments</li>
+              )}
+            </ul>
+          </section>
+        )}
           </div>
         )}
 
@@ -4584,53 +4647,6 @@ const deriveAuthorityRoleFromClubRoles = (roles) => {
             </div>
           </div>
         )}
-
-        {/* =========================================================================
-            9b. CHESS HUB PLACEMENTS — its own section, next to the chess content
-           ========================================================================= */}
-        {chessHubAchievements.length > 0 && (
-          <section className="chub-profile-achievements dashboard-section">
-            <h3>⚔️ Chess Hub Tournament Achievements</h3>
-            <ul className="chub-achievement-list">
-              {chessHubAchievements.slice(0, 6).map((achievement) => {
-                const medals = { 1: "🥇 1st", 2: "🥈 2nd", 3: "🥉 3rd" };
-                return (
-                  <li key={`${achievement.tournamentSlug || achievement.tournamentName}-${achievement.place}-${achievement.date || ''}`}>
-                    <span className="chub-achievement-place">{medals[achievement.place] || `#${achievement.place}`}</span>
-                    {achievement.tournamentSlug ? (
-                      <RouterLink
-                        className="chub-achievement-title"
-                        to={`/chesshub/${achievement.tournamentSlug}`}
-                      >
-                        {achievement.tournamentName}
-                      </RouterLink>
-                    ) : (
-                      <span className="chub-achievement-title">{achievement.tournamentName}</span>
-                    )}
-                    <span className="chub-achievement-meta">
-                      {achievement.timeClass ? `${achievement.timeClass} · ` : ""}
-                      {achievement.points ? `${achievement.points} pts` : ""}
-                      {achievement.date ? ` · ${new Date(achievement.date).toLocaleDateString("en-US", { month: "short", year: "numeric" })}` : ""}
-                    </span>
-                  </li>
-                );
-              })}
-              {chessHubAchievements.length > 6 && (
-                <li className="chub-achievement-meta">…and {chessHubAchievements.length - 6} more tournaments</li>
-              )}
-            </ul>
-          </section>
-        )}
-
-        {/* The person's chess, as part of their profile rather than a second page. */}
-        <ProfileChessSection
-          memberId={ownProfileId}
-          memberRatings={{
-            rapid: profile?.chessComRapidRating,
-            blitz: profile?.chessComBlitzRating,
-            bullet: profile?.chessComBulletRating,
-          }}
-        />
 
         {/* =========================================================================
             10. EXPLORE TOURNAMENTS BANNER (BOTTOM CTA)
