@@ -2194,6 +2194,13 @@ const deriveAuthorityRoleFromClubRoles = (roles) => {
               badge: (activeTournaments.length + (tournamentAchievements?.historicalList?.length || 0)) > 0 ? (activeTournaments.length + (tournamentAchievements?.historicalList?.length || 0)) : null
             },
             {
+              id: "chesshub",
+              label: "Chess Hub",
+              icon: <Swords size={18} />,
+              desc: "Club nights played, season place and Chess Hub achievements",
+              badge: null
+            },
+            {
               id: "challenges",
               label: "Challenges Inbox",
               icon: <Swords size={18} />,

@@ -24,6 +24,24 @@ const ChessHubPgnReplay = ({ pgn, white, black, result, description, sourceUrl, 
   }, [pgn]);
 
   const [ply, setPly] = useState(0); // 0 = starting position
+  // The board is drawn at a pixel width, so it has to follow the column it sits in:
+  // a fixed 420px board is wider than a phone and pushes the whole card off screen.
+  const boardColRef = useRef(null);
+  const maxBoard = compact ? 320 : 420;
+  const [boardWidth, setBoardWidth] = useState(maxBoard);
+
+  useEffect(() => {
+    const node = boardColRef.current;
+    if (!node || typeof ResizeObserver === "undefined") return undefined;
+    const measure = (width) => {
+      if (!width) return;
+      setBoardWidth(Math.max(200, Math.min(maxBoard, Math.floor(width))));
+    };
+    measure(node.getBoundingClientRect().width);
+    const observer = new ResizeObserver((entries) => measure(entries[0]?.contentRect?.width));
+    observer.observe(node);
+    return () => observer.disconnect();
+  }, [maxBoard]);
   const [autoplay, setAutoplay] = useState(false);
   const timerRef = useRef(null);
 
@@ -93,12 +111,12 @@ const ChessHubPgnReplay = ({ pgn, white, black, result, description, sourceUrl, 
 
   return (
     <div className={`chub-replay ${compact ? "compact" : ""}`}>
-      <div className="chub-replay-board-col">
+      <div className="chub-replay-board-col" ref={boardColRef}>
         <Chessboard
           position={fen}
           boardOrientation="white"
           arePiecesDraggable={false}
-          boardWidth={compact ? 320 : 420}
+          boardWidth={boardWidth}
         />
       </div>
       <div className="chub-replay-side-col">

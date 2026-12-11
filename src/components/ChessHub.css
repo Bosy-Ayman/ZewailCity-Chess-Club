@@ -1264,18 +1264,51 @@
   text-overflow: clip;
 }
 
-@media (max-width: 480px) {
-  .chub-chess-table .chub-season-head,
-  .chub-chess-table .chub-season-row {
-    grid-template-columns: minmax(96px, 1fr) 60px 52px 56px;
-    gap: 5px;
+@media (max-width: 640px) {
+  /* A phone has no room for four columns of a tournament table, so each night
+     becomes two lines: the tournament and its points, then the date and the place.
+     Nothing is dropped and no name is cut to "Thursday tourna...". */
+  .chub-chess-table .chub-season-head {
+    display: none;
   }
 
-  /* The labels have to fit their own columns on a phone, so they get a tighter
-     type treatment here rather than breaking "PLACE" across two lines. */
-  .chub-chess-table .chub-season-head {
-    font-size: 0.62rem;
-    letter-spacing: 0.02em;
+  .chub-chess-table .chub-season-row {
+    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-areas:
+      "name points"
+      "date place";
+    gap: 2px 10px;
+    padding: 10px 12px;
+    align-items: baseline;
+    font-size: 0.84rem;
+  }
+
+  .chub-chess-table .chub-season-row > :nth-child(2) { grid-area: name; }
+
+  .chub-chess-table .chub-season-row > :nth-child(3) {
+    grid-area: date;
+    font-size: 0.74rem;
+    color: #9a9488;
+  }
+
+  .chub-chess-table .chub-season-row > :nth-child(4) {
+    grid-area: place;
+    justify-self: end;
+    font-size: 0.74rem;
+    color: #9a9488;
+  }
+
+  .chub-chess-table .chub-season-row > :nth-child(5) {
+    grid-area: points;
+    justify-self: end;
+    font-size: 1rem;
+  }
+
+  .chub-chess-table .chub-season-row > :nth-child(5)::after {
+    content: " pts";
+    font-size: 0.7rem;
+    font-weight: 700;
+    opacity: 0.7;
   }
 }
 
