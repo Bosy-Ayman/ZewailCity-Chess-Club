@@ -7234,6 +7234,7 @@ const attachMemberProfileIds = async (payload) => {
 // initials fallback in place.
 const AVATAR_REFRESH_MS = 14 * 24 * 3600 * 1000;
 const AVATAR_REFRESH_PER_REQUEST = 3;
+const AVATAR_RETRY_MS = 60 * 60 * 1000;
 
 const attachMemberAvatars = async (payloads) => {
   const usernames = new Set();
@@ -7260,14 +7261,24 @@ const attachMemberAvatars = async (payloads) => {
 
   // A bounded refresh keeps existing members' pictures current without a cron of
   // its own, and without hammering Chess.com from a public page.
-  const stale = members.filter((member) => {
-    const fetchedAt = member.chessComAvatarFetchedAt ? new Date(member.chessComAvatarFetchedAt).getTime() : 0;
-    // A member with no stored rating is refreshed too, so the ratings row fills in
-    // without waiting out the picture's two-week window.
-    return !member.chessComAvatarUrl
-      || !Number(member.chessComRapidRating)
-      || (Date.now() - fetchedAt) > AVATAR_REFRESH_MS;
-  }).slice(0, AVATAR_REFRESH_PER_REQUEST);
+  // Whoever waited longest goes first. Without the sort the same few members were
+  // retried on every request, and a lookup that kept failing held the slots forever,
+  // so the rest of the club never got a picture at all.
+  const attemptedAt = (member) => (member.chessComAvatarFetchedAt ? new Date(member.chessComAvatarFetchedAt).getTime() : 0);
+  const stale = members
+    .filter((member) => {
+      const fetchedAt = attemptedAt(member);
+      // A member with no stored rating is refreshed too, so the ratings row fills in
+      // without waiting out the picture's two-week window.
+      const due = !member.chessComAvatarUrl
+        || !Number(member.chessComRapidRating)
+        || (Date.now() - fetchedAt) > AVATAR_REFRESH_MS;
+      // An attempt that failed a moment ago is left alone for an hour rather than
+      // blocking the queue: the member keeps their initials until the next try.
+      return due && (Date.now() - fetchedAt) > AVATAR_RETRY_MS;
+    })
+    .sort((a, b) => attemptedAt(a) - attemptedAt(b))
+    .slice(0, AVATAR_REFRESH_PER_REQUEST);
 
   if (stale.length > 0) {
     await Promise.all(stale.map(async (member) => {
@@ -7296,6 +7307,9 @@ const attachMemberAvatars = async (payloads) => {
         await User.updateOne({ _id: member._id }, { $set: avatarUpdate });
       } catch (_) {
         // A missing or unreachable profile leaves the initials fallback, nothing else.
+        // The attempt is still stamped so this member goes to the back of the queue
+        // and everybody else gets their turn.
+        await User.updateOne({ _id: member._id }, { $set: { chessComAvatarFetchedAt: new Date() } }).catch(() => {});
       }
     }));
   }
