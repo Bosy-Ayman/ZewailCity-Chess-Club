@@ -15,6 +15,10 @@
   box-shadow: 0 4px 20px rgba(0, 0, 0, 0.4);
   font-family: var(--font-body);
   box-sizing: border-box;
+  /* The logo, the nav and the auth buttons are three flex children. Without a gap the
+     browser squeezed them together at narrow desktop widths, so the logo ran into HOME
+     and CONTACT ran into SIGN UP. This guarantees real space between the three. */
+  gap: 16px;
 }
 
 /* ========================
@@ -1157,13 +1161,27 @@
 /* ============================================================
    RESPONSIVE — Tablet & Mobile
 ============================================================ */
-@media (max-width: 1120px) and (min-width: 768px) {
+/* The nav carries eleven items plus the two auth buttons. Above 1120px it kept the roomy
+   28px gaps and 0.88rem labels, and at 1280 that left CONTACT touching the SIGN UP button.
+   Tighten the gaps and the labels across every width that cannot hold the roomy version,
+   so the row always ends with real space before the buttons instead of an overlap. */
+@media (max-width: 1500px) and (min-width: 768px) {
   .nav-links {
-    gap: 16px;
+    gap: 18px;
   }
   .nav-links a {
-    font-size: 0.8rem;
+    font-size: 0.82rem;
     letter-spacing: 0.2px;
+  }
+}
+
+@media (max-width: 1120px) and (min-width: 768px) {
+  .nav-links {
+    gap: 10px;
+  }
+  .nav-links a {
+    font-size: 0.76rem;
+    letter-spacing: 0.1px;
   }
 }
 
