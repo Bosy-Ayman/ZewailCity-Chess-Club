@@ -59,6 +59,8 @@ This is the Zewail City Chess Club's all-in-one platform: members sign up, build
 - Interactive move-by-move solution recaps unlock after each challenge deadline
 - Opening countdowns, participant deadline reminders, and recap-available notifications
 - Participant registration, live leaderboard, and tournament standings
+- The Chess Hub's weekly puzzle is a real stored club game, stopped one move before it ended (`src/utils/chessHubPuzzle.js`). It prefers a game that finished in checkmate, because then the answer is a fact rather than a guess.
+- Staff can take that puzzle straight into a challenge with "Add this puzzle to a challenge" under the board (`src/components/AddPuzzleToChallenge.jsx`). It converts the game into what a challenge stores, a position plus the winning line in UCI, and posts it to `POST /api/puzzle-tournaments/:id/puzzles`. It only offers itself for mate puzzles, because a challenge asks for mate in N and any other ending would be labelled a lie. A challenge keeps its puzzles inside itself, so the puzzles she adds there are exactly what it runs with.
 
 ### 🎓 Training & Masterclasses
 - The Club Data & Training Analytics area groups Trainee-role accounts and accepted trainee applications
@@ -93,7 +95,9 @@ This is the Zewail City Chess Club's all-in-one platform: members sign up, build
 - Announcements are stored in the database (`Announcement`), not written into the page. Each one has a title, slug, body, category, optional picture, an optional link and link label, a pin flag, and a status of draft or published.
 - Public reads: `GET /api/announcements` returns published items only, `GET /api/announcements/:slug` returns one, and `GET /api/announcements/:slug/image` serves the stored picture bytes with the stored content type. Drafts are invisible on all three.
 - The homepage news card reads the same API, so publishing an announcement updates the homepage without a deploy. The full list is at `/announcements` and each announcement has its own page at `/announcements/:slug`, both in the site shell, and both reachable from the navigation.
-- Admin editing: `POST /api/admin/announcements`, `PUT /api/admin/announcements/:id`, `POST /api/admin/announcements/:id/image`, `PUT /api/admin/announcements/:id/publish` and `DELETE /api/admin/announcements/:id`. Publishing, unpublishing and deleting require an admin; the rest of the committee can write and save drafts. The editor is the Announcements tab in the admin panel.
+- Admin editing: `POST /api/admin/announcements`, `PUT /api/admin/announcements/:id`, `POST /api/admin/announcements/:id/image`, `PUT /api/admin/announcements/:id/publish` and `DELETE /api/admin/announcements/:id`. Publishing, unpublishing and deleting require an admin; the rest of the committee can write and save drafts.
+- The editor is the Announcements tab in the admin panel (`src/components/AnnouncementAdmin.jsx`), styled in the admin's own language: the list on the left with a Published or Draft badge per row and a picture thumbnail, the editor on the right with title, body, category, link, link label, the pin checkbox and a picture that previews before it is published. Save draft is the only submit; publishing is a separate press, so a draft cannot go public by accident.
+- Tabs live in the URL: opening `/admin?tab=announcements` goes straight there, and pressing a tab rewrites the URL so the address bar always names the tab on screen and a shared link opens the tab it claims.
 
 ### 🛠 Admin Dashboard
 - Centralized panel to manage tournaments, puzzle tournaments, applications, users, roles, and contact inquiries
@@ -208,6 +212,29 @@ The app runs at `http://localhost:3000` and proxies API calls to `http://localho
 ## 🌐 Deployment
 
 Deployed on **Vercel** — `api/index.js` wraps the Express app as a serverless function, and `vercel.json` configures routing/build.
+
+---
+
+## 📈 Operations
+
+The site runs on one Vercel serverless function, so every API request costs the same Active CPU budget. On the Hobby plan that budget is four hours of Fluid Active CPU a month, and the club has already hit it: 4h 25m of CPU over 224K invocations paused the whole deployment until Vercel lifted it and raised the team's allowance three times over, to twelve hours, until January 10, 2027. Caching is therefore not an optimisation here, it is what keeps the site up.
+
+What keeps the cost down:
+
+- **Edge caching.** `EDGE_CACHE_RULES` in `server/server.js` sets `s-maxage` and `stale-while-revalidate` per route, so a repeat anonymous view is served by Vercel's edge without running the function at all. The rules cover the homepage payload, the Chess Hub and its subroutes, tournaments and the live board, puzzle challenges, announcements, the member list, member avatars, community endpoints, history, and the calendar. Windows run from 30 seconds for a profile to 300 seconds for history and avatars.
+- **Signed-in traffic bypasses it.** The middleware skips any request carrying an `Authorization` header or a cookie, so member-specific responses are never served from the edge, and it only acts on `GET`.
+- **The member list is memoised.** `GET /api/users` scans every user and every completed tournament, which is the heaviest public read in the app. For anonymous visitors the result is now built once per instance per minute instead of once per request, on top of the edge cache.
+- **One payload per page where it matters.** The homepage makes a single call to `/api/homepage`, which returns the tournaments, the live board, the puzzle challenges and the members together; the separate calls in that file are only a fallback for when the combined endpoint fails.
+
+Scheduled jobs, from `vercel.json`:
+
+| Cron | Schedule | What it does |
+| --- | --- | --- |
+| `/api/cron/email-queue` | daily, 06:00 | drains queued email (`EmailQueueJob`), five jobs at a time |
+| `/api/cron/chesshub-discovery` | Thursday to Saturday, 18:00 | scans the Chess.com club for new tournaments and fills the review queue |
+| `/api/cron/chesshub-results` | Thursday to Saturday, 22:00 | pulls results for published nights and applies the featured-game rule |
+
+When adding a public read endpoint, add it to `EDGE_CACHE_RULES` in the same change, and keep anything member-specific behind the auth header so the middleware keeps skipping it.
 
 ---
 
