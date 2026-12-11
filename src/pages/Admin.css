@@ -2899,3 +2899,19 @@
   font-weight: 700;
   font-size: 0.76rem;
 }
+
+/* A way out of the dashboard that does not depend on noticing the site nav. */
+.admin-back-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-bottom: 10px;
+  color: #f3c144;
+  font-size: 0.85rem;
+  font-weight: 700;
+  text-decoration: none;
+}
+
+.admin-back-link:hover {
+  text-decoration: underline;
+}

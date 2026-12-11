@@ -1530,6 +1530,7 @@ const PrettyRoleData = ({ data }) => {
         <section className="intro-header">
           <div className="admin-header-content">
             <div className="admin-header-titles">
+              <a href="/" className="admin-back-link">← Back to the site</a>
               <span className="admin-role-badge">
                 {ADMIN_PORTAL_TITLES[userRole] || "📋 Admin Portal"}
               </span>

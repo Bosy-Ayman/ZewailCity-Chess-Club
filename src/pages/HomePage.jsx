@@ -135,8 +135,21 @@ const HomePage = () => {
     }));
   }, [announcementsPayload]);
 
-  // Which cards have their full text open on the homepage.
-  const [expandedNews, setExpandedNews] = useState({});
+  // The announcement opened over the homepage, if any. A card opens it rather than
+  // sending the reader to a page of its own.
+  const [openAnnouncement, setOpenAnnouncement] = useState(null);
+
+  useEffect(() => {
+    if (!openAnnouncement) return undefined;
+    const onKey = (event) => { if (event.key === "Escape") setOpenAnnouncement(null); };
+    const previousOverflow = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    window.addEventListener("keydown", onKey);
+    return () => {
+      window.removeEventListener("keydown", onKey);
+      document.body.style.overflow = previousOverflow;
+    };
+  }, [openAnnouncement]);
 
   const pinnedAnnouncement = announcements.find((a) => a.pinned);
   const otherAnnouncements = announcements.filter((a) => !a.pinned);
@@ -959,9 +972,7 @@ const HomePage = () => {
                   </span>
                 </div>
                 <h3 className="news-featured-title">{featuredAnnouncement.title}</h3>
-                <p className="news-featured-desc">
-                  {expandedNews[featuredAnnouncement.id] ? featuredAnnouncement.body : featuredAnnouncement.description}
-                </p>
+                <p className="news-featured-desc">{featuredAnnouncement.description}</p>
                 {featuredLiveEvent && featuredLiveEvent.startDate && (
                   <div className="news-live-countdown-wrap">
                     <span className="news-countdown-label">⏳ {featuredLiveEvent.eventState === "live" ? "Live now" : `${featuredLiveEvent.title} starts in:`}</span>
@@ -978,10 +989,9 @@ const HomePage = () => {
                       <button
                         type="button"
                         className="news-cta-btn news-cta-btn--ghost"
-                        onClick={() => setExpandedNews((prev) => ({ ...prev, [featuredAnnouncement.id]: !prev[featuredAnnouncement.id] }))}
-                        aria-expanded={Boolean(expandedNews[featuredAnnouncement.id])}
+                        onClick={() => setOpenAnnouncement(featuredAnnouncement)}
                       >
-                        {expandedNews[featuredAnnouncement.id] ? "Show less" : "Read more"}
+                        Read more
                       </button>
                     )}
                     {featuredAnnouncement.link && (
@@ -1020,16 +1030,15 @@ const HomePage = () => {
                   />
                 )}
                 <h4 className="news-mini-title">{item.title}</h4>
-                <p className="news-mini-desc">{expandedNews[item.id] ? item.body : item.description}</p>
+                <p className="news-mini-desc">{item.description}</p>
                 <div className="news-mini-actions">
                   {item.hasMore && (
                     <button
                       type="button"
                       className="news-mini-link"
-                      onClick={() => setExpandedNews((prev) => ({ ...prev, [item.id]: !prev[item.id] }))}
-                      aria-expanded={Boolean(expandedNews[item.id])}
+                      onClick={() => setOpenAnnouncement(item)}
                     >
-                      {expandedNews[item.id] ? "Show less" : "Read more →"}
+                      Read more →
                     </button>
                   )}
                   {item.link && (
@@ -1040,6 +1049,52 @@ const HomePage = () => {
                 </div>
               </div>
             ))}
+          </div>
+        )}
+
+        {openAnnouncement && (
+          <div
+            className="news-modal-backdrop"
+            role="presentation"
+            onClick={(event) => { if (event.target === event.currentTarget) setOpenAnnouncement(null); }}
+          >
+            <div className="news-modal" role="dialog" aria-modal="true" aria-labelledby="news-modal-title">
+              <button
+                type="button"
+                className="news-modal-close"
+                onClick={() => setOpenAnnouncement(null)}
+                aria-label="Close the announcement"
+              >
+                <X size={18} />
+              </button>
+              <div className="news-modal-meta">
+                <span className={`news-category-tag news-category-tag--${openAnnouncement.category}`}>
+                  {openAnnouncement.categoryLabel}
+                </span>
+                {openAnnouncement.date && (
+                  <span className="news-date">
+                    <Calendar size={13} />
+                    {openAnnouncement.date}
+                  </span>
+                )}
+              </div>
+              <h3 id="news-modal-title" className="news-modal-title">{openAnnouncement.title}</h3>
+              {openAnnouncement.image && (
+                <img className="news-modal-image" src={openAnnouncement.image} alt="" loading="lazy" />
+              )}
+              <div className="news-modal-body">
+                {String(openAnnouncement.body || openAnnouncement.description || "")
+                  .split(/\n{2,}/)
+                  .filter((part) => part.trim())
+                  .map((part, index) => <p key={index}>{part}</p>)}
+              </div>
+              {openAnnouncement.link && (
+                <a href={openAnnouncement.link} className="news-cta-btn news-modal-cta">
+                  {openAnnouncement.linkLabel || "Open"}
+                  <ExternalLink size={13} />
+                </a>
+              )}
+            </div>
           </div>
         )}
       </section>

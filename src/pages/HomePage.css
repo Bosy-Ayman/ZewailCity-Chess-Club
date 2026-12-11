@@ -7328,3 +7328,100 @@ button.news-cta-btn {
   border: 1px solid rgba(243, 193, 68, 0.55);
   color: #f3c144;
 }
+
+/* An announcement opens over the homepage: the card is a summary, the dialog is the
+   whole thing, and it closes with the button, Escape, or a click outside. */
+.news-modal-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 1400;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 24px;
+  background: rgba(6, 6, 8, 0.72);
+  backdrop-filter: blur(6px);
+}
+
+.news-modal {
+  position: relative;
+  width: min(680px, 100%);
+  max-height: 86vh;
+  overflow-y: auto;
+  background: #17140f;
+  border: 1px solid rgba(243, 193, 68, 0.28);
+  border-radius: 18px;
+  padding: 26px 28px 28px;
+  box-shadow: 0 26px 70px rgba(0, 0, 0, 0.6);
+  display: grid;
+  gap: 14px;
+  text-align: left;
+}
+
+.news-modal-close {
+  position: absolute;
+  top: 14px;
+  right: 14px;
+  width: 34px;
+  height: 34px;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  border: 1px solid rgba(243, 193, 68, 0.35);
+  background: rgba(0, 0, 0, 0.35);
+  color: #f3c144;
+  cursor: pointer;
+}
+
+.news-modal-close:hover {
+  background: rgba(243, 193, 68, 0.18);
+}
+
+.news-modal-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+  padding-right: 40px;
+}
+
+.news-modal-title {
+  margin: 0;
+  color: #fff;
+  font-family: var(--font-display, 'Space Grotesk', system-ui, sans-serif);
+  font-size: 1.5rem;
+  line-height: 1.25;
+  padding-right: 32px;
+}
+
+.news-modal-image {
+  width: 100%;
+  max-height: 260px;
+  object-fit: cover;
+  object-position: top center;
+  border-radius: 12px;
+  border: 1px solid rgba(243, 193, 68, 0.18);
+  display: block;
+}
+
+.news-modal-body {
+  display: grid;
+  gap: 12px;
+  color: rgba(255, 255, 255, 0.86);
+  font-size: 0.98rem;
+  line-height: 1.65;
+}
+
+.news-modal-body p {
+  margin: 0;
+}
+
+.news-modal-cta {
+  justify-self: start;
+}
+
+@media (max-width: 600px) {
+  .news-modal-backdrop { padding: 14px; }
+  .news-modal { padding: 20px 18px 22px; max-height: 88vh; }
+  .news-modal-title { font-size: 1.22rem; }
+}
