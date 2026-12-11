@@ -6772,7 +6772,7 @@ app.get('/api/tournaments/:id', async (req, res) => {
         { email: { $in: nameArray } },
         { email: { $in: Array.from(registrationEmails) } }
       ]
-    }).select('name email profileImage major batch fideRating fideId chessComRating chessComProfileLinked lichessRating lichessUserId rating chessTitle favOpening bio cheers availability').lean().catch(() => []);
+    }).select('name email profileImage major batch fideRating fideId chessComRating chessComProfileLinked chessComUsername chessComAvatarUrl lichessRating lichessUserId rating chessTitle favOpening bio cheers availability').lean().catch(() => []);
 
     const playerAvatars = {};
     const playerProfiles = {};
@@ -6790,10 +6790,14 @@ app.get('/api/tournaments/:id', async (req, res) => {
     users.forEach(u => {
       const email = u.email?.trim().toLowerCase();
       const registrationAliases = email ? (registrationNamesByEmail.get(email) || []) : [];
-      if (u.profileImage) {
-        if (u.name) playerAvatars[u.name.trim()] = u.profileImage;
-        if (u.email) playerAvatars[u.email.trim()] = u.profileImage;
-        registrationAliases.forEach(name => { playerAvatars[name] = u.profileImage; });
+      // The same avatar rule as everywhere else: app photo, then the linked Chess.com
+      // face, then a handle the photo route resolves. The results table reads this map,
+      // which is why it was still showing initials for members with a Chess.com picture.
+      const photo = memberPhotoUrl(u);
+      if (photo) {
+        if (u.name) playerAvatars[u.name.trim()] = photo;
+        if (u.email) playerAvatars[u.email.trim()] = photo;
+        registrationAliases.forEach(name => { playerAvatars[name] = photo; });
       }
       const effectiveRating = (getLinkedChessComRating(u) > 0 && getLinkedChessComRating(u)) ||
                               (u.fideRating > 0 && u.fideRating) ||
