@@ -1010,6 +1010,14 @@ const HomePage = () => {
                     {item.date}
                   </span>
                 </div>
+                {item.image && (
+                  <div
+                    className="news-mini-image"
+                    style={{ backgroundImage: `url("${item.image}")` }}
+                    role="img"
+                    aria-label={item.title}
+                  />
+                )}
                 <h4 className="news-mini-title">{item.title}</h4>
                 <p className="news-mini-desc">{item.description}</p>
                 <a href={item.link} className="news-mini-link">
