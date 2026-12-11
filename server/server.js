@@ -57,6 +57,7 @@ const {
   validateWarningPayload
 } = require('./feedbackWarnings');
 const { getEntrantEligibilityRound, getNewlyCreatedPairings, getPairingIdentity } = require('./tournamentPairings');
+const { planFixtureNotice, correctionNoticeKey, normalizeMatchTime } = require('./matchNotices');
 const {
   buildPredictionVoterAudit,
   isPredictionAdminRole,
@@ -2536,6 +2537,77 @@ async function notifyTournamentPairings(tournament, matchesList) {
     }
   }
 }
+// Has this board already been announced to its players? The unique send log is the
+// record, so a second save can tell the difference between a new board and a repeat.
+const matchAlertAlreadySent = async (pairingIdentity) => {
+  if (!pairingIdentity) return false;
+  try {
+    return Boolean(await EmailSendLog.exists({ matchId: String(pairingIdentity), emailType: 'match_alert' }));
+  } catch (_) {
+    return false;
+  }
+};
+
+// A board keeps the announcement it already had; this is the one line that says the
+// time moved, and it names the new time rather than repeating the whole notice.
+async function sendMatchTimeCorrection(tournament, match, previousTime) {
+  const pairingIdentity = getPairingIdentity(match);
+  if (!pairingIdentity) return;
+  const matchStart = parseMatchDateTime(match.matchTime, tournament.startDate);
+  const newTimeLabel = matchStart
+    ? new Intl.DateTimeFormat('en-US', { timeZone: 'Africa/Cairo', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }).format(matchStart)
+    : (normalizeMatchTime(match.matchTime) || 'Time to be announced');
+  const oldTimeLabel = normalizeMatchTime(previousTime) || 'the earlier time';
+  const roundNumber = Number(match.round) || 1;
+  const roundMatches = (tournament.matches || []).filter(item => Number(item.round) === roundNumber);
+  const boardNumber = Math.max(0, roundMatches.findIndex(item => String(item._id) === String(match._id))) + 1;
+  const pageUrl = `/tournamentdetails?id=${tournament._id}`;
+  const white = await findPlayerContact(match.white, tournament);
+  const black = await findPlayerContact(match.black, tournament);
+  const recipients = [
+    { player: white, opponent: black, color: 'White', marker: '\u26aa' },
+    { player: black, opponent: white, color: 'Black', marker: '\u26ab' }
+  ];
+  for (const { player, opponent, color, marker } of recipients) {
+    if (!player?.email || !isValidEmail(player.email)) continue;
+    const playerName = stripStudentIdFromName(player.name || 'Player');
+    const opponentName = stripStudentIdFromName(opponent?.name || 'Opponent');
+    const message = `The time for your Round ${roundNumber} match against ${opponentName} has changed.\n\nNew time: ${newTimeLabel}\nWas: ${oldTimeLabel}\nBoard: ${boardNumber}\nYour color: ${color} ${marker}`;
+    try {
+      const result = await sendUniqueMatchEmail({
+        playerId: player.playerId || `email:${player.email.toLowerCase()}`,
+        matchId: correctionNoticeKey(pairingIdentity, match.matchTime),
+        emailType: 'match_time_correction',
+        to: player.email,
+        subject: `[ZC Chess Club] New time: ${tournament.title} R${roundNumber} vs ${opponentName}`,
+        html: generateClubEmailHtml({
+          title: 'Match time changed',
+          recipientName: playerName,
+          message,
+          actionLabel: 'View tournament \u2192',
+          actionUrl: pageUrl,
+          senderName: 'ZC Chess Club',
+          preferenceEmail: player.email
+        }),
+        text: `${message}\n\nTournament details: ${pageUrl}`,
+        preferenceEmail: player.email
+      });
+      if (!result.duplicate) {
+        await createNotification({
+          recipientEmail: player.email,
+          type: 'tournament_start',
+          actorName: 'ZC Chess Club Administration',
+          actorEmail: process.env.SMTP_USER || 'chesszc@zewailcity.edu.eg',
+          message: `${tournament.title} \u00b7 R${roundNumber} \u00b7 new time ${newTimeLabel} vs ${opponentName}`,
+          link: pageUrl
+        });
+      }
+    } catch (error) {
+      console.warn(`[Match correction] to ${player.email} failed:`, error.message);
+    }
+  }
+}
+
 // Helper: Parse tournament local date/time (Egypt/Cairo timezone) into a UTC Date object
 function parseTournamentDateTime(dateStr, timeStr, isEnd = false) {
   if (!dateStr || typeof dateStr !== 'string') return null;
@@ -2935,6 +3007,9 @@ async function checkAndDispatch15MinuteReminders() {
 
     for (const t of tournaments) {
       if (!Array.isArray(t.matches) || t.matches.length === 0) continue;
+      // A cancelled or finished tournament has no fixtures left to remind anybody about.
+      const tournamentState = String(t.status || '').trim().toLowerCase();
+      if (tournamentState === 'cancelled' || tournamentState === 'canceled' || tournamentState === 'completed') continue;
       let tournamentUpdated = false;
 
       for (let i = 0; i < t.matches.length; i++) {
@@ -9497,18 +9572,36 @@ app.put('/api/tournaments/:id/matches/:matchId', requireTournamentStaff, async (
       }
     }
 
+    // One notice per fixture. A save only announces a board that has never been
+    // announced; if the time moves after the notice went out, the players get one
+    // correction naming the new time. Either way the pending 15-minute reminder for the
+    // old time is dropped, so it cannot fire for a time that no longer exists.
+    const pairingIdentity = getPairingIdentity(match);
+    const alreadyNotified = await matchAlertAlreadySent(pairingIdentity);
+    const noticePlan = planFixtureNotice({
+      alreadyNotified,
+      previousTime: originalAlertFields.matchTime,
+      nextTime: match.matchTime,
+      white: match.white,
+      black: match.black,
+      result: match.result
+    });
+    if (noticePlan.resetReminder) match.reminderSent15Min = false;
+
     await tournament.save();
 
-    // Emit at most one pairing dispatch for a real field change; the unique send log is the final guard.
-    const alertFieldsChanged = ['white', 'black', 'matchTime', 'location'].some(field =>
-      String(match[field] ?? '') !== String(originalAlertFields[field] ?? '')
-    );
     const pairingNotifications = new Map();
-    if (alertFieldsChanged) pairingNotifications.set(String(match._id), match);
     for (const resolvedMatch of newlyResolvedPairings) pairingNotifications.set(String(resolvedMatch._id), resolvedMatch);
+    if (noticePlan.notice === 'alert' && pairingIdentity) {
+      pairingNotifications.set(String(match._id), match);
+    }
     if (pairingNotifications.size > 0) {
       notifyTournamentPairings(tournament, [...pairingNotifications.values()])
         .catch(e => console.warn('Pairing alert error:', e.message));
+    }
+    if (noticePlan.notice === 'correction') {
+      sendMatchTimeCorrection(tournament, match, originalAlertFields.matchTime)
+        .catch(e => console.warn('Match time correction error:', e.message));
     }
 
     res.json({ message: "Match updated successfully!", data: tournament });
@@ -9649,6 +9742,8 @@ app.delete('/api/tournaments/:id/matches', requireTournamentStaff, async (req, r
     const tournament = await Tournament.findById(req.params.id);
     if (!tournament) return res.status(404).json({ error: "Tournament not found" });
 
+    // The boards are gone, so their pending reminders go with them: nothing is left to
+    // remind anybody about, and a re-drawn board is announced as a new board.
     tournament.matches = [];
     tournament.winner = null;
     tournament.status = "Upcoming";
