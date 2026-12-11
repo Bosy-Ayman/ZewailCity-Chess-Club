@@ -302,7 +302,11 @@ export const getUserTournamentAchievements = (user, dbTournaments = []) => {
     const playersObjMatch = Array.isArray(t.players) ? t.players.some(p => (p.name && p.name.toLowerCase() === cleanName) || (p.email && p.email.toLowerCase() === cleanEmail)) : false;
     const lbMatch = Array.isArray(t.leaderboard) ? t.leaderboard.some(e => (e.email && e.email.toLowerCase() === cleanEmail) || (e.name && e.name.toLowerCase() === cleanName)) : false;
 
-    if (regMatch || playerMatch || playersObjMatch || lbMatch) {
+    // A member-keyed read states that this member took part, so the profile can show
+    // live-tournament honours without shipping the registration list of everyone else.
+    const selfParticipation = t.participated === true;
+
+    if (regMatch || playerMatch || playersObjMatch || lbMatch || selfParticipation) {
       isUserParticipant = true;
     }
 

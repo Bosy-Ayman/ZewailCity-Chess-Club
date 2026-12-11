@@ -6196,6 +6196,180 @@ app.get('/api/users/:email/tournaments', async (req, res) => {
   }
 });
 
+// GET: one member's tournament record, keyed by member id and readable by anyone.
+// The profile page reads this for every view, including a visitor's, so a profile
+// always shows the numbers of the person it belongs to. Only that member's own facts
+// travel: their registration status, their place, their own games. No other member's
+// registration, placement or contact details are in the payload.
+app.get('/api/members/:id/tournaments', async (req, res) => {
+  try {
+    const memberId = String(req.params.id || '').trim();
+    if (!mongoose.Types.ObjectId.isValid(memberId)) {
+      return res.status(400).json({ error: 'Invalid member id.' });
+    }
+    const member = await User.findById(memberId).lean();
+    if (!member) return res.status(404).json({ error: 'Member not found.' });
+
+    const escapeRegex = (value) => String(value || '').replace(/[-[\]{}()*+?.,\\^$|#\s]/g, '\\$&');
+    const userEmail = (member.email || '').toLowerCase().trim();
+    const userName = (member.name || '').trim();
+    if (!userEmail && !userName) return res.json([]);
+
+    const emailRegex = userEmail ? new RegExp(`^${escapeRegex(userEmail)}$`, 'i') : null;
+    const nameRegex = userName ? new RegExp(`^${escapeRegex(userName)}$`, 'i') : null;
+    const matchesMember = (value) => {
+      if (!value) return false;
+      const text = String(value).trim();
+      return Boolean((nameRegex && nameRegex.test(text)) || (emailRegex && emailRegex.test(text)));
+    };
+
+    const filter = { $or: [] };
+    if (emailRegex) {
+      filter.$or.push({ 'registrations.email': emailRegex }, { 'players.email': emailRegex }, { 'playersList.email': emailRegex });
+    }
+    if (nameRegex) {
+      filter.$or.push(
+        { 'registrations.name': nameRegex },
+        { 'playersList.name': nameRegex },
+        { 'players.name': nameRegex },
+        { winner: nameRegex },
+        { 'podium.name': nameRegex }
+      );
+    }
+
+    const tournaments = await Tournament.find(filter).sort({ startDate: -1 }).lean();
+    const results = tournaments.map((t) => {
+      const isCompleted = t.status === 'Completed' || t.status === 'Finished';
+      const myRegistration = Array.isArray(t.registrations)
+        ? t.registrations.find((r) => matchesMember(r.email) || matchesMember(r.name))
+        : null;
+      const myPlayersList = Array.isArray(t.playersList)
+        ? t.playersList.some((p) => (typeof p === 'string' ? matchesMember(p) : matchesMember(p.name) || matchesMember(p.email)))
+        : false;
+      const myPlayersObject = Array.isArray(t.players)
+        ? t.players.some((p) => matchesMember(p.name) || matchesMember(p.email))
+        : false;
+
+      let place = null;
+      let rank = '';
+      let score = '';
+      let isChampion = false;
+
+      if (matchesMember(t.winner)) {
+        place = 1;
+        rank = '\u{1F947} 1st Place Champion';
+        isChampion = true;
+      }
+      if (Array.isArray(t.podium)) {
+        const podEntry = t.podium.find((p) => matchesMember(p.name));
+        if (podEntry) {
+          place = podEntry.place || place;
+          if (podEntry.points != null) score = `${podEntry.points} pts`;
+          if (place === 1) {
+            rank = '\u{1F947} 1st Place Champion';
+            isChampion = true;
+          } else if (place === 2) {
+            rank = '\u{1F948} 2nd Place';
+          } else if (place === 3) {
+            rank = '\u{1F949} 3rd Place';
+          } else if (place) {
+            rank = `#${place} Place`;
+          }
+        }
+      }
+      if (Array.isArray(t.players)) {
+        const pObj = t.players.find((p) => matchesMember(p.name));
+        if (pObj && pObj.points != null && !score) score = `${pObj.points} pts`;
+      }
+      if (isCompleted && !rank) rank = 'Honored Competitor';
+
+      const myMatches = Array.isArray(t.matches)
+        ? t.matches.filter((m) => matchesMember(m.white) || matchesMember(m.black))
+        : [];
+
+      return {
+        _id: t._id,
+        title: t.title,
+        type: t.type || t.format || 'Swiss Championship',
+        format: t.format || t.type || 'Swiss Championship',
+        category: 'tournament',
+        startDate: t.startDate,
+        location: t.location || 'Zewail City of Science and Technology',
+        status: t.status,
+        players: (t.players && t.players.length) || (t.playersList && t.playersList.length) || 0,
+        participated: true,
+        myRegistration: myRegistration ? { status: myRegistration.status || null } : null,
+        myPlayersList: myPlayersList || myPlayersObject,
+        matches: myMatches,
+        userResult: { place, rank, score, isChampion }
+      };
+    });
+
+    const puzzleFilter = { $or: [] };
+    if (emailRegex) {
+      puzzleFilter.$or.push({ 'participants.email': emailRegex }, { 'leaderboard.email': emailRegex }, { 'solvers.email': emailRegex });
+    }
+    if (nameRegex) {
+      puzzleFilter.$or.push({ 'participants.name': nameRegex }, { 'leaderboard.name': nameRegex }, { 'solvers.name': nameRegex });
+    }
+    const puzzleTournaments = puzzleFilter.$or.length
+      ? await PuzzleTournament.find(puzzleFilter).sort({ createdAt: -1 }).lean()
+      : [];
+
+    puzzleTournaments.forEach((pt) => {
+      const isClosed = pt.status === 'closed' || (pt.endDate && new Date(pt.endDate) < new Date());
+      const leaderboard = [...(pt.leaderboard || [])].sort((a, b) => (b.score || 0) - (a.score || 0));
+      const myIndex = leaderboard.findIndex((e) => matchesMember(e.email) || matchesMember(e.name));
+
+      let place = myIndex !== -1 ? myIndex + 1 : null;
+      let score = '';
+      let rank = '';
+      let isChampion = false;
+
+      if (myIndex !== -1) {
+        const entry = leaderboard[myIndex];
+        const solved = entry.solvedCount || (entry.solvedPuzzles || []).length || 0;
+        score = `${entry.score || 0} pts (${solved} solved)`;
+        if (place === 1) {
+          rank = '\u{1F947} 1st Place Champion';
+          isChampion = true;
+        } else if (place === 2) {
+          rank = '\u{1F948} Runner-Up (2nd Place)';
+        } else if (place === 3) {
+          rank = '\u{1F949} 3rd Place';
+        } else if (place) {
+          rank = `#${place} Rank Solver`;
+        }
+      } else if (isClosed) {
+        rank = 'Honored Tactician';
+      }
+
+      results.push({
+        _id: pt._id,
+        title: pt.title,
+        type: 'Puzzle Tactics Arena',
+        format: 'Puzzle Tactics Arena',
+        category: 'puzzle',
+        startDate: pt.startDate || (pt.createdAt ? new Date(pt.createdAt).toISOString().split('T')[0] : ''),
+        endDate: pt.endDate,
+        location: 'Zewail City Chess Arena',
+        status: isClosed ? 'Completed' : 'Active',
+        players: (pt.participants || []).length || (pt.leaderboard || []).length,
+        participated: true,
+        myRegistration: { status: 'Approved' },
+        myPlayersList: true,
+        matches: [],
+        userResult: { place, rank, score, isChampion }
+      });
+    });
+
+    res.json(results);
+  } catch (error) {
+    console.error('Member tournaments read failed:', error);
+    res.status(500).json({ error: 'Failed to fetch member tournaments' });
+  }
+});
+
 // GET: fetch all users (for admin dashboard / public directory)
 // --- Club history (Hall of Fame & Winners + High Board History) --------------
 
