@@ -119,19 +119,6 @@ const HomePage = () => {
       linkLabel: "Open Chess Hub",
     },
     {
-      id: 1,
-      pinned: false,
-      category: "tournament",
-      categoryLabel: "Tournament",
-      title: "ZC Rapid Championship — Coming Soon",
-      description:
-        "Our biggest chess event of the semester is being prepared. Stay tuned for the official schedule, registration link, and prize pool announcement.",
-      date: "Week 9, 2026",
-      image: "/Images/Tournaments/2024-2025/KingQuest1_3.png",
-      link: "/tournaments",
-      linkLabel: "View Tournaments",
-    },
-    {
       id: 2,
       pinned: false,
       category: "puzzle",
