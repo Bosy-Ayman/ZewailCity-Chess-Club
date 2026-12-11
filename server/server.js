@@ -674,6 +674,152 @@ ChessHubDiscoveryCandidateSchema.index({ reviewStatus: 1, confidence: -1 });
 ChessHubDiscoveryCandidateSchema.index({ lastDiscoveredAt: -1 });
 const ChessHubDiscoveryCandidate = mongoose.model('ChessHubDiscoveryCandidate', ChessHubDiscoveryCandidateSchema, 'chesshub_discovery_candidates');
 
+// --- Announcements -------------------------------------------------------------
+// The homepage news cards were a hardcoded array in the React page: changing a card
+// meant a deploy. An announcement is now a record the club edits in the admin panel,
+// with its own image, and the homepage reads whatever is published.
+const AnnouncementSchema = new mongoose.Schema({
+  slug: { type: String, required: true, unique: true, trim: true, lowercase: true },
+  title: { type: String, required: true, trim: true },
+  body: { type: String, default: '' },
+  category: { type: String, default: 'club', trim: true },
+  categoryLabel: { type: String, default: 'Club', trim: true },
+  link: { type: String, default: '', trim: true },
+  linkLabel: { type: String, default: '', trim: true },
+  pinned: { type: Boolean, default: false },
+  status: { type: String, enum: ['draft', 'published'], default: 'draft' },
+  publishedAt: { type: Date, default: null },
+  // Uploaded pictures live in the document and are served only by our own route. The
+  // version is a hash of the bytes, so replacing a picture is a new URL and the old one
+  // ages out of every cache by itself.
+  image: {
+    data: Buffer,
+    contentType: String,
+    version: String,
+    byteSize: Number
+  },
+  // A picture that already ships with the site (the seeded card) keeps its file path.
+  imagePath: { type: String, default: '' },
+  createdBy: { type: String, default: '' }
+}, { timestamps: true });
+
+const Announcement = mongoose.model('Announcement', AnnouncementSchema, 'announcements');
+
+const ANNOUNCEMENT_IMAGE_TYPES = ['image/png', 'image/jpeg', 'image/webp'];
+const ANNOUNCEMENT_IMAGE_MAX_BYTES = 2 * 1024 * 1024;
+
+// One validator for every announcement picture: only a real image data URL, only the
+// three types a browser can draw, and a hard size ceiling after decoding.
+const parseAnnouncementImage = (value) => {
+  const raw = String(value || '').trim();
+  const match = /^data:(image\/(?:png|jpeg|webp));base64,([A-Za-z0-9+/=\s]+)$/i.exec(raw);
+  if (!match) return { error: 'The picture must be a PNG, JPEG or WebP image.' };
+  const contentType = match[1].toLowerCase();
+  if (!ANNOUNCEMENT_IMAGE_TYPES.includes(contentType)) {
+    return { error: 'The picture must be a PNG, JPEG or WebP image.' };
+  }
+  let buffer;
+  try {
+    buffer = Buffer.from(match[2].replace(/\s+/g, ''), 'base64');
+  } catch (_) {
+    return { error: 'That picture could not be read.' };
+  }
+  if (!buffer || buffer.length === 0) return { error: 'That picture could not be read.' };
+  if (buffer.length > ANNOUNCEMENT_IMAGE_MAX_BYTES) {
+    return { error: 'That picture is larger than 2 MB. Please choose a smaller one.' };
+  }
+  const version = crypto.createHash('sha1').update(buffer).digest('hex').slice(0, 12);
+  return { buffer, contentType, version, byteSize: buffer.length };
+};
+
+const announcementSlug = (title, fallbackId) => {
+  const base = String(title || '')
+    .toLowerCase()
+    .replace(/[^a-z0-9\s-]/g, '')
+    .trim()
+    .replace(/\s+/g, '-')
+    .slice(0, 70);
+  return base || `announcement-${fallbackId || Date.now()}`;
+};
+
+const announcementImageUrl = (doc) => {
+  if (doc?.image?.data && doc.image.contentType) {
+    return `/api/announcements/${encodeURIComponent(doc.slug)}/image?v=${doc.image.version || ''}`;
+  }
+  return doc?.imagePath || '';
+};
+
+const serializeAnnouncement = (doc) => ({
+  id: String(doc._id),
+  slug: doc.slug,
+  title: doc.title,
+  body: doc.body || '',
+  category: doc.category || 'club',
+  categoryLabel: doc.categoryLabel || 'Club',
+  link: doc.link || '',
+  linkLabel: doc.linkLabel || '',
+  pinned: Boolean(doc.pinned),
+  status: doc.status || 'draft',
+  publishedAt: doc.publishedAt || null,
+  date: doc.publishedAt
+    ? new Intl.DateTimeFormat('en-US', { month: 'short', day: 'numeric', year: 'numeric', timeZone: 'Africa/Cairo' }).format(new Date(doc.publishedAt))
+    : '',
+  image: announcementImageUrl(doc),
+  hasImage: Boolean(doc?.image?.data || doc?.imagePath)
+});
+
+// Seeded once, and only when the collection is empty, so the homepage keeps the
+// announcement it is showing today while it moves from the hardcoded array to records.
+const ensureAnnouncementSeed = async () => {
+  try {
+    const existing = await Announcement.estimatedDocumentCount();
+    if (existing > 0) return;
+    await Announcement.create([
+      {
+        slug: 'introducing-chess-hub',
+        title: '\u2694\ufe0f Introducing Chess Hub',
+        body: 'Every club night now has a home. All Chess.com club tournaments in one page: who played, where you finished, and the points you earned.\n\nPawn 0 \u00b7 Knight 25 \u00b7 Bishop 55 \u00b7 Rook 90 \u00b7 King 140\n\nLink your Chess.com account on your profile and your results show up automatically.',
+        category: 'chesshub',
+        categoryLabel: 'Chess Hub',
+        link: '/chesshub',
+        linkLabel: 'Open Chess Hub',
+        pinned: true,
+        status: 'published',
+        publishedAt: new Date('2026-12-11T10:00:00Z'),
+        imagePath: '/Images/News/chesshub-season-card.jpg',
+        createdBy: 'seed'
+      },
+      {
+        slug: 'weekly-puzzle-is-live',
+        title: 'Weekly Puzzle is Live!',
+        body: 'A new tactical puzzle challenge has been posted. Solve it to earn points and climb the leaderboard.',
+        category: 'puzzle',
+        categoryLabel: 'Puzzle Challenge',
+        link: '/puzzlechallenge',
+        linkLabel: 'Solve Now',
+        pinned: false,
+        status: 'draft',
+        createdBy: 'seed'
+      },
+      {
+        slug: 'club-applications-now-open',
+        title: 'Club Applications Now Open',
+        body: 'We are recruiting for the Organizing Committee, HR, PR, Multimedia, and Training departments. Apply before spots fill up!',
+        category: 'recruitment',
+        categoryLabel: 'Join Us',
+        link: '/clubroles',
+        linkLabel: 'Apply Now',
+        pinned: false,
+        status: 'draft',
+        createdBy: 'seed'
+      }
+    ]);
+    console.log('[Announcements] Seeded the first announcements.');
+  } catch (error) {
+    console.warn('[Announcements] Seed skipped:', error.message);
+  }
+};
+
 // Singleton checkpoint document: one per club. Every scan step resumes from here.
 const ChessHubDiscoveryStateSchema = new mongoose.Schema({
   key: { type: String, required: true, unique: true, default: 'discovery' },
@@ -4936,6 +5082,190 @@ app.post('/api/admin/signup/resend-otp', signupRateLimit, async (req, res) => {
 });
 
 // GET: Retrieve user profile (supports email or name query)
+// --- Announcements -------------------------------------------------------------
+// Public reads. Only published announcements are ever listed, pinned first, newest
+// after that, so the homepage shows exactly what the club chose to publish.
+app.get('/api/announcements', async (req, res) => {
+  try {
+    await ensureAnnouncementSeed();
+    const docs = await Announcement.find({ status: 'published' })
+      .select('-image.data')
+      .sort({ pinned: -1, publishedAt: -1 })
+      .lean();
+    res.set('Cache-Control', 'public, max-age=30, stale-while-revalidate=120');
+    return res.json(docs.map(serializeAnnouncement));
+  } catch (error) {
+    console.error('Announcements read failed:', error.message);
+    return res.status(500).json({ error: 'Failed to load announcements.' });
+  }
+});
+
+app.get('/api/announcements/:slug', async (req, res) => {
+  try {
+    const slug = String(req.params.slug || '').trim().toLowerCase();
+    if (!/^[a-z0-9-]{1,80}$/.test(slug)) return res.status(400).json({ error: 'Invalid announcement.' });
+    const doc = await Announcement.findOne({ slug, status: 'published' }).select('-image.data').lean();
+    if (!doc) return res.status(404).json({ error: 'Announcement not found.' });
+    return res.json(serializeAnnouncement(doc));
+  } catch (error) {
+    return res.status(500).json({ error: 'Failed to load the announcement.' });
+  }
+});
+
+// The picture route serves one thing only: the bytes stored on an announcement, with
+// the content type stored beside them. No path, no id lookup into another collection,
+// and nothing at all when the document has no image.
+app.get('/api/announcements/:slug/image', async (req, res) => {
+  try {
+    const slug = String(req.params.slug || '').trim().toLowerCase();
+    if (!/^[a-z0-9-]{1,80}$/.test(slug)) return res.status(400).end();
+    const doc = await Announcement.findOne({ slug }).select('image imagePath').lean();
+    if (!doc) return res.status(404).end();
+    if (!doc?.image?.data || !doc.image.contentType) {
+      // A seeded announcement whose picture already ships with the site.
+      if (doc.imagePath) return res.redirect(302, doc.imagePath);
+      return res.status(404).end();
+    }
+    if (!ANNOUNCEMENT_IMAGE_TYPES.includes(String(doc.image.contentType))) return res.status(404).end();
+    res.set({
+      'Content-Type': doc.image.contentType,
+      'Content-Length': String(doc.image.data.length),
+      'Cache-Control': 'public, max-age=31536000, immutable',
+      'X-Content-Type-Options': 'nosniff'
+    });
+    return res.end(doc.image.data);
+  } catch (error) {
+    return res.status(500).end();
+  }
+});
+
+// Admin reads and writes. Editing is open to tournament staff; publishing and deleting
+// are admin actions, because those are what members see.
+app.get('/api/admin/announcements', requireTournamentStaff, async (req, res) => {
+  try {
+    const docs = await Announcement.find().select('-image.data').sort({ pinned: -1, updatedAt: -1 }).lean();
+    return res.json(docs.map(serializeAnnouncement));
+  } catch (error) {
+    return res.status(500).json({ error: 'Failed to load announcements.' });
+  }
+});
+
+const announcementWriteFields = (body, { forCreate }) => {
+  const fields = {};
+  if (forCreate || body.title !== undefined) {
+    const title = String(body.title || '').trim();
+    if (title.length < 3 || title.length > 140) {
+      return { error: 'The title must be between 3 and 140 characters.' };
+    }
+    fields.title = title;
+  }
+  if (body.body !== undefined) fields.body = String(body.body || '').slice(0, 8000);
+  if (body.category !== undefined) fields.category = String(body.category || 'club').slice(0, 40);
+  if (body.categoryLabel !== undefined) fields.categoryLabel = String(body.categoryLabel || 'Club').slice(0, 40);
+  if (body.link !== undefined) {
+    const link = String(body.link || '').trim();
+    if (link && !/^(\/[^\s]*|https?:\/\/[^\s]+)$/.test(link)) {
+      return { error: 'The link must be a site path or a full https URL.' };
+    }
+    fields.link = link;
+  }
+  if (body.linkLabel !== undefined) fields.linkLabel = String(body.linkLabel || '').slice(0, 40);
+  if (body.pinned !== undefined) fields.pinned = Boolean(body.pinned);
+  return { fields };
+};
+
+app.post('/api/admin/announcements', requireTournamentStaff, express.json({ limit: '4mb' }), async (req, res) => {
+  try {
+    const { fields, error } = announcementWriteFields(req.body || {}, { forCreate: true });
+    if (error) return res.status(400).json({ error });
+    const slugBase = announcementSlug(fields.title);
+    let slug = slugBase;
+    for (let attempt = 2; attempt < 50; attempt += 1) {
+      const clash = await Announcement.exists({ slug });
+      if (!clash) break;
+      slug = `${slugBase}-${attempt}`;
+    }
+    const created = await Announcement.create({
+      ...fields,
+      slug,
+      status: 'draft',
+      createdBy: String((await getVerifiedRequestUser(req))?.email || '')
+    });
+    if (fields.pinned) await Announcement.updateMany({ _id: { $ne: created._id } }, { $set: { pinned: false } });
+    return res.status(201).json(serializeAnnouncement(created.toObject()));
+  } catch (err) {
+    console.error('Announcement create failed:', err.message);
+    return res.status(500).json({ error: 'Failed to create the announcement.' });
+  }
+});
+
+app.put('/api/admin/announcements/:id', requireTournamentStaff, express.json({ limit: '4mb' }), async (req, res) => {
+  try {
+    if (!mongoose.Types.ObjectId.isValid(String(req.params.id || ''))) {
+      return res.status(400).json({ error: 'Invalid announcement id.' });
+    }
+    const { fields, error } = announcementWriteFields(req.body || {}, { forCreate: false });
+    if (error) return res.status(400).json({ error });
+    const updated = await Announcement.findByIdAndUpdate(req.params.id, { $set: fields }, { new: true, runValidators: true });
+    if (!updated) return res.status(404).json({ error: 'Announcement not found.' });
+    if (fields.pinned === true) await Announcement.updateMany({ _id: { $ne: updated._id } }, { $set: { pinned: false } });
+    return res.json(serializeAnnouncement(updated.toObject()));
+  } catch (err) {
+    return res.status(500).json({ error: 'Failed to save the announcement.' });
+  }
+});
+
+app.post('/api/admin/announcements/:id/image', requireTournamentStaff, express.json({ limit: '4mb' }), async (req, res) => {
+  try {
+    if (!mongoose.Types.ObjectId.isValid(String(req.params.id || ''))) {
+      return res.status(400).json({ error: 'Invalid announcement id.' });
+    }
+    const parsed = parseAnnouncementImage(req.body?.image);
+    if (parsed.error) return res.status(400).json({ error: parsed.error });
+    const updated = await Announcement.findByIdAndUpdate(
+      req.params.id,
+      { $set: { image: { data: parsed.buffer, contentType: parsed.contentType, version: parsed.version, byteSize: parsed.byteSize }, imagePath: '' } },
+      { new: true }
+    );
+    if (!updated) return res.status(404).json({ error: 'Announcement not found.' });
+    return res.json(serializeAnnouncement(updated.toObject()));
+  } catch (err) {
+    return res.status(500).json({ error: 'Failed to save the picture.' });
+  }
+});
+
+app.put('/api/admin/announcements/:id/publish', requireAdmin, async (req, res) => {
+  try {
+    if (!mongoose.Types.ObjectId.isValid(String(req.params.id || ''))) {
+      return res.status(400).json({ error: 'Invalid announcement id.' });
+    }
+    const publish = req.body?.publish !== false;
+    const doc = await Announcement.findById(req.params.id);
+    if (!doc) return res.status(404).json({ error: 'Announcement not found.' });
+    doc.status = publish ? 'published' : 'draft';
+    if (publish && !doc.publishedAt) doc.publishedAt = new Date();
+    await doc.save();
+    clearCache();
+    return res.json(serializeAnnouncement(doc.toObject()));
+  } catch (err) {
+    return res.status(500).json({ error: 'Failed to change the announcement.' });
+  }
+});
+
+app.delete('/api/admin/announcements/:id', requireAdmin, async (req, res) => {
+  try {
+    if (!mongoose.Types.ObjectId.isValid(String(req.params.id || ''))) {
+      return res.status(400).json({ error: 'Invalid announcement id.' });
+    }
+    const removed = await Announcement.findByIdAndDelete(req.params.id);
+    if (!removed) return res.status(404).json({ error: 'Announcement not found.' });
+    clearCache();
+    return res.json({ deleted: true });
+  } catch (err) {
+    return res.status(500).json({ error: 'Failed to delete the announcement.' });
+  }
+});
+
 app.get('/api/profile', async (req, res) => {
   try {
     const { id, email, name } = req.query;
