@@ -4,6 +4,10 @@ import Footer from "../components/Footer";
 import { Shield } from "lucide-react";
 import "./PrivacyPolicy.css";
 
+// The policy date is written here and changed by hand when the policy changes. It used to
+// be computed at render, which told every visitor the policy was updated that day.
+const LAST_UPDATED = "December 11, 2026";
+
 const PrivacyPolicy = () => {
   useEffect(() => {
     window.scrollTo(0, 0);
@@ -17,7 +21,7 @@ const PrivacyPolicy = () => {
         <div className="privacy-header">
           <Shield size={48} className="privacy-icon" />
           <h1 className="site-page-title">Privacy Policy</h1>
-          <p className="privacy-last-updated">Last Updated: {new Date().toLocaleDateString()}</p>
+          <p className="privacy-last-updated">Last Updated: {LAST_UPDATED}</p>
         </div>
 
         <div className="privacy-content premium-card">
@@ -80,7 +84,29 @@ const PrivacyPolicy = () => {
           </section>
 
           <section>
-            <h2>7. Contact Us</h2>
+            <h2>7. Cookies and Advertising</h2>
+            <p>
+              A cookie is a small text file that a website asks your browser to keep, so the site can recognise the same browser the next time you visit.
+            </p>
+            <p>
+              <strong>What this site uses today.</strong> We do not set advertising or analytics cookies. To keep you signed in, your browser stores a sign-in token and a few basic account details (your name, email address, profile picture and club role) in its local storage. They are removed when you sign out, and they are not shared with anyone else.
+            </p>
+            <p>
+              <strong>Advertising.</strong> This site may show advertising served by Google. Where it does, the following applies:
+            </p>
+            <ul>
+              <li>Third party vendors, including Google, use cookies to serve ads based on a user's prior visits to this website or other websites.</li>
+              <li>Google's use of advertising cookies enables it and its partners to serve ads to users based on their visit to this site and/or other sites on the Internet.</li>
+              <li>Users may opt out of personalised advertising by visiting <a href="https://adssettings.google.com/" target="_blank" rel="noreferrer">Google's Ads Settings</a>.</li>
+              <li>Users may also opt out of third party vendors' use of cookies for personalised advertising by visiting <a href="https://www.aboutads.info/" target="_blank" rel="noreferrer">www.aboutads.info</a>.</li>
+            </ul>
+            <p>
+              For how Google uses information from sites and apps that use its services, see <a href="https://policies.google.com/technologies/partner-sites" target="_blank" rel="noreferrer">Google's page on data from partner sites</a>.
+            </p>
+          </section>
+
+          <section>
+            <h2>8. Contact Us</h2>
             <p>
               If you have any questions about this privacy policy or our privacy practices, please contact the club administration at <a href="mailto:zcchessclub@gmail.com">zcchessclub@gmail.com</a>.
             </p>
