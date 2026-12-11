@@ -77,7 +77,7 @@ const chessComCardLink = (url) => url || null;
 // or a raw Chess.com handle. The player page says which of the two it is showing.
 const PlayerName = ({ row }) => (
   <Link className="chub-player" to={playerHref(row)}>
-    <ChessHubAvatar src={row.memberAvatarUrl} name={row.memberName || row.username} size={22} />
+    <ChessHubAvatar src={row.memberAvatarUrl} fallbackSrc={row.memberChessComAvatarUrl} name={row.memberName || row.username} size={22} />
     <span>{row.memberName || row.username}</span>
   </Link>
 );
@@ -128,7 +128,7 @@ const SeasonLeader = ({ leader, playerCount }) => {
       <span className="chub-leader-kicker">Season leader</span>
       <div className="chub-leader-body">
         <span className="chub-leader-crest">
-          <ChessHubAvatar src={leader.avatarUrl} name={name} size={52} />
+          <ChessHubAvatar src={leader.avatarUrl} fallbackSrc={leader.chessComAvatarUrl} name={name} size={52} />
           <span className="chub-leader-glyph" aria-hidden="true">{progress.tier.glyph}</span>
         </span>
         <span className="chub-leader-id">
@@ -169,7 +169,7 @@ const LeaderboardPodium = ({ rows }) => {
         return (
           <article key={row.key} className={`chub-lb-slot chub-lb-slot-${place}`}>
             <span className="chub-lb-place" aria-hidden="true">{MEDALS[place] || `#${place}`}</span>
-            <ChessHubAvatar src={row.avatarUrl} name={name} size={place === 1 ? 54 : 42} />
+            <ChessHubAvatar src={row.avatarUrl} fallbackSrc={row.chessComAvatarUrl} name={name} size={place === 1 ? 54 : 42} />
             <Link className="chub-lb-name" to={playerHref(row)}>{name}</Link>
             <TierChip points={row.points} compact />
             <span className="chub-lb-points">{row.hasPoints ? row.points : "–"}<span>pts</span></span>
@@ -260,7 +260,7 @@ const NightRow = ({ tournament, seasonPointsByKey }) => {
         {winner ? (
           <span className="chub-night-winner">
             <span className="chub-night-medal" aria-hidden="true">{MEDALS[winner.place] || `#${winner.place}`}</span>
-            <ChessHubAvatar src={winner.memberAvatarUrl} name={winner.memberName || winner.username} size={24} />
+            <ChessHubAvatar src={winner.memberAvatarUrl} fallbackSrc={winner.memberChessComAvatarUrl} name={winner.memberName || winner.username} size={24} />
             <span className="chub-night-winner-name">{winner.memberName || winner.username}</span>
             {winnerSeasonPoints !== undefined && <TierChip points={winnerSeasonPoints} compact />}
             {hasPoints(winner) && <span className="chub-night-winner-points">{winner.points} pts</span>}

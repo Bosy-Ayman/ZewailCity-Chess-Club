@@ -7232,6 +7232,19 @@ const attachMemberProfileIds = async (payload) => {
 // member record, so a page view normally costs no external request. A few stale
 // records are refreshed per request at most, and a failed lookup simply leaves the
 // initials fallback in place.
+// A member's own profile picture can be a path on this site or an https URL, so it
+// cannot go through safeAvatarUrl, which exists to keep an arbitrary stored string out
+// of an <img src> for a value that came from Chess.com. A same-site path, an https URL
+// and an inline image are allowed; anything else is dropped.
+const memberPhotoUrl = (value) => {
+  const raw = String(value || '').trim();
+  if (!raw) return '';
+  if (/^\/(?!\/)/.test(raw)) return raw;
+  if (/^https:\/\//i.test(raw)) return raw;
+  if (/^data:image\/(png|jpe?g|webp|gif);base64,/i.test(raw)) return raw;
+  return '';
+};
+
 const AVATAR_REFRESH_MS = 14 * 24 * 3600 * 1000;
 const AVATAR_REFRESH_PER_REQUEST = 3;
 
@@ -7252,7 +7265,7 @@ const attachMemberAvatars = async (payloads) => {
   }
   if (usernames.size === 0) return payloads;
 
-  const select = 'name email chessComUsername chessComUsernameSetBy chessComAvatarUrl chessComDisplayName chessComAvatarFetchedAt chessComRapidRating chessComBlitzRating chessComBulletRating';
+  const select = 'name email profileImage chessComUsername chessComUsernameSetBy chessComAvatarUrl chessComDisplayName chessComAvatarFetchedAt chessComRapidRating chessComBlitzRating chessComBulletRating';
   const members = await User.find(chessComUsernameQuery([...usernames]) || { _id: null })
     .select(select)
     .lean()
@@ -7303,7 +7316,12 @@ const attachMemberAvatars = async (payloads) => {
   const byUsername = new Map(members.map((member) => [
     String(member.chessComUsername || '').toLowerCase(),
     {
-      avatarUrl: safeAvatarUrl(member.chessComAvatarUrl),
+      // The member's own profile picture wins, then the Chess.com face of the account
+      // they linked, and only then the initials. The Chess.com picture is used only
+      // because the account is linked: a similar display name is not an identity.
+      appAvatarUrl: memberPhotoUrl(member.profileImage),
+      chessComAvatarUrl: safeAvatarUrl(member.chessComAvatarUrl),
+      avatarUrl: memberPhotoUrl(member.profileImage) || safeAvatarUrl(member.chessComAvatarUrl),
       displayName: member.chessComDisplayName || '',
       name: member.name || '',
       // 'admin' means the club added this username for the member. The member's own
@@ -7324,6 +7342,7 @@ const attachMemberAvatars = async (payloads) => {
       return {
         ...row,
         memberAvatarUrl: identity.avatarUrl,
+        memberChessComAvatarUrl: identity.chessComAvatarUrl,
         memberDisplayName: row.memberName || identity.displayName || identity.name || '',
         memberUsernameSource: identity.usernameSource,
         memberRapidRating: identity.rapidRating,
