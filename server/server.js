@@ -360,6 +360,15 @@ app.use((req, res, next) => {
   next();
 });
 
+// A MongoDB failure, said in one line without the connection string. The driver's message
+// names the cause (bad auth, a missing role, an unresolvable host, a refused IP) and is the
+// difference between a five minute fix and an afternoon of guessing.
+const describeMongoFailure = (err) => {
+  const message = String((err && (err.message || err.reason)) || err || 'unknown error');
+  const code = err && (err.code || err.cause && err.cause.code);
+  return `${code ? code + ': ' : ''}${message}`.replace(/\s+/g, ' ').slice(0, 300);
+};
+
 // Serverless-friendly database connection manager with global promise caching
 let cachedDbPromise = null;
 
@@ -472,7 +481,10 @@ const connectDB = async (req, res, next) => {
     await ensureEmailDeliveryIndexes();
     next();
   } catch (err) {
-    console.error('Database connection error in middleware. Check server-side database configuration.');
+    // The driver's own reason is the only thing that makes this diagnosable: "bad auth",
+    // "not authorized on <db>", "querySrv ENOTFOUND", a timeout. It never contains the
+    // connection string, so keep it in the log and keep it out of the public response.
+    console.error('Database connection failed in middleware:', describeMongoFailure(err));
     cachedDbPromise = null;
     res.status(500).json({ error: 'Database connection failed (middleware connect)' });
   }
@@ -3772,7 +3784,7 @@ const MONGO_URI = getMongoUri();
 // Removed bufferCommands: false to allow Mongoose to wait for DB connection in serverless
 
 mongoose.connection.on('connected', () => console.log('Mongoose connected to DB'));
-mongoose.connection.on('error', () => console.error('Mongoose connection error. Check server-side database configuration.'));
+mongoose.connection.on('error', (err) => console.error('Mongoose connection error:', describeMongoFailure(err)));
 mongoose.connection.on('disconnected', () => console.warn('Mongoose disconnected'));
 
 // Initialize connection on startup
@@ -3783,7 +3795,7 @@ if (mongoose.connection.readyState === 0) {
     seedPuzzleTournament();
     seedClubHistory();
   }).catch(err => {
-    console.error('Initial background MongoDB connection failed. Check server-side database configuration.');
+    console.error('Initial background MongoDB connection failed:', describeMongoFailure(err));
   });
 }
 
