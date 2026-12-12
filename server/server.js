@@ -6429,7 +6429,10 @@ const updateProfileImageHandler = async (req, res) => {
     if (!email) return res.status(400).json({ error: 'Email is required' });
     const requestUser = await getVerifiedRequestUser(req);
     if (!requestUser) {
-      return res.status(401).json({ error: 'Authentication required.' });
+      if (!req.headers.authorization) {
+        return res.status(401).json({ error: 'Authentication required: this request carried no sign-in token. Sign in again, and report a bug if it persists.', code: 'NO_AUTH_HEADER' });
+      }
+      return res.status(401).json({ error: 'The signed-in account could not be verified.' });
     }
 
     const requesterEmail = String(requestUser.email || '').trim().toLowerCase();

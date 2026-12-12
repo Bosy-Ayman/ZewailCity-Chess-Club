@@ -19,19 +19,9 @@ const assert = require('node:assert');
 const fs = require('node:fs');
 const path = require('node:path');
 
-process.env.NODE_ENV = 'production';
-process.env.JWT_SECRET = 'routes-smoke-secret';
-process.env.MONGO_URI = 'mongodb://127.0.0.1:1/none';
-process.env.ZC_SKIP_DB = '1';
-process.env.CRON_SECRET = 'routes-smoke-cron-secret';
-process.env.ADMIN_EMAILS = '';
-
 const mongoose = require('mongoose');
-const app = require('./server.js');
-
-// Without this every database call buffers for ten seconds before it fails, and 169 routes
-// would take half an hour.
-mongoose.set('bufferCommands', false);
+const app = require('./httpTestApp');
+process.env.CRON_SECRET = 'routes-smoke-cron-secret';
 
 const contract = JSON.parse(fs.readFileSync(path.join(__dirname, 'routeContract.json'), 'utf8'));
 
@@ -178,4 +168,17 @@ test('an unknown path answers 404', async () => {
   assert.strictEqual(response.status, 404);
   const post = await knock({ method: 'POST', path: '/api/this-route-does-not-exist' });
   assert.strictEqual(post.status, 404);
+});
+
+
+test('profile photo writes explain the missing session for both methods', async () => {
+  for (const method of ['PUT', 'POST']) {
+    const response = await fetch(`${base}/api/profile/image`, {
+      method,
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ email: 'fixture@example.test' }),
+    });
+    assert.strictEqual(response.status, 401);
+    assert.strictEqual((await response.json()).code, 'NO_AUTH_HEADER');
+  }
 });

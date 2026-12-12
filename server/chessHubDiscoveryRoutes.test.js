@@ -1,24 +1,10 @@
 // Scheduled-route authentication. These exercise the real Express app over HTTP;
 // every asserted path rejects before touching Mongo, so no database is needed.
-//
-// Requiring server.js also starts its own background sync timers, so this file
-// runs its own harness and exits explicitly instead of relying on node:test's
-// default runner exit.
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const http = require('node:http');
 
-// Never let server.js load a developer .env: this suite asserts the config
-// contract itself and must not reach a real database.
-process.env.ZC_SKIP_DOTENV = '1';
-process.env.NODE_ENV = 'production'; // never bind the app's own port
-// Route-level assertions only: skip the DB middleware so no connection is made.
-process.env.ZC_SKIP_DB = '1';
-// Startup contract only; the routes below never reach these.
-process.env.JWT_SECRET = process.env.JWT_SECRET || 'test-only-secret-not-used-for-requests';
-process.env.MONGO_URI = process.env.MONGO_URI || 'mongodb://127.0.0.1:27017/zc_test_never_connected';
-
-const app = require('./server');
+const app = require('./httpTestApp');
 
 const withServer = async (fn) => {
   const server = http.createServer(app);
@@ -72,14 +58,4 @@ test('the existing manual registration route is still protected', async () => {
     });
     assert.equal(response.status, 401, 'manual registration stays behind staff auth');
   });
-});
-
-// server.js keeps background timers alive, so report and exit deterministically.
-let failures = 0;
-let passed = 0;
-test.afterEach((t) => { if (t.error) failures += 1; else passed += 1; });
-test.after(() => {
-  console.log('# pass ' + passed);
-  console.log('# fail ' + failures);
-  setTimeout(() => process.exit(failures > 0 ? 1 : 0), 50).unref();
 });

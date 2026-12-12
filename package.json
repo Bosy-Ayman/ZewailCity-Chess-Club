@@ -41,7 +41,7 @@
     "test": "react-scripts test",
     "eject": "react-scripts eject",
     "sync-capabilities": "node scripts/sync-capabilities.js",
-    "test:server": "node --test --test-force-exit 'server/**/*.test.js'"
+    "test:server": "node --test 'server/**/*.test.js'"
   },
   "eslintConfig": {
     "extends": [

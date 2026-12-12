@@ -5,13 +5,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const http = require('node:http');
 
-process.env.ZC_SKIP_DOTENV = '1';
-process.env.ZC_SKIP_DB = '1';
-process.env.NODE_ENV = 'production';
-process.env.JWT_SECRET = process.env.JWT_SECRET || 'test-only-secret-not-used-for-requests';
-process.env.MONGO_URI = process.env.MONGO_URI || 'mongodb://127.0.0.1:27017/zc_test_never_connected';
-
-const app = require('./server');
+const app = require('./httpTestApp');
 
 const withServer = async (fn) => {
   const server = http.createServer(app);
@@ -39,13 +33,4 @@ test('the public hub root route still answers', async () => {
     assert.notEqual(response.status, 401, 'the public hub list must not require auth');
     assert.notEqual(response.status, 404, 'the public hub list still exists');
   });
-});
-
-let passed = 0;
-let failures = 0;
-test.afterEach((t) => { if (t.error) failures += 1; else passed += 1; });
-test.after(() => {
-  console.log('# pass ' + passed);
-  console.log('# fail ' + failures);
-  setTimeout(() => process.exit(failures > 0 ? 1 : 0), 50).unref();
 });

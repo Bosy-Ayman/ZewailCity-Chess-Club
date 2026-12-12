@@ -9,15 +9,9 @@ const assert = require('node:assert');
 // is covered by a test that would have failed. The database is bypassed, so a request that
 // gets past the gate fails later in the handler with a 500; that 500 is the pass signal.
 
-process.env.NODE_ENV = 'production';
-process.env.JWT_SECRET = 'capability-test-secret';
-process.env.MONGO_URI = 'mongodb://127.0.0.1:1/none';
-process.env.ZC_SKIP_DB = '1';
-process.env.ADMIN_EMAILS = '';
-
 const jwt = require('jsonwebtoken');
 const mongoose = require('mongoose');
-const app = require('./server.js');
+const app = require('./httpTestApp');
 const User = mongoose.model('User');
 
 const TRAINER = {

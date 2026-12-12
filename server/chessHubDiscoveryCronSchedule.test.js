@@ -134,13 +134,7 @@ test('the guard never depends on the process timezone', () => {
 
 // --- Route behaviour -------------------------------------------------------
 
-process.env.ZC_SKIP_DOTENV = '1';
-process.env.NODE_ENV = 'production';
-process.env.ZC_SKIP_DB = '1';
-process.env.JWT_SECRET = process.env.JWT_SECRET || 'test-only-secret-not-used-for-requests';
-process.env.MONGO_URI = process.env.MONGO_URI || 'mongodb://127.0.0.1:27017/zc_test_never_connected';
-
-const app = require('./server');
+const app = require('./httpTestApp');
 
 const withServer = async (fn) => {
   const server = http.createServer(app);
@@ -239,14 +233,4 @@ test('the cron route keeps its safety chain: auth -> day guard -> single-flighte
   assert.ok(guardAt > authAt, 'the day guard must not run before authentication');
   assert.ok(passAt > guardAt, 'the day guard must run before any discovery work');
   assert.ok(!route.includes('runScheduledPassUnlocked'), 'the cron must not bypass the single-flight wrapper');
-});
-
-// server.js keeps background timers alive, so report and exit deterministically.
-let failures = 0;
-let passed = 0;
-test.afterEach((t) => { if (t.error) failures += 1; else passed += 1; });
-test.after(() => {
-  console.log('# pass ' + passed);
-  console.log('# fail ' + failures);
-  setTimeout(() => process.exit(failures > 0 ? 1 : 0), 50).unref();
 });
