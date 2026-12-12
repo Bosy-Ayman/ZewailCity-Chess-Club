@@ -34,7 +34,7 @@ export const ALL_HISTORICAL_PLAYERS = [
 export const HISTORICAL_TOURNAMENTS = [
   {
     id: "hist-2026-spring",
-    title: "King's Quest IIII",
+    title: "King's Quest IIII Championship 2026",
     type: "Swiss System (5 Rounds)",
     category: "tournament",
     date: "2026-05-15",

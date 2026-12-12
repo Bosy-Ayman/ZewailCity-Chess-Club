@@ -1,7 +1,7 @@
 export const defaultHistoricalEvents = [
   {
     _id: "hist-2026-spring",
-    title: "King's Quest IIII",
+    title: "King's Quest IIII Championship 2026",
     type: "Swiss System (5 Rounds)",
     category: "tournament",
     startDate: "2026-05-15",

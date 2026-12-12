@@ -33,6 +33,6 @@ test('May King’s Quest IIII and October King Quest IV are different events', (
   const october = { _id: 'october-db', title: 'King Quest IV', startDate: '2026-10-12', status: 'Completed' };
   const records = mergeCompletedTournamentHistory(defaultHistoricalEvents, [october]);
   expect(count(records)).toBe(count(defaultHistoricalEvents) + 1);
-  expect(records.find((record) => record._id === 'hist-2026-spring')).toMatchObject({ title: "King's Quest IIII", startDate: '2026-05-15' });
+  expect(records.find((record) => record._id === 'hist-2026-spring')).toMatchObject({ title: "King's Quest IIII Championship 2026", startDate: '2026-05-15' });
   expect(records.find((record) => record._id === october._id)).toMatchObject(october);
 });
