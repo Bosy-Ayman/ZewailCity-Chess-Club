@@ -1,0 +1,859 @@
+{
+ "generatedFrom": "server/server.js",
+ "routeCount": 169,
+ "routes": [
+  {
+   "method": "GET",
+   "path": "/api/activity",
+   "access": "public"
+  },
+  {
+   "method": "GET",
+   "path": "/api/admin/announcements",
+   "access": "session"
+  },
+  {
+   "method": "POST",
+   "path": "/api/admin/announcements",
+   "access": "session"
+  },
+  {
+   "method": "DELETE",
+   "path": "/api/admin/announcements/:id",
+   "access": "session"
+  },
+  {
+   "method": "PUT",
+   "path": "/api/admin/announcements/:id",
+   "access": "session"
+  },
+  {
+   "method": "POST",
+   "path": "/api/admin/announcements/:id/image",
+   "access": "session"
+  },
+  {
+   "method": "PUT",
+   "path": "/api/admin/announcements/:id/publish",
+   "access": "session"
+  },
+  {
+   "method": "GET",
+   "path": "/api/admin/broadcast-logs",
+   "access": "session"
+  },
+  {
+   "method": "DELETE",
+   "path": "/api/admin/broadcast-logs/:id",
+   "access": "session"
+  },
+  {
+   "method": "POST",
+   "path": "/api/admin/broadcast-notification",
+   "access": "session"
+  },
+  {
+   "method": "GET",
+   "path": "/api/admin/chesscom/lookup",
+   "access": "session"
+  },
+  {
+   "method": "POST",
+   "path": "/api/admin/google-login",
+   "access": "public"
+  },
+  {
+   "method": "POST",
+   "path": "/api/admin/login",
+   "access": "public"
+  },
+  {
+   "method": "PUT",
+   "path": "/api/admin/manage-user",
+   "access": "session"
+  },
+  {
+   "method": "DELETE",
+   "path": "/api/admin/members/:id/chesscom-username",
+   "access": "session"
+  },
+  {
+   "method": "PUT",
+   "path": "/api/admin/members/:id/chesscom-username",
+   "access": "session"
+  },
+  {
+   "method": "GET",
+   "path": "/api/admin/members/search",
+   "access": "session"
+  },
+  {
+   "method": "POST",
+   "path": "/api/admin/signup",
+   "access": "public"
+  },
+  {
+   "method": "POST",
+   "path": "/api/admin/signup/check-email",
+   "access": "public"
+  },
+  {
+   "method": "POST",
+   "path": "/api/admin/signup/resend-otp",
+   "access": "public"
+  },
+  {
+   "method": "POST",
+   "path": "/api/admin/signup/verify-otp",
+   "access": "public"
+  },
+  {
+   "method": "GET",
+   "path": "/api/admin/tournament-feedback",
+   "access": "session"
+  },
+  {
+   "method": "GET",
+   "path": "/api/announcements",
+   "access": "public"
+  },
+  {
+   "method": "GET",
+   "path": "/api/announcements/:slug",
+   "access": "public"
+  },
+  {
+   "method": "GET",
+   "path": "/api/announcements/:slug/image",
+   "access": "public"
+  },
+  {
+   "method": "GET",
+   "path": "/api/applications",
+   "access": "session"
+  },
+  {
+   "method": "POST",
+   "path": "/api/applications",
+   "access": "public"
+  },
+  {
+   "method": "DELETE",
+   "path": "/api/applications/:id",
+   "access": "session"
+  },
+  {
+   "method": "PUT",
+   "path": "/api/applications/:id/status",
+   "access": "session"
+  },
+  {
+   "method": "POST",
+   "path": "/api/certificates/send-email",
+   "access": "session"
+  },
+  {
+   "method": "POST",
+   "path": "/api/challenges",
+   "access": "session"
+  },
+  {
+   "method": "PUT",
+   "path": "/api/challenges/respond",
+   "access": "public"
+  },
+  {
+   "method": "GET",
+   "path": "/api/chesshub",
+   "access": "public"
+  },
+  {
+   "method": "GET",
+   "path": "/api/chesshub/:slug",
+   "access": "public"
+  },
+  {
+   "method": "GET",
+   "path": "/api/chesshub/achievements/:email",
+   "access": "public"
+  },
+  {
+   "method": "GET",
+   "path": "/api/chesshub/admin",
+   "access": "session"
+  },
+  {
+   "method": "DELETE",
+   "path": "/api/chesshub/admin/:slug",
+   "access": "session"
+  },
+  {
+   "method": "PUT",
+   "path": "/api/chesshub/admin/:slug",
+   "access": "session"
+  },
+  {
+   "method": "PUT",
+   "path": "/api/chesshub/admin/:slug/featured-game",
+   "access": "session"
+  },
+  {
+   "method": "GET",
+   "path": "/api/chesshub/admin/:slug/fetch-results",
+   "access": "session"
+  },
+  {
+   "method": "GET",
+   "path": "/api/chesshub/admin/:slug/game-candidates",
+   "access": "session"
+  },
+  {
+   "method": "PUT",
+   "path": "/api/chesshub/admin/:slug/publish",
+   "access": "session"
+  },
+  {
+   "method": "PUT",
+   "path": "/api/chesshub/admin/:slug/results",
+   "access": "session"
+  },
+  {
+   "method": "GET",
+   "path": "/api/chesshub/admin/candidates",
+   "access": "session"
+  },
+  {
+   "method": "PUT",
+   "path": "/api/chesshub/admin/candidates/:slug/approve",
+   "access": "session"
+  },
+  {
+   "method": "PUT",
+   "path": "/api/chesshub/admin/candidates/:slug/reject",
+   "access": "session"
+  },
+  {
+   "method": "POST",
+   "path": "/api/chesshub/admin/discovery/run",
+   "access": "session"
+  },
+  {
+   "method": "POST",
+   "path": "/api/chesshub/admin/register",
+   "access": "session"
+  },
+  {
+   "method": "POST",
+   "path": "/api/chesshub/admin/results-backfill",
+   "access": "session"
+  },
+  {
+   "method": "GET",
+   "path": "/api/chesshub/avatar/:handle",
+   "access": "public",
+   "note": "Image proxy; an unknown handle falls through to the router, so a plain 404 here is expected.",
+   "deferToRouter": true
+  },
+  {
+   "method": "GET",
+   "path": "/api/chesshub/diag/chesscom/:handle",
+   "access": "public"
+  },
+  {
+   "method": "GET",
+   "path": "/api/chesshub/identity-repair",
+   "access": "public",
+   "note": "Runs a repair on every call and needs no session. Flagged for gating."
+  },
+  {
+   "method": "GET",
+   "path": "/api/chesshub/member/:id/achievements",
+   "access": "public"
+  },
+  {
+   "method": "GET",
+   "path": "/api/chesshub/ratings-backfill",
+   "access": "public",
+   "note": "Runs a ratings sync on every call and needs no session. Flagged for gating."
+  },
+  {
+   "method": "GET",
+   "path": "/api/club-history",
+   "access": "public"
+  },
+  {
+   "method": "POST",
+   "path": "/api/club-history",
+   "access": "session"
+  },
+  {
+   "method": "DELETE",
+   "path": "/api/club-history/:stableId",
+   "access": "session"
+  },
+  {
+   "method": "GET",
+   "path": "/api/community/posts",
+   "access": "public"
+  },
+  {
+   "method": "POST",
+   "path": "/api/community/posts",
+   "access": "session"
+  },
+  {
+   "method": "POST",
+   "path": "/api/community/posts/:id/like",
+   "access": "public"
+  },
+  {
+   "method": "GET",
+   "path": "/api/community/stats",
+   "access": "public"
+  },
+  {
+   "method": "GET",
+   "path": "/api/community/top-players",
+   "access": "public"
+  },
+  {
+   "method": "GET",
+   "path": "/api/contact",
+   "access": "session"
+  },
+  {
+   "method": "POST",
+   "path": "/api/contact",
+   "access": "public"
+  },
+  {
+   "method": "DELETE",
+   "path": "/api/contact/:id",
+   "access": "session"
+  },
+  {
+   "method": "PUT",
+   "path": "/api/contact/:id/read",
+   "access": "session"
+  },
+  {
+   "method": "GET",
+   "path": "/api/cron/chesshub-discovery",
+   "access": "cron"
+  },
+  {
+   "method": "GET",
+   "path": "/api/cron/chesshub-results",
+   "access": "cron"
+  },
+  {
+   "method": "GET",
+   "path": "/api/cron/email-queue",
+   "access": "cron"
+  },
+  {
+   "method": "GET",
+   "path": "/api/cron/match-reminders",
+   "access": "cron"
+  },
+  {
+   "method": "GET",
+   "path": "/api/cron/profile-ratings",
+   "access": "cron"
+  },
+  {
+   "method": "GET",
+   "path": "/api/cron/puzzle-notifications",
+   "access": "cron"
+  },
+  {
+   "method": "GET",
+   "path": "/api/email/unsubscribe",
+   "access": "public"
+  },
+  {
+   "method": "POST",
+   "path": "/api/email/unsubscribe",
+   "access": "public"
+  },
+  {
+   "method": "POST",
+   "path": "/api/email/webhooks/resend",
+   "access": "public",
+   "note": "Signed provider webhook. 503 when the signing secret is absent."
+  },
+  {
+   "method": "GET",
+   "path": "/api/health",
+   "access": "public",
+   "note": "Liveness probe. 503 is correct when the database is unreachable."
+  },
+  {
+   "method": "POST",
+   "path": "/api/heartbeat",
+   "access": "public"
+  },
+  {
+   "method": "GET",
+   "path": "/api/homepage",
+   "access": "public"
+  },
+  {
+   "method": "POST",
+   "path": "/api/members/:id/feedback",
+   "access": "session"
+  },
+  {
+   "method": "GET",
+   "path": "/api/members/:id/feedback-warnings",
+   "access": "session"
+  },
+  {
+   "method": "GET",
+   "path": "/api/members/:id/photo",
+   "access": "public",
+   "note": "Photo lookup; an unknown member answers 404 with an empty body."
+  },
+  {
+   "method": "POST",
+   "path": "/api/members/:id/restore-roles",
+   "access": "session"
+  },
+  {
+   "method": "GET",
+   "path": "/api/members/:id/tournaments",
+   "access": "public"
+  },
+  {
+   "method": "POST",
+   "path": "/api/members/:id/warnings",
+   "access": "session"
+  },
+  {
+   "method": "GET",
+   "path": "/api/notifications",
+   "access": "session"
+  },
+  {
+   "method": "DELETE",
+   "path": "/api/notifications/:id",
+   "access": "session"
+  },
+  {
+   "method": "POST",
+   "path": "/api/notifications/mark-one-read",
+   "access": "public"
+  },
+  {
+   "method": "POST",
+   "path": "/api/notifications/mark-read",
+   "access": "session"
+  },
+  {
+   "method": "GET",
+   "path": "/api/players/avatars",
+   "access": "public"
+  },
+  {
+   "method": "POST",
+   "path": "/api/presence/heartbeat",
+   "access": "public"
+  },
+  {
+   "method": "GET",
+   "path": "/api/presence/online",
+   "access": "public"
+  },
+  {
+   "method": "GET",
+   "path": "/api/profile",
+   "access": "public"
+  },
+  {
+   "method": "POST",
+   "path": "/api/profile",
+   "access": "session"
+  },
+  {
+   "method": "PUT",
+   "path": "/api/profile",
+   "access": "session"
+  },
+  {
+   "method": "POST",
+   "path": "/api/profile/chesscom/connect",
+   "access": "session"
+  },
+  {
+   "method": "POST",
+   "path": "/api/profile/chesscom/disconnect",
+   "access": "session"
+  },
+  {
+   "method": "POST",
+   "path": "/api/profile/chesscom/refresh",
+   "access": "session"
+  },
+  {
+   "method": "POST",
+   "path": "/api/profile/email-change/request",
+   "access": "session"
+  },
+  {
+   "method": "POST",
+   "path": "/api/profile/email-change/verify",
+   "access": "session"
+  },
+  {
+   "method": "POST",
+   "path": "/api/profile/google-link",
+   "access": "session"
+  },
+  {
+   "method": "POST",
+   "path": "/api/profile/image",
+   "access": "public"
+  },
+  {
+   "method": "PUT",
+   "path": "/api/profile/image",
+   "access": "public"
+  },
+  {
+   "method": "GET",
+   "path": "/api/profile/lichess/callback",
+   "access": "public",
+   "note": "OAuth callback: redirects to the app, so the browser sees the SPA shell."
+  },
+  {
+   "method": "POST",
+   "path": "/api/profile/lichess/connect",
+   "access": "session"
+  },
+  {
+   "method": "POST",
+   "path": "/api/profile/lichess/disconnect",
+   "access": "session"
+  },
+  {
+   "method": "POST",
+   "path": "/api/profile/lichess/refresh",
+   "access": "session"
+  },
+  {
+   "method": "GET",
+   "path": "/api/profile/progress",
+   "access": "session"
+  },
+  {
+   "method": "POST",
+   "path": "/api/profile/update",
+   "access": "session"
+  },
+  {
+   "method": "GET",
+   "path": "/api/puzzle-tournaments",
+   "access": "public"
+  },
+  {
+   "method": "POST",
+   "path": "/api/puzzle-tournaments",
+   "access": "session"
+  },
+  {
+   "method": "DELETE",
+   "path": "/api/puzzle-tournaments/:id",
+   "access": "session"
+  },
+  {
+   "method": "GET",
+   "path": "/api/puzzle-tournaments/:id",
+   "access": "public"
+  },
+  {
+   "method": "PUT",
+   "path": "/api/puzzle-tournaments/:id",
+   "access": "session"
+  },
+  {
+   "method": "POST",
+   "path": "/api/puzzle-tournaments/:id/broadcast-winner",
+   "access": "session"
+  },
+  {
+   "method": "DELETE",
+   "path": "/api/puzzle-tournaments/:id/participants/:email",
+   "access": "session"
+  },
+  {
+   "method": "POST",
+   "path": "/api/puzzle-tournaments/:id/puzzles",
+   "access": "session"
+  },
+  {
+   "method": "POST",
+   "path": "/api/puzzle-tournaments/:id/puzzles/:puzzleId/answer",
+   "access": "public"
+  },
+  {
+   "method": "POST",
+   "path": "/api/puzzle-tournaments/:id/puzzles/:puzzleId/hint",
+   "access": "public"
+  },
+  {
+   "method": "POST",
+   "path": "/api/puzzle-tournaments/:id/puzzles/:puzzleId/move",
+   "access": "public"
+  },
+  {
+   "method": "DELETE",
+   "path": "/api/puzzle-tournaments/:id/puzzles/:puzzleIdOrIndex",
+   "access": "session"
+  },
+  {
+   "method": "POST",
+   "path": "/api/puzzle-tournaments/:id/register",
+   "access": "public"
+  },
+  {
+   "method": "POST",
+   "path": "/api/puzzle-tournaments/:id/send-certificates",
+   "access": "session"
+  },
+  {
+   "method": "POST",
+   "path": "/api/puzzle-tournaments/:id/start-attempt",
+   "access": "public"
+  },
+  {
+   "method": "POST",
+   "path": "/api/puzzle-tournaments/:id/submit-score",
+   "access": "public"
+  },
+  {
+   "method": "GET",
+   "path": "/api/staff/warnings-summary",
+   "access": "session"
+  },
+  {
+   "method": "GET",
+   "path": "/api/tournaments",
+   "access": "public"
+  },
+  {
+   "method": "POST",
+   "path": "/api/tournaments",
+   "access": "session"
+  },
+  {
+   "method": "DELETE",
+   "path": "/api/tournaments/:id",
+   "access": "session"
+  },
+  {
+   "method": "GET",
+   "path": "/api/tournaments/:id",
+   "access": "public"
+  },
+  {
+   "method": "PUT",
+   "path": "/api/tournaments/:id",
+   "access": "session"
+  },
+  {
+   "method": "POST",
+   "path": "/api/tournaments/:id/broadcast-winner",
+   "access": "session"
+  },
+  {
+   "method": "POST",
+   "path": "/api/tournaments/:id/feedback",
+   "access": "session"
+  },
+  {
+   "method": "GET",
+   "path": "/api/tournaments/:id/feedback/mine",
+   "access": "session"
+  },
+  {
+   "method": "POST",
+   "path": "/api/tournaments/:id/generate-knockout-round",
+   "access": "session"
+  },
+  {
+   "method": "POST",
+   "path": "/api/tournaments/:id/generate-swiss-round",
+   "access": "session"
+  },
+  {
+   "method": "POST",
+   "path": "/api/tournaments/:id/leave",
+   "access": "public"
+  },
+  {
+   "method": "DELETE",
+   "path": "/api/tournaments/:id/matches",
+   "access": "session"
+  },
+  {
+   "method": "PUT",
+   "path": "/api/tournaments/:id/matches",
+   "access": "session"
+  },
+  {
+   "method": "PUT",
+   "path": "/api/tournaments/:id/matches/:matchId",
+   "access": "session"
+  },
+  {
+   "method": "POST",
+   "path": "/api/tournaments/:id/matches/:matchId/schedule-notice",
+   "access": "session"
+  },
+  {
+   "method": "POST",
+   "path": "/api/tournaments/:id/matches/:matchId/send-15min-reminder",
+   "access": "session"
+  },
+  {
+   "method": "GET",
+   "path": "/api/tournaments/:id/pairings/tomorrow.png",
+   "access": "public"
+  },
+  {
+   "method": "PUT",
+   "path": "/api/tournaments/:id/players",
+   "access": "session"
+  },
+  {
+   "method": "GET",
+   "path": "/api/tournaments/:id/players-availability",
+   "access": "session"
+  },
+  {
+   "method": "DELETE",
+   "path": "/api/tournaments/:id/players/:playerName",
+   "access": "session"
+  },
+  {
+   "method": "DELETE",
+   "path": "/api/tournaments/:id/predictions",
+   "access": "session"
+  },
+  {
+   "method": "GET",
+   "path": "/api/tournaments/:id/predictions",
+   "access": "public"
+  },
+  {
+   "method": "POST",
+   "path": "/api/tournaments/:id/predictions",
+   "access": "session"
+  },
+  {
+   "method": "PATCH",
+   "path": "/api/tournaments/:id/predictions/settings",
+   "access": "session"
+  },
+  {
+   "method": "POST",
+   "path": "/api/tournaments/:id/register",
+   "access": "public"
+  },
+  {
+   "method": "DELETE",
+   "path": "/api/tournaments/:id/rounds/last",
+   "access": "session"
+  },
+  {
+   "method": "POST",
+   "path": "/api/tournaments/:id/send-certificates",
+   "access": "session"
+  },
+  {
+   "method": "GET",
+   "path": "/api/tournaments/live",
+   "access": "public"
+  },
+  {
+   "method": "POST",
+   "path": "/api/training-assessments",
+   "access": "public"
+  },
+  {
+   "method": "GET",
+   "path": "/api/training/attendance",
+   "access": "session"
+  },
+  {
+   "method": "PUT",
+   "path": "/api/training/attendance",
+   "access": "session"
+  },
+  {
+   "method": "GET",
+   "path": "/api/users",
+   "access": "public"
+  },
+  {
+   "method": "GET",
+   "path": "/api/users/:email/availability",
+   "access": "session"
+  },
+  {
+   "method": "GET",
+   "path": "/api/users/:email/network",
+   "access": "session"
+  },
+  {
+   "method": "GET",
+   "path": "/api/users/:email/tournaments",
+   "access": "session"
+  },
+  {
+   "method": "DELETE",
+   "path": "/api/users/:id",
+   "access": "session"
+  },
+  {
+   "method": "POST",
+   "path": "/api/users/availability",
+   "access": "session"
+  },
+  {
+   "method": "PUT",
+   "path": "/api/users/availability",
+   "access": "session"
+  },
+  {
+   "method": "POST",
+   "path": "/api/users/cheer",
+   "access": "public"
+  },
+  {
+   "method": "POST",
+   "path": "/api/users/follow",
+   "access": "session"
+  },
+  {
+   "method": "GET",
+   "path": "/api/users/me/availability",
+   "access": "session"
+  },
+  {
+   "method": "GET",
+   "path": "/api/users/online",
+   "access": "public"
+  },
+  {
+   "method": "GET",
+   "path": "/api/users/registered-emails",
+   "access": "session"
+  },
+  {
+   "method": "POST",
+   "path": "/api/warnings/:warningId/revoke",
+   "access": "session"
+  }
+ ]
+}
