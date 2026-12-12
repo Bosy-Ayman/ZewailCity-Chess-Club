@@ -592,11 +592,11 @@
    into noise under the text. The picture is shown whole at the top instead, framed on
    the card's own dark ground, and the copy sits on clean space below it. */
 @media (max-width: 600px) {
-  .news-featured-image {
+  .news-featured-image--photo {
     background-size: contain;
     background-repeat: no-repeat;
     background-position: top center;
-    padding-top: 150px;
+    padding-top: 215px;
   }
 }
 

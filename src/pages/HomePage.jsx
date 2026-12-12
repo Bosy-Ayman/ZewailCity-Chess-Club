@@ -969,7 +969,7 @@ const HomePage = () => {
                 keeps its picture, which is the card that had one before the announcement
                 images were removed. */}
             <div
-              className="news-featured-image"
+              className={`news-featured-image${featuredLiveEvent && featuredAnnouncement.image ? " news-featured-image--photo" : ""}`}
               style={featuredLiveEvent && featuredAnnouncement.image
                 ? { backgroundImage: `url("${featuredAnnouncement.image}")` }
                 : undefined}
