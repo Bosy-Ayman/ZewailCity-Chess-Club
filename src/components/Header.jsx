@@ -9,6 +9,7 @@ import { ListRowsSkeleton } from "./Skeleton";
 import { safeFetchJson, safeSetLocalStorage, compressBase64Image } from "../utils/api";
 import { chessAudio } from "../utils/chessAudio";
 import { withAuthHeader } from "../utils/authHeaders";
+import { SESSION_ENDED_EVENT, endSession, isTokenExpired } from "../utils/session";
 
 const API_BASE = process.env.REACT_APP_API_URL || (process.env.NODE_ENV === "production" ? "" : window.location.origin);
 
@@ -58,7 +59,45 @@ const Header = ({ sidebarOpen: externalSidebarOpen, toggleSidebar: externalToggl
   const toggleSidebar = externalToggleSidebar || (() => setInternalSidebarOpen(prev => !prev));
   const [isMobile, setIsMobile] = useState(window.innerWidth <= 768);
   const [showLoginModal, setShowLoginModal] = useState(false);
+  const [sessionMessage, setSessionMessage] = useState("");
   const [isLoggedIn, setIsLoggedIn] = useState(() => !!localStorage.getItem("adminToken"));
+
+  // One way to end a session, whether the API refused the token or the token simply ran out.
+  // The header drops to signed out and the login opens with one plain line, instead of the
+  // page showing a raw "Authentication required" under a signed-in name.
+  useEffect(() => {
+    const onSessionEnded = (event) => {
+      const message = event?.detail?.message || "Your session ended. Please sign in again.";
+      setIsLoggedIn(false);
+      setUserRole(null);
+      setUserEmail("");
+      setUserName("");
+      setUserAvatar("");
+      setSessionMessage(message);
+      setShowLoginModal(true);
+    };
+    window.addEventListener(SESSION_ENDED_EVENT, onSessionEnded);
+    return () => window.removeEventListener(SESSION_ENDED_EVENT, onSessionEnded);
+  }, []);
+
+  useEffect(() => {
+    // The token lasts 7 days (server/server.js signs it with expiresIn '7d'), so a tab left
+    // open past that should log itself out cleanly before any request is refused.
+    const check = () => {
+      const token = localStorage.getItem("adminToken");
+      if (token && isTokenExpired(token)) {
+        endSession({ message: "Your session has expired. Please sign in again.", reason: "expired" });
+      }
+    };
+    check();
+    const interval = setInterval(() => { if (!document.hidden) check(); }, 60000);
+    const onVisible = () => { if (!document.hidden) check(); };
+    document.addEventListener("visibilitychange", onVisible);
+    return () => {
+      clearInterval(interval);
+      document.removeEventListener("visibilitychange", onVisible);
+    };
+  }, []);
   const [userRole, setUserRole] = useState(() => localStorage.getItem("userRole") || null);
   const [userClubRoles, setUserClubRoles] = useState(() => { try { return JSON.parse(localStorage.getItem("userClubRoles") || "[]"); } catch { return []; } });
   const [userEmail, setUserEmail] = useState(() => localStorage.getItem("adminEmail") || "");
@@ -1000,7 +1039,14 @@ const Header = ({ sidebarOpen: externalSidebarOpen, toggleSidebar: externalToggl
         </>
       )}
 
-      {showLoginModal && <LoginModal onClose={() => setShowLoginModal(false)} />}
+      {showLoginModal && (
+        <>
+          {sessionMessage && (
+            <div role="status" className="session-ended-banner">{sessionMessage}</div>
+          )}
+          <LoginModal onClose={() => { setShowLoginModal(false); setSessionMessage(""); }} />
+        </>
+      )}
 
       {/* ============================================================
           NOTIFICATION DETAIL MODAL

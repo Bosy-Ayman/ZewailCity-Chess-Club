@@ -1,3 +1,4 @@
+import { endSession, isSessionRejection, SESSION_ENDED_MESSAGE } from "./session";
 const inFlightRequests = new Map();
 
 const performSafeFetchJson = async (url, options = {}, config = {}) => {
@@ -38,6 +39,12 @@ const performSafeFetchJson = async (url, options = {}, config = {}) => {
   }
 
   if (!res.ok) {
+    // A refused session is not an error to show: it ends the session and asks the person to
+    // sign in again, with the stored session cleared so nothing stays half signed in.
+    if (isSessionRejection(res.status, data)) {
+      endSession({ message: SESSION_ENDED_MESSAGE, reason: "rejected" });
+      throw new Error(SESSION_ENDED_MESSAGE);
+    }
     let errorMsg = `Server returned status ${res.status}`;
     if (data) {
       if (data.error && data.details) {

@@ -1460,3 +1460,21 @@
   border: 1px solid rgba(239, 68, 68, 0.45);
   letter-spacing: 0.4px;
 }
+/* One plain line when a session ends, above the login it reopens. */
+.session-ended-banner {
+  position: fixed;
+  top: 72px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 2100;
+  max-width: min(520px, calc(100vw - 32px));
+  padding: 12px 18px;
+  border-radius: 12px;
+  background: rgba(23, 20, 15, 0.97);
+  border: 1px solid rgba(243, 193, 68, 0.45);
+  color: #f3c144;
+  font-size: 0.92rem;
+  font-weight: 700;
+  text-align: center;
+  box-shadow: 0 12px 30px rgba(0, 0, 0, 0.5);
+}
