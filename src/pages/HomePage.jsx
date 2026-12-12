@@ -88,7 +88,7 @@ const CountdownTimer = ({ targetDate }) => {
   );
 };
 
-const clubRatingNumber = new Intl.NumberFormat("ar-EG");
+const clubRatingNumber = new Intl.NumberFormat("en-US");
 
 const HomePage = () => {
   const [sidebarOpen, setSidebarOpen] = useState(false);
@@ -748,10 +748,10 @@ const HomePage = () => {
             {hasClubChessComStrength && (
               <>
                 <div className="hero-stat-divider" />
-                <div className="hero-stat-item hero-stat-club-rating" lang="ar-EG" dir="rtl">
+                <div className="hero-stat-item hero-stat-club-rating">
                   <span className="hero-stat-num">{clubRatingNumber.format(clubChessComStrength.average)}</span>
-                  <span className="hero-stat-lbl hero-stat-rating-label"><span>متوسط التصنيف</span><bdi>Chess.com</bdi></span>
-                  <span className="hero-stat-sample">من {clubRatingNumber.format(clubChessComStrength.memberCount)} عضو</span>
+                  <span className="hero-stat-lbl hero-stat-rating-label"><span>AVG CHESS.COM</span><span>RATING</span></span>
+                  <span className="hero-stat-sample">from {clubRatingNumber.format(clubChessComStrength.memberCount)} rated {clubChessComStrength.memberCount === 1 ? "member" : "members"}</span>
                 </div>
               </>
             )}

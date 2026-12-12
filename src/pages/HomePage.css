@@ -7534,6 +7534,6 @@ button.news-cta-btn {
 .homepage .hero-stat-sample {
   margin-top: 3px;
   color: rgba(255, 255, 255, 0.78);
-  font-size: 0.65rem;
+  font-size: clamp(0.48rem, 1.8vw, 0.65rem);
   white-space: nowrap;
 }
