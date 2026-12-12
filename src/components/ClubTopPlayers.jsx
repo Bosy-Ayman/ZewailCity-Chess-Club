@@ -122,7 +122,12 @@ export default function ClubTopPlayers({
                         const rank = entry.rank || idx + 1;
                         const isRankOne = rank === 1;
                         const avatarSrc = entry.profileImage || "/Icons/unknown.png";
-                        const profilePath = entry._id ? `/profile/${entry._id}` : null;
+                        // The profile page reads ?id= / ?name=, not a path segment. The old
+                        // /profile/<id> link matched no route at all and landed on the
+                        // "Square Not Found" page.
+                        const profilePath = entry._id
+                          ? `/profile?id=${encodeURIComponent(entry._id)}`
+                          : (entry.name ? `/profile?name=${encodeURIComponent(entry.name)}` : null);
 
                         return (
                           <li

@@ -8474,11 +8474,68 @@ app.get('/api/chesshub/diag/chesscom/:handle', async (req, res) => {
 });
 
 // The face of a Chess.com handle that is not linked to a member.
+// Chess.com will not let a browser load its member pictures: a request carrying a Referer
+// gets a 403, which is why every redirect to images.chesscomfiles.com rendered as a broken
+// image. The bytes are fetched here, once, and served from our own origin, so the browser
+// only ever talks to us. Only Chess.com's image host is proxied; anything else keeps the
+// plain redirect, which also keeps this from becoming a way to fetch arbitrary URLs.
+const AVATAR_HOST_ALLOWLIST = ['images.chesscomfiles.com'];
+const AVATAR_IMAGE_TTL_MS = 6 * 60 * 60 * 1000;
+const AVATAR_IMAGE_CACHE_LIMIT = 120;
+const avatarImageCache = new Map();
+
+const isProxyableImageUrl = (value) => {
+  try {
+    const parsed = new URL(String(value || ''));
+    return parsed.protocol === 'https:' &&
+      AVATAR_HOST_ALLOWLIST.some((host) => parsed.hostname === host || parsed.hostname.endsWith(`.${host}`));
+  } catch (_) {
+    return false;
+  }
+};
+
+const sendProxiedImage = async (res, url, cacheControl) => {
+  const key = String(url || '');
+  if (!isProxyableImageUrl(key)) return false;
+  const cached = avatarImageCache.get(key);
+  if (cached && Date.now() - cached.at < AVATAR_IMAGE_TTL_MS) {
+    res.set({ 'Content-Type': cached.contentType, 'Cache-Control': cacheControl, 'X-Avatar-Source': 'cache' });
+    res.send(cached.buffer);
+    return true;
+  }
+  try {
+    const upstream = await fetch(key, {
+      headers: {
+        // A plain, identifiable client: no Referer, which is exactly what Chess.com rejects.
+        'User-Agent': 'ZCChessClub/1.0 (+https://zc-chess-club.vercel.app)',
+        Accept: 'image/avif,image/webp,image/png,image/jpeg,image/*;q=0.8'
+      },
+      signal: AbortSignal.timeout(8000)
+    });
+    if (!upstream.ok) return false;
+    const contentType = String(upstream.headers.get('content-type') || '').toLowerCase();
+    if (!contentType.startsWith('image/')) return false;
+    const buffer = Buffer.from(await upstream.arrayBuffer());
+    if (!buffer.length || buffer.length > 3 * 1024 * 1024) return false;
+    avatarImageCache.set(key, { buffer, contentType, at: Date.now() });
+    if (avatarImageCache.size > AVATAR_IMAGE_CACHE_LIMIT) {
+      const oldest = [...avatarImageCache.entries()].sort((a, b) => a[1].at - b[1].at)[0];
+      if (oldest) avatarImageCache.delete(oldest[0]);
+    }
+    res.set({ 'Content-Type': contentType, 'Cache-Control': cacheControl, 'X-Avatar-Source': 'origin' });
+    res.send(buffer);
+    return true;
+  } catch (error) {
+    return false;
+  }
+};
+
 app.get('/api/chesshub/avatar/:handle', async (req, res) => {
   const url = await resolveHandleAvatar(req.params.handle);
   if (!url) return res.redirect(302, '/Icons/unknown.png');
-  res.set({ 'Cache-Control': 'public, max-age=86400, s-maxage=604800' });
-  return res.redirect(302, url);
+  if (await sendProxiedImage(res, url, 'public, max-age=86400, s-maxage=604800, stale-while-revalidate=86400')) return;
+  res.set({ 'Cache-Control': 'public, max-age=3600' });
+  return res.redirect(302, '/Icons/unknown.png');
 });
 
 app.get('/api/chesshub/member/:id/achievements', async (req, res) => {
@@ -9179,10 +9236,7 @@ app.get('/api/members/:id/photo', async (req, res) => {
       // No picture of their own: the face of the Chess.com account they linked, served
       // through this endpoint so the browser never loads it from Chess.com itself.
       const stored = safeAvatarUrl(member && member.chessComAvatarUrl);
-      if (stored) {
-        res.set(cacheHeaders);
-        return res.redirect(302, stored);
-      }
+      if (stored && await sendProxiedImage(res, stored, cacheHeaders['Cache-Control'])) return;
       // Nothing stored yet: resolve it now rather than making the member wait for the
       // nightly fill, and keep the answer on the record so the stored copy converges.
       const handle = String((member && member.chessComUsername) || '').trim();
@@ -9192,8 +9246,7 @@ app.get('/api/members/:id/photo', async (req, res) => {
           // Awaited: a fire-and-forget write is lost when the function returns, which is
           // why the stored copy never converged.
           await User.updateOne({ _id: member._id }, { $set: { chessComAvatarUrl: avatar, chessComAvatarFetchedAt: new Date() } }).catch(() => {});
-          res.set(cacheHeaders);
-          return res.redirect(302, avatar);
+          if (await sendProxiedImage(res, avatar, cacheHeaders['Cache-Control'])) return;
         }
       }
       // Nothing to show: the site's own placeholder, so a linked account with no picture
@@ -9207,7 +9260,12 @@ app.get('/api/members/:id/photo', async (req, res) => {
       res.set('Cache-Control', 'public, max-age=86400');
       return res.send(Buffer.from(inline[2], 'base64'));
     }
-    if (/^https:\/\//i.test(raw)) return res.redirect(raw);
+    if (/^https:\/\//i.test(raw)) {
+      // Their own picture lives wherever they put it; only a Chess.com host is fetched for
+      // them, anything else keeps the redirect it always had.
+      if (await sendProxiedImage(res, raw, cacheHeaders['Cache-Control'])) return;
+      return res.redirect(raw);
+    }
     return res.status(404).end();
   } catch (_) {
     return res.status(404).end();
