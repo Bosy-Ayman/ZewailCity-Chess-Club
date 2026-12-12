@@ -1,5 +1,5 @@
 import React from "react";
-import { BrowserRouter as Router, Routes, Route, Navigate } from "react-router-dom";
+import { BrowserRouter as Router, Routes, Route, Navigate, useLocation } from "react-router-dom";
 import OnlinePresenceWidget from './components/OnlinePresenceWidget';
 import HomePage from './pages/HomePage';
 import Signup from './pages/SignUp';
@@ -7,6 +7,8 @@ import ContactUs from './pages/ContactUs';
 import AboutUs from './pages/About';
 import Tournaments from './pages/Tournaments';
 import Profile from './pages/Profile';
+import LoginPage from './pages/LoginPage';
+import { hasStoredSession, signInPathFor } from './utils/session';
 import PuzzleChallenge from './pages/PuzzleChallenge';
 import ClubRoles from './pages/ClubRoles';
 import Calendar from './pages/Calendar.jsx';
@@ -32,6 +34,17 @@ import ChessHubPlayerPage from './pages/ChessHubPlayer';
 // API Base URL - works for both local and production
 export const API_URL = process.env.REACT_APP_API_URL || (process.env.NODE_ENV === 'production' ? '' : 'http://localhost:5000');
 
+// A member page: without a session the visitor is sent to sign-in and brought back to exactly
+// the address they asked for, with its query string intact (?id=, ?email=, ?tab=). The page
+// component is never mounted, so no profile content can flash before the redirect.
+function RequireSession({ children }) {
+  const location = useLocation();
+  if (!hasStoredSession()) {
+    return <Navigate to={signInPathFor(location)} replace />;
+  }
+  return children;
+}
+
 function App() {
   return (
     <Router>
@@ -41,10 +54,11 @@ function App() {
         <Route path="/community" element={<Community />} />
         <Route path="/trainingsessions" element={<Navigate to="/admin?tab=training-tracks" replace />} />
         <Route path="/signup" element={<Signup />} />
+        <Route path="/login" element={<LoginPage />} />
         <Route path="/contact" element={<ContactUs />} />
         <Route path="/about" element={<AboutUs />} />
         <Route path="/tournaments" element={<Tournaments />} />
-        <Route path="/profile" element={<Profile />} />
+        <Route path="/profile" element={<RequireSession><Profile /></RequireSession>} />
         <Route path="/puzzlechallenge" element={<PuzzleChallenge />} />
         <Route path="/clubroles" element={<ClubRoles />} />
         <Route path="/tournamentdetails" element={<TournamentDetails />} />

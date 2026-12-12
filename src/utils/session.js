@@ -142,3 +142,25 @@ export const isSessionRejection = (status, body) => {
   const code = String(body?.code || "");
   return code === "NO_AUTH_HEADER" || code === "BAD_AUTH_HEADER" || code === "TOKEN_EXPIRED" || code === "INVALID_TOKEN";
 };
+
+// Whether this browser holds a signed-in member.
+//
+// The site keeps the session in localStorage: the login modal writes adminToken, adminEmail and
+// the member's role. A page guard and the header therefore agree on who is signed in.
+export const hasStoredSession = () => {
+  if (typeof window === "undefined") return false;
+  try {
+    const token = localStorage.getItem("adminToken");
+    const email = localStorage.getItem("adminEmail") || localStorage.getItem("userEmail");
+    return Boolean(token && email);
+  } catch (error) {
+    return false;
+  }
+};
+
+// The address to come back to after signing in, kept as a path so the round trip stays on
+// this site.
+export const signInPathFor = (location) => {
+  const path = `${location.pathname}${location.search || ""}`;
+  return `/login?next=${encodeURIComponent(path)}`;
+};
