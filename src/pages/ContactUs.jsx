@@ -160,12 +160,8 @@ export default function ContactUs() {
                 </div>
               </div>
               <div className="contact-links-list">
-                <a href="mailto:zcchessclub@zewailcity.edu.eg" className="contact-link-item">
-                  <span>✉️ zcchessclub@zewailcity.edu.eg</span>
-                  <ExternalLink size={14} />
-                </a>
-                <a href="mailto:zcchessclub@gmail.com" className="contact-link-item">
-                  <span>✉️ zcchessclub@gmail.com</span>
+                <a href="mailto:chesszc@zewailcity.edu.eg" className="contact-link-item">
+                  <span>✉️ chesszc@zewailcity.edu.eg</span>
                   <ExternalLink size={14} />
                 </a>
               </div>

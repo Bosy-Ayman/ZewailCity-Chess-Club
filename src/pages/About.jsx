@@ -127,7 +127,7 @@ export default function About() {
             <h2 className="section-title">Contact Us</h2>
             <p className="section-text">
               Have questions or want to collaborate with our club? Reach out directly to our leadership at{" "}
-              <a href="mailto:zcchessclub@zewailcity.edu.eg">zcchessclub@zewailcity.edu.eg</a>
+              <a href="mailto:chesszc@zewailcity.edu.eg">chesszc@zewailcity.edu.eg</a>
             </p>
           </div>
         </div>
