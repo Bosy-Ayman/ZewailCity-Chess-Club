@@ -7494,20 +7494,46 @@ button.news-cta-btn {
   padding: 3px 0;
 }
 
-/* Keep the sample size with its rating, including in the compact mobile strip. */
-.homepage .hero-stat-club-rating {
+/* Equal columns keep the three homepage metrics balanced at each width. */
+.homepage .hero-quick-stats-with-rating {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 0;
+  width: min(100%, 570px);
+  padding-inline: 8px;
+}
+
+.homepage .hero-quick-stats-with-rating .hero-stat-item {
   min-width: 0;
+  align-self: stretch;
+  padding-inline: clamp(5px, 1.25vw, 16px);
   text-align: center;
 }
 
-.homepage .hero-stat-club-rating .hero-stat-lbl {
+.homepage .hero-quick-stats-with-rating .hero-stat-divider {
+  display: none;
+}
+
+.homepage .hero-quick-stats-with-rating .hero-stat-item ~ .hero-stat-item {
+  border-left: 1px solid rgba(255, 255, 255, 0.12);
+}
+
+.homepage .hero-stat-rating-label {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  column-gap: 0.35em;
   text-transform: none;
   letter-spacing: 0;
+}
+
+.homepage .hero-stat-rating-label > * {
+  white-space: nowrap;
 }
 
 .homepage .hero-stat-sample {
   margin-top: 3px;
   color: rgba(255, 255, 255, 0.78);
-  font-size: 0.68rem;
+  font-size: 0.65rem;
   white-space: nowrap;
 }

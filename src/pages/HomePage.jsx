@@ -729,7 +729,7 @@ const HomePage = () => {
             </div>
 
           {/* Quick Metrics Strip — Live from API */}
-          <div className="hero-quick-stats">
+          <div className={`hero-quick-stats${hasClubChessComStrength ? " hero-quick-stats-with-rating" : ""}`}>
             <div className="hero-stat-item">
               <span className="hero-stat-num">
                 {liveStats.members != null
@@ -750,7 +750,7 @@ const HomePage = () => {
                 <div className="hero-stat-divider" />
                 <div className="hero-stat-item hero-stat-club-rating" lang="ar-EG" dir="rtl">
                   <span className="hero-stat-num">{clubRatingNumber.format(clubChessComStrength.average)}</span>
-                  <span className="hero-stat-lbl">متوسط تصنيف <bdi>Chess.com</bdi></span>
+                  <span className="hero-stat-lbl hero-stat-rating-label"><span>متوسط التصنيف</span><bdi>Chess.com</bdi></span>
                   <span className="hero-stat-sample">من {clubRatingNumber.format(clubChessComStrength.memberCount)} عضو</span>
                 </div>
               </>
