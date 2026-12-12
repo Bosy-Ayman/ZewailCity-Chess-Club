@@ -236,6 +236,9 @@ const EDGE_CACHE_RULES = [
   { test: (p) => p === '/api/puzzle-tournaments' || /^\/api\/puzzle-tournaments\/[^/]+$/.test(p), sMaxAge: 60, swr: 300 },
   { test: (p) => p === '/api/announcements' || /^\/api\/announcements\/[^/]+$/.test(p), sMaxAge: 120, swr: 600 },
   { test: (p) => p === '/api/users', sMaxAge: 60, swr: 300 },
+  // Presence is the most-requested read in the app: every open tab polls it. The answer is
+  // identical for every viewer, so the edge can hold it for half a minute.
+  { test: (p) => p === '/api/users/online' || p === '/api/presence/online', sMaxAge: 30, swr: 60 },
   { test: (p) => p === '/api/players/avatars', sMaxAge: 300, swr: 600 },
   { test: (p) => p.startsWith('/api/community/'), sMaxAge: 120, swr: 600 },
   { test: (p) => p === '/api/history' || p.startsWith('/api/history/'), sMaxAge: 300, swr: 900 },
@@ -4058,6 +4061,13 @@ const handleHeartbeat = async (req, res) => {
 
 const handleGetOnlineUsers = async (req, res) => {
   try {
+    // Every signed-in tab asks for this on a timer, and the answer is the same for all of
+    // them: build it once per instance per 30 seconds instead of once per request.
+    const cachedOnline = getCached('users_online_v1');
+    if (cachedOnline) {
+      res.set('Cache-Control', 'public, max-age=30, stale-while-revalidate=60');
+      return res.json(cachedOnline);
+    }
     const cutoff = new Date(Date.now() - 3 * 60 * 1000); // active within last 3 minutes
     const rawSessions = await OnlineSession.find({ lastSeen: { $gte: cutoff } })
       .sort({ lastSeen: -1 })
@@ -4084,10 +4094,10 @@ const handleGetOnlineUsers = async (req, res) => {
       });
     }
 
-    res.json({
-      count: activeUsers.length,
-      users: activeUsers
-    });
+    const payload = { count: activeUsers.length, users: activeUsers };
+    setCached('users_online_v1', payload, 30_000);
+    res.set('Cache-Control', 'public, max-age=30, stale-while-revalidate=60');
+    res.json(payload);
   } catch (err) {
     console.error('Get online users error:', err.message);
     res.status(500).json({ error: 'Failed to fetch online users', count: 0, users: [] });
@@ -5780,14 +5790,23 @@ app.put('/api/challenges/respond', express.json(), async (req, res) => {
 // GET: Community Stats (Real Active Online Tacticians & Emails)
 app.get('/api/community/stats', async (req, res) => {
   try {
+    // Two collection counts per call, and the header asks on a timer for every visitor.
+    const cachedStats = getCached('community_stats_v1');
+    if (cachedStats) {
+      res.set('Cache-Control', 'public, max-age=60, stale-while-revalidate=120');
+      return res.json(cachedStats);
+    }
     const total = await User.countDocuments({});
     const twoMinsAgo = new Date(Date.now() - 2 * 60 * 1000);
     const realOnlineCount = await User.countDocuments({ lastSeen: { $gte: twoMinsAgo } });
-    res.json({
+    const stats = {
       success: true,
       totalTacticians: total || 1,
       activeNow: realOnlineCount
-    });
+    };
+    setCached('community_stats_v1', stats, 60_000);
+    res.set('Cache-Control', 'public, max-age=60, stale-while-revalidate=120');
+    res.json(stats);
   } catch (err) {
     res.status(500).json({ error: 'Failed to fetch stats' });
   }

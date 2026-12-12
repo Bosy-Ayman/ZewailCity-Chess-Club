@@ -256,7 +256,9 @@ const isPredictionMatch = (match) => {
     };
 
     fetchPredictions();
-    const intervalId = isTournamentEnded ? null : window.setInterval(fetchPredictions, 10000);
+    const intervalId = isTournamentEnded ? null : window.setInterval(() => {
+      if (!document.hidden) fetchPredictions();
+    }, 20000);
     return () => {
       active = false;
       if (intervalId) window.clearInterval(intervalId);

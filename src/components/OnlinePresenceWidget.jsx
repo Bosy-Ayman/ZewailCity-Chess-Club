@@ -119,13 +119,16 @@ export default function OnlinePresenceWidget() {
   useEffect(() => {
     sendHeartbeat().then(fetchOnlineUsers);
 
+    // Presence is the busiest read in the app, so it is deliberately unhurried: a minute
+    // between heartbeats still keeps a member inside the three minute online window, and the
+    // count only refreshes once a minute. Nothing runs while the tab is in the background.
     heartbeatTimerRef.current = setInterval(() => {
       if (!document.hidden) sendHeartbeat();
-    }, 25000);
+    }, 60000);
 
     fetchTimerRef.current = setInterval(() => {
       if (!document.hidden) fetchOnlineUsers();
-    }, 15000);
+    }, 60000);
 
     const handleVisibilityChange = () => {
       if (!document.hidden) {

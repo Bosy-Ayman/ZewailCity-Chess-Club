@@ -415,12 +415,14 @@ export default function PuzzleChallenge() {
   useEffect(() => {
     fetchTournaments(true);
     fetchAvatars();
+    // The whole challenge list was being refetched every 15 seconds. The list only changes
+    // when staff publish something, so a minute is plenty, and the local clock still ticks.
     const refreshTimer = setInterval(() => {
       setCurrentTime(Date.now());
       if (!document.hidden) {
         fetchTournaments(false);
       }
-    }, 15000);
+    }, 60000);
     return () => clearInterval(refreshTimer);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);

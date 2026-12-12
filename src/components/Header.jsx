@@ -290,8 +290,15 @@ const Header = ({ sidebarOpen: externalSidebarOpen, toggleSidebar: externalToggl
     };
 
     pollCommunityStats();
-    const interval = setInterval(pollCommunityStats, 30000);
-    return () => clearInterval(interval);
+    // A club-wide count does not need to move every half minute, and it must not keep
+    // asking while the tab is in the background.
+    const interval = setInterval(() => { if (!document.hidden) pollCommunityStats(); }, 120000);
+    const onVisible = () => { if (!document.hidden) pollCommunityStats(); };
+    document.addEventListener('visibilitychange', onVisible);
+    return () => {
+      clearInterval(interval);
+      document.removeEventListener('visibilitychange', onVisible);
+    };
   }, []);
 
   useEffect(() => {
@@ -381,7 +388,7 @@ const Header = ({ sidebarOpen: externalSidebarOpen, toggleSidebar: externalToggl
     const email = localStorage.getItem('adminEmail') || localStorage.getItem('userEmail');
     if (email) {
       fetchNotifications(email);
-      const pollInterval = setInterval(() => fetchNotifications(email), 30000);
+      const pollInterval = setInterval(() => { if (!document.hidden) fetchNotifications(email); }, 60000);
       return () => {
         window.removeEventListener("userAvatarUpdated", handleAvatarUpdate);
         window.removeEventListener("userNameUpdated", handleAvatarUpdate);
