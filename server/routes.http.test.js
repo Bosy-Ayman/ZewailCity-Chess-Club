@@ -16,14 +16,12 @@
 
 const test = require('node:test');
 const assert = require('node:assert');
-const fs = require('node:fs');
-const path = require('node:path');
 
 const mongoose = require('mongoose');
 const app = require('./httpTestApp');
 process.env.CRON_SECRET = 'routes-smoke-cron-secret';
 
-const contract = JSON.parse(fs.readFileSync(path.join(__dirname, 'routeContract.json'), 'utf8'));
+const contract = require('./routeContract.json');
 
 const OBJECT_ID = '507f1f77bcf86cd799439011';
 const concrete = (routePath) => routePath.replace(/:[A-Za-z]+/g, (token) => (
@@ -96,19 +94,17 @@ const allResults = async () => {
 };
 
 test('every route the server defines is classified in the contract', (t) => {
-  const source = fs.readFileSync(path.join(__dirname, 'server.js'), 'utf8');
-  const defined = new Set();
-  const pattern = /^app\.(get|post|put|patch|delete)\(\s*'([^']+)'/gm;
-  let match = pattern.exec(source);
-  while (match) {
-    defined.add(`${match[1].toUpperCase()} ${match[2]}`);
-    match = pattern.exec(source);
-  }
+  // Inspect what Express registered, including the routes wired from domain modules.
+  const registered = app.router.stack.flatMap(({ route }) => route
+    ? Object.keys(route.methods).filter((method) => route.methods[method]).map((method) => `${method.toUpperCase()} ${route.path}`)
+    : []);
+  const defined = new Set(registered);
+  assert.equal(registered.length, defined.size, 'duplicate method and path registered');
   const classified = new Set(contract.routes.map(label));
   const missing = [...defined].filter((route) => !classified.has(route));
   const stale = [...classified].filter((route) => !defined.has(route));
-  assert.deepStrictEqual(missing, [], `routes defined but not in server/routeContract.json: ${missing.join(', ')}`);
-  assert.deepStrictEqual(stale, [], `routes in the contract that server.js no longer defines: ${stale.join(', ')}`);
+  assert.deepStrictEqual(missing, [], `routes registered but not in server/routeContract.json: ${missing.join(', ')}`);
+  assert.deepStrictEqual(stale, [], `routes in the contract that Express did not register: ${stale.join(', ')}`);
   assert.strictEqual(contract.routes.length, defined.size);
   t.diagnostic(`contract covers ${defined.size} routes`);
 });

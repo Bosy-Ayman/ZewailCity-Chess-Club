@@ -1,0 +1,171 @@
+const mongoose = require('mongoose');
+const { sanitizeTournamentNames } = require('../tournamentResponse');
+const { resolveMissingAvailability } = require('../availabilityJoin');
+
+function registerTournamentDetailReads(app, { Tournament, User, isMockId, getMockTournament, getLinkedChessComRating, getLinkedLichessRating, memberPhotoUrl, namesMatch }) {
+  app.get('/api/tournaments/:id', async (req, res) => {
+    try {
+      let tournament;
+      if (isMockId(req.params.id)) {
+        tournament = getMockTournament(req.params.id);
+      } else if (!mongoose.Types.ObjectId.isValid(req.params.id)) {
+        return res.status(404).json({ error: "Tournament not found" });
+      } else {
+        tournament = await Tournament.findById(req.params.id);
+      }
+      if (!tournament) {
+        return res.status(404).json({ error: "Tournament not found" });
+      }
+      const obj = typeof tournament.toObject === 'function' ? tournament.toObject() : { ...tournament };
+      obj.players = obj.playersList ? obj.playersList.length : 0;
+
+      // Keep the participant list in sync with registrations for older records
+      // that contain a registration but missed the corresponding player row.
+      if (Array.isArray(obj.registrations) && Array.isArray(obj.playersList)) {
+        const registeredNames = new Set(
+          obj.playersList.map(player => player.name?.trim().toLowerCase()).filter(Boolean)
+        );
+        // Never rebuild a row for someone staff removed: deleting the player and their
+        // registration used to leave them visible again after the next reload.
+        const removed = obj.removedPlayers || [];
+        const isTombstoned = (name) => removed.some(entry => namesMatch(entry, name));
+        obj.registrations.forEach(registration => {
+          const name = registration.name?.trim();
+          if (name && !registeredNames.has(name.toLowerCase()) && !isTombstoned(name)) {
+            obj.playersList.push({
+              name,
+              rating: 0,
+              major: 'N/A'
+            });
+            registeredNames.add(name.toLowerCase());
+          }
+        });
+        obj.players = obj.playersList.length;
+      }
+
+      // Collect all player names in this tournament
+      const playerNames = new Set();
+      if (obj.playersList) {
+        obj.playersList.forEach(p => { if (p.name) playerNames.add(p.name.trim()); });
+      }
+      if (obj.matches) {
+        obj.matches.forEach(m => {
+          if (m.white && m.white !== 'TBD' && m.white !== 'BYE') playerNames.add(m.white.trim());
+          if (m.black && m.black !== 'TBD' && m.black !== 'BYE') playerNames.add(m.black.trim());
+        });
+      }
+
+      const nameArray = Array.from(playerNames);
+      const registrationEmails = new Set();
+      const registrationNamesByEmail = new Map();
+      (obj.registrations || []).forEach(registration => {
+        const email = registration.email?.trim().toLowerCase();
+        const name = registration.name?.trim();
+        if (!email) return;
+        registrationEmails.add(email);
+        if (name) {
+          const names = registrationNamesByEmail.get(email) || [];
+          names.push(name);
+          registrationNamesByEmail.set(email, names);
+        }
+      });
+      (obj.playersList || []).forEach(player => {
+        const email = player.email?.trim().toLowerCase();
+        if (email) registrationEmails.add(email);
+      });
+      const users = await User.find({
+        $or: [
+          { name: { $in: nameArray } },
+          { email: { $in: nameArray } },
+          { email: { $in: Array.from(registrationEmails) } }
+        ]
+      }).select('name email profileImage photoUpdatedAt major batch fideRating fideId chessComRating chessComProfileLinked chessComUsername chessComAvatarUrl lichessRating lichessUserId rating chessTitle favOpening bio cheers availability').lean().catch(() => []);
+
+      const playerAvatars = {};
+      const playerProfiles = {};
+      const playersAvailability = {};
+      // Names are stored with the student ID stripped (see POST /register), so two members
+      // can share one display name. Process the users who actually registered for THIS
+      // tournament last, so they own the name-keyed profile/avatar/availability entries
+      // instead of whichever document MongoDB happened to return last.
+      const isRegisteredEmail = (value) => Boolean(value) && registrationEmails.has(value);
+      users.sort((a, b) => {
+        const aRegistered = isRegisteredEmail(a.email?.trim().toLowerCase()) ? 1 : 0;
+        const bRegistered = isRegisteredEmail(b.email?.trim().toLowerCase()) ? 1 : 0;
+        return aRegistered - bRegistered;
+      });
+      users.forEach(u => {
+        const email = u.email?.trim().toLowerCase();
+        const registrationAliases = email ? (registrationNamesByEmail.get(email) || []) : [];
+        // The same avatar rule as everywhere else: app photo, then the linked Chess.com
+        // face, then a handle the photo route resolves. The results table reads this map,
+        // which is why it was still showing initials for members with a Chess.com picture.
+        const photo = memberPhotoUrl(u);
+        if (photo) {
+          if (u.name) playerAvatars[u.name.trim()] = photo;
+          if (u.email) playerAvatars[u.email.trim()] = photo;
+          registrationAliases.forEach(name => { playerAvatars[name] = photo; });
+        }
+        const effectiveRating = (getLinkedChessComRating(u) > 0 && getLinkedChessComRating(u)) ||
+                                (u.fideRating > 0 && u.fideRating) ||
+                                (getLinkedLichessRating(u) > 0 && getLinkedLichessRating(u)) ||
+                                (u.rating > 0 && u.rating) ||
+                                0;
+        const profileData = {
+          id: String(u._id),
+          name: u.name,
+          email: u.email,
+          profileImage: u.profileImage || "",
+          major: u.major || "",
+          batch: u.batch || "",
+          fideRating: u.fideRating || 0,
+          chessComRating: getLinkedChessComRating(u),
+          lichessRating: getLinkedLichessRating(u),
+          rating: u.rating || 0,
+          effectiveRating: effectiveRating,
+          fideId: u.fideId || "",
+          chessTitle: u.chessTitle || "",
+          favOpening: u.favOpening || "",
+          bio: u.bio || "",
+          cheers: u.cheers || 0
+        };
+        if (u.name) {
+          playerProfiles[u.name.trim()] = profileData;
+          playersAvailability[u.name.trim()] = u.availability || [];
+          playersAvailability[u.name.trim().toLowerCase()] = u.availability || [];
+        }
+        registrationAliases.forEach(name => {
+          playerProfiles[name] = profileData;
+          playersAvailability[name] = u.availability || [];
+          playersAvailability[name.toLowerCase()] = u.availability || [];
+        });
+        if (u.email) {
+          playerProfiles[u.email.trim().toLowerCase()] = profileData;
+          playersAvailability[u.email.trim().toLowerCase()] = u.availability || [];
+        }
+      });
+
+      // Roster names are typed by humans and often differ slightly from the member's stored
+      // name, which silently removes that player from mutual free-hours. For any name the
+      // exact join missed, fall back to the unambiguous tolerant match.
+      const missingNames = nameArray.filter((name) =>
+        name && playersAvailability[name] === undefined && playersAvailability[name.toLowerCase()] === undefined);
+      const coveredNames = nameArray.filter((name) => name && playersAvailability[name] !== undefined);
+      for (const [name, avail] of Object.entries(resolveMissingAvailability(users, missingNames, coveredNames))) {
+        playersAvailability[name] = avail;
+        playersAvailability[name.toLowerCase()] = avail;
+      }
+
+      obj.playerAvatars = playerAvatars;
+      obj.playerProfiles = playerProfiles;
+      obj.playersAvailability = playersAvailability;
+
+      res.json(sanitizeTournamentNames(obj));
+    } catch (error) {
+      console.error('[GET /api/tournaments/:id] Error:', error.message);
+      res.status(500).json({ error: 'Failed to fetch tournament details' });
+    }
+  });
+}
+
+module.exports = { registerTournamentDetailReads };

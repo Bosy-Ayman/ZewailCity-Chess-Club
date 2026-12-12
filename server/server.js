@@ -16,7 +16,6 @@ const {
   getLichessRating,
   getLinkedChessComRatingFromUser
 } = require('./chessRatings');
-const { buildClubTopPlayers } = require('./topPlayers');
 const { generateOtp, hashOtp, evaluateOtp, otpExpiry, canResendOtp, MAX_ATTEMPTS: OTP_MAX_ATTEMPTS, RESEND_COOLDOWN_MS } = require('./signupOtp');
 const {
   claimUniqueSendLog,
@@ -104,7 +103,7 @@ const {
 } = require('./chessHub');
 const { fetchTournamentResults, toDraftResults, formatDraftText } = require('./chessHubResults');
 const { CLUB_HISTORY_SEED, validateClubHistorySeed, slug, filterSeedAgainstTombstones } = require('./clubHistorySeed');
-const { findCardForName, recordAchievement, tournamentCategory, computeBoysPodium } = require('./hallOfFame');
+const { findCardForName, recordAchievement, tournamentCategory } = require('./hallOfFame');
 const { createDiscoveryWorker } = require('./chessHubDiscoveryWorker');
 const { createResultsSyncWorker } = require('./chessHubResultsSync');
 const {
@@ -135,6 +134,11 @@ const { toPublicUser, toPublicNetworkUser, sanitizePublicPersonalData } = requir
 const { sanitizeTournamentNames } = require('./tournamentResponse');
 const { serializeAnnouncement } = require('./announcementResponse');
 const { serializeClubHistoryRecord } = require('./clubHistoryResponse');
+const { registerAnnouncementsReads } = require('./routes/announcementsReads');
+const { registerCommunityReads } = require('./routes/communityReads');
+const { registerClubHistoryReads } = require('./routes/clubHistoryReads');
+const { registerTournamentListsReads } = require('./routes/tournamentListsReads');
+const { registerTournamentDetailReads } = require('./routes/tournamentDetailReads');
 
 // DNS override removed because it breaks Serverless functions on AWS Lambda (Vercel)
 // Tests set their own environment contract and must not inherit a developer's
@@ -5036,59 +5040,7 @@ app.post('/api/admin/signup/resend-otp', signupRateLimit, async (req, res) => {
 // --- Announcements -------------------------------------------------------------
 // Public reads. Only published announcements are ever listed, pinned first, newest
 // after that, so the homepage shows exactly what the club chose to publish.
-app.get('/api/announcements', async (req, res) => {
-  try {
-    await ensureAnnouncementSeed();
-    const docs = await Announcement.find({ status: 'published' })
-      .select('-image.data')
-      .sort({ pinned: -1, publishedAt: -1 })
-      .lean();
-    res.set('Cache-Control', 'public, max-age=30, stale-while-revalidate=120');
-    return res.json(docs.map(serializeAnnouncement));
-  } catch (error) {
-    console.error('Announcements read failed:', error.message);
-    return res.status(500).json({ error: 'Failed to load announcements.' });
-  }
-});
-
-app.get('/api/announcements/:slug', async (req, res) => {
-  try {
-    const slug = String(req.params.slug || '').trim().toLowerCase();
-    if (!/^[a-z0-9-]{1,80}$/.test(slug)) return res.status(400).json({ error: 'Invalid announcement.' });
-    const doc = await Announcement.findOne({ slug, status: 'published' }).select('-image.data').lean();
-    if (!doc) return res.status(404).json({ error: 'Announcement not found.' });
-    return res.json(serializeAnnouncement(doc));
-  } catch (error) {
-    return res.status(500).json({ error: 'Failed to load the announcement.' });
-  }
-});
-
-// The picture route serves one thing only: the bytes stored on an announcement, with
-// the content type stored beside them. No path, no id lookup into another collection,
-// and nothing at all when the document has no image.
-app.get('/api/announcements/:slug/image', async (req, res) => {
-  try {
-    const slug = String(req.params.slug || '').trim().toLowerCase();
-    if (!/^[a-z0-9-]{1,80}$/.test(slug)) return res.status(400).end();
-    const doc = await Announcement.findOne({ slug }).select('image imagePath').lean();
-    if (!doc) return res.status(404).end();
-    if (!doc?.image?.data || !doc.image.contentType) {
-      // A seeded announcement whose picture already ships with the site.
-      if (doc.imagePath) return res.redirect(302, doc.imagePath);
-      return res.status(404).end();
-    }
-    if (!ANNOUNCEMENT_IMAGE_TYPES.includes(String(doc.image.contentType))) return res.status(404).end();
-    res.set({
-      'Content-Type': doc.image.contentType,
-      'Content-Length': String(doc.image.data.length),
-      'Cache-Control': 'public, max-age=31536000, immutable',
-      'X-Content-Type-Options': 'nosniff'
-    });
-    return res.end(doc.image.data);
-  } catch (error) {
-    return res.status(500).end();
-  }
-});
+registerAnnouncementsReads(app, { Announcement, ensureAnnouncementSeed, ANNOUNCEMENT_IMAGE_TYPES });
 
 // Admin reads and writes. Editing is open to tournament staff; publishing and deleting
 // are admin actions, because those are what members see.
@@ -5704,83 +5656,7 @@ app.put('/api/challenges/respond', express.json(), async (req, res) => {
 });
 
 // GET: Community Stats (Real Active Online Tacticians & Emails)
-app.get('/api/community/stats', async (req, res) => {
-  try {
-    // Two collection counts per call, and the header asks on a timer for every visitor.
-    const cachedStats = getCached('community_stats_v1');
-    if (cachedStats) {
-      res.set('Cache-Control', 'public, max-age=60, stale-while-revalidate=120');
-      return res.json(cachedStats);
-    }
-    const total = await User.countDocuments({});
-    const twoMinsAgo = new Date(Date.now() - 2 * 60 * 1000);
-    const realOnlineCount = await User.countDocuments({ lastSeen: { $gte: twoMinsAgo } });
-    const stats = {
-      success: true,
-      totalTacticians: total || 1,
-      activeNow: realOnlineCount
-    };
-    setCached('community_stats_v1', stats, 60_000);
-    res.set('Cache-Control', 'public, max-age=60, stale-while-revalidate=120');
-    res.json(stats);
-  } catch (err) {
-    res.status(500).json({ error: 'Failed to fetch stats' });
-  }
-});
-
-// GET: Club Top Players across 6 platform/time-control leaderboards (cached, DB-only, public fields only)
-app.get('/api/community/top-players', async (req, res) => {
-  try {
-    const cacheKey = 'community_top_players_v1';
-    const cached = getCached(cacheKey);
-    if (cached) {
-      return res.json(cached);
-    }
-
-    const users = await User.find({
-      email: { $ne: 'chesszc@zewailcity.edu.eg' },
-      $or: [
-        { chessComProfileLinked: true },
-        { lichessUserId: { $exists: true, $nin: [null, ''] } }
-      ]
-    })
-      .select(
-        'name profileImage email chessComProfileLinked chessComUsername chessComRapidRating chessComBlitzRating chessComBulletRating chessComLastSyncedAt lichessUserId lichessProfileLinked lichessProfileLinkedAt lichessRapidRating lichessBlitzRating lichessBulletRating lichessLastSyncedAt ratingHistory'
-      )
-      .lean();
-
-    const payload = {
-      success: true,
-      boards: buildClubTopPlayers(users, { limit: 3 }),
-      cachedAt: new Date().toISOString()
-    };
-    setCached(cacheKey, payload, 60 * 1000);
-    return res.json(payload);
-  } catch (err) {
-    return res.status(500).json({ error: 'Failed to load club top players' });
-  }
-});
-
-// Community posts: newest and most liked posts are ranked first.
-app.get('/api/community/posts', async (req, res) => {
-  try {
-    const viewer = await getVerifiedRequestUser(req);
-    const viewerEmail = String(viewer?.email || '').trim().toLowerCase();
-    const posts = await CommunityPost.find({}).sort({ createdAt: -1 }).limit(100).lean();
-    posts.sort((a, b) => (b.likes?.length || 0) - (a.likes?.length || 0) || new Date(b.createdAt) - new Date(a.createdAt));
-    res.json(posts.slice(0, 20).map(post => ({
-      _id: post._id,
-      authorName: stripStudentIdFromName(post.authorName),
-      authorAvatar: post.authorAvatar,
-      content: post.content,
-      likes: post.likes?.length || 0,
-      createdAt: post.createdAt,
-      likedByViewer: !!viewerEmail && (post.likes || []).some(email => email.toLowerCase() === viewerEmail)
-    })));
-  } catch (err) {
-    res.status(500).json({ error: 'Failed to fetch community posts' });
-  }
-});
+registerCommunityReads(app, { User, CommunityPost, getCached, setCached, getVerifiedRequestUser });
 
 app.post('/api/community/posts', async (req, res) => {
   try {
@@ -6784,42 +6660,7 @@ app.get('/api/members/:id/tournaments', async (req, res) => {
 
 // Public read: the frontend renders whichever records exist; if the collection
 // is somehow empty the page falls back to the same static content that was migrated.
-app.get('/api/club-history', async (req, res) => {
-  try {
-    const records = await ClubHistoryRecord.find({}).sort({ order: 1 }).lean();
-    const winners = [];
-    const podiums = [];
-    const highboard = [];
-    for (const doc of records) {
-      if (doc.kind === 'winner') { if (!doc.supersededBy) winners.push(serializeClubHistoryRecord(doc)); }
-      else if (doc.kind === 'podium') podiums.push(serializeClubHistoryRecord(doc));
-      else if (doc.kind === 'highboard_term') highboard.push(serializeClubHistoryRecord(doc));
-    }
-    // Podiums group into {boys:{gold,silver,bronze}, girls:{...}} exactly like the
-    // original static object; terms sort newest academic year first.
-    const podiumBoys = {};
-    const podiumGirls = {};
-    for (const p of podiums) {
-      const bucket = p.podium === 'girls' ? podiumGirls : podiumBoys;
-      bucket[p.place] = p;
-    }
-    // The boys / open podium is computed from the winner cards' achievements
-    // (golds, then silvers, then bronzes; campus and team events only). The
-    // stored slots stay as the fallback when no card carries achievements yet.
-    const computedBoys = computeBoysPodium(records);
-    if (computedBoys) {
-      for (const place of ['gold', 'silver', 'bronze']) {
-        if (computedBoys[place]) podiumBoys[place] = computedBoys[place];
-        else delete podiumBoys[place];
-      }
-    }
-    highboard.sort((a, b) => String(b.year || '').localeCompare(String(a.year || '')));
-    return res.json({ winners, podiumBoys, podiumGirls, highboard });
-  } catch (err) {
-    console.error('Club history read error:', err.message);
-    return res.status(500).json({ error: 'Failed to load club history.' });
-  }
-});
+registerClubHistoryReads(app, { ClubHistoryRecord });
 
 // Admin write: create or update one record. Upserts by stableId (auto-derived
 // when absent, so re-sending the same champion/term never duplicates). A newly
@@ -7094,55 +6935,7 @@ app.delete('/api/users/:id', requireCapability('users.delete'), async (req, res)
 // --- Tournament Routes ---
 
 // GET: fetch all tournaments
-app.get('/api/tournaments', async (req, res) => {
-  try {
-    const page = Math.max(1, Number.parseInt(req.query.page, 10) || 1);
-    const pageSize = Math.min(250, Math.max(1, Number.parseInt(req.query.limit, 10) || 250));
-    const cached = getCached('tournaments_all');
-    if (cached) {
-      res.set('X-Total-Count', String(cached.length)).set('X-Page', String(page)).set('X-Page-Size', String(pageSize));
-      return res.set('Cache-Control', 'public, max-age=30, stale-while-revalidate=60')
-        .json(cached.slice((page - 1) * pageSize, page * pageSize));
-    }
-
-    const tournaments = await Tournament.find().sort({ startDate: 1 }).lean();
-    // Dynamically compute player count. Registrations are authoritative; older
-    // player records may not contain the registration email.
-    const dynamicTournaments = tournaments.map(t => {
-      t.players = t.playersList
-        ? new Set(t.playersList.map(player => stripStudentIdFromName(player.name).toLowerCase()).filter(Boolean)).size
-        : 0;
-      return sanitizeTournamentNames(t);
-    });
-    setCached('tournaments_all', dynamicTournaments, 5000);
-    res.set('X-Total-Count', String(dynamicTournaments.length)).set('X-Page', String(page)).set('X-Page-Size', String(pageSize));
-    res.set('Cache-Control', 'public, max-age=30, stale-while-revalidate=60')
-      .json(dynamicTournaments.slice((page - 1) * pageSize, page * pageSize));
-  } catch (error) {
-    res.status(500).json({ error: 'Failed to fetch tournaments' });
-  }
-});
-
-// A small, indexed endpoint lets the home banner render without waiting for
-// the full tournament directory and player-profile enrichment.
-app.get('/api/tournaments/live', async (req, res) => {
-  try {
-    const cached = getCached('tournament_live');
-    if (cached) {
-      return res.set('Cache-Control', 'public, max-age=5, stale-while-revalidate=15').json(cached);
-    }
-    const tournament = await Tournament.find({ status: { $in: ['Ongoing', 'In Progress'] } })
-      .select('title type status startDate location players playersList.name matches rounds currentRound')
-      .sort({ startDate: -1 })
-      .limit(1)
-      .lean();
-    const liveTournament = tournament[0] ? sanitizeTournamentNames(tournament[0]) : null;
-    if (liveTournament) setCached('tournament_live', liveTournament, 5000);
-    return res.set('Cache-Control', 'public, max-age=5, stale-while-revalidate=15').json(liveTournament);
-  } catch (error) {
-    return res.status(500).json({ error: 'Failed to fetch the live tournament.' });
-  }
-});
+registerTournamentListsReads(app, { Tournament, getCached, setCached });
 
 // Combined lightweight homepage payload: returns only the fields HomePage needs
 // in parallel, while heavy avatar payloads load separately after main content.
@@ -7357,169 +7150,7 @@ app.get('/api/homepage', async (req, res) => {
 });
 
 // GET: fetch a single tournament by ID (with dynamic player avatars and profiles)
-app.get('/api/tournaments/:id', async (req, res) => {
-  try {
-    let tournament;
-    if (isMockId(req.params.id)) {
-      tournament = getMockTournament(req.params.id);
-    } else if (!mongoose.Types.ObjectId.isValid(req.params.id)) {
-      return res.status(404).json({ error: "Tournament not found" });
-    } else {
-      tournament = await Tournament.findById(req.params.id);
-    }
-    if (!tournament) {
-      return res.status(404).json({ error: "Tournament not found" });
-    }
-    const obj = typeof tournament.toObject === 'function' ? tournament.toObject() : { ...tournament };
-    obj.players = obj.playersList ? obj.playersList.length : 0;
-
-    // Keep the participant list in sync with registrations for older records
-    // that contain a registration but missed the corresponding player row.
-    if (Array.isArray(obj.registrations) && Array.isArray(obj.playersList)) {
-      const registeredNames = new Set(
-        obj.playersList.map(player => player.name?.trim().toLowerCase()).filter(Boolean)
-      );
-      // Never rebuild a row for someone staff removed: deleting the player and their
-      // registration used to leave them visible again after the next reload.
-      const removed = obj.removedPlayers || [];
-      const isTombstoned = (name) => removed.some(entry => namesMatch(entry, name));
-      obj.registrations.forEach(registration => {
-        const name = registration.name?.trim();
-        if (name && !registeredNames.has(name.toLowerCase()) && !isTombstoned(name)) {
-          obj.playersList.push({
-            name,
-            rating: 0,
-            major: 'N/A'
-          });
-          registeredNames.add(name.toLowerCase());
-        }
-      });
-      obj.players = obj.playersList.length;
-    }
-
-    // Collect all player names in this tournament
-    const playerNames = new Set();
-    if (obj.playersList) {
-      obj.playersList.forEach(p => { if (p.name) playerNames.add(p.name.trim()); });
-    }
-    if (obj.matches) {
-      obj.matches.forEach(m => {
-        if (m.white && m.white !== 'TBD' && m.white !== 'BYE') playerNames.add(m.white.trim());
-        if (m.black && m.black !== 'TBD' && m.black !== 'BYE') playerNames.add(m.black.trim());
-      });
-    }
-
-    const nameArray = Array.from(playerNames);
-    const registrationEmails = new Set();
-    const registrationNamesByEmail = new Map();
-    (obj.registrations || []).forEach(registration => {
-      const email = registration.email?.trim().toLowerCase();
-      const name = registration.name?.trim();
-      if (!email) return;
-      registrationEmails.add(email);
-      if (name) {
-        const names = registrationNamesByEmail.get(email) || [];
-        names.push(name);
-        registrationNamesByEmail.set(email, names);
-      }
-    });
-    (obj.playersList || []).forEach(player => {
-      const email = player.email?.trim().toLowerCase();
-      if (email) registrationEmails.add(email);
-    });
-    const users = await User.find({
-      $or: [
-        { name: { $in: nameArray } },
-        { email: { $in: nameArray } },
-        { email: { $in: Array.from(registrationEmails) } }
-      ]
-    }).select('name email profileImage photoUpdatedAt major batch fideRating fideId chessComRating chessComProfileLinked chessComUsername chessComAvatarUrl lichessRating lichessUserId rating chessTitle favOpening bio cheers availability').lean().catch(() => []);
-
-    const playerAvatars = {};
-    const playerProfiles = {};
-    const playersAvailability = {};
-    // Names are stored with the student ID stripped (see POST /register), so two members
-    // can share one display name. Process the users who actually registered for THIS
-    // tournament last, so they own the name-keyed profile/avatar/availability entries
-    // instead of whichever document MongoDB happened to return last.
-    const isRegisteredEmail = (value) => Boolean(value) && registrationEmails.has(value);
-    users.sort((a, b) => {
-      const aRegistered = isRegisteredEmail(a.email?.trim().toLowerCase()) ? 1 : 0;
-      const bRegistered = isRegisteredEmail(b.email?.trim().toLowerCase()) ? 1 : 0;
-      return aRegistered - bRegistered;
-    });
-    users.forEach(u => {
-      const email = u.email?.trim().toLowerCase();
-      const registrationAliases = email ? (registrationNamesByEmail.get(email) || []) : [];
-      // The same avatar rule as everywhere else: app photo, then the linked Chess.com
-      // face, then a handle the photo route resolves. The results table reads this map,
-      // which is why it was still showing initials for members with a Chess.com picture.
-      const photo = memberPhotoUrl(u);
-      if (photo) {
-        if (u.name) playerAvatars[u.name.trim()] = photo;
-        if (u.email) playerAvatars[u.email.trim()] = photo;
-        registrationAliases.forEach(name => { playerAvatars[name] = photo; });
-      }
-      const effectiveRating = (getLinkedChessComRating(u) > 0 && getLinkedChessComRating(u)) ||
-                              (u.fideRating > 0 && u.fideRating) ||
-                              (getLinkedLichessRating(u) > 0 && getLinkedLichessRating(u)) ||
-                              (u.rating > 0 && u.rating) ||
-                              0;
-      const profileData = {
-        id: String(u._id),
-        name: u.name,
-        email: u.email,
-        profileImage: u.profileImage || "",
-        major: u.major || "",
-        batch: u.batch || "",
-        fideRating: u.fideRating || 0,
-        chessComRating: getLinkedChessComRating(u),
-        lichessRating: getLinkedLichessRating(u),
-        rating: u.rating || 0,
-        effectiveRating: effectiveRating,
-        fideId: u.fideId || "",
-        chessTitle: u.chessTitle || "",
-        favOpening: u.favOpening || "",
-        bio: u.bio || "",
-        cheers: u.cheers || 0
-      };
-      if (u.name) {
-        playerProfiles[u.name.trim()] = profileData;
-        playersAvailability[u.name.trim()] = u.availability || [];
-        playersAvailability[u.name.trim().toLowerCase()] = u.availability || [];
-      }
-      registrationAliases.forEach(name => {
-        playerProfiles[name] = profileData;
-        playersAvailability[name] = u.availability || [];
-        playersAvailability[name.toLowerCase()] = u.availability || [];
-      });
-      if (u.email) {
-        playerProfiles[u.email.trim().toLowerCase()] = profileData;
-        playersAvailability[u.email.trim().toLowerCase()] = u.availability || [];
-      }
-    });
-
-    // Roster names are typed by humans and often differ slightly from the member's stored
-    // name, which silently removes that player from mutual free-hours. For any name the
-    // exact join missed, fall back to the unambiguous tolerant match.
-    const missingNames = nameArray.filter((name) =>
-      name && playersAvailability[name] === undefined && playersAvailability[name.toLowerCase()] === undefined);
-    const coveredNames = nameArray.filter((name) => name && playersAvailability[name] !== undefined);
-    for (const [name, avail] of Object.entries(resolveMissingAvailability(users, missingNames, coveredNames))) {
-      playersAvailability[name] = avail;
-      playersAvailability[name.toLowerCase()] = avail;
-    }
-
-    obj.playerAvatars = playerAvatars;
-    obj.playerProfiles = playerProfiles;
-    obj.playersAvailability = playersAvailability;
-
-    res.json(sanitizeTournamentNames(obj));
-  } catch (error) {
-    console.error('[GET /api/tournaments/:id] Error:', error.message);
-    res.status(500).json({ error: 'Failed to fetch tournament details' });
-  }
-});
+registerTournamentDetailReads(app, { Tournament, User, isMockId, getMockTournament, getLinkedChessComRating, getLinkedLichessRating, memberPhotoUrl, namesMatch });
 
 async function getTournamentPredictionSummaries(tournamentId, matches, voterEmail) {
   const matchIds = matches.map(match => String(match._id));
