@@ -430,7 +430,7 @@ export default function OnlinePresenceWidget() {
 
           <div className="drawer-footer">
             <div className="drawer-footer-note">
-              <span>🟢 Live Sync (15s)</span>
+              <span>🟢 Live Sync (60s)</span>
             </div>
             <Link
               to="/community"

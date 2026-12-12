@@ -9,7 +9,8 @@ import { ListRowsSkeleton } from "./Skeleton";
 import { safeFetchJson, safeSetLocalStorage, compressBase64Image } from "../utils/api";
 import { chessAudio } from "../utils/chessAudio";
 import { withAuthHeader } from "../utils/authHeaders";
-import { SESSION_ENDED_EVENT, endSession, isTokenExpired } from "../utils/session";
+import { getAdminSectionLinks } from "../utils/adminAccess";
+import { SESSION_ENDED_EVENT, endSession, isTokenExpired, startIdleWatcher } from "../utils/session";
 
 const API_BASE = process.env.REACT_APP_API_URL || (process.env.NODE_ENV === "production" ? "" : window.location.origin);
 
@@ -60,7 +61,22 @@ const Header = ({ sidebarOpen: externalSidebarOpen, toggleSidebar: externalToggl
   const [isMobile, setIsMobile] = useState(window.innerWidth <= 768);
   const [showLoginModal, setShowLoginModal] = useState(false);
   const [sessionMessage, setSessionMessage] = useState("");
+  const [idleWarning, setIdleWarning] = useState(false);
   const [isLoggedIn, setIsLoggedIn] = useState(() => !!localStorage.getItem("adminToken"));
+
+  // Half an hour with no click, key, scroll or pointer movement ends the session through the
+  // same endSession the 401 path uses, so the header drops to signed out and the login opens
+  // with the same plain line. Any interaction resets the clock and clears the warning.
+  useEffect(() => {
+    if (!isLoggedIn) {
+      setIdleWarning(false);
+      return undefined;
+    }
+    return startIdleWatcher({
+      onWarn: setIdleWarning,
+      onEnd: () => endSession({ message: "Your session ended. Please sign in again.", reason: "idle" })
+    });
+  }, [isLoggedIn]);
 
   // One way to end a session, whether the API refused the token or the token simply ran out.
   // The header drops to signed out and the login opens with one plain line, instead of the
@@ -100,6 +116,8 @@ const Header = ({ sidebarOpen: externalSidebarOpen, toggleSidebar: externalToggl
   }, []);
   const [userRole, setUserRole] = useState(() => localStorage.getItem("userRole") || null);
   const [userClubRoles, setUserClubRoles] = useState(() => { try { return JSON.parse(localStorage.getItem("userClubRoles") || "[]"); } catch { return []; } });
+  // The admin sections this member may open, straight from the capability table.
+  const managementLinks = getAdminSectionLinks(userRole || "member", userClubRoles);
   const [userEmail, setUserEmail] = useState(() => localStorage.getItem("adminEmail") || "");
   const [userName, setUserName] = useState(() => {
     const email = localStorage.getItem("adminEmail") || "";
@@ -899,133 +917,27 @@ const Header = ({ sidebarOpen: externalSidebarOpen, toggleSidebar: externalToggl
                 <span className="drawer-link-icon">📬</span> Contact Us
               </Link>
 
-              {/* Management section according to strict RBAC rules */}
-              {(() => {
-                const isExec = ['admin', 'president', 'vice_president'].includes(userRole);
-                const isHeadHR = ['hr', 'vice_head_hr'].includes(userRole) || (Array.isArray(userClubRoles) && userClubRoles.some(r => r.department === 'Human Resources' && ['Head', 'Vice Head', 'President', 'Vice President'].includes(r.position)));
-                const isHeadOC = ['oc', 'vice_head_oc'].includes(userRole) || (Array.isArray(userClubRoles) && userClubRoles.some(r => r.department === 'Tournament Organizing Committee' && ['Head', 'Vice Head', 'President', 'Vice President'].includes(r.position)));
-                const isHeadPR = ['pr', 'vice_head_pr'].includes(userRole) || (Array.isArray(userClubRoles) && userClubRoles.some(r => r.department === 'Public Relations' && ['Head', 'Vice Head', 'President', 'Vice President'].includes(r.position)));
-                const isHeadMedia = ['media', 'vice_head_media'].includes(userRole) || (Array.isArray(userClubRoles) && userClubRoles.some(r => r.department === 'Multimedia & Design' && ['Head', 'Vice Head', 'President', 'Vice President'].includes(r.position)));
-                const isTrainer = ['trainer', 'vice_head_trainer', 'member_trainer'].includes(userRole) || (Array.isArray(userClubRoles) && userClubRoles.some(r => r.department === 'Training & Masterclasses' && ['Head', 'Vice Head', 'Member', 'President', 'Vice President'].includes(r.position)));
-
-                const isOCMember = userRole === 'member_oc' || (Array.isArray(userClubRoles) && userClubRoles.some(r => r.department === 'Tournament Organizing Committee'));
-                const isPRMember = userRole === 'member_pr' || (Array.isArray(userClubRoles) && userClubRoles.some(r => r.department === 'Public Relations'));
-
-                const hasManagementAccess = isExec || isHeadHR || isHeadOC || isHeadPR || isHeadMedia || isTrainer || isOCMember || isPRMember;
-                if (!hasManagementAccess) return null;
-
-                return (
-                  <>
-                    <div className="drawer-section-label" style={{ marginTop: "12px" }}>Management</div>
-                    <Link to="/admin" className="drawer-link drawer-link--sub" onClick={closeUserDrawer}>
-                      <span className="drawer-link-icon">📊</span> Admin Dashboard
+              {/* Management section: every link below comes from the shared capability table
+                  in utils/capabilities.js, so the drawer cannot offer a section the server
+                  will refuse. */}
+              {managementLinks.length > 0 && (
+                <>
+                  <div className="drawer-section-label" style={{ marginTop: "12px" }}>Management</div>
+                  <Link to="/admin" className="drawer-link drawer-link--sub" onClick={closeUserDrawer}>
+                    <span className="drawer-link-icon">📊</span> Admin Dashboard
+                  </Link>
+                  {managementLinks.map((section) => (
+                    <Link
+                      key={section.id}
+                      to={section.to}
+                      className="drawer-link drawer-link--sub"
+                      onClick={closeUserDrawer}
+                    >
+                      <span className="drawer-link-icon">{section.icon}</span> {section.label}
                     </Link>
-                    {(isExec || userRole === 'oc') && (
-                      <Link to="/admin?tab=announcements" className="drawer-link drawer-link--sub" onClick={closeUserDrawer}>
-                        <span className="drawer-link-icon">📰</span> Announcements editor
-                      </Link>
-                    )}
-
-                    {isExec && (
-                      <>
-                        <Link to="/admin?tab=chess-hub" className="drawer-link drawer-link--sub" onClick={closeUserDrawer}>
-                          <span className="drawer-link-icon">⚔️</span> Chess Hub
-                        </Link>
-                        <Link to="/admin?tab=add-tournament" className="drawer-link drawer-link--sub" onClick={closeUserDrawer}>
-                          <span className="drawer-link-icon">➕</span> Add Tournament
-                        </Link>
-                        <Link to="/admin?tab=tournaments-list" className="drawer-link drawer-link--sub" onClick={closeUserDrawer}>
-                          <span className="drawer-link-icon">⚙️</span> Manage Tournaments
-                        </Link>
-                        <Link to="/admin?tab=applications" className="drawer-link drawer-link--sub" onClick={closeUserDrawer}>
-                          <span className="drawer-link-icon">📋</span> Applications
-                        </Link>
-                        <Link to="/admin?tab=manage-users" className="drawer-link drawer-link--sub" onClick={closeUserDrawer}>
-                          <span className="drawer-link-icon">👥</span> Manage Users
-                        </Link>
-                        <Link to="/admin?tab=manage-puzzles" className="drawer-link drawer-link--sub" onClick={closeUserDrawer}>
-                          <span className="drawer-link-icon">🧩</span> Manage Puzzles
-                        </Link>
-                        <Link to="/admin?tab=broadcast" className="drawer-link drawer-link--sub" onClick={closeUserDrawer}>
-                          <span className="drawer-link-icon">📢</span> Broadcast & Email
-                        </Link>
-                        <Link to="/admin?tab=inquiries" className="drawer-link drawer-link--sub" onClick={closeUserDrawer}>
-                          <span className="drawer-link-icon">📬</span> Inquiries & Messages
-                        </Link>
-                      </>
-                    )}
-
-                    {isHeadHR && !isExec && (
-                      <>
-                        <Link to="/admin?tab=manage-users" className="drawer-link drawer-link--sub" onClick={closeUserDrawer}>
-                          <span className="drawer-link-icon">👥</span> Manage Users
-                        </Link>
-                        <Link to="/admin?tab=applications" className="drawer-link drawer-link--sub" onClick={closeUserDrawer}>
-                          <span className="drawer-link-icon">📋</span> Applications
-                        </Link>
-                        <Link to="/admin?tab=broadcast" className="drawer-link drawer-link--sub" onClick={closeUserDrawer}>
-                          <span className="drawer-link-icon">📢</span> Broadcast & Email
-                        </Link>
-                        <Link to="/admin?tab=inquiries" className="drawer-link drawer-link--sub" onClick={closeUserDrawer}>
-                          <span className="drawer-link-icon">📬</span> Inquiries & Messages
-                        </Link>
-                      </>
-                    )}
-
-                    {(isHeadOC || isOCMember) && !isExec && (
-                      <>
-                        <Link to="/admin?tab=chess-hub" className="drawer-link drawer-link--sub" onClick={closeUserDrawer}>
-                          <span className="drawer-link-icon">⚔️</span> Chess Hub
-                        </Link>
-                        <Link to="/admin?tab=add-tournament" className="drawer-link drawer-link--sub" onClick={closeUserDrawer}>
-                          <span className="drawer-link-icon">➕</span> Add Tournament
-                        </Link>
-                        <Link to="/admin?tab=tournaments-list" className="drawer-link drawer-link--sub" onClick={closeUserDrawer}>
-                          <span className="drawer-link-icon">⚙️</span> Manage Tournaments
-                        </Link>
-                        <Link to="/admin?tab=manage-puzzles" className="drawer-link drawer-link--sub" onClick={closeUserDrawer}>
-                          <span className="drawer-link-icon">🧩</span> Manage Puzzles
-                        </Link>
-                      </>
-                    )}
-
-                    {(isHeadPR || isPRMember) && !isExec && (
-                      <>
-                        <Link to="/admin?tab=broadcast" className="drawer-link drawer-link--sub" onClick={closeUserDrawer}>
-                          <span className="drawer-link-icon">📢</span> Broadcast & Email
-                        </Link>
-                        <Link to="/admin?tab=inquiries" className="drawer-link drawer-link--sub" onClick={closeUserDrawer}>
-                          <span className="drawer-link-icon">📬</span> Inquiries & Messages
-                        </Link>
-                      </>
-                    )}
-
-                    {isHeadMedia && !isExec && !isHeadPR && !isPRMember && (
-                      <>
-                        <Link to="/admin?tab=broadcast" className="drawer-link drawer-link--sub" onClick={closeUserDrawer}>
-                          <span className="drawer-link-icon">📢</span> Broadcast & Email
-                        </Link>
-                        <Link to="/admin?tab=inquiries" className="drawer-link drawer-link--sub" onClick={closeUserDrawer}>
-                          <span className="drawer-link-icon">📬</span> Inquiries & Messages
-                        </Link>
-                      </>
-                    )}
-
-                    {isTrainer && !isExec && (
-                      <>
-                        {!isHeadOC && !isOCMember && (
-                          <Link to="/admin?tab=manage-puzzles" className="drawer-link drawer-link--sub" onClick={closeUserDrawer}>
-                            <span className="drawer-link-icon">🧩</span> Manage Puzzles
-                          </Link>
-                        )}
-                        <Link to="/admin?tab=training-tracks" className="drawer-link drawer-link--sub" onClick={closeUserDrawer}>
-                          <span className="drawer-link-icon">🎓</span> Club Data &amp; Training Analytics
-                        </Link>
-                      </>
-                    )}
-                  </>
-                );
-              })()}
+                  ))}
+                </>
+              )}
             </nav>
 
             {/* Footer: Logout */}
@@ -1037,6 +949,12 @@ const Header = ({ sidebarOpen: externalSidebarOpen, toggleSidebar: externalToggl
             </div>
           </aside>
         </>
+      )}
+
+      {idleWarning && isLoggedIn && (
+        <div role="status" className="session-ended-banner">
+          Still there? You will be signed out in a minute or two. Any click, key or scroll keeps you signed in.
+        </div>
       )}
 
       {showLoginModal && (

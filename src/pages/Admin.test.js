@@ -1,4 +1,5 @@
 import {
+  canCreatePuzzleChallenge,
   canEditPuzzleContent,
   canManagePuzzleChallenges,
   canViewTrainingAnalytics,
@@ -59,11 +60,24 @@ describe("training analytics permissions", () => {
     expect(canManagePuzzleChallenges("member", trainerMember)).toBe(false);
   });
 
-  test("puzzle management remains available to OC and head trainers only", () => {
+  // Trainers build and edit puzzles; deleting a challenge, removing a participant,
+  // announcing the podium and sending certificates stay with the OC and the executive.
+  test("the destructive puzzle steps stay with the OC", () => {
     expect(canManagePuzzleChallenges("member_oc", [])).toBe(true);
-    expect(canManagePuzzleChallenges("trainer", [])).toBe(true);
-    expect(canManagePuzzleChallenges("vice_head_trainer", [])).toBe(true);
+    expect(canManagePuzzleChallenges("president", [])).toBe(true);
+    expect(canManagePuzzleChallenges("trainer", [])).toBe(false);
+    expect(canManagePuzzleChallenges("vice_head_trainer", [])).toBe(false);
     expect(canManagePuzzleChallenges("member_trainer", [])).toBe(false);
+  });
+
+  test("trainers create whole challenges, member trainers included", () => {
+    ["trainer", "vice_head_trainer", "member_trainer"].forEach(role => {
+      expect(canCreatePuzzleChallenge(role, [])).toBe(true);
+      expect(canEditPuzzleContent(role, [])).toBe(true);
+    });
+    expect(canCreatePuzzleChallenge("member", [])).toBe(false);
+    expect(canCreatePuzzleChallenge("member_pr", [])).toBe(false);
+    expect(canCreatePuzzleChallenge("member_oc", [])).toBe(true);
   });
 
   test("does not grant access for unrelated club roles or malformed role data", () => {

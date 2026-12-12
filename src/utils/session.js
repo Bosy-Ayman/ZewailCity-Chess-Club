@@ -64,6 +64,77 @@ export const endSession = ({ message = SESSION_ENDED_MESSAGE, reason = "expired"
   return hadSession;
 };
 
+// Idle sign-out. The token lasts 7 days, but a tab left open on a shared laptop should not
+// stay signed in all afternoon: after half an hour with no click, key, scroll or pointer
+// movement the session ends through endSession, the same single exit the 401 path uses.
+export const IDLE_TIMEOUT_MS = 30 * 60 * 1000;
+export const IDLE_WARNING_MS = 2 * 60 * 1000;
+const IDLE_ACTIVITY_EVENTS = ["mousemove", "mousedown", "pointerdown", "touchstart", "keydown", "scroll", "wheel"];
+
+// Watches for idleness and calls onWarn(true) shortly before the deadline and onEnd() when it
+// passes. Any interaction resets the clock and clears the warning. Returns a stop function.
+export const startIdleWatcher = ({
+  timeoutMs = IDLE_TIMEOUT_MS,
+  warningMs = IDLE_WARNING_MS,
+  checkEveryMs = 15000,
+  onWarn = () => {},
+  onEnd = () => endSession({ reason: "idle" }),
+  now = () => Date.now(),
+  target = typeof window !== "undefined" ? window : null,
+  schedule = typeof setInterval === "function" ? setInterval : null,
+  cancel = typeof clearInterval === "function" ? clearInterval : null
+} = {}) => {
+  let lastActivity = now();
+  let warning = false;
+  let stopped = false;
+  let timer = null;
+
+  const setWarning = (next) => {
+    if (next === warning) return;
+    warning = next;
+    onWarn(next);
+  };
+
+  const detach = () => {
+    IDLE_ACTIVITY_EVENTS.forEach((name) => {
+      if (target && typeof target.removeEventListener === "function") target.removeEventListener(name, touch);
+    });
+  };
+
+  const touch = () => {
+    if (stopped) return;
+    lastActivity = now();
+    setWarning(false);
+  };
+
+  const check = () => {
+    if (stopped) return;
+    const idle = now() - lastActivity;
+    if (idle >= timeoutMs) {
+      stopped = true;
+      setWarning(false);
+      if (cancel && timer) cancel(timer);
+      detach();
+      onEnd();
+      return;
+    }
+    setWarning(idle >= timeoutMs - warningMs);
+  };
+
+  IDLE_ACTIVITY_EVENTS.forEach((name) => {
+    if (target && typeof target.addEventListener === "function") {
+      target.addEventListener(name, touch, { passive: true });
+    }
+  });
+  if (schedule) timer = schedule(check, checkEveryMs);
+
+  return () => {
+    stopped = true;
+    if (cancel && timer) cancel(timer);
+    detach();
+  };
+};
+
 // A response that means "your session is no longer good": 401 anywhere, and the token codes
 // the API sends when it could not read the token it was given.
 export const isSessionRejection = (status, body) => {

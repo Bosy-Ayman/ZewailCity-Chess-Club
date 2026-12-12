@@ -39,7 +39,8 @@
     "server": "node --watch server/server.js",
     "build": "react-scripts build",
     "test": "react-scripts test",
-    "eject": "react-scripts eject"
+    "eject": "react-scripts eject",
+    "sync-capabilities": "node scripts/sync-capabilities.js"
   },
   "eslintConfig": {
     "extends": [

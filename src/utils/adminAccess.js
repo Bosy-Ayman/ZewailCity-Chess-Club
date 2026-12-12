@@ -1,3 +1,8 @@
+import capabilities from "./capabilities";
+
+// Client-side access checks. Every one of these reads the shared capability table in
+// ./capabilities.js, so a tab, a button and the server's own guard can never disagree again.
+
 const getStoredUserClubRoles = () => {
   try {
     const storedRoles = JSON.parse(localStorage.getItem("userClubRoles") || "[]");
@@ -7,90 +12,42 @@ const getStoredUserClubRoles = () => {
   }
 };
 
-export const canViewTrainingAnalytics = (userRole, userClubRoles = getStoredUserClubRoles()) => (
-  ['admin', 'president', 'vice_president', 'trainer', 'vice_head_trainer', 'member_trainer', 'hr', 'vice_head_hr'].includes(userRole) ||
-  (Array.isArray(userClubRoles) && userClubRoles.some(role =>
-    role &&
-    (
-      (role.department === 'Training & Masterclasses' && ['Head', 'Vice Head', 'Member'].includes(role.position)) ||
-      (role.department === 'Human Resources' && ['Head', 'Vice Head', 'President', 'Vice President'].includes(role.position))
-    )
-  ))
+const getStoredUserRole = () => localStorage.getItem("userRole") || "member";
+
+export const getUserCapabilities = (userRole = getStoredUserRole(), userClubRoles = getStoredUserClubRoles()) => (
+  capabilities.capabilitiesFor(userRole, userClubRoles)
 );
 
-export const getAccessibleAdminTabs = (userRole) => {
-  const userClubRoles = getStoredUserClubRoles();
-
-  const isExec = ['admin', 'president', 'vice_president'].includes(userRole);
-  const isHeadHR = ['hr', 'vice_head_hr'].includes(userRole) || userClubRoles.some(role =>
-    role.department === 'Human Resources' &&
-    ['Head', 'Vice Head', 'President', 'Vice President'].includes(role.position)
-  );
-  const isHeadOC = ['oc', 'vice_head_oc'].includes(userRole) || userClubRoles.some(role =>
-    role.department === 'Tournament Organizing Committee' &&
-    ['Head', 'Vice Head', 'President', 'Vice President'].includes(role.position)
-  );
-  const isHeadPR = ['pr', 'vice_head_pr'].includes(userRole) || userClubRoles.some(role =>
-    role.department === 'Public Relations' &&
-    ['Head', 'Vice Head', 'President', 'Vice President'].includes(role.position)
-  );
-  const isHeadMedia = ['media', 'vice_head_media'].includes(userRole) || userClubRoles.some(role =>
-    role.department === 'Multimedia & Design' &&
-    ['Head', 'Vice Head', 'President', 'Vice President'].includes(role.position)
-  );
-  const isHeadTrainer = ['trainer', 'vice_head_trainer'].includes(userRole) || userClubRoles.some(role =>
-    role.department === 'Training & Masterclasses' &&
-    ['Head', 'Vice Head', 'President', 'Vice President'].includes(role.position)
-  );
-  const isTrainer = userRole === 'member_trainer' || userClubRoles.some(role =>
-    role.department === 'Training & Masterclasses' &&
-    role.position === 'Member'
-  );
-  const isOCMember = userRole === 'member_oc' || userClubRoles.some(role =>
-    role.department === 'Tournament Organizing Committee'
-  );
-  const isPRMember = userRole === 'member_pr' || userClubRoles.some(role =>
-    role.department === 'Public Relations'
-  );
-
-  if (isExec) {
-    // Every tab an executive can open. A tab missing from this list is not merely hidden:
-    // the dashboard validates ?tab= against this list, so a link to a missing tab bounced
-    // the viewer back to the default tab, which is why the Announcements tab appeared to
-    // need several clicks. Keep this list in step with the nav items in Admin.jsx.
-    return ["chess-hub", "add-tournament", "tournaments-list", "applications", "manage-users", "manage-puzzles", "announcements", "broadcast", "inquiries", "tournament-feedback", "training-tracks"];
-  }
-
-  const tabIds = [];
-  if (isHeadHR) tabIds.push("manage-users", "applications", "broadcast", "inquiries");
-  if (isHeadOC) tabIds.push("chess-hub", "add-tournament", "tournaments-list", "manage-puzzles", "announcements", "inquiries", "tournament-feedback");
-  else if (isOCMember) tabIds.push("add-tournament", "tournaments-list", "manage-puzzles", "tournament-feedback");
-  if (isHeadPR || isPRMember) tabIds.push("broadcast", "inquiries");
-  if (isHeadMedia) tabIds.push("broadcast", "inquiries");
-  if (isHeadTrainer || isTrainer) tabIds.push("manage-puzzles");
-  if (canViewTrainingAnalytics(userRole, userClubRoles)) tabIds.push("training-tracks");
-
-  return Array.from(new Set(tabIds));
-};
-
-export const canManagePuzzleChallenges = (userRole, userClubRoles = getStoredUserClubRoles()) => (
-  ['admin', 'president', 'vice_president', 'oc', 'vice_head_oc', 'member_oc', 'trainer', 'vice_head_trainer'].includes(userRole) ||
-  (Array.isArray(userClubRoles) && (
-    userClubRoles.some(role => role && role.department === 'Tournament Organizing Committee') ||
-    userClubRoles.some(role =>
-      role &&
-      role.department === 'Training & Masterclasses' &&
-      ['Head', 'Vice Head', 'President', 'Vice President'].includes(role.position)
-    )
-  ))
+export const can = (capability, userRole = getStoredUserRole(), userClubRoles = getStoredUserClubRoles()) => (
+  capabilities.hasCapability(getUserCapabilities(userRole, userClubRoles), capability)
 );
 
-export const canEditPuzzleContent = (userRole, userClubRoles = getStoredUserClubRoles()) => (
-  canManagePuzzleChallenges(userRole, userClubRoles) ||
-  userRole === 'member_trainer' ||
-  (Array.isArray(userClubRoles) && userClubRoles.some(role =>
-    role &&
-    role.department === 'Training & Masterclasses' &&
-    role.position === 'Member'
-  ))
+export const canViewTrainingAnalytics = (userRole = getStoredUserRole(), userClubRoles = getStoredUserClubRoles()) => (
+  can("training.view", userRole, userClubRoles)
+);
+
+export const canManagePuzzleChallenges = (userRole = getStoredUserRole(), userClubRoles = getStoredUserClubRoles()) => (
+  can("puzzle.manage", userRole, userClubRoles)
+);
+
+export const canEditPuzzleContent = (userRole = getStoredUserRole(), userClubRoles = getStoredUserClubRoles()) => (
+  can("puzzle.edit", userRole, userClubRoles)
+);
+
+// Creating a whole challenge. Trainers hold this; deleting a challenge, removing a
+// participant, announcing the podium and sending certificates stay with the OC (puzzle.manage).
+export const canCreatePuzzleChallenge = (userRole = getStoredUserRole(), userClubRoles = getStoredUserClubRoles()) => (
+  can("puzzle.create", userRole, userClubRoles)
+);
+
+export const getAccessibleAdminTabs = (userRole = getStoredUserRole(), userClubRoles = getStoredUserClubRoles()) => (
+  capabilities.tabsForCapabilities(getUserCapabilities(userRole, userClubRoles))
+);
+
+export const getDefaultAdminTab = (userRole = getStoredUserRole(), userClubRoles = getStoredUserClubRoles()) => (
+  capabilities.defaultTabForCapabilities(getUserCapabilities(userRole, userClubRoles))
+);
+
+export const getAdminSectionLinks = (userRole = getStoredUserRole(), userClubRoles = getStoredUserClubRoles()) => (
+  capabilities.managementLinksFor(getUserCapabilities(userRole, userClubRoles))
 );

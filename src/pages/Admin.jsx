@@ -13,7 +13,15 @@ import TrainingTracksGraph, { inferTraineeSkillAssessment } from "../components/
 import TraineeAttendanceTable from "../components/TraineeAttendanceTable";
 import MemberReviewsModal from "../components/MemberReviewsModal";
 import { ListRowsSkeleton } from "../components/Skeleton";
-import { canEditPuzzleContent, canManagePuzzleChallenges, canViewTrainingAnalytics, getAccessibleAdminTabs } from "../utils/adminAccess";
+import {
+  can,
+  canCreatePuzzleChallenge,
+  canEditPuzzleContent,
+  canManagePuzzleChallenges,
+  canViewTrainingAnalytics,
+  getAccessibleAdminTabs,
+  getDefaultAdminTab
+} from "../utils/adminAccess";
 import ChessHubAdmin from "../components/ChessHubAdmin";
 import ChessHubMemberUsernameCard from "../components/ChessHubMemberUsernameCard";
 
@@ -356,7 +364,7 @@ export default function AdminDashboard() {
       }
 
       // Fetch Users
-      if (["admin", "president", "vice_president", "oc", "vice_head_hr", "hr", "pr", "media"].includes(userRole)) {
+      if (can("users.view", userRole)) {
         try {
           const userData = await safeFetchJson(`${API_BASE}/api/users`, { headers: withAuthHeader() });
           if (Array.isArray(userData)) setUsers(userData);
@@ -373,7 +381,7 @@ export default function AdminDashboard() {
         }
       }
 
-      if (["admin", "president", "vice_president", "oc", "vice_head_oc", "member_oc"].includes(userRole)) {
+      if (can("tournament.feedback.view", userRole)) {
         try {
           const feedbackData = await safeFetchJson(`${API_BASE}/api/admin/tournament-feedback`, {
             headers: withAuthHeader()
@@ -385,7 +393,7 @@ export default function AdminDashboard() {
       }
 
       // Fetch Inquiries / Contact Dispatches
-      if (["admin", "president", "vice_president", "oc", "vice_head_oc", "hr", "vice_head_hr", "pr", "vice_head_pr", "media", "vice_head_media"].includes(userRole)) {
+      if (can("inquiries.manage", userRole)) {
         try {
           const inqData = await safeFetchJson(`${API_BASE}/api/contact`, { headers: withAuthHeader() });
           if (Array.isArray(inqData)) setInquiries(inqData);
@@ -395,7 +403,7 @@ export default function AdminDashboard() {
       }
 
       // Fetch Dispatched Announcements & Emails History
-      if (["admin", "president", "vice_president", "hr", "vice_head_hr", "pr", "vice_head_pr", "media", "vice_head_media"].includes(userRole)) {
+      if (can("broadcast.send", userRole)) {
         try {
           const logData = await safeFetchJson(`${API_BASE}/api/admin/broadcast-logs`, {
             headers: withAuthHeader(),
@@ -417,6 +425,9 @@ export default function AdminDashboard() {
   const userRole = localStorage.getItem("userRole") || "member";
   const userCanEditPuzzleContent = canEditPuzzleContent(userRole);
   const userCanManagePuzzleChallenges = canManagePuzzleChallenges(userRole);
+  const userCanCreatePuzzleChallenge = canCreatePuzzleChallenge(userRole);
+  // Anyone who may create a challenge or edit the puzzles in one sees the create/edit form.
+  const userCanWritePuzzles = userCanCreatePuzzleChallenge || userCanEditPuzzleContent;
 
   useEffect(() => {
     const token = localStorage.getItem("adminToken");
@@ -425,33 +436,16 @@ export default function AdminDashboard() {
       return;
     }
 
-    const allowedAdminRoles = [
-      "admin", "president", "vice_president",
-      "oc", "vice_head_oc", "hr", "vice_head_hr", "pr", "vice_head_pr",
-      "media", "vice_head_media", "trainer", "vice_head_trainer",
-      "member_oc", "member_pr", "member_trainer"
-    ];
-    if (!allowedAdminRoles.includes(userRole)) {
-      navigate("/");
-      return;
-    }
-
+    // Who may open the dashboard at all, and which section they land on, both come from
+    // the shared capability table in utils/capabilities.js.
     const accessibleTabs = getAccessibleAdminTabs(userRole);
     if (accessibleTabs.length === 0) {
-      // This role has a valid admin login but no permitted tabs — bounce out.
+      // This account has no admin capability: bounce out.
       navigate("/");
       return;
     }
 
-    // Pick a safe default tab for this role, falling back to the first
-    // tab they're actually permitted to see.
-    let defaultTab = "add-tournament";
-    if (userRole === "hr" || userRole === "vice_head_hr") defaultTab = "applications";
-    else if (["pr", "vice_head_pr", "member_pr", "media", "vice_head_media"].includes(userRole)) defaultTab = "broadcast";
-    else if (["trainer", "vice_head_trainer", "member_trainer"].includes(userRole)) defaultTab = "training-tracks";
-    if (!accessibleTabs.includes(defaultTab)) {
-      defaultTab = accessibleTabs[0];
-    }
+    const defaultTab = getDefaultAdminTab(userRole) || accessibleTabs[0];
 
     // Validate the ?tab= param against this role's permitted tabs —
     // never trust it blindly, or anyone can type ?tab=broadcast in the URL.
@@ -1547,7 +1541,7 @@ const PrettyRoleData = ({ data }) => {
                 <span className="kpi-num">{!hasLoadedDashboard ? "…" : applications.length}</span>
                 <span className="kpi-label">Applications</span>
               </div>
-              {['admin', 'president', 'vice_president'].includes(userRole) && (
+              {can("users.view", userRole) && (
                 <div className="kpi-pill">
                   <span className="kpi-num">{!hasLoadedDashboard ? "…" : users.length}</span>
                   <span className="kpi-label">Members</span>
@@ -1565,7 +1559,6 @@ const PrettyRoleData = ({ data }) => {
               label: "Add Tournament",
               icon: "➕",
               desc: "Create and publish a new Swiss or Knockout tournament",
-              roles: ['admin', 'president', 'vice_president', 'oc'],
               badge: null
             },
             {
@@ -1573,7 +1566,6 @@ const PrettyRoleData = ({ data }) => {
               label: "Manage Tournaments",
               icon: "🏆",
               desc: "Update rounds, pairings, standings, and statuses",
-              roles: ['admin', 'president', 'vice_president', 'oc'],
               badge: tournaments.length
             },
             {
@@ -1581,7 +1573,6 @@ const PrettyRoleData = ({ data }) => {
               label: "Club Applications",
               icon: "📋",
               desc: "Review and evaluate candidate member applications",
-              roles: ['admin', 'president', 'vice_president', 'hr'],
               badge: applications.length
             },
             {
@@ -1589,7 +1580,6 @@ const PrettyRoleData = ({ data }) => {
               label: "Manage Users",
               icon: "👥",
               desc: "Manage club members, edit roles, and oversee accounts",
-              roles: ['admin', 'president', 'vice_president'],
               badge: users.length
             },
             {
@@ -1597,7 +1587,6 @@ const PrettyRoleData = ({ data }) => {
               label: "Chess Puzzles",
               icon: "🧩",
               desc: "Create tactical puzzles and arena competitions",
-              roles: ['admin', 'president', 'vice_president', 'oc'],
               badge: puzzlesList.length > 0 ? puzzlesList.length : null
             },
             {
@@ -1605,7 +1594,6 @@ const PrettyRoleData = ({ data }) => {
               label: "Announcements",
               icon: "\u{1F4F0}",
               desc: "Write the homepage news cards, with pictures",
-              roles: ['admin', 'president', 'vice_president', 'oc'],
               badge: null
             },
             {
@@ -1613,7 +1601,6 @@ const PrettyRoleData = ({ data }) => {
               label: "Broadcast & Email",
               icon: "📢",
               desc: "Send announcements, in-app alerts, and emails",
-              roles: ['admin', 'president', 'vice_president'],
               badge: null
             },
             {
@@ -1621,7 +1608,6 @@ const PrettyRoleData = ({ data }) => {
               label: "Inquiries / Dispatches",
               icon: "📬",
               desc: "Direct messages, member feedback, and support inquiries",
-              roles: ['admin', 'president', 'vice_president', 'hr', 'oc', 'pr', 'media', 'multimedia'],
               badge: inquiries.filter(m => !m.read).length > 0 ? `${inquiries.filter(m => !m.read).length} new` : inquiries.length
             },
             {
@@ -1629,7 +1615,6 @@ const PrettyRoleData = ({ data }) => {
               label: "Chess Hub",
               icon: "⚔️",
               desc: "Register chess.com club tournaments, verify results and feature games",
-              roles: ['admin', 'president', 'vice_president', 'oc', 'member_oc'],
               badge: null
             },
             {
@@ -1637,7 +1622,6 @@ const PrettyRoleData = ({ data }) => {
               label: "Tournament Feedback",
               icon: "💬",
               desc: "Review player feedback from completed tournaments",
-              roles: ['admin', 'president', 'vice_president', 'oc', 'member_oc'],
               badge: tournamentFeedback.length
             },
             {
@@ -1645,7 +1629,6 @@ const PrettyRoleData = ({ data }) => {
               label: "Club Data & Training Analytics",
               icon: "🎓",
               desc: "Player skill breakdown, cohort tracking, and syllabus roadmap",
-              roles: ['admin', 'president', 'vice_president', 'trainer', 'hr'],
               badge: "Tracks"
             }
           ];
@@ -1654,30 +1637,9 @@ const PrettyRoleData = ({ data }) => {
           let userClubRoles = [];
           try { if (rawUserClubRoles) userClubRoles = JSON.parse(rawUserClubRoles); } catch (e) {}
 
-          const isExec = ['admin', 'president', 'vice_president'].includes(userRole);
-          const isHeadHR = ['hr', 'vice_head_hr'].includes(userRole) || (Array.isArray(userClubRoles) && userClubRoles.some(r => r.department === 'Human Resources' && ['Head', 'Vice Head', 'President', 'Vice President'].includes(r.position)));
-          const isHeadOC = ['oc', 'vice_head_oc'].includes(userRole) || (Array.isArray(userClubRoles) && userClubRoles.some(r => r.department === 'Tournament Organizing Committee' && ['Head', 'Vice Head', 'President', 'Vice President'].includes(r.position)));
-          const isHeadPR = ['pr', 'vice_head_pr'].includes(userRole) || (Array.isArray(userClubRoles) && userClubRoles.some(r => r.department === 'Public Relations' && ['Head', 'Vice Head', 'President', 'Vice President'].includes(r.position)));
-          const isHeadMedia = ['media', 'vice_head_media'].includes(userRole) || (Array.isArray(userClubRoles) && userClubRoles.some(r => r.department === 'Multimedia & Design' && ['Head', 'Vice Head', 'President', 'Vice President'].includes(r.position)));
-          const isTrainer = ['trainer', 'vice_head_trainer', 'member_trainer'].includes(userRole) || (Array.isArray(userClubRoles) && userClubRoles.some(r => r.department === 'Training & Masterclasses' && ['Head', 'Vice Head', 'Member', 'President', 'Vice President'].includes(r.position)));
-
-          const isOCMember = userRole === 'member_oc' || (Array.isArray(userClubRoles) && userClubRoles.some(r => r.department === 'Tournament Organizing Committee'));
-          const isPRMember = userRole === 'member_pr' || (Array.isArray(userClubRoles) && userClubRoles.some(r => r.department === 'Public Relations'));
-
-          const accessibleNavItems = adminNavItems.filter(item => {
-            if (isExec) return true;
-            if (item.id === "manage-users" && isHeadHR) return true;
-            if (item.id === "applications" && isHeadHR) return true;
-            if (item.id === "broadcast" && (isHeadHR || isHeadPR || isPRMember || isHeadMedia)) return true;
-            if (item.id === "inquiries" && (isHeadHR || isHeadOC || isOCMember || isHeadPR || isPRMember || isHeadMedia)) return true;
-            if (item.id === "add-tournament" && (isHeadOC || isOCMember)) return true;
-            if (item.id === "tournaments-list" && (isHeadOC || isOCMember)) return true;
-            if (item.id === "manage-puzzles" && (isHeadOC || isOCMember || isTrainer)) return true;
-            if (item.id === "tournament-feedback" && (isHeadOC || isOCMember)) return true;
-            if (item.id === "chess-hub" && (isHeadOC || isOCMember)) return true;
-            if (item.id === "training-tracks" && canViewTrainingAnalytics(userRole, userClubRoles)) return true;
-            return false;
-          });
+          // The sections this member may open, from the shared capability table.
+          const accessibleTabIds = getAccessibleAdminTabs(userRole, userClubRoles);
+          const accessibleNavItems = adminNavItems.filter(item => accessibleTabIds.includes(item.id));
           const currentNavItem = accessibleNavItems.find(item => item.id === activeTab) || accessibleNavItems[0] || { id: activeTab, icon: "⚙️", label: "Admin Section" };
 
           return (
@@ -3333,12 +3295,12 @@ const PrettyRoleData = ({ data }) => {
                     <p style={{ color: "#caba91", margin: "4px 0 0" }}>
                       {userCanManagePuzzleChallenges
                         ? "View, edit dates/times, add or delete puzzles, or remove entire puzzle arenas."
-                        : userCanEditPuzzleContent
-                          ? "Create challenges or add/edit puzzles. Challenge deletion and participant management are restricted."
+                        : userCanWritePuzzles
+                          ? "Create challenges and add, edit or delete puzzles. Deleting a challenge, removing participants and announcing the podium stay with the OC."
                           : "Review challenge schedules, puzzle counts, and participant progress."}
                     </p>
                   </div>
-                  {userCanEditPuzzleContent && (
+                  {userCanWritePuzzles && (
                     <button
                       type="button"
                       className="view-btn"
@@ -3352,7 +3314,7 @@ const PrettyRoleData = ({ data }) => {
 
                 {puzzleTournaments.length === 0 ? (
                   <p style={{ color: "#888", fontStyle: "italic", textAlign: "center", padding: "20px 0" }}>
-                    {userCanEditPuzzleContent
+                    {userCanWritePuzzles
                       ? "No puzzle challenge tournaments found. Use the form below to create one!"
                       : "No puzzle challenge tournaments found."}
                   </p>
@@ -3560,7 +3522,7 @@ const PrettyRoleData = ({ data }) => {
                               </div>
                             )}
                           </div>
-                          {userCanEditPuzzleContent && (
+                          {userCanWritePuzzles && (
                             <div style={{ display: "flex", gap: "10px", marginTop: "10px", flexWrap: "wrap" }}>
                               {t.leaderboard && t.leaderboard.length > 0 && (
                                 isPuzzleChallengeFinished(t) ? (
@@ -3634,7 +3596,7 @@ const PrettyRoleData = ({ data }) => {
               </div>
 
               {/* Card 2: Create / Edit Form */}
-              {userCanEditPuzzleContent && <div className="table-card" id="puzzle-form-section">
+              {userCanWritePuzzles && <div className="table-card" id="puzzle-form-section">
                 <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: "10px" }}>
                   <div>
                     <h2>{editingPuzzleTournamentId ? "✏️ Edit Puzzle Challenge Arena" : "➕ Create Puzzle Challenge Tournament"}</h2>
