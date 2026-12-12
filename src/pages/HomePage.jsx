@@ -635,7 +635,11 @@ const HomePage = () => {
         ? `${featuredLiveEvent.title} is live in the ZC tactics arena. Register, solve the puzzles, and climb the leaderboard.`
         : `${featuredLiveEvent.title || featuredLiveEvent.name} is on the club calendar. Check the schedule, register your place, and compete for the podium.`,
       date: featuredLiveEvent.startDate,
-      image: featuredLiveEvent.image || (featuredLiveEvent.eventKind === "puzzle" ? "/Images/Tournaments/2025-2026/PuzzleChallenge.jpg" : "/Images/Tournaments/2024-2025/KingQuest1_3.png"),
+      // The live event is the one card that carries a picture: its own if the calendar
+      // gives one, otherwise a current-season image that exists in public/Images/Tournaments.
+      image: featuredLiveEvent.image || (featuredLiveEvent.eventKind === "puzzle"
+        ? "/Images/Tournaments/2025-2026/PuzzleChallenge.jpg"
+        : "/Images/Tournaments/2025-2026/KingQuest4.jpg"),
       link: featuredLiveEvent.eventKind === "puzzle" ? "/puzzlechallenge" : "/tournaments",
       linkLabel: featuredLiveEvent.eventKind === "puzzle" ? "Enter Puzzle Arena" : "View Tournament"
     }
@@ -961,7 +965,15 @@ const HomePage = () => {
         {/* Featured / Pinned announcement */}
         {featuredAnnouncement && (
           <div className="news-featured-card">
-            <div className="news-featured-image">
+            {/* A plain announcement stays text-only, as she asked. The live event's card
+                keeps its picture, which is the card that had one before the announcement
+                images were removed. */}
+            <div
+              className="news-featured-image"
+              style={featuredLiveEvent && featuredAnnouncement.image
+                ? { backgroundImage: `url("${featuredAnnouncement.image}")` }
+                : undefined}
+            >
               <div className="news-featured-overlay" />
               <div className="news-featured-body">
                 <div className="news-featured-badges">
