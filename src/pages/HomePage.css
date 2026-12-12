@@ -7503,9 +7503,14 @@ button.news-cta-btn {
   padding-inline: 8px;
 }
 
-.homepage .hero-quick-stats-with-rating.hero-quick-stats-without-member-count {
+.homepage .hero-quick-stats-with-rating.hero-quick-stats-count-2 {
   grid-template-columns: repeat(2, minmax(0, 1fr));
   width: min(100%, 390px);
+}
+
+.homepage .hero-quick-stats-with-rating.hero-quick-stats-count-1 {
+  grid-template-columns: minmax(0, 1fr);
+  width: auto;
 }
 
 .homepage .hero-quick-stats-with-rating .hero-stat-item {

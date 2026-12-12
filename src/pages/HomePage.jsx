@@ -14,7 +14,6 @@ import { getPlayerAvatarUrl, safeFetchJson } from "../utils/api";
 import { resolveMemberAvatar } from "../utils/memberAvatar";
 import { useSWRData } from "../utils/swrCache";
 import { getCurrentTournamentRound, getLiveTournamentMatches } from "../utils/liveTournamentMatches";
-import { HISTORICAL_TOURNAMENT_COUNT } from "../utils/historicalTournamentCount";
 
 import { withAuthHeader } from "../utils/authHeaders";
 import { TacticianGridSkeleton, LiveTournamentSkeleton } from "../components/Skeleton";
@@ -22,40 +21,6 @@ import LazyImage from "../components/LazyImage";
 import DataErrorBanner from "../components/DataErrorBanner";
 import "./HomePage.css";
 const ANNOUNCEMENTS_URL = `${process.env.REACT_APP_API_URL || (process.env.NODE_ENV === "production" ? "" : window.location.origin)}/api/announcements`;
-
-const CountUp = ({ end, duration = 2000, suffix = "" }) => {
-  const [count, setCount] = useState(0);
-  const countRef = React.useRef(null);
-
-  useEffect(() => {
-    const observer = new IntersectionObserver(
-      (entries) => {
-        if (entries[0].isIntersecting) {
-          let startTimestamp = null;
-          const step = (timestamp) => {
-            if (!startTimestamp) startTimestamp = timestamp;
-            const progress = Math.min((timestamp - startTimestamp) / duration, 1);
-            setCount(Math.floor(progress * end));
-            if (progress < 1) {
-              window.requestAnimationFrame(step);
-            }
-          };
-          window.requestAnimationFrame(step);
-          observer.disconnect();
-        }
-      },
-      { threshold: 0.1 }
-    );
-
-    if (countRef.current) {
-      observer.observe(countRef.current);
-    }
-
-    return () => observer.disconnect();
-  }, [end, duration]);
-
-  return <span ref={countRef}>{count}{suffix}</span>;
-};
 
 const CountdownTimer = ({ targetDate }) => {
   const [timeLeft, setTimeLeft] = useState({ days: 0, hours: 0, minutes: 0, seconds: 0 });
@@ -261,6 +226,7 @@ const HomePage = () => {
     return {
       liveTournament: liveTournamentData,
       tournaments,
+      tournamentsAvailable: tournamentsRes.status === "fulfilled" && Array.isArray(tournamentsRes.value),
       puzzleTournaments,
       users,
       profile: null,
@@ -646,8 +612,10 @@ const HomePage = () => {
   // A live club event takes the featured slot while it runs, and the pinned
   // announcement must not disappear with it: it moves to the top of the list below.
   const newsCards = featuredLiveEvent ? announcements : otherAnnouncements;
-  const historicalChampionships = HISTORICAL_TOURNAMENT_COUNT;
-  const championshipCount = Math.max(tournamentsList.filter((t) => t.status === "Completed").length, historicalChampionships);
+  const completedTournamentCount = Array.isArray(homepageData?.tournaments) && homepageData.tournamentsAvailable !== false
+    ? homepageData.tournaments.filter((tournament) => tournament.status === "Completed").length
+    : null;
+  const visibleStats = Number(memberCount !== null) + Number(completedTournamentCount !== null) + Number(hasClubChessComStrength);
 
   const liveSchedule = getLiveTournamentMatches(liveTournament, clockNow);
   // Faces on the live board come from the server's member-keyed map, so both sides of a
@@ -718,22 +686,22 @@ const HomePage = () => {
             </div>
 
           {/* Quick Metrics Strip — Live from API */}
-          <div className={`hero-quick-stats${hasClubChessComStrength ? " hero-quick-stats-with-rating" : ""}${memberCount === null ? " hero-quick-stats-without-member-count" : ""}`}>
+          {visibleStats > 0 && <div className={`hero-quick-stats${hasClubChessComStrength ? ` hero-quick-stats-with-rating hero-quick-stats-count-${visibleStats}` : ""}`}>
             {memberCount !== null && (
               <>
                 <div className="hero-stat-item">
                   <span className="hero-stat-num">{clubRatingNumber.format(memberCount)}</span>
                   <span className="hero-stat-lbl">Active Members</span>
                 </div>
-                <div className="hero-stat-divider" />
+                {completedTournamentCount !== null && <div className="hero-stat-divider" />}
               </>
             )}
-            <div className="hero-stat-item">
-              <span className="hero-stat-num">
-                <CountUp end={championshipCount} suffix="+" />
-              </span>
-              <span className="hero-stat-lbl">Championships &amp; Arenas</span>
-            </div>
+            {completedTournamentCount !== null && (
+              <div className="hero-stat-item">
+                <span className="hero-stat-num">{clubRatingNumber.format(completedTournamentCount)}</span>
+                <span className="hero-stat-lbl">Completed {completedTournamentCount === 1 ? "Tournament" : "Tournaments"}</span>
+              </div>
+            )}
             {hasClubChessComStrength && (
               <>
                 <div className="hero-stat-divider" />
@@ -744,7 +712,7 @@ const HomePage = () => {
                 </div>
               </>
             )}
-          </div>
+          </div>}
 
           {/* Hero Slide Navigation Dots */}
           <div className="hero-slide-dots" role="group" aria-label="Hero background image selector">

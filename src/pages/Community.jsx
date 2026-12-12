@@ -595,57 +595,9 @@ const Community = () => {
           </div>
         </div>
 
-        {/* Spotlight Leaders & Cheered Banner (Podium Bar) */}
+        {/* Most Cheered Tacticians */}
         <section className="community-spotlight-section">
           <div className="community-spotlight-container">
-            {/* Top Rated Spotlight */}
-            <div className="community-spotlight-card spotlight-gold">
-              <div className="spotlight-card-header">
-                <div className="spotlight-header-title">
-                  <span className="spotlight-icon">🏅</span>
-                  <div>
-                    <h3 className="spotlight-title">Top Rated Contenders</h3>
-                    <span className="spotlight-sub">Highest Elo on campus</span>
-                  </div>
-                </div>
-              </div>
-              <div className="spotlight-entries-row">
-                {[...users]
-                  .filter(u => Math.max(u.fideRating || 0, u.chessComRating || 0, u.lichessRating || 0) > 0)
-                  .sort((a, b) => {
-                    const ra = Math.max(a.fideRating || 0, a.chessComRating || 0, a.lichessRating || 0);
-                    const rb = Math.max(b.fideRating || 0, b.chessComRating || 0, b.lichessRating || 0);
-                    return rb - ra;
-                  })
-                  .slice(0, 4)
-                  .map((member, idx) => {
-                    const rating = Math.max(member.fideRating || 0, member.chessComRating || 0, member.lichessRating || 0);
-                    const avatar = resolveMemberAvatar(member, getPlayerAvatarUrl(member.name, customAvatars));
-                    const medal = idx === 0 ? '🥇' : idx === 1 ? '🥈' : idx === 2 ? '🥉' : `#${idx + 1}`;
-                    return (
-                      <div 
-                        key={member.email || idx} 
-                        className="spotlight-entry-pill"
-                        onClick={(e) => handleOpenProfileModal(member, e)}
-                        title={`View ${member.name}'s profile`}
-                      >
-                        <span className="spotlight-rank">{medal}</span>
-                        <img
-                          src={avatar}
-                          alt={member.name}
-                          className="spotlight-avatar"
-                          onError={e => { e.target.src = '/Icons/unknown.png'; }}
-                        />
-                        <div className="spotlight-entry-text">
-                          <span className="spotlight-name">{member.name || 'Member'}</span>
-                          <span className="spotlight-stat gold">{rating} Elo</span>
-                        </div>
-                      </div>
-                    );
-                  })}
-              </div>
-            </div>
-
             {/* Most Cheered Spotlight */}
             <div className="community-spotlight-card spotlight-rose">
               <div className="spotlight-card-header">
