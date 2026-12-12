@@ -1167,7 +1167,7 @@
    so the row always ends with real space before the buttons instead of an overlap. */
 @media (max-width: 1500px) and (min-width: 768px) {
   .nav-links {
-    gap: 18px;
+    gap: clamp(8px, 1.15vw, 18px);
   }
   .nav-links a {
     font-size: 0.82rem;
@@ -1175,14 +1175,25 @@
   }
 }
 
-@media (max-width: 1120px) and (min-width: 768px) {
-  .nav-links {
-    gap: 10px;
-  }
-  .nav-links a {
-    font-size: 0.76rem;
-    letter-spacing: 0.1px;
-  }
+@media (min-width: 1150px) and (max-width: 1320px) {
+  .header { gap: 10px; padding-inline: 14px; }
+  .header .nav-links { gap: 8px; }
+  .header .nav-links a { font-size: 0.75rem; letter-spacing: 0; }
+  .guest-header-controls .signup-btn,
+  .guest-header-controls .login-btn { padding-inline: 12px; }
+}
+
+.guest-header-controls {
+  display: flex;
+  flex-shrink: 0;
+  align-items: center;
+  gap: 12px;
+}
+
+.guest-header-controls button { white-space: nowrap; }
+
+@media (min-width: 768px) and (max-width: 1149px) {
+  .guest-header-controls .hamburger { display: flex; }
 }
 
 @media (max-width: 767px) {

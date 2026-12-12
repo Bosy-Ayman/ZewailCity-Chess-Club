@@ -58,7 +58,8 @@ const Header = ({ sidebarOpen: externalSidebarOpen, toggleSidebar: externalToggl
   const [internalSidebarOpen, setInternalSidebarOpen] = useState(false);
   const sidebarOpen = externalSidebarOpen !== undefined ? externalSidebarOpen : internalSidebarOpen;
   const toggleSidebar = externalToggleSidebar || (() => setInternalSidebarOpen(prev => !prev));
-  const [isMobile, setIsMobile] = useState(window.innerWidth <= 768);
+  const [isMobile, setIsMobile] = useState(window.innerWidth < 768);
+  const [useCompactNav, setUseCompactNav] = useState(window.innerWidth < 1150);
   const [showLoginModal, setShowLoginModal] = useState(false);
   const [sessionMessage, setSessionMessage] = useState("");
   const [idleWarning, setIdleWarning] = useState(false);
@@ -304,13 +305,16 @@ const Header = ({ sidebarOpen: externalSidebarOpen, toggleSidebar: externalToggl
   };
 
   useEffect(() => {
-    const handleResize = () => setIsMobile(window.innerWidth <= 768);
+    const handleResize = () => {
+      setIsMobile(window.innerWidth < 768);
+      setUseCompactNav(window.innerWidth < 1150);
+    };
     window.addEventListener("resize", handleResize);
     return () => window.removeEventListener("resize", handleResize);
   }, []);
 
   useEffect(() => {
-    const drawerIsOpen = isMobile && (isLoggedIn ? userDrawerOpen : sidebarOpen);
+    const drawerIsOpen = isLoggedIn ? isMobile && userDrawerOpen : useCompactNav && sidebarOpen;
     if (!drawerIsOpen) return undefined;
 
     const previousOverflow = document.body.style.overflow;
@@ -328,7 +332,7 @@ const Header = ({ sidebarOpen: externalSidebarOpen, toggleSidebar: externalToggl
       document.body.style.overflow = previousOverflow;
       document.removeEventListener("keydown", handleKeyDown);
     };
-  }, [isMobile, isLoggedIn, userDrawerOpen, sidebarOpen, externalToggleSidebar]);
+  }, [isMobile, useCompactNav, isLoggedIn, userDrawerOpen, sidebarOpen, externalToggleSidebar]);
 
   useEffect(() => {
     // The presence widget (OnlinePresenceWidget) owns heartbeats and reports the page
@@ -666,9 +670,8 @@ const Header = ({ sidebarOpen: externalSidebarOpen, toggleSidebar: externalToggl
         ) : (
           /* GUEST VISITOR INTERFACE */
           <>
-            {!isMobile && (
-              <>
-                <nav className="nav-links">
+            {!useCompactNav && (
+                <nav className="nav-links" aria-label="Primary navigation">
                   {NAV_ITEMS.map(({ to, label, end, badge }) => (
                     <NavLink
                       key={to}
@@ -681,17 +684,17 @@ const Header = ({ sidebarOpen: externalSidebarOpen, toggleSidebar: externalToggl
                     </NavLink>
                   ))}
                 </nav>
-
+            )}
+            <div className="guest-header-controls">
+              {!isMobile && (
                 <div className="auth-buttons">
                   <Link to="/signup">
                     <button className="signup-btn">Sign Up</button>
                   </Link>
                   <button className="login-btn" onClick={() => setShowLoginModal(true)}>Log In</button>
                 </div>
-              </>
-            )}
-
-            {isMobile && (
+              )}
+              {useCompactNav && (
               <button
                 className="hamburger"
                 onClick={toggleSidebar}
@@ -702,7 +705,8 @@ const Header = ({ sidebarOpen: externalSidebarOpen, toggleSidebar: externalToggl
                 <span className={`hamburger-line ${sidebarOpen ? "open" : ""}`} />
                 <span className={`hamburger-line ${sidebarOpen ? "open" : ""}`} />
               </button>
-            )}
+              )}
+            </div>
           </>
         )}
 
@@ -738,7 +742,7 @@ const Header = ({ sidebarOpen: externalSidebarOpen, toggleSidebar: externalToggl
       {/* ==============================
           GUEST MOBILE SIDEBAR
       ============================== */}
-      {!isLoggedIn && isMobile && sidebarOpen && (
+      {!isLoggedIn && useCompactNav && sidebarOpen && (
         <>
           <div className="mobile-sidebar-overlay" onClick={toggleSidebar} />
           <aside className="mobile-sidebar">
@@ -755,6 +759,11 @@ const Header = ({ sidebarOpen: externalSidebarOpen, toggleSidebar: externalToggl
 
             {/* Nav Links */}
             <nav className="mobile-sidebar-nav">
+              {!isMobile && NAV_ITEMS.filter(({ to }) => ["/", "/community", "/tournaments"].includes(to)).map(({ to, label, icon, end }) => (
+                <NavLink key={to} to={to} end={end} onClick={toggleSidebar} className={({ isActive }) => `mobile-sidebar-link ${isActive ? "mobile-sidebar-link--active" : ""}`}>
+                  <span className="mobile-sidebar-link-icon">{icon}</span><span>{label}</span>
+                </NavLink>
+              ))}
               <div className="mobile-menu-section-label">Account</div>
               <NavLink to="/profile" onClick={toggleSidebar} className={({ isActive }) => `mobile-sidebar-link ${isActive ? "mobile-sidebar-link--active" : ""}`}>
                 <span className="mobile-sidebar-link-icon">👤</span><span>My Profile</span>
