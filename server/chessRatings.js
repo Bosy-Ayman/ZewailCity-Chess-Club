@@ -47,8 +47,22 @@ const getLinkedChessComRatingFromUser = (user) => {
     || toPositiveRating(user.chessComRating);
 };
 
+const summarizeClubChessComRatings = (members) => {
+  let total = 0;
+  let memberCount = 0;
+  for (const member of members) {
+    const rating = getLinkedChessComRatingFromUser(member);
+    if (rating > 0) {
+      total += rating;
+      memberCount++;
+    }
+  }
+  return { average: memberCount ? Math.round(total / memberCount) : null, memberCount };
+};
+
 module.exports = {
   getChessComRating,
   getLichessRating,
-  getLinkedChessComRatingFromUser
+  getLinkedChessComRatingFromUser,
+  summarizeClubChessComRatings
 };

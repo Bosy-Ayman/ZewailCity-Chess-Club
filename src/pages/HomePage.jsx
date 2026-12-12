@@ -88,6 +88,8 @@ const CountdownTimer = ({ targetDate }) => {
   );
 };
 
+const clubRatingNumber = new Intl.NumberFormat("ar-EG");
+
 const HomePage = () => {
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const toggleSidebar = () => setSidebarOpen(!sidebarOpen);
@@ -275,6 +277,12 @@ const HomePage = () => {
   } = useSWRData(homepageCacheKey, fetchHomepagePayload, {
     staleTimeMs: 30000,
   });
+
+  const clubChessComStrength = homepageData?.clubChessComStrength;
+  const hasClubChessComStrength = Number.isInteger(clubChessComStrength?.memberCount)
+    && clubChessComStrength.memberCount > 0
+    && Number.isFinite(clubChessComStrength?.average)
+    && clubChessComStrength.average > 0;
 
   // Apply homepage payload into component state whenever cached or fresh data arrives
   useEffect(() => {
@@ -737,6 +745,16 @@ const HomePage = () => {
               </span>
               <span className="hero-stat-lbl">Championships &amp; Arenas</span>
             </div>
+            {hasClubChessComStrength && (
+              <>
+                <div className="hero-stat-divider" />
+                <div className="hero-stat-item hero-stat-club-rating" lang="ar-EG" dir="rtl">
+                  <span className="hero-stat-num">{clubRatingNumber.format(clubChessComStrength.average)}</span>
+                  <span className="hero-stat-lbl">متوسط تصنيف <bdi>Chess.com</bdi></span>
+                  <span className="hero-stat-sample">من {clubRatingNumber.format(clubChessComStrength.memberCount)} عضو</span>
+                </div>
+              </>
+            )}
           </div>
 
           {/* Hero Slide Navigation Dots */}

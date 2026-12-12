@@ -14,7 +14,8 @@ const {
 const {
   getChessComRating,
   getLichessRating,
-  getLinkedChessComRatingFromUser
+  getLinkedChessComRatingFromUser,
+  summarizeClubChessComRatings
 } = require('./chessRatings');
 const { generateOtp, hashOtp, evaluateOtp, otpExpiry, canResendOtp, MAX_ATTEMPTS: OTP_MAX_ATTEMPTS, RESEND_COOLDOWN_MS } = require('./signupOtp');
 const {
@@ -6937,6 +6938,20 @@ app.delete('/api/users/:id', requireCapability('users.delete'), async (req, res)
 // GET: fetch all tournaments
 registerTournamentListsReads(app, { Tournament, getCached, setCached });
 
+// Shared by guest and signed-in homepage responses. Do not use the capped directory list.
+const getClubChessComStrength = async () => {
+  const cacheKey = 'club_chesscom_strength_v1';
+  const cached = getCached(cacheKey);
+  if (cached) return cached;
+  const members = await User.find({
+    email: { $ne: 'chesszc@zewailcity.edu.eg' },
+    chessComProfileLinked: true,
+  }).select('-_id chessComProfileLinked chessComRapidRating chessComBlitzRating chessComBulletRating chessComRating').lean();
+  const strength = summarizeClubChessComRatings(members);
+  setCached(cacheKey, strength, 60_000);
+  return strength;
+};
+
 // Combined lightweight homepage payload: returns only the fields HomePage needs
 // in parallel, while heavy avatar payloads load separately after main content.
 app.get('/api/homepage', async (req, res) => {
@@ -6953,7 +6968,7 @@ app.get('/api/homepage', async (req, res) => {
     const userQuery = { email: { $ne: 'chesszc@zewailcity.edu.eg' } };
     const userProjection = 'name role fideRating chessComRating chessComProfileLinked lichessRating lichessUserId major batch bio favOpening verified cheers xpPoints clubRoles lastSeen followers following';
 
-    const [tournamentsRaw, puzzleRaw, usersRaw] = await Promise.all([
+    const [tournamentsRaw, puzzleRaw, usersRaw, clubChessComStrength] = await Promise.all([
       Tournament.find()
         .select('title name type status startDate location image winner podium playersList.name matches rounds currentRound')
         .sort({ startDate: 1 })
@@ -6968,6 +6983,10 @@ app.get('/api/homepage', async (req, res) => {
         .sort({ _id: 1 })
         .limit(120)
         .lean(),
+      getClubChessComStrength().catch((error) => {
+        console.warn('Could not load club Chess.com strength:', error.message);
+        return null;
+      }),
     ]);
 
     const tournaments = tournamentsRaw.map((t) => {
@@ -7134,6 +7153,7 @@ app.get('/api/homepage', async (req, res) => {
       puzzleTournaments,
       users,
       profile,
+      clubChessComStrength,
     };
 
     if (cacheKey) {

@@ -7493,3 +7493,21 @@ button.news-cta-btn {
   align-items: center;
   padding: 3px 0;
 }
+
+/* Keep the sample size with its rating, including in the compact mobile strip. */
+.homepage .hero-stat-club-rating {
+  min-width: 0;
+  text-align: center;
+}
+
+.homepage .hero-stat-club-rating .hero-stat-lbl {
+  text-transform: none;
+  letter-spacing: 0;
+}
+
+.homepage .hero-stat-sample {
+  margin-top: 3px;
+  color: rgba(255, 255, 255, 0.78);
+  font-size: 0.68rem;
+  white-space: nowrap;
+}

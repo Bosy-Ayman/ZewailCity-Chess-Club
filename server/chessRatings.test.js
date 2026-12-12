@@ -116,3 +116,16 @@ test('a member with no linked profile has no Chess.com rating', () => {
   }), 0);
   assert.equal(getLinkedChessComRatingFromUser(null), 0);
 });
+
+test('club strength averages one positive Chess.com rating per rated member', () => {
+  const { summarizeClubChessComRatings } = require('./chessRatings');
+  assert.deepEqual(summarizeClubChessComRatings([
+    { chessComProfileLinked: true, chessComRapidRating: 1500, chessComBlitzRating: 1100, lichessRating: 2400 },
+    { chessComProfileLinked: true, chessComBlitzRating: 1200, chessComRapidRating: 0 },
+    { chessComProfileLinked: true, chessComBulletRating: 1000 },
+    { chessComProfileLinked: true, chessComRating: 1301 },
+    { chessComProfileLinked: true, chessComRapidRating: -3, chessComRating: 0, lichessRating: 2100 },
+    { chessComProfileLinked: false, chessComRating: 2000 },
+  ]), { average: 1250, memberCount: 4 });
+  assert.deepEqual(summarizeClubChessComRatings([{ lichessRating: 1900 }]), { average: null, memberCount: 0 });
+});
