@@ -262,8 +262,8 @@
   {
    "method": "GET",
    "path": "/api/chesshub/identity-repair",
-   "access": "public",
-   "note": "Runs a repair on every call and needs no session. Flagged for gating."
+   "access": "session",
+   "note": "Maintenance action behind chesshub.manage; it used to answer to anyone."
   },
   {
    "method": "GET",
@@ -273,8 +273,8 @@
   {
    "method": "GET",
    "path": "/api/chesshub/ratings-backfill",
-   "access": "public",
-   "note": "Runs a ratings sync on every call and needs no session. Flagged for gating."
+   "access": "session",
+   "note": "Maintenance action behind chesshub.manage; it used to answer to anyone."
   },
   {
    "method": "GET",

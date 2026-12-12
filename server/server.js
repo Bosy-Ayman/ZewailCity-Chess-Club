@@ -8251,7 +8251,10 @@ const attachMemberIdentity = async (payload) => {
 // The record of the one-time repair, so the list of members whose flag changed is
 // readable without the database. It holds names and Chess.com usernames only, which
 // the Hub already shows publicly.
-app.get('/api/chesshub/identity-repair', async (req, res) => {
+// A repair that writes to members' records: it runs behind the same staff capability as the
+// rest of the Chess Hub admin surface. It answered to anyone who knew the address, which meant
+// an anonymous call could set the linked flags of every member.
+app.get('/api/chesshub/identity-repair', requireCapability('chesshub.manage'), async (req, res) => {
   try {
     return res.json(await repairChessComLinkedFlags());
   } catch (error) {
@@ -8349,7 +8352,9 @@ const repairLegacyChessComRating = async () => {
 
 // The record of the ratings fill. Names, Chess.com usernames and ratings only, which
 // the Hub already shows publicly.
-app.get('/api/chesshub/ratings-backfill', async (req, res) => {
+// The same capability: this one reaches out to Chess.com and writes ratings back, so it is a
+// staff action, not a page a stranger can trigger.
+app.get('/api/chesshub/ratings-backfill', requireCapability('chesshub.manage'), async (req, res) => {
   try {
     const result = await syncMemberChessComRatings({ onlyMissing: true, budget: 40 });
     // The single-value field is a copy of rapid, so repair it in the same pass: the

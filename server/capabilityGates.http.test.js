@@ -124,3 +124,23 @@ test('a trainer is still refused tournament management', async () => {
   assert.equal(result.status, 403);
   assert.equal(result.payload.capability, 'tournament.manage');
 });
+
+test('a plain member cannot trigger the Chess Hub repairs', async () => {
+  const token = as(MEMBER);
+  for (const path of ['/api/chesshub/identity-repair', '/api/chesshub/ratings-backfill']) {
+    const result = await call('GET', path, token);
+    assert.equal(result.status, 403, `${path} must refuse a plain member`);
+    assert.equal(result.payload.capability, 'chesshub.manage');
+  }
+});
+
+test('an organizer gets through the gate to the Chess Hub repairs', async () => {
+  const token = as(ORGANIZER);
+  for (const path of ['/api/chesshub/identity-repair', '/api/chesshub/ratings-backfill']) {
+    const result = await call('GET', path, token);
+    assert.equal(refusedForCapability(result), false, `${path} must not refuse the OC`);
+    // These handlers report their own failures in a 200 body, so the gate passing is the whole
+    // assertion: a refusal is what must not happen here.
+    assert.ok(result.payload, `${path} must answer the organizer with a body`);
+  }
+});
