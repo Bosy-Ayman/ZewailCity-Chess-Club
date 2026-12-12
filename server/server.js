@@ -73,6 +73,7 @@ const {
   getPredictionMatchWinner,
   isPredictionRoundReady,
 } = require('./tournamentPredictions');
+const { publicPuzzleView, evaluateAnswer, pointsForSolve } = require('./puzzleAnswers');
 const {
   parseTournamentUrlId,
   parsePlayArenaId,
@@ -3351,7 +3352,14 @@ const PuzzleTournamentSchema = new mongoose.Schema({
     score: { type: Number, required: true },
     solvedCount: { type: Number, required: true },
     progress: { type: Number, default: null },
-    completed: { type: Boolean, default: true }
+    completed: { type: Boolean, default: true },
+    // What this player actually solved, as validated on the server. When this is present the
+    // score and solved count are read from it, never from the number a client posts.
+    solvedPuzzles: [{
+      puzzleId: { type: String, required: true },
+      points: { type: Number, required: true },
+      solvedAt: { type: Date, default: Date.now }
+    }]
   }],
   startBroadcasted: { type: Boolean, default: false },
   deadlineReminderSent: { type: Boolean, default: false },
@@ -12724,10 +12732,18 @@ app.post('/api/puzzle-tournaments', requireTournamentStaff, async (req, res) => 
 });
 
 // GET: fetch all puzzle tournaments
-const annotatePuzzleTournamentForViewer = (tournament, viewerEmail) => {
+const annotatePuzzleTournamentForViewer = (tournament, viewerEmail, { staff = false } = {}) => {
   const safe = sanitizePublicPersonalData(tournament);
-  if (!viewerEmail) return safe;
-  const norm = String(viewerEmail).trim().toLowerCase();
+  const norm = String(viewerEmail || '').trim().toLowerCase();
+  const viewerIsParticipant = Boolean(norm) && (Array.isArray(tournament?.participants) ? tournament.participants : [])
+    .some((p) => p?.email && String(p.email).trim().toLowerCase() === norm);
+  // The answers travel only to staff, and to a participant who is playing, because the board
+  // needs the continuation to answer the opponent's reply. Everyone else gets the position.
+  if (Array.isArray(safe.puzzles)) {
+    const includeAnswers = staff || viewerIsParticipant;
+    safe.puzzles = safe.puzzles.map((puzzle) => publicPuzzleView(puzzle, { includeAnswers }));
+  }
+  if (!norm) return safe;
   const rawParticipants = Array.isArray(tournament?.participants) ? tournament.participants : [];
   const rawLeaderboard = Array.isArray(tournament?.leaderboard) ? tournament.leaderboard : [];
   const inParticipants = rawParticipants.some((p) => p?.email && String(p.email).trim().toLowerCase() === norm);
@@ -12754,9 +12770,10 @@ app.get('/api/puzzle-tournaments', async (req, res) => {
   try {
     const viewer = await getVerifiedRequestUser(req).catch(() => null);
     const viewerEmail = viewer?.email ? String(viewer.email).trim().toLowerCase() : '';
+    const viewerIsStaff = Boolean(viewer?.role) && TOURNAMENT_STAFF_ROLES.has(String(viewer.role).toLowerCase());
     const tournaments = await PuzzleTournament.find().sort({ createdAt: -1 }).lean();
     res.set('Cache-Control', viewerEmail ? 'private, no-store' : 'public, max-age=30, stale-while-revalidate=60')
-      .json(tournaments.map((t) => annotatePuzzleTournamentForViewer(t, viewerEmail)));
+      .json(tournaments.map((t) => annotatePuzzleTournamentForViewer(t, viewerEmail, { staff: viewerIsStaff })));
   } catch (error) {
     res.status(500).json({ error: 'Failed to fetch puzzle tournaments' });
   }
@@ -12767,10 +12784,11 @@ app.get('/api/puzzle-tournaments/:id', async (req, res) => {
   try {
     const viewer = await getVerifiedRequestUser(req).catch(() => null);
     const viewerEmail = viewer?.email ? String(viewer.email).trim().toLowerCase() : '';
+    const viewerIsStaff = Boolean(viewer?.role) && TOURNAMENT_STAFF_ROLES.has(String(viewer.role).toLowerCase());
     const tournament = await PuzzleTournament.findById(req.params.id).lean();
     if (!tournament) return res.status(404).json({ error: 'Tournament not found' });
     res.set('Cache-Control', viewerEmail ? 'private, no-store' : 'public, max-age=30, stale-while-revalidate=60')
-      .json(annotatePuzzleTournamentForViewer(tournament, viewerEmail));
+      .json(annotatePuzzleTournamentForViewer(tournament, viewerEmail, { staff: viewerIsStaff }));
   } catch (error) {
     res.status(500).json({ error: 'Failed to fetch tournament' });
   }
@@ -12944,6 +12962,62 @@ app.post('/api/puzzle-tournaments/:id/puzzles', requireTournamentStaff, async (r
   }
 });
 
+// POST: a player's line for one puzzle, checked and scored on the server.
+// The client used to compare against correctMoves it held itself and then post its own
+// score; this is the same rule with the answers and the arithmetic out of reach.
+app.post('/api/puzzle-tournaments/:id/puzzles/:puzzleId/answer', async (req, res) => {
+  try {
+    const { email, moves, timeRemaining, hintUsed } = req.body || {};
+    if (!email) return res.status(400).json({ error: 'An email is required to submit an answer.' });
+
+    const tournament = await PuzzleTournament.findById(req.params.id);
+    if (!tournament) return res.status(404).json({ error: 'Tournament not found' });
+
+    const puzzle = (tournament.puzzles || []).find((p) => String(p._id) === String(req.params.puzzleId));
+    if (!puzzle) return res.status(404).json({ error: 'Puzzle not found' });
+
+    const normalizedEmail = String(email).trim().toLowerCase();
+    tournament.leaderboard = tournament.leaderboard || [];
+    let entry = tournament.leaderboard.find((row) => row.email && row.email.trim().toLowerCase() === normalizedEmail);
+    if (!entry) {
+      const registeredUser = await User.findOne({ email: new RegExp(`^${normalizedEmail.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}$`, 'i') }, { name: 1 });
+      entry = {
+        name: registeredUser?.name?.trim() || normalizedEmail.split('@')[0] || 'Tactician',
+        email: normalizedEmail,
+        score: 0,
+        solvedCount: 0,
+        progress: 0,
+        completed: false,
+        solvedPuzzles: []
+      };
+      tournament.leaderboard.push(entry);
+    }
+    entry.solvedPuzzles = entry.solvedPuzzles || [];
+
+    const verdict = evaluateAnswer(puzzle.correctMoves, moves);
+    if (!verdict.correct) {
+      return res.json({ correct: false, reason: verdict.reason, at: verdict.at });
+    }
+
+    const already = entry.solvedPuzzles.some((row) => String(row.puzzleId) === String(puzzle._id));
+    if (already) {
+      return res.json({ correct: true, alreadySolved: true, score: entry.score, solvedCount: entry.solvedCount });
+    }
+
+    const points = pointsForSolve({ timeRemaining, hintUsed: Boolean(hintUsed) });
+    entry.solvedPuzzles.push({ puzzleId: String(puzzle._id), points, solvedAt: new Date() });
+    entry.score = entry.solvedPuzzles.reduce((sum, row) => sum + (Number(row.points) || 0), 0);
+    entry.solvedCount = entry.solvedPuzzles.length;
+    entry.progress = Math.max(Number(entry.progress) || 0, entry.solvedCount);
+    await tournament.save();
+
+    return res.json({ correct: true, points, score: entry.score, solvedCount: entry.solvedCount });
+  } catch (error) {
+    console.error('Puzzle answer error:', error.message);
+    return res.status(500).json({ error: 'Failed to record the answer.' });
+  }
+});
+
 // DELETE: remove a puzzle from a tournament by puzzle index or id
 app.delete('/api/puzzle-tournaments/:id/puzzles/:puzzleIdOrIndex', requireTournamentStaff, async (req, res) => {
   try {
@@ -13021,8 +13095,15 @@ app.post('/api/puzzle-tournaments/:id/submit-score', async (req, res) => {
       const existingEntry = tournament.leaderboard[existingIndex];
       if (!(existingEntry.completed !== false && !isCompleted)) {
         existingEntry.name = displayName;
-        existingEntry.score = Math.max(0, Number(score) || 0);
-        existingEntry.solvedCount = Math.max(0, Number(solvedCount) || 0);
+        // Solved puzzles validated by the server are the only source of a score once any
+        // exist; a number posted in the body cannot raise it.
+        const serverScored = Array.isArray(existingEntry.solvedPuzzles) && existingEntry.solvedPuzzles.length > 0;
+        existingEntry.score = serverScored
+          ? existingEntry.solvedPuzzles.reduce((sum, row) => sum + (Number(row.points) || 0), 0)
+          : Math.max(0, Number(score) || 0);
+        existingEntry.solvedCount = serverScored
+          ? existingEntry.solvedPuzzles.length
+          : Math.max(0, Number(solvedCount) || 0);
         existingEntry.progress = Math.max(Number(existingEntry.progress) || 0, progressValue);
         existingEntry.completed = existingEntry.completed !== false || isCompleted;
       }

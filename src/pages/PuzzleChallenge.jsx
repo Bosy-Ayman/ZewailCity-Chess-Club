@@ -801,6 +801,14 @@ export default function PuzzleChallenge() {
     setChessGame(freshChess);
     setBoardFen(freshChess.fen());
     setCorrectMovesList(puzzle?.correctMoves || []);
+    // The server sends the winning line only to staff and to participants of this challenge.
+    // A member who has just registered in another tab can arrive without it, so say so
+    // instead of showing a board that silently refuses every move.
+    if (!Array.isArray(puzzle?.correctMoves) || puzzle.correctMoves.length === 0) {
+      boardLocked.current = true;
+      setGameFeedback("Reload the page to load this puzzle.");
+      setFeedbackType("error");
+    }
     setCurrentMoveIdx(0);
     setTrials(3);
     setHintUsed(false);
