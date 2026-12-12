@@ -11,6 +11,7 @@ import {
 import Confetti from "react-confetti";
 import { useWindowSize } from "react-use";
 import { getPlayerAvatarUrl, safeFetchJson } from "../utils/api";
+import { resolveMemberAvatar } from "../utils/memberAvatar";
 import { useSWRData } from "../utils/swrCache";
 import { getCurrentTournamentRound, getLiveTournamentMatches } from "../utils/liveTournamentMatches";
 import { HISTORICAL_TOURNAMENT_COUNT } from "../utils/historicalTournamentCount";
@@ -1128,7 +1129,7 @@ const HomePage = () => {
                   <div className="tactician-card-header">
                     <div className="tactician-avatar-wrap">
                       <LazyImage
-                        src={player.profileImage || getPlayerAvatarUrl(player.name, customAvatars)}
+                        src={resolveMemberAvatar(player, getPlayerAvatarUrl(player.name, customAvatars))}
                         alt={player.name}
                         width={56}
                         height={56}
@@ -1265,7 +1266,7 @@ const HomePage = () => {
             <div className="tactician-modal-header">
               <div className="tactician-modal-avatar-frame">
                 <LazyImage
-                  src={selectedTactician.profileImage || getPlayerAvatarUrl(selectedTactician.name, customAvatars)}
+                  src={resolveMemberAvatar(selectedTactician, getPlayerAvatarUrl(selectedTactician.name, customAvatars))}
                   alt={selectedTactician.name}
                   width={88}
                   height={88}

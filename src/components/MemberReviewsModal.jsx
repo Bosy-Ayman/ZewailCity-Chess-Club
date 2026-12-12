@@ -4,6 +4,7 @@ import LazyImage from "./LazyImage";
 import DataErrorBanner from "./DataErrorBanner";
 import { ProfileSkeleton } from "./Skeleton";
 import { getPlayerAvatarUrl, safeFetchJson } from "../utils/api";
+import { resolveMemberAvatar } from "../utils/memberAvatar";
 import { withAuthHeader } from "../utils/authHeaders";
 import "../pages/MemberReviews.css";
 import "./MemberReviewsModal.css";
@@ -231,7 +232,7 @@ export default function MemberReviewsModal({ userId, onClose, onUpdated }) {
             <section className="mr-hero-card">
               <div className="mr-hero-identity">
                 <LazyImage
-                  src={member.profileImage || getPlayerAvatarUrl(member.name)}
+                  src={resolveMemberAvatar(member, getPlayerAvatarUrl(member.name))}
                   alt={member.name}
                   width={64}
                   height={64}

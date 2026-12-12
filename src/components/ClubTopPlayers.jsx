@@ -1,6 +1,7 @@
 import React, { useState } from "react";
 import { Link } from "react-router-dom";
 import { formatSyncDate } from "../utils/syncDate";
+import { resolveMemberAvatar } from "../utils/memberAvatar";
 import { Crown, Trophy, Zap, Flame, Clock } from "lucide-react";
 import { ClubTopPlayersSkeleton } from "./Skeleton";
 import DataErrorBanner from "./DataErrorBanner";
@@ -121,7 +122,7 @@ export default function ClubTopPlayers({
                       {entries.map((entry, idx) => {
                         const rank = entry.rank || idx + 1;
                         const isRankOne = rank === 1;
-                        const avatarSrc = entry.profileImage || "/Icons/unknown.png";
+                        const avatarSrc = resolveMemberAvatar(entry);
                         // The profile page reads ?id= / ?name=, not a path segment. The old
                         // /profile/<id> link matched no route at all and landed on the
                         // "Square Not Found" page.

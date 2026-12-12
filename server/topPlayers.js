@@ -1,4 +1,5 @@
 const { stripStudentIdFromName } = require('./emailDelivery');
+const { memberAvatarUrl } = require('./memberAvatar');
 
 const TOP_PLAYER_BOARDS = [
   {
@@ -124,6 +125,7 @@ const buildClubTopPlayers = (users = [], { limit = 3 } = {}) => {
           _id: String(user._id || ''),
           name: cleanName,
           profileImage: typeof user.profileImage === 'string' ? user.profileImage : '',
+          avatarUrl: memberAvatarUrl(user),
           rating: Math.round(rating),
           lastSyncedAt: resolveLastSyncedAt(user, board.platform),
         };

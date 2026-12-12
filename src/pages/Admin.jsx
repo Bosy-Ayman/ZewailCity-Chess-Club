@@ -9,6 +9,7 @@ import "./Admin.css";
 import { safeFetchJson, compressImage } from "../utils/api";
 import AnnouncementAdmin from "../components/AnnouncementAdmin";
 import { withAuthHeader } from "../utils/authHeaders";
+import { resolveMemberAvatar } from "../utils/memberAvatar";
 import TrainingTracksGraph, { inferTraineeSkillAssessment } from "../components/TrainingTracksGraph";
 import TraineeAttendanceTable from "../components/TraineeAttendanceTable";
 import MemberReviewsModal from "../components/MemberReviewsModal";
@@ -2861,10 +2862,10 @@ const PrettyRoleData = ({ data }) => {
                             <tr key={app._id}>
                               <td>
                                 <div className="admin-user-cell">
-                                  {applicantUser?.profileImage ? (
+                                  {resolveMemberAvatar(applicantUser) !== "/Icons/unknown.png" ? (
                                     <div className="admin-user-avatar-wrap">
                                       <img
-                                        src={applicantUser.profileImage}
+                                        src={resolveMemberAvatar(applicantUser)}
                                         alt={app.name}
                                         className="admin-user-avatar-img"
                                       />
@@ -2933,10 +2934,10 @@ const PrettyRoleData = ({ data }) => {
                         <div key={app._id} className="mobile-tournament-card" style={{ padding: "16px" }}>
                           <div className="mobile-card-header">
                             <div className="admin-user-cell" style={{ flex: 1 }}>
-                              {applicantUser?.profileImage ? (
+                              {resolveMemberAvatar(applicantUser) !== "/Icons/unknown.png" ? (
                                 <div className="admin-user-avatar-wrap mobile">
                                   <img
-                                    src={applicantUser.profileImage}
+                                    src={resolveMemberAvatar(applicantUser)}
                                     alt={app.name}
                                     className="admin-user-avatar-img"
                                   />
@@ -3089,7 +3090,7 @@ const PrettyRoleData = ({ data }) => {
                             <article key={u._id} className="admin-user-profile-card">
                               <div className="admin-user-card-head">
                                 <div className="admin-user-avatar-wrap" onClick={() => navigate(`/profile?email=${encodeURIComponent(u.email)}`)}>
-                                  {u.profileImage ? <img src={u.profileImage} alt={u.name} className="admin-user-avatar-img" /> : <span className="admin-user-avatar-initials">{initials}</span>}
+                                  {resolveMemberAvatar(u) !== "/Icons/unknown.png" ? <img src={resolveMemberAvatar(u)} alt={u.name} className="admin-user-avatar-img" /> : <span className="admin-user-avatar-initials">{initials}</span>}
                                 </div>
                                 <div className="admin-user-info-col">
                                   <button type="button" className="admin-user-name-link" onClick={() => navigate(`/profile?email=${encodeURIComponent(u.email)}`)}>{u.name}</button>
@@ -3170,8 +3171,8 @@ const PrettyRoleData = ({ data }) => {
                                 onClick={() => navigate(`/profile?email=${encodeURIComponent(u.email)}`)}
                               >
                                 <div className="admin-user-avatar-wrap mobile">
-                                  {u.profileImage ? (
-                                    <img src={u.profileImage} alt={u.name} className="admin-user-avatar-img" />
+                                  {resolveMemberAvatar(u) !== "/Icons/unknown.png" ? (
+                                    <img src={resolveMemberAvatar(u)} alt={u.name} className="admin-user-avatar-img" />
                                   ) : (
                                     <span className="admin-user-avatar-initials">{initials}</span>
                                   )}

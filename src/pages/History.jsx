@@ -4,6 +4,7 @@ import Header from "../components/Header";
 import Footer from "../components/Footer";
 import { findRegisteredUserForHistoricalPlayer, matchUserToHistoricalPlayer } from "../utils/tournamentWinners";
 import { compressImage, safeFetchJson } from "../utils/api";
+import { resolveMemberAvatar } from "../utils/memberAvatar";
 import { HISTORICAL_TOURNAMENT_COUNT } from "../utils/historicalTournamentCount";
 import { HistoryArchiveSkeleton } from "../components/Skeleton";
 import "./History.css";
@@ -886,7 +887,7 @@ export default function EventHistory() {
       (normalizedEmail && user.email?.toLowerCase() === normalizedEmail) ||
       (normalizedName && matchUserToHistoricalPlayer(user, cleanName))
     );
-    return getImageUrl(registeredUser?.profileImage || avatarMap[cleanName] || "/Icons/unknown.png");
+    return getImageUrl(resolveMemberAvatar(registeredUser, avatarMap[cleanName] || "/Icons/unknown.png"));
   };
 
   // Helper to trigger rich player trading card modal

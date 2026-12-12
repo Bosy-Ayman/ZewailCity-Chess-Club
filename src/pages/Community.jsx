@@ -10,6 +10,7 @@ import {
 import { safeFetchJson } from "../utils/api";
 import { useSWRData } from "../utils/swrCache";
 import { withAuthHeader } from "../utils/authHeaders";
+import { resolveMemberAvatar } from "../utils/memberAvatar";
 import { CommunityMemberGridSkeleton } from "../components/Skeleton";
 import ClubTopPlayers from "../components/ClubTopPlayers";
 import LazyImage from "../components/LazyImage";
@@ -434,7 +435,7 @@ const Community = () => {
             <div className="user-social-left">
               <div 
                 className="user-social-avatar" 
-                style={{ backgroundImage: `url("${myProfile.profileImage || '/Icons/unknown.png'}")` }}
+                style={{ backgroundImage: `url("${resolveMemberAvatar(myProfile)}")` }}
               />
               <div className="user-social-info">
                 <div className="user-social-name-row">
@@ -619,7 +620,7 @@ const Community = () => {
                   .slice(0, 4)
                   .map((member, idx) => {
                     const rating = Math.max(member.fideRating || 0, member.chessComRating || 0, member.lichessRating || 0);
-                    const avatar = member.profileImage || getPlayerAvatarUrl(member.name, customAvatars);
+                    const avatar = resolveMemberAvatar(member, getPlayerAvatarUrl(member.name, customAvatars));
                     const medal = idx === 0 ? '🥇' : idx === 1 ? '🥈' : idx === 2 ? '🥉' : `#${idx + 1}`;
                     return (
                       <div 
@@ -661,7 +662,7 @@ const Community = () => {
                   .sort((a, b) => (b.cheers || 0) - (a.cheers || 0))
                   .slice(0, 4)
                   .map((member, idx) => {
-                    const avatar = member.profileImage || getPlayerAvatarUrl(member.name, customAvatars);
+                    const avatar = resolveMemberAvatar(member, getPlayerAvatarUrl(member.name, customAvatars));
                     return (
                       <div 
                         key={(member.email || idx) + '-cheer'} 
@@ -739,7 +740,7 @@ const Community = () => {
                 const fideRating = member.fideRating || 0;
                 const chessComRating = member.chessComRating || 0;
                 const lichessRating = member.lichessRating || 0;
-                const avatar = member.profileImage || getPlayerAvatarUrl(member.name, customAvatars);
+                const avatar = resolveMemberAvatar(member, getPlayerAvatarUrl(member.name, customAvatars));
 
                 // Check mutual and follows-me relationships
                 const memberFollowsMe = Boolean(loggedInEmail && !isSelf && member.followsViewer);
@@ -1106,7 +1107,7 @@ const Community = () => {
           const isFollowing = followingMap[m._id] ?? m.isFollowing;
           const memberFollowsMe = Boolean(loggedInEmail && !isSelf && m.followsViewer);
           const isMutual = isFollowing && memberFollowsMe;
-          const avatar = m.profileImage || getPlayerAvatarUrl(m.name, customAvatars);
+          const avatar = resolveMemberAvatar(m, getPlayerAvatarUrl(m.name, customAvatars));
           const cheerCount = (m.email && cheersMap[m.email.toLowerCase()] !== undefined) ? cheersMap[m.email.toLowerCase()] : (cheersMap[m.name] ?? m.cheers ?? 0);
 
           return (

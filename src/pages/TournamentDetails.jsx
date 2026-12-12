@@ -7,6 +7,7 @@ import Footer from "../components/Footer";
 import ChallongeBracket, { extractDateForPicker, extractTimeForPicker, formatPickerToSchedule } from "../components/ChallongeBracket";
 import WinnerCelebrationModal from "../components/WinnerCelebrationModal";
 import { getPlayerAvatarUrl, compressImage } from "../utils/api";
+import { resolveMemberAvatar } from "../utils/memberAvatar";
 import { findCommonFreeSlots, findNearOverlapSlots, UNIVERSAL_CAMPUS_SLOTS } from "../utils/availabilityMatcher";
 import { createKnockoutAvailabilityWalkthroughUrl } from "../utils/availabilityGuidance";
 import { isKnockoutTournament } from "../utils/tournamentRegistration";
@@ -2555,7 +2556,7 @@ const isPredictionMatch = (match) => {
               return {
                 ...prev,
                 email: prof.email || prev.email,
-                avatar: prof.profileImage || prev.avatar,
+                avatar: resolveMemberAvatar(prof, prev.avatar),
                 favOpening: prof.favOpening || "",
                 rating: freshRating,
                 major: prof.major || prev.major,
@@ -5123,7 +5124,7 @@ const isPredictionMatch = (match) => {
                       const isAlreadyInTournament = checkUserInTournament(u);
                       const isSelected = selectedDbUser && (selectedDbUser._id === u._id || selectedDbUser.email === u.email);
                       const bestRating = getUserBestRating(u);
-                      const avatarUrl = u.profileImage || getPlayerAvatarUrl(u.name, tournament?.playerAvatars);
+                      const avatarUrl = resolveMemberAvatar(u, getPlayerAvatarUrl(u.name, tournament?.playerAvatars));
 
                       return (
                         <div
@@ -5222,8 +5223,8 @@ const isPredictionMatch = (match) => {
               <div style={{ padding: "10px 14px", background: "rgba(244, 198, 83, 0.08)", border: "1px solid rgba(244, 198, 83, 0.3)", borderRadius: "10px", display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: "12px" }}>
                 <div style={{ display: "flex", alignItems: "center", gap: "10px" }}>
                   <div style={{ width: "32px", height: "32px", borderRadius: "50%", background: "#2a2418", border: "1px solid #f4c653", display: "flex", alignItems: "center", justifyContent: "center", overflow: "hidden" }}>
-                    {(selectedDbUser.profileImage || getPlayerAvatarUrl(selectedDbUser.name, tournament?.playerAvatars)) && (selectedDbUser.profileImage || getPlayerAvatarUrl(selectedDbUser.name, tournament?.playerAvatars)) !== "/Icons/unknown.png" ? (
-                      <img src={selectedDbUser.profileImage || getPlayerAvatarUrl(selectedDbUser.name, tournament?.playerAvatars)} alt={selectedDbUser.name} style={{ width: "100%", height: "100%", objectFit: "cover" }} />
+                    {resolveMemberAvatar(selectedDbUser, getPlayerAvatarUrl(selectedDbUser.name, tournament?.playerAvatars)) && resolveMemberAvatar(selectedDbUser, getPlayerAvatarUrl(selectedDbUser.name, tournament?.playerAvatars)) !== "/Icons/unknown.png" ? (
+                      <img src={resolveMemberAvatar(selectedDbUser, getPlayerAvatarUrl(selectedDbUser.name, tournament?.playerAvatars))} alt={selectedDbUser.name} style={{ width: "100%", height: "100%", objectFit: "cover" }} />
                     ) : (
                       <span style={{ color: "#f4c653", fontWeight: "700", fontSize: "0.8rem" }}>
                         {(selectedDbUser.name || "P").charAt(0).toUpperCase()}

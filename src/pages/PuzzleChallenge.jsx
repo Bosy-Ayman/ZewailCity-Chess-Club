@@ -6,6 +6,7 @@ import Header from "../components/Header";
 import Footer from "../components/Footer";
 import WinnerCelebrationModal from "../components/WinnerCelebrationModal";
 import { safeFetchJson, getPlayerAvatarUrl } from "../utils/api";
+import { resolveMemberAvatar } from "../utils/memberAvatar";
 import { chessAudio } from "../utils/chessAudio";
 import { generateWinnerCertificate } from "../utils/certificateGenerator";
 import { withAuthHeader } from "../utils/authHeaders";
@@ -439,9 +440,10 @@ export default function PuzzleChallenge() {
         const nameMap = {};
         uList.forEach((u) => {
           if (u.email && u.name) nameMap[u.email.trim().toLowerCase()] = u.name.trim();
-          if (u.profileImage) {
-            if (u.name) map[u.name.trim()] = u.profileImage;
-            if (u.email) map[u.email.trim()] = u.profileImage;
+          if (u.avatarUrl || u.profileImage) {
+            const face = u.avatarUrl || u.profileImage;
+            if (u.name) map[u.name.trim()] = face;
+            if (u.email) map[u.email.trim()] = face;
           }
         });
         setCustomAvatars((prev) => ({ ...prev, ...map }));
@@ -761,10 +763,10 @@ export default function PuzzleChallenge() {
   };
 
   const getRosterAvatar = (player) => (
-    player.profileImage ||
-    customAvatars[player.name] ||
-    customAvatars[player.email] ||
-    getPlayerAvatarUrl(player.name, customAvatars)
+    resolveMemberAvatar(
+      player,
+      customAvatars[player.name] || customAvatars[player.email] || getPlayerAvatarUrl(player.name, customAvatars)
+    )
   );
 
   const getPlayerDisplayName = (player) => {

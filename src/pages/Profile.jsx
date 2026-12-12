@@ -5,6 +5,7 @@ import ProfileChessSection from "../components/ProfileChessSection";
 import Header from "../components/Header";
 import Footer from "../components/Footer";
 import { safeFetchJson, safeSetLocalStorage, compressImage, getPlayerAvatarUrl } from "../utils/api";
+import { resolveMemberAvatar } from "../utils/memberAvatar";
 import { getUserTournamentAchievements, getHistoricalTournamentsForUser, ALL_HISTORICAL_PLAYERS } from "../utils/tournamentWinners";
 import { findCommonFreeSlots, timeStringToMinutes, minutesToTimeString } from "../utils/availabilityMatcher";
 import { generateWinnerCertificate } from "../utils/certificateGenerator";
@@ -1705,7 +1706,7 @@ const deriveAuthorityRoleFromClubRoles = (roles) => {
                     >
                       <div 
                         className="profile-user-img" 
-                        style={{ backgroundImage: `url("${profile.avatarUrl || profile.profileImage || getPlayerAvatarUrl(profile.name) || '/Icons/unknown.png'}")` }}
+                        style={{ backgroundImage: `url("${resolveMemberAvatar(profile, getPlayerAvatarUrl(profile.name))}")` }}
                       >
                         <div className="profile-img-overlay">
                           <Camera size={26} />
@@ -1716,7 +1717,7 @@ const deriveAuthorityRoleFromClubRoles = (roles) => {
                   ) : (
                     <div 
                       className="profile-user-img" 
-                      style={{ backgroundImage: `url("${profile.avatarUrl || profile.profileImage || getPlayerAvatarUrl(profile.name) || '/Icons/unknown.png'}")` }}
+                      style={{ backgroundImage: `url("${resolveMemberAvatar(profile, getPlayerAvatarUrl(profile.name))}")` }}
                     />
                   )}
                   <div className="avatar-status-dot" title="Active ZC Member" />
@@ -4154,7 +4155,7 @@ const deriveAuthorityRoleFromClubRoles = (roles) => {
                       width: '72px', 
                       height: '72px', 
                       borderRadius: '50%', 
-                      backgroundImage: `url("${profile.profileImage || adminRoleForm.profileImage || '/Icons/unknown.png'}")`, 
+                      backgroundImage: `url("${resolveMemberAvatar({ profileImage: adminRoleForm.profileImage || profile.profileImage })}")`, // raw-photo: the admin form's own preview of the field being edited 
                       backgroundSize: 'cover', 
                       backgroundPosition: 'center', 
                       border: '2px solid #f3c144',
@@ -4739,7 +4740,7 @@ const deriveAuthorityRoleFromClubRoles = (roles) => {
                       <div key={member._id || i} className="network-member-row">
                         <div className="net-member-info">
                           <img 
-                            src={member.profileImage || "/Icons/unknown.png"} 
+                            src={resolveMemberAvatar(member)} 
                             alt={member.name}
                             className="net-member-avatar"
                             onError={(e) => { e.target.src = "/Icons/unknown.png"; }}

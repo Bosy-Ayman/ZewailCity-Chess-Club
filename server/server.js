@@ -32,6 +32,7 @@ const { namesMatch, findClosestName } = require('./playerNameMatch');
 const { propagateRename } = require('./namePropagation');
 const { resolveMissingAvailability, sanitizePlayersAvailability } = require('./availabilityJoin');
 const { pickNameMatch } = require('./playerContact');
+const { memberAvatarUrl } = require('./memberAvatar');
 
 // Pushes a member's new name into every collection that stores a copy of it, then drops
 // the caches that served the old one. Tournaments key players by name, so without this a
@@ -7128,6 +7129,7 @@ app.get('/api/users', async (req, res) => {
       const nameClean = (uObj.name || '').toLowerCase().trim();
       const wonList = tournamentWinners.get(nameClean) || [];
       const isOnline = Boolean(uObj.lastSeen && new Date(uObj.lastSeen) >= twoMinsAgo);
+      if (isAdmin) uObj.avatarUrl = memberAvatarUrl(uObj);
       return isAdmin ? uObj : toPublicUser(uObj, {
         isOnline,
         isChampion: wonList.length > 0,

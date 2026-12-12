@@ -1,4 +1,5 @@
 const { stripStudentIdFromName } = require('./emailDelivery');
+const { memberAvatarUrl } = require('./memberAvatar');
 
 const PUBLIC_USER_FIELDS = [
   '_id', 'name', 'role', 'profileImage', 'fideRating', 'chessComRating',
@@ -38,6 +39,8 @@ const toPublicUser = (user, { isOnline = false, isChampion = false, wonTournamen
   const safe = Object.fromEntries(PUBLIC_USER_FIELDS
     .filter(field => source[field] !== undefined)
     .map(field => [field, source[field]]));
+  // The face the browser should load, whatever the member's picture came from.
+  safe.avatarUrl = memberAvatarUrl(source);
   safe.isOnline = Boolean(isOnline);
   safe.isChampion = Boolean(isChampion);
   safe.wonTournaments = Array.isArray(wonTournaments) ? wonTournaments : [];
