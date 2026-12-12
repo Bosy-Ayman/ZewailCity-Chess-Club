@@ -196,7 +196,7 @@ const HomePage = () => {
 
   // Dynamic tournament & avatar data from backend
   const [customAvatars, setCustomAvatars] = useState({});
-  const [liveStats, setLiveStats] = useState({ members: null, matches: null, tournaments: null });
+  const [memberCount, setMemberCount] = useState(null);
   const [featuredLiveEvent, setFeaturedLiveEvent] = useState(null);
   const [liveTournament, setLiveTournament] = useState(null);
   const [clockNow, setClockNow] = useState(() => new Date());
@@ -294,17 +294,6 @@ const HomePage = () => {
 
     setTournamentsList(tList);
     setPuzzleTournamentsList(puzzleList);
-
-    const completedTournaments = tList.filter((t) => t.status === "Completed");
-    let totalMatches = 0;
-    tList.forEach((t) => {
-      totalMatches += t.matchesCount ?? t.matches?.length ?? 0;
-    });
-    setLiveStats({
-      tournaments: completedTournaments.length,
-      matches: Math.max(totalMatches, 100),
-      members: uList.length > 0 ? uList.length : null,
-    });
 
     const now = new Date();
     const chessEvents = tList
@@ -658,7 +647,7 @@ const HomePage = () => {
   // announcement must not disappear with it: it moves to the top of the list below.
   const newsCards = featuredLiveEvent ? announcements : otherAnnouncements;
   const historicalChampionships = HISTORICAL_TOURNAMENT_COUNT;
-  const championshipCount = Math.max(liveStats.tournaments || 0, historicalChampionships);
+  const championshipCount = Math.max(tournamentsList.filter((t) => t.status === "Completed").length, historicalChampionships);
 
   const liveSchedule = getLiveTournamentMatches(liveTournament, clockNow);
   // Faces on the live board come from the server's member-keyed map, so both sides of a
@@ -669,7 +658,7 @@ const HomePage = () => {
 
   return (
     <div className="homepage">
-      <Header sidebarOpen={sidebarOpen} toggleSidebar={toggleSidebar} />
+      <Header sidebarOpen={sidebarOpen} toggleSidebar={toggleSidebar} onCommunityMemberCount={setMemberCount} />
       <main>
 
       {/* 👑 Executive Administrator Mode Active Ribbon */}
@@ -729,16 +718,16 @@ const HomePage = () => {
             </div>
 
           {/* Quick Metrics Strip — Live from API */}
-          <div className={`hero-quick-stats${hasClubChessComStrength ? " hero-quick-stats-with-rating" : ""}`}>
-            <div className="hero-stat-item">
-              <span className="hero-stat-num">
-                {liveStats.members != null
-                  ? <CountUp end={liveStats.members} suffix="+" />
-                  : <CountUp end={20} suffix="+" />}
-              </span>
-              <span className="hero-stat-lbl">Active Members</span>
-            </div>
-            <div className="hero-stat-divider" />
+          <div className={`hero-quick-stats${hasClubChessComStrength ? " hero-quick-stats-with-rating" : ""}${memberCount === null ? " hero-quick-stats-without-member-count" : ""}`}>
+            {memberCount !== null && (
+              <>
+                <div className="hero-stat-item">
+                  <span className="hero-stat-num">{clubRatingNumber.format(memberCount)}</span>
+                  <span className="hero-stat-lbl">Active Members</span>
+                </div>
+                <div className="hero-stat-divider" />
+              </>
+            )}
             <div className="hero-stat-item">
               <span className="hero-stat-num">
                 <CountUp end={championshipCount} suffix="+" />

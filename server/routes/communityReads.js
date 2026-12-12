@@ -15,7 +15,7 @@ function registerCommunityReads(app, { User, CommunityPost, getCached, setCached
       const realOnlineCount = await User.countDocuments({ lastSeen: { $gte: twoMinsAgo } });
       const stats = {
         success: true,
-        totalTacticians: total || 1,
+        totalTacticians: total,
         activeNow: realOnlineCount
       };
       setCached('community_stats_v1', stats, 60_000);

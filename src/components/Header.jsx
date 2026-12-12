@@ -53,7 +53,7 @@ const NAV_ITEMS = [
   { to: "/contact", label: "Contact", icon: "📬" },
 ];
 
-const Header = ({ sidebarOpen: externalSidebarOpen, toggleSidebar: externalToggleSidebar }) => {
+const Header = ({ sidebarOpen: externalSidebarOpen, toggleSidebar: externalToggleSidebar, onCommunityMemberCount }) => {
   const navigate = useNavigate();
   const [internalSidebarOpen, setInternalSidebarOpen] = useState(false);
   const sidebarOpen = externalSidebarOpen !== undefined ? externalSidebarOpen : internalSidebarOpen;
@@ -339,15 +339,18 @@ const Header = ({ sidebarOpen: externalSidebarOpen, toggleSidebar: externalToggl
     // the member is on. This effect only polls the community stats; a second bare
     // heartbeat from here overwrote the session's currentPage with 'Online', which is
     // why "where is everyone" collapsed to a blank location.
+    let mounted = true;
     const pollCommunityStats = () => {
       fetch(`${API_BASE}/api/community/stats`)
-        .then(res => res.json())
+        .then(res => res.ok ? res.json() : null)
         .then(data => {
+          if (!mounted) return;
+          onCommunityMemberCount?.(data?.success && Number.isInteger(data.totalTacticians) && data.totalTacticians >= 0 ? data.totalTacticians : null);
           if (data && typeof data.activeNow === 'number') {
             setActiveTacticians(data.activeNow);
           }
         })
-        .catch(() => {});
+        .catch(() => { if (mounted) onCommunityMemberCount?.(null); });
     };
 
     pollCommunityStats();
@@ -357,10 +360,11 @@ const Header = ({ sidebarOpen: externalSidebarOpen, toggleSidebar: externalToggl
     const onVisible = () => { if (!document.hidden) pollCommunityStats(); };
     document.addEventListener('visibilitychange', onVisible);
     return () => {
+      mounted = false;
       clearInterval(interval);
       document.removeEventListener('visibilitychange', onVisible);
     };
-  }, []);
+  }, [onCommunityMemberCount]);
 
   useEffect(() => {
     const handleOutsideClick = (e) => {
