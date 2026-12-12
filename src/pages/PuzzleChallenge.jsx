@@ -7,6 +7,7 @@ import Footer from "../components/Footer";
 import WinnerCelebrationModal from "../components/WinnerCelebrationModal";
 import { safeFetchJson, getPlayerAvatarUrl } from "../utils/api";
 import { resolveMemberAvatar } from "../utils/memberAvatar";
+import { computePuzzleUserStats } from "../utils/puzzleUserStats";
 import { chessAudio } from "../utils/chessAudio";
 import { generateWinnerCertificate } from "../utils/certificateGenerator";
 import { withAuthHeader } from "../utils/authHeaders";
@@ -1283,39 +1284,17 @@ export default function PuzzleChallenge() {
     await queueScoreSubmission(activeTournament, submitPayload);
   };
 
-  // Compute user statistics from tournaments leaderboard data
-  const userStats = {
-    totalScore: 0,
-    arenasPlayed: 0,
-    highestScore: 0,
-    solvedTotal: 0
-  };
-
+  // The four panel numbers, counted from the payload the server actually sends. It strips
+  // emails from public rows, so the count keys off the server's isSelf marker.
   const normUserEmail = (userEmail || "").trim().toLowerCase();
-
-  tournaments.forEach((t) => {
-    const userEntry = (t.leaderboard || []).find(
-      (entry) => entry.email && entry.email.trim().toLowerCase() === normUserEmail
-    );
-    const inParticipants = (t.participants || []).some(
-      (p) => p.email && p.email.trim().toLowerCase() === normUserEmail
-    );
-    const localAttemptKey = `puzzle_attempted_${t._id}_${normUserEmail}`;
-    const localCompletedKey = `puzzle_completed_${t._id}_${normUserEmail}`;
-    let hasLocalFlag = false;
-    try {
-      hasLocalFlag = localStorage.getItem(localAttemptKey) === "true" || localStorage.getItem(localCompletedKey) === "true";
-    } catch (e) {}
-
-    if (userEntry) {
-      // Player has a scored entry on the leaderboard
-      userStats.totalScore += userEntry.score || 0;
-      userStats.arenasPlayed += 1;
-      userStats.highestScore = Math.max(userStats.highestScore, userEntry.score || 0);
-      userStats.solvedTotal += userEntry.solvedCount || 0;
-    } else if (inParticipants || hasLocalFlag) {
-      // Player started the arena but hasn't submitted a score yet (or submitted 0)
-      userStats.arenasPlayed += 1;
+  const userStats = computePuzzleUserStats(tournaments, normUserEmail, {
+    isLocallyMarked: (tournament) => {
+      try {
+        return localStorage.getItem(`puzzle_attempted_${tournament._id}_${normUserEmail}`) === "true" ||
+          localStorage.getItem(`puzzle_completed_${tournament._id}_${normUserEmail}`) === "true";
+      } catch (error) {
+        return false;
+      }
     }
   });
 
