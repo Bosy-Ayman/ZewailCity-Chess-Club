@@ -1,5 +1,6 @@
 import React, { useState } from "react";
 import { Link } from "react-router-dom";
+import { formatSyncDate } from "../utils/syncDate";
 import { Crown, Trophy, Zap, Flame, Clock } from "lucide-react";
 import { ClubTopPlayersSkeleton } from "./Skeleton";
 import DataErrorBanner from "./DataErrorBanner";
@@ -20,16 +21,10 @@ const TimeControlIcon = ({ type }) => {
   return <Clock size={13} aria-hidden="true" />;
 };
 
-export const formatSyncDate = (isoString) => {
-  if (!isoString) return "Sync date unavailable";
-  const parsed = new Date(isoString);
-  if (Number.isNaN(parsed.getTime())) return "Sync date unavailable";
-  return `Synced ${parsed.toLocaleDateString("en-US", {
-    month: "short",
-    day: "numeric",
-    year: "numeric",
-  })}`;
-};
+// Empty when there is no date to show, so the card prints nothing rather than a
+// placeholder. "Sync date unavailable" read as a fault in the club's data; all it meant was
+// that this rating arrived through a path that did not stamp the date.
+export { formatSyncDate } from "../utils/syncDate";
 
 export default function ClubTopPlayers({
   boards = null,
@@ -166,9 +161,11 @@ export default function ClubTopPlayers({
                                   </span>
                                 )}
                               </div>
-                              <span className="ctp-sync-date">
-                                {formatSyncDate(entry.lastSyncedAt)}
-                              </span>
+                              {formatSyncDate(entry.lastSyncedAt) && (
+                                <span className="ctp-sync-date">
+                                  {formatSyncDate(entry.lastSyncedAt)}
+                                </span>
+                              )}
                             </div>
 
                             <span className="ctp-rating" title={`${boardDef.platform} ${boardDef.timeControl} rating`}>

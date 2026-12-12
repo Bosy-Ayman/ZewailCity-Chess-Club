@@ -1,9 +1,18 @@
 import React from "react";
 import { fireEvent, render, screen } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
-import ClubTopPlayers from "./ClubTopPlayers";
+import ClubTopPlayers, { formatSyncDate } from "./ClubTopPlayers";
 
 describe("ClubTopPlayers", () => {
+  // A rating that arrived without a date prints nothing at all: a placeholder told the reader
+  // the club's data was broken when the rating itself was fine.
+  test("no sync date means no line, not a placeholder", () => {
+    expect(formatSyncDate(null)).toBe("");
+    expect(formatSyncDate("")).toBe("");
+    expect(formatSyncDate("not-a-date")).toBe("");
+    expect(formatSyncDate("2026-12-10T09:00:00.000Z")).toMatch(/^Synced /);
+  });
+
   test("renders shared skeleton while loading", () => {
     render(
       <MemoryRouter>

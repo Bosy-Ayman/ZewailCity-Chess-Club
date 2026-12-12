@@ -7880,6 +7880,11 @@ const applyChessComIdentity = (user, profile, { source, setByEmail } = {}) => {
   user.chessComDisplayName = profile.displayName || '';
   user.chessComAvatarUrl = profile.avatarUrl || '';
   user.chessComAvatarFetchedAt = profile.avatarUrl ? new Date() : null;
+  // Every path that applies a freshly fetched profile has just refreshed the ratings, so it
+  // stamps the sync date here rather than leaving it to the caller. Without this, a rating
+  // attached by an admin or by the identity repair carried no date at all, and the Club Top
+  // Players card had nothing honest to show.
+  user.chessComLastSyncedAt = new Date();
   if (Number(profile.rapidRating) > 0) {
     user.chessComRapidRating = Number(profile.rapidRating);
     // Keep the older single-value field in step with the control it has always stood
