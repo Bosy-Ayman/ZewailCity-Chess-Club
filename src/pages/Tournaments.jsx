@@ -110,7 +110,7 @@ export default function Tournaments() {
 
       const data = await res.json();
       if (!res.ok) {
-        if (data.requiresAvailability) {
+        if (data.requiresAvailability || data.requiresChessIdentity) {
           window.location.href = createKnockoutAvailabilityWalkthroughUrl(
             window.location.pathname + window.location.search + window.location.hash
           );

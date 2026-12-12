@@ -5492,3 +5492,41 @@
     font-size: 0.45rem;
   }
 }
+
+.knockout-chess-identity {
+  padding: 16px;
+  margin-block: 0 24px;
+  border: 1px solid rgba(243, 193, 68, 0.3);
+  border-radius: 14px;
+  background: #211d13;
+  color: #fff6e2;
+}
+
+.knockout-chess-identity h3,
+.knockout-chess-identity p {
+  margin: 0 0 10px;
+}
+
+.knockout-chess-identity p:last-child { margin-bottom: 0; }
+.knockout-chess-identity label { display: block; margin-bottom: 4px; }
+.knockout-chess-input-row { display: flex; gap: 8px; margin-bottom: 10px; }
+.knockout-chess-identity input {
+  width: min(100%, 260px);
+  min-width: 0;
+  padding: 8px;
+  border: 1px solid #77705d;
+  border-radius: 6px;
+  background: #15120d;
+  color: #fff;
+}
+.knockout-chess-identity button {
+  border: 1px solid #a37b25;
+  border-radius: 6px;
+  padding: 8px 10px;
+  color: #ffe6a9;
+  background: #392c15;
+  font-weight: 700;
+}
+.knockout-chess-identity button:disabled { opacity: 0.65; }
+.knockout-chess-identity a { color: #f3c144; text-decoration: underline; }
+.knockout-chess-identity .knockout-chess-error { color: #ffb3b3; }

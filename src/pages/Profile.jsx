@@ -160,6 +160,8 @@ export default function Profile() {
         : "overview"
   )); // 'overview' | 'progress' | 'reviews' | 'tournaments' | 'challenges' | 'settings' | 'admin'
   const availabilityWalkthroughRef = useRef(null);
+  const chessIdentitySavedRef = useRef(false);
+  const [walkthroughChessUsername, setWalkthroughChessUsername] = useState("");
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
 
   const [profile, setProfile] = useState(() => {
@@ -176,6 +178,11 @@ export default function Profile() {
     }
     return null;
   });
+
+  const savedChessIdentity = (profile?.chessComProfileLinked && profile.chessComUsername)
+    || (profile?.lichessProfileLinked && profile.lichessUsername) || "";
+  const profileLoaded = Boolean(profile?.id);
+  useEffect(() => { chessIdentitySavedRef.current = Boolean(savedChessIdentity); }, [savedChessIdentity]);
 
   const [tournaments, setTournaments] = useState([]);
   const [progressHistory, setProgressHistory] = useState(null);
@@ -395,7 +402,7 @@ const deriveAuthorityRoleFromClubRoles = (roles) => {
   }, []);
 
   useEffect(() => {
-    if (!isOwnProfile || !isKnockoutAvailabilityWalkthrough) return undefined;
+    if (!isOwnProfile || !isKnockoutAvailabilityWalkthrough || !profileLoaded || activeTab !== "availability") return undefined;
 
     const walkthrough = driver({
       animate: true,
@@ -410,10 +417,18 @@ const deriveAuthorityRoleFromClubRoles = (roles) => {
       nextBtnText: "Next",
       prevBtnText: "Back",
       doneBtnText: "Return to tournament",
-      closeBtnLabel: "Skip walkthrough",
+      closeBtnLabel: "Exit walkthrough",
       popoverClass: "knockout-availability-tour",
       onCloseClick: dismissAvailabilityWalkthrough,
-      onDoneClick: () => {
+      onDoneClick: (_element, _step, { driver: tour }) => {
+        if (!availabilityRef.current.length) {
+          tour.moveTo(1);
+          return;
+        }
+        if (!chessIdentitySavedRef.current) {
+          tour.nudge("Connect and save one of the two accounts before returning to join.");
+          return;
+        }
         availabilityWalkthroughRef.current?.destroy();
         availabilityWalkthroughRef.current = null;
         window.location.href = walkthroughReturnTo;
@@ -444,10 +459,16 @@ const deriveAuthorityRoleFromClubRoles = (roles) => {
           }
         },
         {
-          element: "#availability-tour-schedule",
+          element: "#availability-tour-chess-identity",
+          focus: "none",
+          scrollIntoView: false,
+          onHighlighted: (element, _step, { driver: tour }) => {
+            element?.scrollIntoView({ block: "center", behavior: "instant" });
+            tour.refresh();
+          },
           popover: {
-            title: "Availability saved",
-            description: "Return to the tournament, then click Join to finish registration.",
+            title: "Connect one chess account",
+            description: "Save your Chess.com username or connect your Lichess account. Then return to the tournament and select Join.",
             side: "top",
             showButtons: ["previous", "next", "close"]
           }
@@ -456,7 +477,7 @@ const deriveAuthorityRoleFromClubRoles = (roles) => {
     });
 
     availabilityWalkthroughRef.current = walkthrough;
-    walkthrough.drive();
+    walkthrough.drive(availabilityRef.current.length ? 2 : 0);
 
     return () => {
       if (availabilityWalkthroughRef.current === walkthrough) {
@@ -464,7 +485,7 @@ const deriveAuthorityRoleFromClubRoles = (roles) => {
       }
       walkthrough.destroy();
     };
-  }, [dismissAvailabilityWalkthrough, isKnockoutAvailabilityWalkthrough, isOwnProfile, walkthroughReturnTo]);
+  }, [activeTab, dismissAvailabilityWalkthrough, isKnockoutAvailabilityWalkthrough, isOwnProfile, profileLoaded, walkthroughReturnTo]);
 
   useEffect(() => {
     // An explicit ?id= is a target too: it is how the Hall of Fame modal links
@@ -1048,14 +1069,14 @@ const deriveAuthorityRoleFromClubRoles = (roles) => {
     }
   };
 
-  const handleLichessConnect = async () => {
+  const handleLichessConnect = async ({ knockoutReturnTo } = {}) => {
     setSaveError("");
     setIsLichessLoading(true);
     try {
-      const token = localStorage.getItem("adminToken");
       const data = await safeFetchJson(`${API_BASE}/api/profile/lichess/connect`, {
         method: "POST",
-        headers: token ? { Authorization: `Bearer ${token}` } : {}
+        headers: withAuthHeader(knockoutReturnTo ? { "Content-Type": "application/json" } : {}),
+        ...(knockoutReturnTo ? { body: JSON.stringify({ knockoutReturnTo }) } : {})
       });
       window.location.assign(data.authorizationUrl);
     } catch (err) {
@@ -3681,7 +3702,7 @@ const deriveAuthorityRoleFromClubRoles = (roles) => {
                             </div>
                           </>
                         ) : (
-                          <button type="button" className="rating-provider-button rating-provider-brand lichess-connect-button" onClick={handleLichessConnect} disabled={isLichessLoading}>
+                          <button type="button" className="rating-provider-button rating-provider-brand lichess-connect-button" onClick={() => handleLichessConnect()} disabled={isLichessLoading}>
                             <img src="/Icons/Lichess.png" alt="" className="rating-provider-logo lichess-logo" />
                             <span>{isLichessLoading ? "Connecting…" : "Connect with Lichess"}</span>
                           </button>
@@ -3999,6 +4020,28 @@ const deriveAuthorityRoleFromClubRoles = (roles) => {
                     </div>
                   </form>
                 </div>
+              )}
+
+              {isOwnProfile && isKnockoutAvailabilityWalkthrough && (
+                <section id="availability-tour-chess-identity" className="glass-panel knockout-chess-identity" aria-labelledby="knockout-chess-identity-heading">
+                  <h3 id="knockout-chess-identity-heading">One chess account is required</h3>
+                  {savedChessIdentity ? (
+                    <p role="status">Connected: <strong>{savedChessIdentity}</strong>. You can return to the tournament.</p>
+                  ) : (
+                    <>
+                      <form onSubmit={(event) => { event.preventDefault(); handleChessComConnect(walkthroughChessUsername); }}>
+                        <label htmlFor="knockout-chess-username">Chess.com username</label>
+                        <div className="knockout-chess-input-row">
+                          <input id="knockout-chess-username" autoComplete="off" maxLength={30} required value={walkthroughChessUsername} onChange={(event) => setWalkthroughChessUsername(event.target.value)} />
+                          <button type="submit" disabled={isChessComLoading || isLichessLoading || !walkthroughChessUsername.trim()}>{isChessComLoading ? "Saving…" : "Save username"}</button>
+                        </div>
+                      </form>
+                      <p>Or <button type="button" disabled={isLichessLoading || isChessComLoading} onClick={() => handleLichessConnect({ knockoutReturnTo: walkthroughReturnTo })}>{isLichessLoading ? "Connecting…" : "Connect your Lichess account"}</button></p>
+                      <p>No account yet? Create a <a href="https://www.chess.com/register" target="_blank" rel="noreferrer">Chess.com account</a> or a <a href="https://lichess.org/signup" target="_blank" rel="noreferrer">Lichess account</a>, then come back to connect it.</p>
+                    </>
+                  )}
+                  {saveError && <p role="alert" className="knockout-chess-error">{saveError}</p>}
+                </section>
               )}
 
               {/* CURRENT WEEKLY SCHEDULE BY DAY */}

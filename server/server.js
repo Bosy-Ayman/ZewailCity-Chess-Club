@@ -1333,6 +1333,7 @@ const LichessOAuthStateSchema = new mongoose.Schema({
   userId: { type: mongoose.Schema.Types.ObjectId, required: true },
   stateHash: { type: String, required: true, unique: true },
   codeVerifier: { type: String, required: true },
+  knockoutReturnTo: { type: String, default: '' },
   expiresAt: { type: Date, required: true }
 }, { timestamps: true });
 LichessOAuthStateSchema.index({ expiresAt: 1 }, { expireAfterSeconds: 0 });
@@ -4346,6 +4347,17 @@ app.post('/api/profile/chesscom/disconnect', async (req, res) => {
   }
 });
 
+// OAuth only resumes these same-site knockout entry pages. Keep search/hash intact.
+const getKnockoutReturnPath = (raw) => {
+  if (typeof raw !== 'string' || raw.length > 2048 || !raw.startsWith('/') || raw.startsWith('//')) return '';
+  try {
+    const origin = new URL(getAppBaseUrl()).origin;
+    const url = new URL(raw, origin);
+    if (url.origin !== origin || !['/tournaments', '/tournamentdetails', '/tournamentdetailsknockout'].includes(url.pathname.toLowerCase())) return '';
+    return url.pathname + url.search + url.hash;
+  } catch { return ''; }
+};
+
 app.post('/api/profile/lichess/connect', async (req, res) => {
   try {
     const user = await getAuthenticatedTrainingUser(req);
@@ -4363,6 +4375,7 @@ app.post('/api/profile/lichess/connect', async (req, res) => {
       userId: user._id,
       stateHash,
       codeVerifier,
+      knockoutReturnTo: getKnockoutReturnPath(req.body?.knockoutReturnTo),
       expiresAt: new Date(Date.now() + 10 * 60 * 1000)
     });
 
@@ -4381,9 +4394,14 @@ app.post('/api/profile/lichess/connect', async (req, res) => {
 });
 
 app.get('/api/profile/lichess/callback', async (req, res) => {
-  const redirectToSettings = (status) => {
+  let knockoutReturnTo = '';
+  const redirectAfterLichess = (status) => {
     const destination = new URL('/profile', getAppBaseUrl());
-    destination.searchParams.set('tab', 'settings');
+    destination.searchParams.set('tab', knockoutReturnTo ? 'availability' : 'settings');
+    if (knockoutReturnTo) {
+      destination.searchParams.set('walkthrough', 'knockout-availability');
+      destination.searchParams.set('returnTo', knockoutReturnTo);
+    }
     destination.searchParams.set('lichess', status);
     return res.redirect(destination.toString());
   };
@@ -4391,18 +4409,19 @@ app.get('/api/profile/lichess/callback', async (req, res) => {
   let accessToken = '';
   try {
     const state = String(req.query.state || '');
-    if (!/^[A-Za-z0-9_-]{32,}$/.test(state)) return redirectToSettings('error');
+    if (!/^[A-Za-z0-9_-]{32,}$/.test(state)) return redirectAfterLichess('error');
 
     const stateHash = crypto.createHash('sha256').update(state).digest('hex');
     const oauthState = await LichessOAuthState.findOneAndDelete({
       stateHash,
       expiresAt: { $gt: new Date() }
     });
-    if (!oauthState) return redirectToSettings('expired');
-    if (req.query.error) return redirectToSettings('denied');
+    if (!oauthState) return redirectAfterLichess('expired');
+    knockoutReturnTo = getKnockoutReturnPath(oauthState.knockoutReturnTo);
+    if (req.query.error) return redirectAfterLichess('denied');
 
     const code = String(req.query.code || '');
-    if (!/^[A-Za-z0-9_]{1,512}$/.test(code)) return redirectToSettings('error');
+    if (!/^[A-Za-z0-9_]{1,512}$/.test(code)) return redirectAfterLichess('error');
 
     const redirectUri = `${getAppBaseUrl()}/api/profile/lichess/callback`;
     const clientId = getLichessClientId();
@@ -4441,11 +4460,11 @@ app.get('/api/profile/lichess/callback', async (req, res) => {
 
     const linkedUser = await User.findOne({ lichessUserId: account.id.toLowerCase() });
     if (linkedUser && String(linkedUser._id) !== String(oauthState.userId)) {
-      return redirectToSettings('already-linked');
+      return redirectAfterLichess('already-linked');
     }
 
     const user = await User.findById(oauthState.userId);
-    if (!user) return redirectToSettings('error');
+    if (!user) return redirectAfterLichess('error');
 
     const rating = getLichessRating(account.perfs);
     appendRatingSnapshotIfChanged(user, { lichessRating: rating.rating }, 'lichess_oauth_sync');
@@ -4460,11 +4479,11 @@ app.get('/api/profile/lichess/callback', async (req, res) => {
     user.lichessLastSyncedAt = new Date();
     await user.save();
     clearCache('community_top_players_v1');
-    return redirectToSettings('connected');
+    return redirectAfterLichess('connected');
   } catch (error) {
     console.error('Lichess account connection failed:', error.message);
-    if (error.code === 11000) return redirectToSettings('already-linked');
-    return redirectToSettings('error');
+    if (error.code === 11000) return redirectAfterLichess('already-linked');
+    return redirectAfterLichess('error');
   } finally {
     if (accessToken) {
       try {
@@ -11796,6 +11815,14 @@ app.post('/api/tournaments/:id/register', async (req, res) => {
         return res.status(400).json({
           error: "Campus Free Time & Match Schedule Required: Knockout tournaments require players to register their weekly free hours (Sunday–Thursday) in their Profile before joining.",
           requiresAvailability: true
+        });
+      }
+      const hasChessIdentity = (joiningUser.chessComProfileLinked && String(joiningUser.chessComUsername || '').trim())
+        || (joiningUser.lichessUserId && String(joiningUser.lichessUsername || '').trim());
+      if (!hasChessIdentity) {
+        return res.status(400).json({
+          error: 'Connect a Chess.com or Lichess account before joining this Knockout tournament.',
+          requiresChessIdentity: true
         });
       }
     }
