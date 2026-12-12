@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useCallback, useMemo } from "react";
 import Header from "../components/Header";
 import HomeHeroStats from "../components/HomeHeroStats";
+import { loadHome, loadHomeHeroStats } from "../utils/homeRequests";
 import Footer from "../components/Footer";
 import {
   Bell, Images, Sparkles, Pin, ExternalLink,
@@ -175,7 +176,7 @@ const HomePage = () => {
 
   // Dynamic tournament & avatar data from backend
   const [customAvatars, setCustomAvatars] = useState({});
-  const [memberCount, setMemberCount] = useState(undefined);
+
   const [featuredLiveEvent, setFeaturedLiveEvent] = useState(null);
   const [liveTournament, setLiveTournament] = useState(null);
   const [clockNow, setClockNow] = useState(() => new Date());
@@ -212,7 +213,7 @@ const HomePage = () => {
 
   const fetchHomepagePayload = useCallback(async () => {
     try {
-      const data = await safeFetchJson(`${API_BASE}/api/homepage`, { headers: withAuthHeader() });
+      const data = await loadHome();
       if (data && typeof data === "object" && (Array.isArray(data.tournaments) || Array.isArray(data.users))) {
         return data;
       }
@@ -258,7 +259,8 @@ const HomePage = () => {
     staleTimeMs: 30000,
   });
 
-  const clubChessComStrength = homepageData?.clubChessComStrength;
+  const { data: heroStats, error: heroStatsError } = useSWRData("home-hero-stats", loadHomeHeroStats, { persist: false });
+  const clubChessComStrength = heroStats?.strength;
   const hasClubChessComStrength = Number.isInteger(clubChessComStrength?.memberCount)
     && clubChessComStrength.memberCount > 0
     && Number.isFinite(clubChessComStrength?.average)
@@ -626,11 +628,10 @@ const HomePage = () => {
   // A live club event takes the featured slot while it runs, and the pinned
   // announcement must not disappear with it: it moves to the top of the list below.
   const newsCards = featuredLiveEvent ? announcements : otherAnnouncements;
-  const completedTournamentCount = Array.isArray(homepageData?.tournaments) && homepageData.tournamentsAvailable !== false
-    ? mergeCompletedTournamentHistory(defaultHistoricalEvents, homepageData.tournaments).filter((event) => event.category === "tournament").length
+  const completedTournamentCount = Array.isArray(heroStats?.completedTournaments)
+    ? mergeCompletedTournamentHistory(defaultHistoricalEvents, heroStats.completedTournaments).filter((event) => event.category === "tournament").length
     : null;
-  const initialStatsSettled = memberCount !== undefined && !homepageLoading && !homepageValidating
-    && Boolean(homepageData || homepageError);
+  const initialStatsSettled = Boolean(heroStats || heroStatsError);
 
   const liveSchedule = getLiveTournamentMatches(liveTournament, clockNow);
   // Faces on the live board come from the server's member-keyed map, so both sides of a
@@ -641,7 +642,7 @@ const HomePage = () => {
 
   return (
     <div className="homepage">
-      <Header sidebarOpen={sidebarOpen} toggleSidebar={toggleSidebar} onCommunityMemberCount={setMemberCount} />
+      <Header sidebarOpen={sidebarOpen} toggleSidebar={toggleSidebar} />
       <main>
 
       {/* 👑 Executive Administrator Mode Active Ribbon */}
@@ -705,7 +706,7 @@ const HomePage = () => {
 
           <HomeHeroStats
             settled={initialStatsSettled}
-            members={memberCount ?? null}
+            members={Number.isInteger(heroStats?.members) && heroStats.members >= 0 ? heroStats.members : null}
             tournaments={completedTournamentCount}
             strength={hasClubChessComStrength ? clubChessComStrength : null}
           />

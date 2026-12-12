@@ -395,6 +395,11 @@
   },
   {
    "method": "GET",
+   "path": "/api/home-hero-stats",
+   "access": "public"
+  },
+  {
+   "method": "GET",
    "path": "/api/homepage",
    "access": "public"
   },

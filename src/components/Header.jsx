@@ -52,7 +52,7 @@ const NAV_ITEMS = [
   { to: "/contact", label: "Contact", icon: "📬" },
 ];
 
-const Header = ({ sidebarOpen: externalSidebarOpen, toggleSidebar: externalToggleSidebar, onCommunityMemberCount }) => {
+const Header = ({ sidebarOpen: externalSidebarOpen, toggleSidebar: externalToggleSidebar }) => {
   const navigate = useNavigate();
   const [internalSidebarOpen, setInternalSidebarOpen] = useState(false);
   const sidebarOpen = externalSidebarOpen !== undefined ? externalSidebarOpen : internalSidebarOpen;
@@ -352,12 +352,11 @@ const Header = ({ sidebarOpen: externalSidebarOpen, toggleSidebar: externalToggl
         .then(res => res.ok ? res.json() : null)
         .then(data => {
           if (!mounted) return;
-          onCommunityMemberCount?.(data?.success && Number.isInteger(data.totalTacticians) && data.totalTacticians >= 0 ? data.totalTacticians : null);
           if (data && typeof data.activeNow === 'number') {
             setActiveTacticians(data.activeNow);
           }
         })
-        .catch(() => { if (mounted) onCommunityMemberCount?.(null); })
+        .catch(() => {})
         .finally(() => {
           clearTimeout(timeout);
           pendingStats = undefined;
@@ -376,7 +375,7 @@ const Header = ({ sidebarOpen: externalSidebarOpen, toggleSidebar: externalToggl
       clearInterval(interval);
       document.removeEventListener('visibilitychange', onVisible);
     };
-  }, [onCommunityMemberCount]);
+  }, []);
 
   useEffect(() => {
     const handleOutsideClick = (e) => {

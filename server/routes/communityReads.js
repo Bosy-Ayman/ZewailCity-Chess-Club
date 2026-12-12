@@ -5,24 +5,26 @@ function registerCommunityReads(app, { User, CommunityPost, getCached, setCached
   app.get('/api/community/stats', async (req, res) => {
     try {
       // Two collection counts per call, and the header asks on a timer for every visitor.
-      const cachedStats = getCached('community_stats_v1');
+      const cachedStats = getCached('community_stats_v2');
       if (cachedStats) {
-        res.set('Cache-Control', 'public, max-age=60, stale-while-revalidate=120');
+        res.set('Cache-Control', 'public, max-age=0, s-maxage=15, stale-while-revalidate=15');
         return res.json(cachedStats);
       }
-      const total = await User.countDocuments({});
       const twoMinsAgo = new Date(Date.now() - 2 * 60 * 1000);
-      const realOnlineCount = await User.countDocuments({ lastSeen: { $gte: twoMinsAgo } });
+      const [total, realOnlineCount] = await Promise.all([
+        User.countDocuments({}),
+        User.countDocuments({ lastSeen: { $gte: twoMinsAgo } }),
+      ]);
       const stats = {
         success: true,
         totalTacticians: total,
         activeNow: realOnlineCount
       };
-      setCached('community_stats_v1', stats, 60_000);
-      res.set('Cache-Control', 'public, max-age=60, stale-while-revalidate=120');
+      setCached('community_stats_v2', stats, 10_000);
+      res.set('Cache-Control', 'public, max-age=0, s-maxage=15, stale-while-revalidate=15');
       res.json(stats);
     } catch (err) {
-      res.status(500).json({ error: 'Failed to fetch stats' });
+      res.set('Cache-Control', 'no-store').status(500).json({ error: 'Failed to fetch stats' });
     }
   });
 

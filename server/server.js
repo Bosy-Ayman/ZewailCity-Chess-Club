@@ -259,6 +259,7 @@ const EDGE_CACHE_RULES = [
   // identical for every viewer, so the edge can hold it for half a minute.
   { test: (p) => p === '/api/users/online' || p === '/api/presence/online', sMaxAge: 30, swr: 60 },
   { test: (p) => p === '/api/players/avatars', sMaxAge: 300, swr: 600 },
+  { test: (p) => p === '/api/community/stats', sMaxAge: 15, swr: 15 },
   { test: (p) => p.startsWith('/api/community/'), sMaxAge: 120, swr: 600 },
   { test: (p) => p === '/api/history' || p.startsWith('/api/history/'), sMaxAge: 300, swr: 900 },
   { test: (p) => p === '/api/events' || p === '/api/calendar' || p.startsWith('/api/calendar/'), sMaxAge: 120, swr: 600 },
@@ -6971,6 +6972,22 @@ const getClubChessComStrength = async () => {
   return strength;
 };
 
+// One public request for the above-the-fold stats. Board, roster and images never block it.
+app.get('/api/home-hero-stats', async (req, res) => {
+  const [members, tournaments, strength] = await Promise.allSettled([
+    User.countDocuments({}),
+    Tournament.find({ status: 'Completed' }).select('title name startDate status').lean(),
+    getClubChessComStrength(),
+  ]);
+  const complete = [members, tournaments, strength].every((entry) => entry.status === 'fulfilled');
+  res.set('Cache-Control', complete ? 'public, max-age=0, s-maxage=15, stale-while-revalidate=15' : 'no-store');
+  return res.json({
+    members: members.status === 'fulfilled' ? members.value : null,
+    completedTournaments: tournaments.status === 'fulfilled' ? tournaments.value : null,
+    strength: strength.status === 'fulfilled' ? strength.value : null,
+  });
+});
+
 // Combined lightweight homepage payload: returns only the fields HomePage needs
 // in parallel, while heavy avatar payloads load separately after main content.
 app.get('/api/homepage', async (req, res) => {
@@ -6997,11 +7014,11 @@ app.get('/api/homepage', async (req, res) => {
         .sort({ startDate: -1 })
         .limit(20)
         .lean(),
-      User.find(userQuery)
+      requestUser ? User.find(userQuery)
         .select(userProjection)
         .sort({ _id: 1 })
         .limit(120)
-        .lean(),
+        .lean() : [],
       getClubChessComStrength().catch((error) => {
         console.warn('Could not load club Chess.com strength:', error.message);
         return null;

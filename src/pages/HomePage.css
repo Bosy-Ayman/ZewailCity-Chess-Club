@@ -7573,3 +7573,14 @@ button.news-cta-btn {
 @media (max-width: 480px) {
   .homepage .hero-stats-slot { min-height: 76px; }
 }
+
+.homepage .hero-stats-slot .hero-stat-placeholder { min-height: 74px; }
+.homepage .hero-stat-placeholder .hero-stat-item { justify-content: center; gap: 7px; }
+.homepage .hero-stat-placeholder i {
+  display: block;
+  width: min(42%, 48px);
+  height: 13px;
+  border-radius: 5px;
+  background: rgba(243, 193, 68, 0.24);
+}
+.homepage .hero-stat-placeholder i + i { width: min(74%, 94px); height: 6px; background: rgba(255, 255, 255, 0.16); }

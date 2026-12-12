@@ -4,9 +4,12 @@ import './index.css';
 import './theme-overrides.css';
 import App from './App';
 import reportWebVitals from './reportWebVitals';
+import { startHomeRequests } from './utils/homeRequests';
 
 document.documentElement.dataset.theme = "dark";
 document.documentElement.style.colorScheme = "dark";
+
+if (window.location.pathname === "/") startHomeRequests();
 
 const root = ReactDOM.createRoot(document.getElementById('root'));
 root.render(

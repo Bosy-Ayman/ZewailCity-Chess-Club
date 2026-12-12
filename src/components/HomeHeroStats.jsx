@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from "react";
 
 const number = new Intl.NumberFormat("en-US");
-const duration = 650;
+const duration = 450;
 
 export default function HomeHeroStats({ settled, members, tournaments, strength }) {
   const [revealed, setRevealed] = useState(false);
@@ -45,6 +45,13 @@ export default function HomeHeroStats({ settled, members, tournaments, strength 
 
   return (
     <div className="hero-stats-slot" aria-busy={!revealed}>
+      {!revealed && (
+        <div className="hero-quick-stats hero-quick-stats-with-rating hero-stat-placeholder" role="status" aria-label="Loading club stats">
+          {["members", "tournaments", "rating"].map((key) => (
+            <div key={key} className="hero-stat-item" aria-hidden="true"><i /><i /></div>
+          ))}
+        </div>
+      )}
       {revealed && tiles.length > 0 && (
         <div className={`hero-quick-stats hero-quick-stats-with-rating hero-quick-stats-count-${tiles.length}`}>
           {tiles.map(({ key, value, label, sample }) => (
