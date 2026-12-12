@@ -3,6 +3,7 @@ import { Link } from "react-router-dom";
 import Header from "../components/Header";
 import Footer from "../components/Footer";
 import { safeFetchJson } from "../utils/api";
+import { useStoredSession } from "../utils/useStoredSession";
 import { useSWRData } from "../utils/swrCache";
 import { withAuthHeader } from "../utils/authHeaders";
 import { createKnockoutAvailabilityWalkthroughUrl } from "../utils/availabilityGuidance";
@@ -26,7 +27,7 @@ export default function Tournaments() {
   const [avatarsReady, setAvatarsReady] = useState(false);
 
   const userEmail = localStorage.getItem("adminEmail") || localStorage.getItem("userEmail");
-  const isLoggedIn = !!localStorage.getItem("adminToken") || !!userEmail;
+  const isLoggedIn = useStoredSession();
 
   const showNotice = (message, tone) => {
     if (noticeTimerRef.current) clearTimeout(noticeTimerRef.current);
@@ -197,7 +198,7 @@ export default function Tournaments() {
                 <p className="page-title site-page-title">Tournaments</p>
                 <p className="page-description">
                   Explore and join exciting chess tournaments happening now or soon.
-                  Verified results, featured games and the season table live in the <Link to="/chesshub">Chess Hub</Link>.
+                  {isLoggedIn && <> Verified results, featured games and the season table live in the <Link to="/chesshub">Chess Hub</Link>.</>}
                 </p>
               </div>
 

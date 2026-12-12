@@ -17,11 +17,23 @@ import { defaultHistoricalEvents } from "../utils/historyArchive";
 import { mergeCompletedTournamentHistory } from "../utils/completedTournamentHistory";
 import { getCurrentTournamentRound, getLiveTournamentMatches } from "../utils/liveTournamentMatches";
 
+import { useStoredSession } from "../utils/useStoredSession";
 import { withAuthHeader } from "../utils/authHeaders";
 import { TacticianGridSkeleton, LiveTournamentSkeleton } from "../components/Skeleton";
 import LazyImage from "../components/LazyImage";
 import DataErrorBanner from "../components/DataErrorBanner";
 import "./HomePage.css";
+const canShowAnnouncementLink = (href, isSignedIn) => {
+  if (!href) return false;
+  if (isSignedIn) return true;
+  try {
+    const target = new URL(href, window.location.href);
+    return target.origin !== window.location.origin || !/^\/chesshub(?:\/|$)/i.test(target.pathname);
+  } catch {
+    return false;
+  }
+};
+
 const ANNOUNCEMENTS_URL = `${process.env.REACT_APP_API_URL || (process.env.NODE_ENV === "production" ? "" : window.location.origin)}/api/announcements`;
 
 const CountdownTimer = ({ targetDate }) => {
@@ -183,7 +195,7 @@ const HomePage = () => {
 
   // Social & Admin State
   const loggedInEmail = localStorage.getItem("adminEmail") || localStorage.getItem("userEmail") || "";
-  const isSignedIn = Boolean(localStorage.getItem("adminToken") && loggedInEmail);
+  const isSignedIn = useStoredSession();
   const memberName = localStorage.getItem("userName") || loggedInEmail.split("@")[0] || "Tactician";
   const userRole = localStorage.getItem("userRole") || "member";
   const isAdmin = userRole === "admin" || (loggedInEmail && loggedInEmail.toLowerCase() === "chesszc@zewailcity.edu.eg");
@@ -679,14 +691,15 @@ const HomePage = () => {
             </p>
 
             <div className="hero-buttons">
-              {!isSignedIn && (
+              {isSignedIn ? (
+                <a href="/chesshub" className="explore-btn">
+                  Chess Hub <span className="btn-emoji" aria-hidden="true">⚔️</span>
+                </a>
+              ) : (
                 <a href="/signup" className="explore-btn">
                   Join the club <span className="btn-emoji" aria-hidden="true">♟</span>
                 </a>
               )}
-              <a href="/chesshub" className="explore-btn">
-                Chess Hub <span className="btn-emoji">⚔️</span>
-              </a>
             </div>
 
           {/* Quick Metrics Strip — Live from API */}
@@ -988,7 +1001,7 @@ const HomePage = () => {
                         Read more
                       </button>
                     )}
-                    {featuredAnnouncement.link && (
+                    {canShowAnnouncementLink(featuredAnnouncement.link, isSignedIn) && (
                       <a href={featuredAnnouncement.link} className="news-cta-btn">
                         {featuredAnnouncement.linkLabel}
                         <ExternalLink size={13} />
@@ -1027,7 +1040,7 @@ const HomePage = () => {
                       Read more →
                     </button>
                   )}
-                  {item.link && (
+                  {canShowAnnouncementLink(item.link, isSignedIn) && (
                     <a href={item.link} className="news-mini-link">
                       {item.linkLabel || "Open"} →
                     </a>
@@ -1071,7 +1084,7 @@ const HomePage = () => {
                   .filter((part) => part.trim())
                   .map((part, index) => <p key={index}>{part}</p>)}
               </div>
-              {openAnnouncement.link && (
+              {canShowAnnouncementLink(openAnnouncement.link, isSignedIn) && (
                 <a href={openAnnouncement.link} className="news-cta-btn news-modal-cta">
                   {openAnnouncement.linkLabel || "Open"}
                   <ExternalLink size={13} />

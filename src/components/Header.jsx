@@ -44,7 +44,6 @@ const NAV_ITEMS = [
   { to: "/", label: "Home", icon: "♟", end: true },
   { to: "/community", label: "Community", icon: "👥" },
   { to: "/tournaments", label: "Tournaments", icon: "🏆" },
-  { to: "/chesshub", label: "Chess Hub", icon: "⚔️" },
   { to: "/puzzlechallenge", label: "Puzzles", icon: "🧩" },
   { to: "/history", label: "History", icon: "📜" },
   { to: "/calendar", label: "Calendar", icon: "📅" },
@@ -90,8 +89,11 @@ const Header = ({ sidebarOpen: externalSidebarOpen, toggleSidebar: externalToggl
       setUserEmail("");
       setUserName("");
       setUserAvatar("");
-      setSessionMessage(message);
-      setShowLoginModal(true);
+      setUserDrawerOpen(false);
+      if (event?.detail?.reason !== "logout") {
+        setSessionMessage(message);
+        setShowLoginModal(true);
+      }
     };
     window.addEventListener(SESSION_ENDED_EVENT, onSessionEnded);
     return () => window.removeEventListener(SESSION_ENDED_EVENT, onSessionEnded);
@@ -474,19 +476,7 @@ const Header = ({ sidebarOpen: externalSidebarOpen, toggleSidebar: externalToggl
 
 
 
-  const handleHeaderLogout = () => {
-    localStorage.removeItem("adminToken");
-    localStorage.removeItem("adminEmail");
-    localStorage.removeItem("userRole");
-    localStorage.removeItem("userName");
-    localStorage.removeItem("userAvatar");
-    setIsLoggedIn(false);
-    setUserRole(null);
-    setUserEmail("");
-    setUserName("");
-    setUserAvatar("");
-    setUserDrawerOpen(false);
-  };
+  const handleHeaderLogout = () => endSession({ reason: "logout" });
 
   const closeUserDrawer = () => setUserDrawerOpen(false);
 
@@ -773,7 +763,7 @@ const Header = ({ sidebarOpen: externalSidebarOpen, toggleSidebar: externalToggl
                 <span className="mobile-sidebar-link-icon">👤</span><span>My Profile</span>
               </NavLink>
               <div className="mobile-menu-section-label">Chess Activities</div>
-              {NAV_ITEMS.filter(({ to }) => ["/chesshub", "/puzzlechallenge", "/calendar", "/history"].includes(to)).map(({ to, label, icon }) => (
+              {NAV_ITEMS.filter(({ to }) => ["/puzzlechallenge", "/calendar", "/history"].includes(to)).map(({ to, label, icon }) => (
                 <NavLink key={to} to={to} onClick={toggleSidebar} className={({ isActive }) => `mobile-sidebar-link ${isActive ? "mobile-sidebar-link--active" : ""}`}>
                   <span className="mobile-sidebar-link-icon">{icon}</span><span>{label === "History" ? "History & Archives" : label === "News" ? "Announcements" : label}</span>
                 </NavLink>
