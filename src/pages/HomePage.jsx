@@ -13,6 +13,7 @@ import { useWindowSize } from "react-use";
 import { getPlayerAvatarUrl, safeFetchJson } from "../utils/api";
 import { resolveMemberAvatar } from "../utils/memberAvatar";
 import { useSWRData } from "../utils/swrCache";
+import { getHomeHeroAction } from "../utils/homeHeroAction";
 import { getCurrentTournamentRound, getLiveTournamentMatches } from "../utils/liveTournamentMatches";
 
 import { withAuthHeader } from "../utils/authHeaders";
@@ -617,6 +618,7 @@ const HomePage = () => {
     : null;
   const visibleStats = Number(memberCount !== null) + Number(completedTournamentCount !== null) + Number(hasClubChessComStrength);
 
+  const heroAction = getHomeHeroAction({ isSignedIn, puzzleTournaments: puzzleTournamentsList, liveTournament, now: clockNow });
   const liveSchedule = getLiveTournamentMatches(liveTournament, clockNow);
   // Faces on the live board come from the server's member-keyed map, so both sides of a
   // match resolve the same way; the global name map is only a backstop.
@@ -677,9 +679,11 @@ const HomePage = () => {
             </p>
 
             <div className="hero-buttons">
-              <a href={isSignedIn ? "/community" : "/signup"} className="explore-btn">
-                {isSignedIn ? "Open your community" : "Join the club"} <span className="btn-emoji">♟</span>
-              </a>
+              {heroAction && (
+                <a href={heroAction.href} className="explore-btn">
+                  {heroAction.label} <span className="btn-emoji" aria-hidden="true">{heroAction.icon}</span>
+                </a>
+              )}
               <a href="/chesshub" className="explore-btn">
                 Chess Hub <span className="btn-emoji">⚔️</span>
               </a>
