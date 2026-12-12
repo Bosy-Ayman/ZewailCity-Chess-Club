@@ -109,7 +109,7 @@ export const defaultHistoricalEvents = [
   },
   {
     _id: "Knockout Tournament - Fall 2025",
-    title: "Knockout Tournament Fall 2025",
+    title: "Crown Elimination I",
     type: "Knockout Tournament",
     category: "tournament",
     startDate: "2025-10-04",
