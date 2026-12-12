@@ -162,20 +162,10 @@ const isAdminEmail = (email) => {
   return configuredAdmins.includes(e);
 };
 
-// Staff access is one table, shared with the client: src/utils/capabilities.js. Every
-// endpoint below names the capability it needs, and the admin tabs, buttons and fetch guards
-// are derived from the same file, so a section the drawer offers is one the server accepts.
-const {
-  capabilitiesForUser: capabilitiesForUserRecord,
-  hasCapability,
-  labelForCapability
-} = require('../src/utils/capabilities.js');
+const TOURNAMENT_STAFF_ROLES = new Set(['admin', 'president', 'vice_president', 'oc', 'vice_head_oc', 'member_oc']);
+const ADMIN_ROLES = new Set(['admin', 'president', 'vice_president']);
 
-const capabilitiesOfUser = (user) => capabilitiesForUserRecord(user, { isAdminEmail });
-
-const userHasCapability = (user, capability) => hasCapability(capabilitiesOfUser(user), capability);
-
-async function authorizeCapabilityRequest(req, res, next, capability) {
+async function authorizeStaffRequest(req, res, next, roles) {
   const header = req.headers.authorization || '';
   // A client that forgets to attach the token is the most common cause of a 401 here, and
   // it looks like a permission problem to whoever is signed in. Say which one it is.
@@ -189,24 +179,24 @@ async function authorizeCapabilityRequest(req, res, next, capability) {
     if (!user || String(user.email || '').trim().toLowerCase() !== email) {
       return res.status(401).json({ error: 'The signed-in account could not be verified.' });
     }
-    const capabilities = capabilitiesOfUser(user);
-    if (!hasCapability(capabilities, capability)) {
-      return res.status(403).json({
-        error: `You need ${labelForCapability(capability)} access for this action.`,
-        code: 'CAPABILITY_REQUIRED',
-        capability
-      });
+    const role = String(user.role || '').trim().toLowerCase();
+    const hasTournamentRole = (user.clubRoles || []).some(item =>
+      String(item.department || '').trim().toLowerCase() === 'tournament organizing committee'
+    );
+    const hasRequiredRole = roles.has(role) || (roles === TOURNAMENT_STAFF_ROLES && hasTournamentRole);
+    if (!hasRequiredRole && !isAdminEmail(email)) {
+      return res.status(403).json({ error: 'Tournament staff access required.' });
     }
     req.authUser = user;
     req.authEmail = email;
-    req.authCapabilities = capabilities;
     next();
   } catch (error) {
     return res.status(401).json({ error: 'Invalid or expired authentication token.' });
   }
 }
 
-const requireCapability = (capability) => (req, res, next) => authorizeCapabilityRequest(req, res, next, capability);
+const requireTournamentStaff = (req, res, next) => authorizeStaffRequest(req, res, next, TOURNAMENT_STAFF_ROLES);
+const requireAdmin = (req, res, next) => authorizeStaffRequest(req, res, next, ADMIN_ROLES);
 
 const rateLimitBuckets = new Map();
 const createRateLimiter = ({ windowMs, max }) => (req, res, next) => {
@@ -1413,8 +1403,14 @@ const TrainingAttendanceSchema = new mongoose.Schema({
 TrainingAttendanceSchema.index({ traineeEmail: 1, sessionDate: 1 }, { unique: true });
 const TrainingAttendance = mongoose.model('TrainingAttendance', TrainingAttendanceSchema, 'training_attendance');
 
-// Training access comes from the shared capability table, like every other staff right.
-const hasTrainingStaffRole = (user) => userHasCapability(user, 'training.manage');
+const hasTrainingStaffRole = (user) => {
+  const staffRoles = ['trainer', 'vice_head_trainer', 'member_trainer'];
+  return staffRoles.includes(String(user?.role || '').toLowerCase()) ||
+    (user?.clubRoles || []).some((clubRole) =>
+      String(clubRole.department || '').toLowerCase().includes('training') &&
+      ['head', 'vice head', 'member'].includes(String(clubRole.position || '').toLowerCase())
+    );
+};
 
 const getAuthenticatedTrainingUser = async (req) => {
   const authorization = req.headers.authorization || '';
@@ -3377,9 +3373,20 @@ const PuzzleTournamentSchema = new mongoose.Schema({
 
 const PuzzleTournament = mongoose.model('PuzzleTournament', PuzzleTournamentSchema, 'puzzle_tournaments');
 
-const canMarkTrainingAttendance = (user) => userHasCapability(user, 'training.manage');
+const isTrainingAttendanceAdmin = (user) =>
+  isAdminEmail(user?.email) ||
+  ['admin', 'president', 'vice_president'].includes(String(user?.role || '').toLowerCase());
 
-const canViewTrainingAttendance = (user) => userHasCapability(user, 'training.view');
+const canMarkTrainingAttendance = (user) =>
+  hasTrainingStaffRole(user) || isTrainingAttendanceAdmin(user);
+
+const canViewTrainingAttendance = (user) =>
+  canMarkTrainingAttendance(user) ||
+  ['hr', 'vice_head_hr'].includes(String(user?.role || '').toLowerCase()) ||
+  (user?.clubRoles || []).some((clubRole) =>
+    String(clubRole.department || '').toLowerCase() === 'human resources' &&
+    ['head', 'vice head', 'president', 'vice president'].includes(String(clubRole.position || '').toLowerCase())
+  );
 
 const isValidTrainingDate = (dateValue) => {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(dateValue)) return false;
@@ -3948,7 +3955,7 @@ app.post('/api/applications', async (req, res) => {
 });
 
 // DELETE: delete an application (for removing duplicates or cleanup)
-app.delete('/api/applications/:id', requireCapability('applications.review'), async (req, res) => {
+app.delete('/api/applications/:id', requireAdmin, async (req, res) => {
   try {
     const deleted = await Application.findByIdAndDelete(req.params.id);
     if (!deleted) {
@@ -3962,7 +3969,7 @@ app.delete('/api/applications/:id', requireCapability('applications.review'), as
 });
 
 // GET: fetch all applications
-app.get('/api/applications', requireCapability('applications.review'), async (req, res) => {
+app.get('/api/applications', requireAdmin, async (req, res) => {
   try {
     const cached = getCached('applications_all');
     if (cached) return res.json(cached);
@@ -5144,7 +5151,7 @@ app.get('/api/announcements/:slug/image', async (req, res) => {
 
 // Admin reads and writes. Editing is open to tournament staff; publishing and deleting
 // are admin actions, because those are what members see.
-app.get('/api/admin/announcements', requireCapability('announcements.manage'), async (req, res) => {
+app.get('/api/admin/announcements', requireTournamentStaff, async (req, res) => {
   try {
     const docs = await Announcement.find().select('-image.data').sort({ pinned: -1, updatedAt: -1 }).lean();
     return res.json(docs.map(serializeAnnouncement));
@@ -5177,7 +5184,7 @@ const announcementWriteFields = (body, { forCreate }) => {
   return { fields };
 };
 
-app.post('/api/admin/announcements', requireCapability('announcements.manage'), express.json({ limit: '4mb' }), async (req, res) => {
+app.post('/api/admin/announcements', requireTournamentStaff, express.json({ limit: '4mb' }), async (req, res) => {
   try {
     const { fields, error } = announcementWriteFields(req.body || {}, { forCreate: true });
     if (error) return res.status(400).json({ error });
@@ -5202,7 +5209,7 @@ app.post('/api/admin/announcements', requireCapability('announcements.manage'), 
   }
 });
 
-app.put('/api/admin/announcements/:id', requireCapability('announcements.manage'), express.json({ limit: '4mb' }), async (req, res) => {
+app.put('/api/admin/announcements/:id', requireTournamentStaff, express.json({ limit: '4mb' }), async (req, res) => {
   try {
     if (!mongoose.Types.ObjectId.isValid(String(req.params.id || ''))) {
       return res.status(400).json({ error: 'Invalid announcement id.' });
@@ -5218,7 +5225,7 @@ app.put('/api/admin/announcements/:id', requireCapability('announcements.manage'
   }
 });
 
-app.post('/api/admin/announcements/:id/image', requireCapability('announcements.manage'), express.json({ limit: '4mb' }), async (req, res) => {
+app.post('/api/admin/announcements/:id/image', requireTournamentStaff, express.json({ limit: '4mb' }), async (req, res) => {
   try {
     if (!mongoose.Types.ObjectId.isValid(String(req.params.id || ''))) {
       return res.status(400).json({ error: 'Invalid announcement id.' });
@@ -5237,7 +5244,7 @@ app.post('/api/admin/announcements/:id/image', requireCapability('announcements.
   }
 });
 
-app.put('/api/admin/announcements/:id/publish', requireCapability('announcements.publish'), async (req, res) => {
+app.put('/api/admin/announcements/:id/publish', requireAdmin, async (req, res) => {
   try {
     if (!mongoose.Types.ObjectId.isValid(String(req.params.id || ''))) {
       return res.status(400).json({ error: 'Invalid announcement id.' });
@@ -5255,7 +5262,7 @@ app.put('/api/admin/announcements/:id/publish', requireCapability('announcements
   }
 });
 
-app.delete('/api/admin/announcements/:id', requireCapability('announcements.publish'), async (req, res) => {
+app.delete('/api/admin/announcements/:id', requireAdmin, async (req, res) => {
   try {
     if (!mongoose.Types.ObjectId.isValid(String(req.params.id || ''))) {
       return res.status(400).json({ error: 'Invalid announcement id.' });
@@ -5338,7 +5345,7 @@ app.get('/api/profile', async (req, res) => {
     const cleanViewer = String(requestUser?.email || '').trim().toLowerCase();
     const isOwner = Boolean(cleanViewer && cleanViewer === String(user.email || '').trim().toLowerCase());
     const isAdminViewer = Boolean(
-      requestUser && userHasCapability(requestUser, 'members.admin')
+      requestUser && (ADMIN_ROLES.has(String(requestUser.role || '').toLowerCase()) || isAdminEmail(requestUser.email))
     );
     const canViewPrivateContact = isOwner || isAdminViewer;
 
@@ -5965,7 +5972,7 @@ app.get('/api/activity', async (req, res) => {
 
 
 // PUT: Admin management for player accounts
-app.put('/api/admin/manage-user', requireCapability('users.manage'), async (req, res) => {
+app.put('/api/admin/manage-user', requireAdmin, async (req, res) => {
   try {
     const { 
       adminEmail, 
@@ -6010,14 +6017,6 @@ app.put('/api/admin/manage-user', requireCapability('users.manage'), async (req,
     if (clubRoles !== undefined) updateFields.clubRoles = Array.isArray(clubRoles) ? clubRoles : [];
     if (verified !== undefined) updateFields.verified = !!verified;
     if (profileImage !== undefined) updateFields.profileImage = profileImage;
-
-    if ((role !== undefined || clubRoles !== undefined) && !hasCapability(req.authCapabilities || [], 'roles.manage')) {
-      return res.status(403).json({
-        error: 'Only the executive can assign club roles.',
-        code: 'CAPABILITY_REQUIRED',
-        capability: 'roles.manage'
-      });
-    }
 
     const existingUser = await User.findOne({ email: new RegExp(`^${targetEmail.trim()}$`, 'i') });
     appendRatingSnapshotIfChanged(existingUser, updateFields, 'admin_update');
@@ -6407,9 +6406,10 @@ app.put('/api/users/availability', express.json(), updateAvailabilityHandler);
 
 // PUT & POST: Update user profile image (base64 or URL).
 // Authorization: any signed-in user may update their own photo.
-// The executive (and the ADMIN_EMAILS accounts) may also update another member's
-// photo — the admin "Change Member Photo" button depends on this rule, so denying it
-// there would silently break the UI.
+// Heads of HR/PR/OC/Training with the right privileges (and platform admins /
+// presidents in ADMIN_ROLES, plus ADMIN_EMAILS) may also update another
+// member's photo — the admin "Change Member Photo" button is documented
+// to depend on this rule, so denying it there would silently break the UI.
 const updateProfileImageHandler = async (req, res) => {
   try {
     const { email, profileImage } = req.body;
@@ -6422,7 +6422,9 @@ const updateProfileImageHandler = async (req, res) => {
     const requesterEmail = String(requestUser.email || '').trim().toLowerCase();
     const targetEmail = String(email || '').trim().toLowerCase();
     const isSelf = requesterEmail === targetEmail;
-    const isPlatformAdmin = userHasCapability(requestUser, 'members.admin');
+    const requesterRole = String(requestUser.role || '').trim().toLowerCase();
+    const isPlatformAdmin =
+      ADMIN_ROLES.has(requesterRole) || isAdminEmail(requestUser.email);
 
     if (!isSelf && !isPlatformAdmin) {
       return res.status(403).json({ error: 'You can only update your own profile image.' });
@@ -6459,7 +6461,7 @@ app.put('/api/profile/image', express.json({limit: '15mb'}), updateProfileImageH
 app.post('/api/profile/image', express.json({limit: '15mb'}), updateProfileImageHandler);
 
 // GET: List all emails of users who have actually registered on the website
-app.get('/api/users/registered-emails', requireCapability('users.view'), async (req, res) => {
+app.get('/api/users/registered-emails', requireAdmin, async (req, res) => {
   try {
     const users = await User.find({}, { email: 1, _id: 0 });
     const registeredEmails = users.map(u => (u.email || '').toLowerCase().trim());
@@ -6884,7 +6886,7 @@ app.get('/api/club-history', async (req, res) => {
 // Admin write: create or update one record. Upserts by stableId (auto-derived
 // when absent, so re-sending the same champion/term never duplicates). A newly
 // current highboard term supersedes the previous one.
-app.post('/api/club-history', requireCapability('history.manage'), async (req, res) => {
+app.post('/api/club-history', requireAdmin, async (req, res) => {
   try {
     const body = req.body || {};
     const kind = String(body.kind || '').trim();
@@ -6957,7 +6959,7 @@ app.post('/api/club-history', requireCapability('history.manage'), async (req, r
   }
 });
 
-app.delete('/api/club-history/:stableId', requireCapability('history.manage'), async (req, res) => {
+app.delete('/api/club-history/:stableId', requireAdmin, async (req, res) => {
   try {
     const stableId = String(req.params.stableId || '');
     const doc = await ClubHistoryRecord.findOneAndDelete({ stableId });
@@ -7024,7 +7026,7 @@ app.get('/api/users', async (req, res) => {
   try {
     const requestUser = await getVerifiedRequestUser(req);
     const userRole = String(requestUser?.role || '').toLowerCase();
-    const isAdmin = Boolean(requestUser && userHasCapability(requestUser, 'members.admin'));
+    const isAdmin = Boolean(requestUser && (ADMIN_ROLES.has(userRole) || isAdminEmail(requestUser.email)));
     const page = Math.max(1, Number.parseInt(req.query.page, 10) || 1);
     const pageSize = Math.min(250, Math.max(1, Number.parseInt(req.query.limit, 10) || 250));
 
@@ -7138,7 +7140,7 @@ app.get('/api/users', async (req, res) => {
 });
 
 // DELETE: remove a user
-app.delete('/api/users/:id', requireCapability('users.delete'), async (req, res) => {
+app.delete('/api/users/:id', requireAdmin, async (req, res) => {
   try {
     const deletedUser = await User.findByIdAndDelete(req.params.id);
     if (!deletedUser) {
@@ -8391,7 +8393,7 @@ app.get('/api/chesshub', async (req, res) => {
 
 // Registered before /:slug — 'admin' is itself a valid single segment and would otherwise
 // be swallowed by the detail route.
-app.get('/api/chesshub/admin', requireCapability('chesshub.manage'), async (req, res) => {
+app.get('/api/chesshub/admin', requireTournamentStaff, async (req, res) => {
   try {
     const docs = await ChessHubTournament.find().sort({ createdAt: -1 });
     await syncChessHubDocuments(docs, false, 4);
@@ -8422,7 +8424,10 @@ app.get('/api/chesshub/:slug', async (req, res) => {
     let staffUser = null;
     if (!isStaff && authEmail) {
       staffUser = await User.findOne({ email: authEmail }).select('role clubRoles').lean().catch(() => null);
-      isStaff = userHasCapability(staffUser, 'chesshub.manage');
+      const role = String(staffUser?.role || '').trim().toLowerCase();
+      const hasOcRole = (staffUser?.clubRoles || []).some((item) =>
+        String(item.department || '').trim().toLowerCase() === 'tournament organizing committee');
+      isStaff = TOURNAMENT_STAFF_ROLES.has(role) || hasOcRole;
     }
     if (!isStaff) return res.status(404).json({ error: 'Tournament not found in the Chess Hub.' });
     await syncChessHubTournament(doc).catch(() => {});
@@ -8491,7 +8496,7 @@ app.get('/api/chesshub/achievements/:email', async (req, res) => {
 });
 
 // --- Chess Hub admin endpoints (register, review, publish) ---
-app.post('/api/chesshub/admin/register', requireCapability('chesshub.manage'), async (req, res) => {
+app.post('/api/chesshub/admin/register', requireTournamentStaff, async (req, res) => {
   try {
     let urlId = parseTournamentUrlId(req.body?.url);
     if (!urlId) return res.status(400).json({ error: 'Paste a chess.com tournament URL (e.g. https://www.chess.com/tournament/live/arena/...).' });
@@ -8536,7 +8541,7 @@ app.post('/api/chesshub/admin/register', requireCapability('chesshub.manage'), a
   }
 });
 
-app.put('/api/chesshub/admin/:slug', requireCapability('chesshub.manage'), async (req, res) => {
+app.put('/api/chesshub/admin/:slug', requireTournamentStaff, async (req, res) => {
   try {
     const doc = await ChessHubTournament.findOne({ slug: String(req.params.slug || '').trim().toLowerCase() });
     if (!doc) return res.status(404).json({ error: 'Tournament not found in the Chess Hub.' });
@@ -8567,7 +8572,7 @@ app.put('/api/chesshub/admin/:slug', requireCapability('chesshub.manage'), async
 // Fetch Results from Chess.com: builds a standings DRAFT from the Published Data API
 // for a completed tournament. It never saves or publishes on its own - it returns the
 // draft for the admin to review, edit, and then save through the normal results route.
-app.get('/api/chesshub/admin/:slug/fetch-results', requireCapability('chesshub.manage'), async (req, res) => {
+app.get('/api/chesshub/admin/:slug/fetch-results', requireTournamentStaff, async (req, res) => {
   try {
     const doc = await ChessHubTournament.findOne({ slug: String(req.params.slug || '').trim().toLowerCase() });
     if (!doc) return res.status(404).json({ error: 'Tournament not found in the Chess Hub.' });
@@ -8621,7 +8626,7 @@ app.get('/api/chesshub/admin/:slug/fetch-results', requireCapability('chesshub.m
 
 // Standings import: admin pastes lines like "1. username 12.5". Rows with a
 // username matching a linked member's chess.com username get linked automatically.
-app.put('/api/chesshub/admin/:slug/results', requireCapability('chesshub.manage'), async (req, res) => {
+app.put('/api/chesshub/admin/:slug/results', requireTournamentStaff, async (req, res) => {
   try {
     const doc = await ChessHubTournament.findOne({ slug: String(req.params.slug || '').trim().toLowerCase() });
     if (!doc) return res.status(404).json({ error: 'Tournament not found in the Chess Hub.' });
@@ -8663,7 +8668,7 @@ app.put('/api/chesshub/admin/:slug/results', requireCapability('chesshub.manage'
 // Featured-game candidates: scan the linked members who took part in the tournament
 // (intersection of chess.com participants and our linked members) through their
 // monthly public game archives for the tournament's month window.
-app.get('/api/chesshub/admin/:slug/game-candidates', requireCapability('chesshub.manage'), async (req, res) => {
+app.get('/api/chesshub/admin/:slug/game-candidates', requireTournamentStaff, async (req, res) => {
   try {
     const doc = await ChessHubTournament.findOne({ slug: String(req.params.slug || '').trim().toLowerCase() });
     if (!doc) return res.status(404).json({ error: 'Tournament not found in the Chess Hub.' });
@@ -8824,7 +8829,7 @@ const memberUsernameSummary = (member) => ({
   initials: initialsOf(member.name || member.email)
 });
 
-app.get('/api/admin/chesscom/lookup', requireCapability('members.chesscom'), async (req, res) => {
+app.get('/api/admin/chesscom/lookup', requireAdmin, async (req, res) => {
   try {
     const parsed = normalizeChessComUsername(req.query.username);
     if (!parsed.valid) return res.status(400).json({ error: parsed.reason });
@@ -8855,7 +8860,7 @@ app.get('/api/admin/chesscom/lookup', requireCapability('members.chesscom'), asy
   }
 });
 
-app.get('/api/admin/members/search', requireCapability('members.chesscom'), async (req, res) => {
+app.get('/api/admin/members/search', requireAdmin, async (req, res) => {
   try {
     const query = String(req.query.q || '').trim();
     if (query.length < 2) return res.json({ members: [] });
@@ -8872,7 +8877,7 @@ app.get('/api/admin/members/search', requireCapability('members.chesscom'), asyn
   }
 });
 
-app.put('/api/admin/members/:id/chesscom-username', requireCapability('members.chesscom'), async (req, res) => {
+app.put('/api/admin/members/:id/chesscom-username', requireAdmin, async (req, res) => {
   try {
     const memberId = String(req.params.id || '');
     if (!mongoose.isValidObjectId(memberId)) return res.status(400).json({ error: 'A valid member is required.' });
@@ -8941,7 +8946,7 @@ app.put('/api/admin/members/:id/chesscom-username', requireCapability('members.c
   }
 });
 
-app.delete('/api/admin/members/:id/chesscom-username', requireCapability('members.chesscom'), async (req, res) => {
+app.delete('/api/admin/members/:id/chesscom-username', requireAdmin, async (req, res) => {
   try {
     const memberId = String(req.params.id || '');
     if (!mongoose.isValidObjectId(memberId)) return res.status(400).json({ error: 'A valid member is required.' });
@@ -8965,7 +8970,7 @@ app.delete('/api/admin/members/:id/chesscom-username', requireCapability('member
   }
 });
 
-app.put('/api/chesshub/admin/:slug/featured-game', requireCapability('chesshub.manage'), async (req, res) => {
+app.put('/api/chesshub/admin/:slug/featured-game', requireTournamentStaff, async (req, res) => {
   try {
     const doc = await ChessHubTournament.findOne({ slug: String(req.params.slug || '').trim().toLowerCase() });
     if (!doc) return res.status(404).json({ error: 'Tournament not found in the Chess Hub.' });
@@ -9003,7 +9008,7 @@ app.put('/api/chesshub/admin/:slug/featured-game', requireCapability('chesshub.m
   }
 });
 
-app.put('/api/chesshub/admin/:slug/publish', requireCapability('chesshub.manage'), async (req, res) => {
+app.put('/api/chesshub/admin/:slug/publish', requireTournamentStaff, async (req, res) => {
   try {
     const doc = await ChessHubTournament.findOne({ slug: String(req.params.slug || '').trim().toLowerCase() });
     if (!doc) return res.status(404).json({ error: 'Tournament not found in the Chess Hub.' });
@@ -9026,7 +9031,7 @@ app.put('/api/chesshub/admin/:slug/publish', requireCapability('chesshub.manage'
   }
 });
 
-app.delete('/api/chesshub/admin/:slug', requireCapability('chesshub.delete'), async (req, res) => {
+app.delete('/api/chesshub/admin/:slug', requireAdmin, async (req, res) => {
   try {
     const doc = await ChessHubTournament.findOneAndDelete({ slug: String(req.params.slug || '').trim().toLowerCase() });
     if (!doc) return res.status(404).json({ error: 'Tournament not found in the Chess Hub.' });
@@ -9042,7 +9047,7 @@ app.delete('/api/chesshub/admin/:slug', requireCapability('chesshub.delete'), as
 
 // Approves a candidate: registers it through the shared path and records the
 // decision. Rejecting never touches ChessHubTournament documents.
-app.get('/api/chesshub/admin/candidates', requireCapability('chesshub.manage'), async (req, res) => {
+app.get('/api/chesshub/admin/candidates', requireTournamentStaff, async (req, res) => {
   try {
     const status = String(req.query.status || 'pending').trim().toLowerCase();
     const filter = status === 'all' ? {} : { reviewStatus: status };
@@ -9068,7 +9073,7 @@ app.get('/api/chesshub/admin/candidates', requireCapability('chesshub.manage'), 
   }
 });
 
-app.put('/api/chesshub/admin/candidates/:slug/approve', requireCapability('chesshub.manage'), async (req, res) => {
+app.put('/api/chesshub/admin/candidates/:slug/approve', requireTournamentStaff, async (req, res) => {
   try {
     const slug = String(req.params.slug || '').trim().toLowerCase();
     const candidate = await ChessHubDiscoveryCandidate.findOne({ tournamentSlug: slug });
@@ -9093,7 +9098,7 @@ app.put('/api/chesshub/admin/candidates/:slug/approve', requireCapability('chess
   }
 });
 
-app.put('/api/chesshub/admin/candidates/:slug/reject', requireCapability('chesshub.manage'), async (req, res) => {
+app.put('/api/chesshub/admin/candidates/:slug/reject', requireTournamentStaff, async (req, res) => {
   try {
     const slug = String(req.params.slug || '').trim().toLowerCase();
     const candidate = await ChessHubDiscoveryCandidate.findOne({ tournamentSlug: slug });
@@ -9110,7 +9115,7 @@ app.put('/api/chesshub/admin/candidates/:slug/reject', requireCapability('chessh
 });
 
 // Runs one bounded discovery pass on demand. Same guarantees as the cron route.
-app.post('/api/chesshub/admin/discovery/run', requireCapability('chesshub.manage'), async (req, res) => {
+app.post('/api/chesshub/admin/discovery/run', requireTournamentStaff, async (req, res) => {
   try {
     const summary = await discoveryWorker.runScheduledPass();
     await ChessHubDiscoveryState.updateOne({ key: 'discovery' }, { $set: { lastRunAt: new Date(), lastRunSummary: summary } });
@@ -9129,7 +9134,7 @@ const resultsSyncWorker = createResultsSyncWorker({ ChessHubTournament, ChessHub
 // Admin-triggered historical backfill. Processes the registered backlog oldest-first
 // in bounded batches; repeated calls drain it. It only fills autoResults - approval
 // and publishing stay manual.
-app.post('/api/chesshub/admin/results-backfill', requireCapability('chesshub.manage'), async (req, res) => {
+app.post('/api/chesshub/admin/results-backfill', requireTournamentStaff, async (req, res) => {
   try {
     const summary = await resultsSyncWorker.runBackfill({
       limit: Number(req.body?.limit) || undefined
@@ -9405,10 +9410,11 @@ app.patch('/api/tournaments/:id/predictions/settings', async (req, res) => {
     const email = auth?.email?.trim().toLowerCase();
     if (!email) return res.status(401).json({ error: 'Authentication required: this request carried no sign-in token. Sign in again, and report a bug if it persists.', code: 'NO_AUTH_HEADER' });
 
-    // Tournament staff rights come from the shared capability table, not a second list here.
     const user = await User.findOne({ email }).select('role clubRoles');
-    if (!userHasCapability(user, 'tournament.manage')) {
-      return res.status(403).json({ error: 'You need tournament staff access for this action.', code: 'CAPABILITY_REQUIRED', capability: 'tournament.manage' });
+    const role = String(user?.role || auth.role || '').toLowerCase();
+    const hasOcRole = (user?.clubRoles || []).some(r => r.department === 'Tournament Organizing Committee');
+    if (!(isAdminEmail(email) || ['admin', 'president', 'vice_president', 'oc', 'vice_head_oc', 'member_oc'].includes(role) || hasOcRole)) {
+      return res.status(403).json({ error: 'Tournament staff access required.' });
     }
     if (typeof req.body.enabled !== 'boolean') {
       return res.status(400).json({ error: 'enabled must be a boolean.' });
@@ -9484,11 +9490,17 @@ app.post('/api/tournaments/:id/feedback', async (req, res) => {
   }
 });
 
-app.get('/api/admin/tournament-feedback', requireCapability('tournament.feedback.view'), async (req, res) => {
+app.get('/api/admin/tournament-feedback', requireTournamentStaff, async (req, res) => {
   try {
     const auth = await getVerifiedRequestUser(req);
     const email = auth?.email?.trim().toLowerCase();
     if (!email) return res.status(401).json({ error: 'Authentication required: this request carried no sign-in token. Sign in again, and report a bug if it persists.', code: 'NO_AUTH_HEADER' });
+    const user = await User.findOne({ email }).select('role clubRoles');
+    const role = String(user?.role || auth.role || '').toLowerCase();
+    const hasOcRole = (user?.clubRoles || []).some(r => r.department === 'Tournament Organizing Committee');
+    if (!(isAdminEmail(email) || ['admin', 'president', 'vice_president', 'oc', 'vice_head_oc', 'member_oc'].includes(role) || hasOcRole)) {
+      return res.status(403).json({ error: 'Tournament staff access required.' });
+    }
     const feedback = await TournamentFeedback.find().sort({ submittedAt: -1 }).lean();
     res.json(feedback);
   } catch (error) {
@@ -9497,7 +9509,7 @@ app.get('/api/admin/tournament-feedback', requireCapability('tournament.feedback
 });
 
 // GET: Dedicated endpoint for tournament player availability
-app.get('/api/tournaments/:id/players-availability', requireCapability('tournament.manage'), async (req, res) => {
+app.get('/api/tournaments/:id/players-availability', requireTournamentStaff, async (req, res) => {
   try {
     const tournament = await Tournament.findById(req.params.id);
     if (!tournament) return res.status(404).json({ error: 'Tournament not found' });
@@ -9576,7 +9588,7 @@ app.get('/api/players/avatars', async (req, res) => {
 });
 
 // PUT: add a player to a tournament
-app.put('/api/tournaments/:id/players', requireCapability('tournament.manage'), async (req, res) => {
+app.put('/api/tournaments/:id/players', requireTournamentStaff, async (req, res) => {
   try {
     const { name, rating, major, email } = req.body;
     if (!name || rating === undefined || rating === null || rating === '' || !major) {
@@ -9665,7 +9677,7 @@ app.put('/api/tournaments/:id/players', requireCapability('tournament.manage'), 
 });
 
 // PUT: add a match result to a tournament
-app.put('/api/tournaments/:id/matches', requireCapability('tournament.manage'), async (req, res) => {
+app.put('/api/tournaments/:id/matches', requireTournamentStaff, async (req, res) => {
   try {
     const { round, white, black, result, matchTime, location } = req.body;
     if (!round || !white || !black || !result) {
@@ -9734,7 +9746,7 @@ const getMatchLoser = (result, white, black) => {
 };
 
 // PUT: update an existing match result or pairing details
-app.put('/api/tournaments/:id/matches/:matchId', requireCapability('tournament.manage'), async (req, res) => {
+app.put('/api/tournaments/:id/matches/:matchId', requireTournamentStaff, async (req, res) => {
   try {
     const { result, white, black, matchTime, location } = req.body;
     if (result === undefined && white === undefined && black === undefined && matchTime === undefined && location === undefined) {
@@ -10056,7 +10068,7 @@ app.put('/api/tournaments/:id/matches/:matchId', requireCapability('tournament.m
 });
 
 // POST: Propose or Arbiter-set match schedule and dispatch alerts
-app.post('/api/tournaments/:id/matches/:matchId/schedule-notice', requireCapability('tournament.manage'), async (req, res) => {
+app.post('/api/tournaments/:id/matches/:matchId/schedule-notice', requireTournamentStaff, async (req, res) => {
   try {
     const { 
       senderName, 
@@ -10158,7 +10170,7 @@ app.post('/api/tournaments/:id/matches/:matchId/schedule-notice', requireCapabil
 });
 
 // POST: Manually dispatch 15-minute match reminder for a specific match
-app.post('/api/tournaments/:id/matches/:matchId/send-15min-reminder', requireCapability('tournament.manage'), async (req, res) => {
+app.post('/api/tournaments/:id/matches/:matchId/send-15min-reminder', requireTournamentStaff, async (req, res) => {
   try {
     const tournament = await Tournament.findById(req.params.id);
     if (!tournament) return res.status(404).json({ error: "Tournament not found" });
@@ -10182,7 +10194,7 @@ app.post('/api/tournaments/:id/matches/:matchId/send-15min-reminder', requireCap
 });
 
 // DELETE: clear/reset all matches for a tournament (allows restarting bracket)
-app.delete('/api/tournaments/:id/matches', requireCapability('tournament.manage'), async (req, res) => {
+app.delete('/api/tournaments/:id/matches', requireTournamentStaff, async (req, res) => {
   try {
     const tournament = await Tournament.findById(req.params.id);
     if (!tournament) return res.status(404).json({ error: "Tournament not found" });
@@ -10203,7 +10215,7 @@ app.delete('/api/tournaments/:id/matches', requireCapability('tournament.manage'
 });
 
 // POST: generate next round Swiss pairings automatically (FIDE-compliant)
-app.post('/api/tournaments/:id/generate-swiss-round', requireCapability('tournament.manage'), async (req, res) => {
+app.post('/api/tournaments/:id/generate-swiss-round', requireTournamentStaff, async (req, res) => {
   try {
     const tournament = isMockId(req.params.id) ? getMockTournament(req.params.id) : await Tournament.findById(req.params.id);
     if (!tournament) return res.status(404).json({ error: "Tournament not found" });
@@ -10518,7 +10530,7 @@ const getKnockoutSeedOrder = (size) => {
 };
 
 // POST: generate initial or subsequent Knockout round pairings automatically
-app.post('/api/tournaments/:id/generate-knockout-round', requireCapability('tournament.manage'), async (req, res) => {
+app.post('/api/tournaments/:id/generate-knockout-round', requireTournamentStaff, async (req, res) => {
   try {
     const { shuffle } = req.body;
     const tournament = await Tournament.findById(req.params.id);
@@ -10843,7 +10855,7 @@ app.post('/api/tournaments/:id/generate-knockout-round', requireCapability('tour
 });
 
 // DELETE: rollback the last generated round of matches (Swiss or Knockout)
-app.delete('/api/tournaments/:id/rounds/last', requireCapability('tournament.manage'), async (req, res) => {
+app.delete('/api/tournaments/:id/rounds/last', requireTournamentStaff, async (req, res) => {
   try {
     const tournament = await Tournament.findById(req.params.id);
     if (!tournament) return res.status(404).json({ error: "Tournament not found" });
@@ -10878,7 +10890,7 @@ app.delete('/api/tournaments/:id/rounds/last', requireCapability('tournament.man
 });
 
 // DELETE: remove a player from the tournament
-app.delete('/api/tournaments/:id/players/:playerName', requireCapability('tournament.manage'), async (req, res) => {
+app.delete('/api/tournaments/:id/players/:playerName', requireTournamentStaff, async (req, res) => {
   try {
     const tournament = await Tournament.findById(req.params.id);
     if (!tournament) return res.status(404).json({ error: "Tournament not found" });
@@ -10987,7 +10999,7 @@ app.delete('/api/tournaments/:id/players/:playerName', requireCapability('tourna
 });
 
 // PUT: update application status and corresponding user role
-app.put('/api/applications/:id/status', requireCapability('applications.review'), async (req, res) => {
+app.put('/api/applications/:id/status', requireAdmin, async (req, res) => {
   try {
     const { status } = req.body;
     if (!['Accepted', 'Rejected'].includes(status)) {
@@ -11110,7 +11122,7 @@ app.put('/api/applications/:id/status', requireCapability('applications.review')
 });
 
 // POST: create a new tournament
-app.post('/api/tournaments', requireCapability('tournament.manage'), async (req, res) => {
+app.post('/api/tournaments', requireTournamentStaff, async (req, res) => {
   try {
     const { title, type, status, startDate, endDate, time, location, description, image, players, detailsUrl, rounds, tieBreakOrder, isMock, _id } = req.body;
     
@@ -11163,7 +11175,7 @@ app.post('/api/tournaments', requireCapability('tournament.manage'), async (req,
 });
 
 // DELETE: delete a tournament by ID
-app.delete('/api/tournaments/:id', requireCapability('tournament.manage'), async (req, res) => {
+app.delete('/api/tournaments/:id', requireTournamentStaff, async (req, res) => {
   try {
     if (isMockId(req.params.id)) {
       const existed = mockTournaments.delete(String(req.params.id));
@@ -11235,7 +11247,7 @@ const settleKnockoutChampion = async (tournament) => {
 };
 
 // PUT: update tournament status or details by ID
-app.put('/api/tournaments/:id', requireCapability('tournament.manage'), async (req, res) => {
+app.put('/api/tournaments/:id', requireTournamentStaff, async (req, res) => {
   try {
     if (isMockId(req.params.id)) {
       const mockDoc = getMockTournament(req.params.id);
@@ -11326,7 +11338,7 @@ app.put('/api/tournaments/:id', requireCapability('tournament.manage'), async (r
 });
 
 // POST: Broadcast tournament champion alert to all tacticians
-app.post('/api/tournaments/:id/broadcast-winner', requireCapability('tournament.manage'), async (req, res) => {
+app.post('/api/tournaments/:id/broadcast-winner', requireTournamentStaff, async (req, res) => {
   try {
     const tournament = await Tournament.findById(req.params.id);
     if (!tournament) return res.status(404).json({ error: "Tournament not found" });
@@ -11741,7 +11753,7 @@ const generateOfficialCertificateEmailHtml = ({
 };
 
 // POST: Universal single certificate email dispatcher with attached PDF
-app.post('/api/certificates/send-email', requireCapability('tournament.manage'), async (req, res) => {
+app.post('/api/certificates/send-email', requireTournamentStaff, async (req, res) => {
   try {
     let { recipientEmail } = req.body;
     const {
@@ -11833,7 +11845,7 @@ app.post('/api/certificates/send-email', requireCapability('tournament.manage'),
 });
 
 // POST: Dispatch official certificates for tournament participants/winners with PDF attached
-app.post('/api/tournaments/:id/send-certificates', requireCapability('tournament.manage'), async (req, res) => {
+app.post('/api/tournaments/:id/send-certificates', requireTournamentStaff, async (req, res) => {
   try {
     const tournament = await Tournament.findById(req.params.id);
     if (!tournament) return res.status(404).json({ error: "Tournament not found" });
@@ -11964,7 +11976,7 @@ app.post('/api/tournaments/:id/send-certificates', requireCapability('tournament
 });
 
 // POST: Dispatch Puzzle Challenge Certificates of Tactical Appreciation / Excellence to all solvers
-app.post('/api/puzzle-tournaments/:id/send-certificates', requireCapability('puzzle.manage'), async (req, res) => {
+app.post('/api/puzzle-tournaments/:id/send-certificates', requireTournamentStaff, async (req, res) => {
   try {
     const tournament = await PuzzleTournament.findById(req.params.id);
     if (!tournament) return res.status(404).json({ error: "Puzzle tournament not found" });
@@ -12285,7 +12297,7 @@ app.delete('/api/notifications/:id', async (req, res) => {
 });
 
 // POST: Admin Broadcast / Direct Notification & Email Dispatch
-app.post('/api/admin/broadcast-notification', requireCapability('broadcast.send'), async (req, res) => {
+app.post('/api/admin/broadcast-notification', requireAdmin, async (req, res) => {
   try {
     const { 
       adminEmail, 
@@ -12448,7 +12460,7 @@ app.post('/api/admin/broadcast-notification', requireCapability('broadcast.send'
 });
 
 // GET: Fetch all sent broadcasts / dispatched emails log (staff only)
-app.get('/api/admin/broadcast-logs', requireCapability('broadcast.send'), async (req, res) => {
+app.get('/api/admin/broadcast-logs', requireAdmin, async (req, res) => {
   try {
     const logs = await BroadcastLog.find().sort({ createdAt: -1 }).limit(100);
     res.json(logs);
@@ -12458,7 +12470,7 @@ app.get('/api/admin/broadcast-logs', requireCapability('broadcast.send'), async 
 });
 
 // DELETE: Delete a broadcast log record
-app.delete('/api/admin/broadcast-logs/:id', requireCapability('broadcast.delete'), async (req, res) => {
+app.delete('/api/admin/broadcast-logs/:id', requireAdmin, async (req, res) => {
   try {
     const { id } = req.params;
     await BroadcastLog.findByIdAndDelete(id);
@@ -12515,7 +12527,7 @@ app.post('/api/contact', express.json(), async (req, res) => {
 });
 
 // GET: fetch all contact messages (staff only)
-app.get('/api/contact', requireCapability('inquiries.manage'), async (req, res) => {
+app.get('/api/contact', requireAdmin, async (req, res) => {
   try {
     const messages = await ContactMessage.find().sort({ createdAt: -1 });
     res.json(messages);
@@ -12525,7 +12537,7 @@ app.get('/api/contact', requireCapability('inquiries.manage'), async (req, res) 
 });
 
 // PUT: toggle or mark contact message read status
-app.put('/api/contact/:id/read', requireCapability('inquiries.manage'), express.json(), async (req, res) => {
+app.put('/api/contact/:id/read', requireAdmin, express.json(), async (req, res) => {
   try {
     const msg = await ContactMessage.findById(req.params.id);
     if (!msg) return res.status(404).json({ error: 'Message not found' });
@@ -12538,7 +12550,7 @@ app.put('/api/contact/:id/read', requireCapability('inquiries.manage'), express.
 });
 
 // DELETE: delete a contact message
-app.delete('/api/contact/:id', requireCapability('inquiries.manage'), async (req, res) => {
+app.delete('/api/contact/:id', requireAdmin, async (req, res) => {
   try {
     const deleted = await ContactMessage.findByIdAndDelete(req.params.id);
     if (!deleted) return res.status(404).json({ error: 'Message not found' });
@@ -12574,7 +12586,9 @@ app.get('/api/profile/progress', async (req, res) => {
     if (!user) return res.status(404).json({ error: 'User account not found' });
 
     const isOwner = String(requestUser._id) === String(user._id);
-    const canViewProgress = isOwner || userHasCapability(requestUser, 'training.view');
+    const viewerIsAdmin = isAdminEmail(requestUser.email) ||
+      ADMIN_ROLES.has(String(requestUser.role || '').toLowerCase());
+    const canViewProgress = isOwner || viewerIsAdmin || hasTrainingStaffRole(requestUser);
     if (!canViewProgress) {
       return res.status(403).json({ error: 'Progress history is available to the player and training staff' });
     }
@@ -12650,7 +12664,9 @@ app.post('/api/training-assessments', async (req, res) => {
     const trainerRegex = new RegExp(`^${trainerEmail.replace(/[-[\]{}()*+?.,\\^$|#\s]/g, '\\$&')}$`, 'i');
     const traineeRegex = new RegExp(`^${traineeEmail.replace(/[-[\]{}()*+?.,\\^$|#\s]/g, '\\$&')}$`, 'i');
     const trainer = await User.findOne({ email: trainerRegex });
-    if (!trainer || !userHasCapability(trainer, 'training.manage')) {
+    const trainerIsAdmin = isAdminEmail(trainerEmail) ||
+      ['admin', 'president', 'vice_president'].includes(String(trainer?.role || '').toLowerCase());
+    if (!trainer || (!trainerIsAdmin && !hasTrainingStaffRole(trainer))) {
       return res.status(403).json({ error: 'Training staff access is required to record assessments' });
     }
 
@@ -12683,7 +12699,7 @@ app.post('/api/training-assessments', async (req, res) => {
 });
 
 // POST: create a new puzzle tournament
-app.post('/api/puzzle-tournaments', requireCapability('puzzle.create'), async (req, res) => {
+app.post('/api/puzzle-tournaments', requireTournamentStaff, async (req, res) => {
   try {
     const { title, startDate, startTime, endDate, endTime, timeLimit, puzzles } = req.body;
     if (!title || !startDate || !puzzles || puzzles.length === 0) {
@@ -12748,7 +12764,7 @@ app.get('/api/puzzle-tournaments', async (req, res) => {
   try {
     const viewer = await getVerifiedRequestUser(req).catch(() => null);
     const viewerEmail = viewer?.email ? String(viewer.email).trim().toLowerCase() : '';
-    const viewerIsStaff = Boolean(viewer) && userHasCapability(viewer, 'puzzle.view');
+    const viewerIsStaff = Boolean(viewer?.role) && TOURNAMENT_STAFF_ROLES.has(String(viewer.role).toLowerCase());
     const tournaments = await PuzzleTournament.find().sort({ createdAt: -1 }).lean();
     res.set('Cache-Control', viewerEmail ? 'private, no-store' : 'public, max-age=30, stale-while-revalidate=60')
       .json(tournaments.map((t) => annotatePuzzleTournamentForViewer(t, viewerEmail, { staff: viewerIsStaff })));
@@ -12762,7 +12778,7 @@ app.get('/api/puzzle-tournaments/:id', async (req, res) => {
   try {
     const viewer = await getVerifiedRequestUser(req).catch(() => null);
     const viewerEmail = viewer?.email ? String(viewer.email).trim().toLowerCase() : '';
-    const viewerIsStaff = Boolean(viewer) && userHasCapability(viewer, 'puzzle.view');
+    const viewerIsStaff = Boolean(viewer?.role) && TOURNAMENT_STAFF_ROLES.has(String(viewer.role).toLowerCase());
     const tournament = await PuzzleTournament.findById(req.params.id).lean();
     if (!tournament) return res.status(404).json({ error: 'Tournament not found' });
     res.set('Cache-Control', viewerEmail ? 'private, no-store' : 'public, max-age=30, stale-while-revalidate=60')
@@ -12847,7 +12863,7 @@ app.post('/api/puzzle-tournaments/:id/start-attempt', async (req, res) => {
 });
 
 // DELETE: admin removes a registered tactician from a puzzle tournament
-app.delete('/api/puzzle-tournaments/:id/participants/:email', requireCapability('puzzle.manage'), async (req, res) => {
+app.delete('/api/puzzle-tournaments/:id/participants/:email', requireTournamentStaff, async (req, res) => {
   try {
     const tournament = await PuzzleTournament.findById(req.params.id);
     if (!tournament) return res.status(404).json({ error: 'Tournament not found' });
@@ -12880,7 +12896,7 @@ app.delete('/api/puzzle-tournaments/:id/participants/:email', requireCapability(
 });
 
 // PUT: update an entire puzzle tournament (dates, times, puzzles, etc.)
-app.put('/api/puzzle-tournaments/:id', requireCapability('puzzle.edit'), async (req, res) => {
+app.put('/api/puzzle-tournaments/:id', requireTournamentStaff, async (req, res) => {
   try {
     const { title, startDate, startTime, endDate, endTime, timeLimit, image, puzzles } = req.body;
     const tournament = await PuzzleTournament.findById(req.params.id);
@@ -12904,7 +12920,7 @@ app.put('/api/puzzle-tournaments/:id', requireCapability('puzzle.edit'), async (
 });
 
 // DELETE: delete a puzzle tournament
-app.delete('/api/puzzle-tournaments/:id', requireCapability('puzzle.manage'), async (req, res) => {
+app.delete('/api/puzzle-tournaments/:id', requireTournamentStaff, async (req, res) => {
   try {
     const deleted = await PuzzleTournament.findByIdAndDelete(req.params.id);
     if (!deleted) return res.status(404).json({ error: 'Tournament not found' });
@@ -12915,7 +12931,7 @@ app.delete('/api/puzzle-tournaments/:id', requireCapability('puzzle.manage'), as
 });
 
 // POST: add a puzzle to an existing tournament
-app.post('/api/puzzle-tournaments/:id/puzzles', requireCapability('puzzle.edit'), async (req, res) => {
+app.post('/api/puzzle-tournaments/:id/puzzles', requireTournamentStaff, async (req, res) => {
   try {
     const { initialFen, mateIn, correctMoves, description, timeLimit } = req.body;
     if (!initialFen || !correctMoves || correctMoves.length === 0) {
@@ -13071,7 +13087,7 @@ app.post('/api/puzzle-tournaments/:id/puzzles/:puzzleId/answer', async (req, res
 });
 
 // DELETE: remove a puzzle from a tournament by puzzle index or id
-app.delete('/api/puzzle-tournaments/:id/puzzles/:puzzleIdOrIndex', requireCapability('puzzle.edit'), async (req, res) => {
+app.delete('/api/puzzle-tournaments/:id/puzzles/:puzzleIdOrIndex', requireTournamentStaff, async (req, res) => {
   try {
     const tournament = await PuzzleTournament.findById(req.params.id);
     if (!tournament) return res.status(404).json({ error: 'Tournament not found' });
@@ -13182,7 +13198,7 @@ app.post('/api/puzzle-tournaments/:id/submit-score', async (req, res) => {
 });
 
 // POST: Broadcast puzzle arena champion alert to all tacticians (only after challenge deadline passed or forced by admin)
-app.post('/api/puzzle-tournaments/:id/broadcast-winner', requireCapability('puzzle.manage'), async (req, res) => {
+app.post('/api/puzzle-tournaments/:id/broadcast-winner', requireTournamentStaff, async (req, res) => {
   try {
     const tournament = await PuzzleTournament.findById(req.params.id);
     if (!tournament) return res.status(404).json({ error: "Puzzle arena not found" });
