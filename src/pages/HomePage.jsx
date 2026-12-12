@@ -13,6 +13,8 @@ import { useWindowSize } from "react-use";
 import { getPlayerAvatarUrl, safeFetchJson } from "../utils/api";
 import { resolveMemberAvatar } from "../utils/memberAvatar";
 import { useSWRData } from "../utils/swrCache";
+import { defaultHistoricalEvents } from "../utils/historyArchive";
+import { mergeCompletedTournamentHistory } from "../utils/completedTournamentHistory";
 import { getCurrentTournamentRound, getLiveTournamentMatches } from "../utils/liveTournamentMatches";
 
 import { withAuthHeader } from "../utils/authHeaders";
@@ -613,7 +615,7 @@ const HomePage = () => {
   // announcement must not disappear with it: it moves to the top of the list below.
   const newsCards = featuredLiveEvent ? announcements : otherAnnouncements;
   const completedTournamentCount = Array.isArray(homepageData?.tournaments) && homepageData.tournamentsAvailable !== false
-    ? homepageData.tournaments.filter((tournament) => tournament.status === "Completed").length
+    ? mergeCompletedTournamentHistory(defaultHistoricalEvents, homepageData.tournaments).filter((event) => event.category === "tournament").length
     : null;
   const visibleStats = Number(memberCount !== null) + Number(completedTournamentCount !== null) + Number(hasClubChessComStrength);
 
