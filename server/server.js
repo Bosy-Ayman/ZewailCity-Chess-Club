@@ -3890,35 +3890,10 @@ async function seedClubHistory() {
 
 // --- Routes ---
 
-// GET: DB diagnostic test
-app.get('/api/db-test', async (req, res) => {
-  try {
-    const states = { 0: 'disconnected', 1: 'connected', 2: 'connecting', 3: 'disconnecting' };
-    
-    // Ensure we disconnect first to test fresh connection
-    if (mongoose.connection.readyState !== 0) {
-      await mongoose.disconnect();
-    }
-    
-    const testUri = 'mongodb://poussyayman1_db_user:BzCJwFdQ7TSa2DmR@ac-nzzwvhs-shard-00-00.d7yqddz.mongodb.net:27017,ac-nzzwvhs-shard-00-01.d7yqddz.mongodb.net:27017,ac-nzzwvhs-shard-00-02.d7yqddz.mongodb.net:27017/chess_club?ssl=true&replicaSet=atlas-z4f07t-shard-0&authSource=admin&retryWrites=true&w=majority';
-    
-    console.log('Testing hardcoded non-SRV connection...');
-    await mongoose.connect(testUri, getMongoOptions());
-    
-    res.json({
-      status: 'success',
-      message: 'Successfully connected with hardcoded non-SRV connection string!',
-      connectionState: states[mongoose.connection.readyState]
-    });
-  } catch (err) {
-    res.status(500).json({
-      status: 'error',
-      message: err.message,
-      connectionState: mongoose.connection.readyState,
-      stack: err.stack
-    });
-  }
-});
+// The old GET /api/db-test route lived here. It held a live MongoDB Atlas connection string
+// in plain text, which put working database credentials in this public repository, and it
+// let any anonymous visitor drop and reopen the app's database connection. It is gone: the
+// app connects once, from MONGO_URI in the environment.
 
 // POST: submit new application
 app.post('/api/applications', async (req, res) => {
