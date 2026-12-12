@@ -45,6 +45,24 @@ const evaluateAnswer = (correctMoves, playedMoves) => {
   return { correct: true, reason: 'solved' };
 };
 
+// One player move at a time, so the client never needs the whole line. `ply` is the index
+// into the stored line: the player's moves sit at even plies, the opponent's replies at odd.
+const resolvePuzzleMove = (correctMoves, { from, to, promotion, ply } = {}) => {
+  const line = (Array.isArray(correctMoves) ? correctMoves : []).map((m) => String(m || '').toLowerCase());
+  const index = Number(ply);
+  if (!line.length || !Number.isInteger(index) || index < 0 || index >= line.length) {
+    return { correct: false, reason: 'out_of_range' };
+  }
+  const square = (value) => String(value || '').trim().toLowerCase();
+  const played = `${square(from)}${square(to)}${square(promotion) || ''}`;
+  const expected = line[index];
+  // A promotion the client did not name is still the same move when the line has no suffix.
+  const matches = expected === played || expected === `${square(from)}${square(to)}`;
+  if (!matches) return { correct: false, reason: 'mismatch' };
+  const opponentMove = line[index + 1] || null;
+  return { correct: true, opponentMove, done: !opponentMove };
+};
+
 // The same rule the board uses, computed where the player cannot edit it.
 const pointsForSolve = ({ timeRemaining = 0, hintUsed = false } = {}) => {
   const seconds = Math.max(0, Number(timeRemaining) || 0);
@@ -57,5 +75,6 @@ module.exports = {
   BASE_SOLVE_POINTS,
   publicPuzzleView,
   evaluateAnswer,
+  resolvePuzzleMove,
   pointsForSolve
 };

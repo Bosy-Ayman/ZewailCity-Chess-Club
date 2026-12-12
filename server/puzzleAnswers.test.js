@@ -46,3 +46,30 @@ test('points follow the board rule, computed on the server', () => {
   assert.equal(pointsForSolve({ timeRemaining: 20, hintUsed: true }), 105);
   assert.equal(pointsForSolve({ timeRemaining: -5 }), 100);
 });
+
+const { resolvePuzzleMove } = require('./puzzleAnswers');
+
+test('a correct move returns only the opponent reply, not the rest of the line', () => {
+  const line = ['h5f7', 'a1a8', 'e2e4'];
+  const step = resolvePuzzleMove(line, { from: 'h5', to: 'f7', ply: 0 });
+  assert.equal(step.correct, true);
+  assert.equal(step.opponentMove, 'a1a8');
+  assert.equal(step.done, false);
+});
+
+test('the last player move ends the puzzle', () => {
+  const step = resolvePuzzleMove(['h5f7'], { from: 'h5', to: 'f7', ply: 0 });
+  assert.equal(step.correct, true);
+  assert.equal(step.opponentMove, null);
+  assert.equal(step.done, true);
+});
+
+test('a wrong move is refused and reveals nothing', () => {
+  const step = resolvePuzzleMove(['h5f7', 'a1a8'], { from: 'h5', to: 'f6', ply: 0 });
+  assert.equal(step.correct, false);
+  assert.equal(step.opponentMove, undefined);
+});
+
+test('a ply past the end of the line is refused', () => {
+  assert.equal(resolvePuzzleMove(['h5f7'], { from: 'h5', to: 'f7', ply: 5 }).reason, 'out_of_range');
+});

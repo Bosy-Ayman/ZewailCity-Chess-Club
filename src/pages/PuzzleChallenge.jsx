@@ -801,14 +801,6 @@ export default function PuzzleChallenge() {
     setChessGame(freshChess);
     setBoardFen(freshChess.fen());
     setCorrectMovesList(puzzle?.correctMoves || []);
-    // The server sends the winning line only to staff and to participants of this challenge.
-    // A member who has just registered in another tab can arrive without it, so say so
-    // instead of showing a board that silently refuses every move.
-    if (!Array.isArray(puzzle?.correctMoves) || puzzle.correctMoves.length === 0) {
-      boardLocked.current = true;
-      setGameFeedback("Reload the page to load this puzzle.");
-      setFeedbackType("error");
-    }
     setCurrentMoveIdx(0);
     setTrials(3);
     setHintUsed(false);
@@ -830,27 +822,29 @@ export default function PuzzleChallenge() {
   const revealHint = () => {
     if (hintUsed || isFinished || boardLocked.current) return;
 
-    const targetMove = correctMovesList[currentMoveIdx];
-    if (!targetMove) return;
-
-    const normalizeMove = (value) => String(value || "").trim().toLowerCase().replace(/[+#]/g, "");
-    const normalizedTarget = normalizeMove(targetMove);
-    const legalMoves = chessGame.moves({ verbose: true });
-    const matchingMove = legalMoves.find((move) => (
-      (move.lan || `${move.from}${move.to}`).toLowerCase() === normalizedTarget ||
-      normalizeMove(move.san) === normalizedTarget
-    ));
-
-    if (!matchingMove) {
-      setGameFeedback("A hint isn't available for this position.");
-      setFeedbackType("error");
-      return;
-    }
-
-    setHintUsed(true);
-    setHintedSquare(matchingMove.from);
-    setGameFeedback(`Hint: focus on the piece on ${matchingMove.from.toUpperCase()}. If you solve it, ${HINT_POINT_PENALTY} points are deducted.`);
-    setFeedbackType("info");
+    // The hint comes from the server too: it names the piece to look at, and nothing more.
+    const puzzleId = activeTournament?.puzzles?.[currentPuzzleIdx]?._id;
+    fetch(`${API_BASE}/api/puzzle-tournaments/${activeTournament?._id}/puzzles/${puzzleId}/hint`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ ply: currentMoveIdx })
+    })
+      .then((response) => response.json())
+      .then((data) => {
+        if (!data?.fromSquare) {
+          setGameFeedback("A hint isn't available for this position.");
+          setFeedbackType("error");
+          return;
+        }
+        setHintUsed(true);
+        setHintedSquare(data.fromSquare);
+        setGameFeedback(`Hint: focus on the piece on ${String(data.fromSquare).toUpperCase()}. If you solve it, ${HINT_POINT_PENALTY} points are deducted.`);
+        setFeedbackType("info");
+      })
+      .catch(() => {
+        setGameFeedback("A hint isn't available right now.");
+        setFeedbackType("error");
+      });
   };
 
   // Helper to compute Lichess-style legal move dot overlay styles
@@ -946,7 +940,7 @@ export default function PuzzleChallenge() {
   };
 
   // Move validation drag/drop handler
-  const onPieceDrop = (sourceSquare, targetSquare) => {
+  const onPieceDrop = async (sourceSquare, targetSquare) => {
     setSelectedSquare(null);
     setOptionSquares({});
     const restoreBoardPosition = () => {
@@ -971,12 +965,6 @@ export default function PuzzleChallenge() {
     }
 
     try {
-      const targetMove = correctMovesList[currentMoveIdx];
-      if (!targetMove) {
-        restoreBoardPosition();
-        return false;
-      }
-
       // Attempt move on a fresh Chess instance (immutable — never mutate state directly)
       const newChess = new Chess(chessGame.fen());
       const move = newChess.move({
@@ -990,16 +978,33 @@ export default function PuzzleChallenge() {
         return false;
       }
 
-      const playerLan = move.lan || (move.from + move.to);
-      const cleanTarget = targetMove.trim().toLowerCase();
-      const cleanSan = move.san.toLowerCase();
-      const cleanSanStripped = cleanSan.replace(/[#+]/g, '');
+      // The line lives on the server now: one move is sent, and the reply comes back.
+      // The board never holds the rest of the solution.
+      const puzzleId = activeTournament?.puzzles?.[currentPuzzleIdx]?._id;
+      let verdict = null;
+      try {
+        const response = await fetch(`${API_BASE}/api/puzzle-tournaments/${activeTournament?._id}/puzzles/${puzzleId}/move`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            email: userEmail,
+            from: sourceSquare,
+            to: targetSquare,
+            promotion: move.promotion || "q",
+            ply: currentMoveIdx,
+            timeRemaining,
+            hintUsed
+          })
+        });
+        verdict = await response.json();
+      } catch (networkError) {
+        restoreBoardPosition();
+        setGameFeedback("That move could not be checked. Try again.");
+        setFeedbackType("error");
+        return false;
+      }
 
-      if (
-        playerLan.toLowerCase() === cleanTarget ||
-        cleanSan === cleanTarget ||
-        cleanSanStripped === cleanTarget
-      ) {
+      if (verdict?.correct) {
         // Play appropriate sound effect
         if (move.captured) {
           chessAudio.playCapture();
@@ -1014,9 +1019,7 @@ export default function PuzzleChallenge() {
         setBoardFen(newChess.fen());
         setHintedSquare(null);
 
-        const nextMoveIdx = currentMoveIdx + 1;
-
-        if (nextMoveIdx < correctMovesList.length) {
+        if (!verdict.done) {
           // Opponent has a reply move — lock board and apply after delay
           boardLocked.current = true;
           setGameFeedback("Correct! Opponent is replying...");
@@ -1024,7 +1027,7 @@ export default function PuzzleChallenge() {
 
           setTimeout(() => {
             try {
-              const opponentMove = correctMovesList[nextMoveIdx];
+              const opponentMove = verdict.opponentMove;
               const afterOpponent = new Chess(newChess.fen());
               let opResult = null;
               try {
@@ -1047,7 +1050,7 @@ export default function PuzzleChallenge() {
               }
               setChessGame(afterOpponent);
               setBoardFen(afterOpponent.fen());
-              setCurrentMoveIdx(nextMoveIdx + 1);
+              setCurrentMoveIdx(currentMoveIdx + 2);
               setGameFeedback(
                 activeTournament?.puzzles?.[currentPuzzleIdx]?.mateIn === 0
                   ? "Your turn — find the best move!"
@@ -1067,15 +1070,9 @@ export default function PuzzleChallenge() {
           setGameFeedback("Perfect! Puzzle Solved! 🎉");
           setFeedbackType("success");
 
-          const baseScore = 100;
-          const timeBonus = Math.floor(timeRemaining * 1.5);
-          const earnedPoints = Math.max(
-            0,
-            baseScore + timeBonus - (hintUsed ? HINT_POINT_PENALTY : 0)
-          );
-
-          scoreRef.current += earnedPoints;
-          solvedCountRef.current += 1;
+          // The score comes back from the server, which counted this solve itself.
+          scoreRef.current = Number(verdict.score) || scoreRef.current;
+          solvedCountRef.current = Number(verdict.solvedCount) || solvedCountRef.current;
           puzzlesAttemptedRef.current = Math.max(puzzlesAttemptedRef.current, currentPuzzleIdx + 1);
 
           setScore(scoreRef.current);

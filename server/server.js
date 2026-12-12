@@ -73,7 +73,7 @@ const {
   getPredictionMatchWinner,
   isPredictionRoundReady,
 } = require('./tournamentPredictions');
-const { publicPuzzleView, evaluateAnswer, pointsForSolve } = require('./puzzleAnswers');
+const { publicPuzzleView, evaluateAnswer, resolvePuzzleMove, pointsForSolve } = require('./puzzleAnswers');
 const {
   parseTournamentUrlId,
   parsePlayArenaId,
@@ -12959,6 +12959,80 @@ app.post('/api/puzzle-tournaments/:id/puzzles', requireTournamentStaff, async (r
     res.status(201).json({ message: 'Puzzle added successfully!', data: saved });
   } catch (error) {
     res.status(500).json({ error: 'Failed to add puzzle' });
+  }
+});
+
+// Records one solved puzzle for a player and returns the numbers that follow from it.
+// Both answer routes go through here, so a solve is counted once and the same way.
+const recordPuzzleSolve = async (tournament, puzzle, email, { timeRemaining, hintUsed } = {}) => {
+  const normalizedEmail = String(email || '').trim().toLowerCase();
+  tournament.leaderboard = tournament.leaderboard || [];
+  let entry = tournament.leaderboard.find((row) => row.email && row.email.trim().toLowerCase() === normalizedEmail);
+  if (!entry) {
+    const registeredUser = await User.findOne({ email: new RegExp(`^${normalizedEmail.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}$`, 'i') }, { name: 1 });
+    entry = {
+      name: registeredUser?.name?.trim() || normalizedEmail.split('@')[0] || 'Tactician',
+      email: normalizedEmail,
+      score: 0,
+      solvedCount: 0,
+      progress: 0,
+      completed: false,
+      solvedPuzzles: []
+    };
+    tournament.leaderboard.push(entry);
+  }
+  entry.solvedPuzzles = entry.solvedPuzzles || [];
+  if (entry.solvedPuzzles.some((row) => String(row.puzzleId) === String(puzzle._id))) {
+    return { alreadySolved: true, score: entry.score, solvedCount: entry.solvedCount };
+  }
+  const points = pointsForSolve({ timeRemaining, hintUsed: Boolean(hintUsed) });
+  entry.solvedPuzzles.push({ puzzleId: String(puzzle._id), points, solvedAt: new Date() });
+  entry.score = entry.solvedPuzzles.reduce((sum, row) => sum + (Number(row.points) || 0), 0);
+  entry.solvedCount = entry.solvedPuzzles.length;
+  entry.progress = Math.max(Number(entry.progress) || 0, entry.solvedCount);
+  await tournament.save();
+  return { points, score: entry.score, solvedCount: entry.solvedCount };
+};
+
+// POST: the square to look at for the next player move. It names a piece, not the move.
+app.post('/api/puzzle-tournaments/:id/puzzles/:puzzleId/hint', async (req, res) => {
+  try {
+    const tournament = await PuzzleTournament.findById(req.params.id);
+    if (!tournament) return res.status(404).json({ error: 'Tournament not found' });
+    const puzzle = (tournament.puzzles || []).find((p) => String(p._id) === String(req.params.puzzleId));
+    if (!puzzle) return res.status(404).json({ error: 'Puzzle not found' });
+    const ply = Number(req.body?.ply);
+    const line = Array.isArray(puzzle.correctMoves) ? puzzle.correctMoves : [];
+    const next = Number.isInteger(ply) && ply >= 0 && ply < line.length ? String(line[ply]) : '';
+    if (!next || next.length < 4) return res.json({ fromSquare: null });
+    return res.json({ fromSquare: next.slice(0, 2) });
+  } catch (error) {
+    console.error('Puzzle hint error:', error.message);
+    return res.status(500).json({ error: 'Failed to get a hint.' });
+  }
+});
+
+// POST: one player move, so the board never has to hold the rest of the line.
+// Returns the opponent's reply only, and the score when the move finishes the puzzle.
+app.post('/api/puzzle-tournaments/:id/puzzles/:puzzleId/move', async (req, res) => {
+  try {
+    const { email, from, to, promotion, ply, timeRemaining, hintUsed } = req.body || {};
+    if (!email) return res.status(400).json({ error: 'An email is required to play.' });
+    const tournament = await PuzzleTournament.findById(req.params.id);
+    if (!tournament) return res.status(404).json({ error: 'Tournament not found' });
+    const puzzle = (tournament.puzzles || []).find((p) => String(p._id) === String(req.params.puzzleId));
+    if (!puzzle) return res.status(404).json({ error: 'Puzzle not found' });
+
+    const step = resolvePuzzleMove(puzzle.correctMoves, { from, to, promotion, ply });
+    if (!step.correct) return res.json({ correct: false, reason: step.reason });
+
+    if (!step.done) return res.json({ correct: true, opponentMove: step.opponentMove, done: false });
+
+    const scored = await recordPuzzleSolve(tournament, puzzle, email, { timeRemaining, hintUsed });
+    return res.json({ correct: true, opponentMove: null, done: true, ...scored });
+  } catch (error) {
+    console.error('Puzzle move error:', error.message);
+    return res.status(500).json({ error: 'Failed to check the move.' });
   }
 });
 
