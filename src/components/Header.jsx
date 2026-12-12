@@ -342,8 +342,13 @@ const Header = ({ sidebarOpen: externalSidebarOpen, toggleSidebar: externalToggl
     // heartbeat from here overwrote the session's currentPage with 'Online', which is
     // why "where is everyone" collapsed to a blank location.
     let mounted = true;
+    let pendingStats;
     const pollCommunityStats = () => {
-      fetch(`${API_BASE}/api/community/stats`)
+      if (pendingStats) return;
+      const controller = new AbortController();
+      pendingStats = controller;
+      const timeout = setTimeout(() => controller.abort(), 8000);
+      fetch(`${API_BASE}/api/community/stats`, { signal: controller.signal })
         .then(res => res.ok ? res.json() : null)
         .then(data => {
           if (!mounted) return;
@@ -352,7 +357,11 @@ const Header = ({ sidebarOpen: externalSidebarOpen, toggleSidebar: externalToggl
             setActiveTacticians(data.activeNow);
           }
         })
-        .catch(() => { if (mounted) onCommunityMemberCount?.(null); });
+        .catch(() => { if (mounted) onCommunityMemberCount?.(null); })
+        .finally(() => {
+          clearTimeout(timeout);
+          pendingStats = undefined;
+        });
     };
 
     pollCommunityStats();
@@ -363,6 +372,7 @@ const Header = ({ sidebarOpen: externalSidebarOpen, toggleSidebar: externalToggl
     document.addEventListener('visibilitychange', onVisible);
     return () => {
       mounted = false;
+      pendingStats?.abort();
       clearInterval(interval);
       document.removeEventListener('visibilitychange', onVisible);
     };

@@ -7552,3 +7552,24 @@ button.news-cta-btn {
   .homepage .hero-stat-rating-label { font-size: 0.52rem; }
   .homepage .hero-quick-stats-with-rating .hero-stat-club-rating { padding-inline: 3px; }
 }
+
+/* Reserve the same space before and after data arrives, without showing placeholder values. */
+.homepage .hero-stats-slot {
+  display: grid;
+  place-items: center;
+  width: 100%;
+  min-height: 80px;
+  margin-top: 8px;
+}
+
+.homepage .hero-stats-slot .hero-quick-stats { margin-top: 0; }
+.homepage .hero-stat-number-slot { display: inline-grid; font-variant-numeric: tabular-nums; }
+.homepage .hero-stat-number-slot > * { grid-area: 1 / 1; }
+.homepage .hero-stat-number-size { visibility: hidden; }
+.homepage .hero-stat-number-size,
+.homepage .hero-stat-number-slot .hero-stat-num { font-weight: 900; }
+.homepage .hero-stat-number-accessible { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+
+@media (max-width: 480px) {
+  .homepage .hero-stats-slot { min-height: 76px; }
+}

@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useCallback, useMemo } from "react";
 import Header from "../components/Header";
+import HomeHeroStats from "../components/HomeHeroStats";
 import Footer from "../components/Footer";
 import {
   Bell, Images, Sparkles, Pin, ExternalLink,
@@ -67,7 +68,6 @@ const CountdownTimer = ({ targetDate }) => {
   );
 };
 
-const clubRatingNumber = new Intl.NumberFormat("en-US");
 
 const HomePage = () => {
   const [sidebarOpen, setSidebarOpen] = useState(false);
@@ -175,7 +175,7 @@ const HomePage = () => {
 
   // Dynamic tournament & avatar data from backend
   const [customAvatars, setCustomAvatars] = useState({});
-  const [memberCount, setMemberCount] = useState(null);
+  const [memberCount, setMemberCount] = useState(undefined);
   const [featuredLiveEvent, setFeaturedLiveEvent] = useState(null);
   const [liveTournament, setLiveTournament] = useState(null);
   const [clockNow, setClockNow] = useState(() => new Date());
@@ -629,7 +629,8 @@ const HomePage = () => {
   const completedTournamentCount = Array.isArray(homepageData?.tournaments) && homepageData.tournamentsAvailable !== false
     ? mergeCompletedTournamentHistory(defaultHistoricalEvents, homepageData.tournaments).filter((event) => event.category === "tournament").length
     : null;
-  const visibleStats = Number(memberCount !== null) + Number(completedTournamentCount !== null) + Number(hasClubChessComStrength);
+  const initialStatsSettled = memberCount !== undefined && !homepageLoading && !homepageValidating
+    && Boolean(homepageData || homepageError);
 
   const liveSchedule = getLiveTournamentMatches(liveTournament, clockNow);
   // Faces on the live board come from the server's member-keyed map, so both sides of a
@@ -702,34 +703,12 @@ const HomePage = () => {
               )}
             </div>
 
-          {/* Quick Metrics Strip — Live from API */}
-          {visibleStats > 0 && <div className={`hero-quick-stats${hasClubChessComStrength ? ` hero-quick-stats-with-rating hero-quick-stats-count-${visibleStats}` : ""}`}>
-            {memberCount !== null && (
-              <>
-                <div className="hero-stat-item">
-                  <span className="hero-stat-num">{clubRatingNumber.format(memberCount)}</span>
-                  <span className="hero-stat-lbl">Active Members</span>
-                </div>
-                {completedTournamentCount !== null && <div className="hero-stat-divider" />}
-              </>
-            )}
-            {completedTournamentCount !== null && (
-              <div className="hero-stat-item">
-                <span className="hero-stat-num">{clubRatingNumber.format(completedTournamentCount)}</span>
-                <span className="hero-stat-lbl">Completed {completedTournamentCount === 1 ? "Tournament" : "Tournaments"}</span>
-              </div>
-            )}
-            {hasClubChessComStrength && (
-              <>
-                <div className="hero-stat-divider" />
-                <div className="hero-stat-item hero-stat-club-rating">
-                  <span className="hero-stat-num">{clubRatingNumber.format(clubChessComStrength.average)}</span>
-                  <span className="hero-stat-lbl hero-stat-rating-label"><span>AVG CHESS.COM</span><span>RATING</span></span>
-                  <span className="hero-stat-sample">from {clubRatingNumber.format(clubChessComStrength.memberCount)} rated {clubChessComStrength.memberCount === 1 ? "member" : "members"}</span>
-                </div>
-              </>
-            )}
-          </div>}
+          <HomeHeroStats
+            settled={initialStatsSettled}
+            members={memberCount ?? null}
+            tournaments={completedTournamentCount}
+            strength={hasClubChessComStrength ? clubChessComStrength : null}
+          />
 
           {/* Hero Slide Navigation Dots */}
           <div className="hero-slide-dots" role="group" aria-label="Hero background image selector">
