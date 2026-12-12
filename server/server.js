@@ -30,7 +30,7 @@ const {
 const { emailLookupCandidates } = require('./emailIdentity');
 const { namesMatch, findClosestName } = require('./playerNameMatch');
 const { propagateRename } = require('./namePropagation');
-const { resolveMissingAvailability, sanitizePlayersAvailability } = require('./availabilityJoin');
+const { resolveMissingAvailability } = require('./availabilityJoin');
 const { pickNameMatch } = require('./playerContact');
 const { memberAvatarUrl } = require('./memberAvatar');
 
@@ -132,6 +132,9 @@ const {
   renderPairingSchedulePng
 } = require('./tournamentPairingSchedule');
 const { toPublicUser, toPublicNetworkUser, sanitizePublicPersonalData } = require('./publicUser');
+const { sanitizeTournamentNames } = require('./tournamentResponse');
+const { serializeAnnouncement } = require('./announcementResponse');
+const { serializeClubHistoryRecord } = require('./clubHistoryResponse');
 
 // DNS override removed because it breaks Serverless functions on AWS Lambda (Vercel)
 // Tests set their own environment contract and must not inherit a developer's
@@ -376,48 +379,6 @@ let cachedDbPromise = null;
 const getMongoUri = () => {
   if (!process.env.MONGO_URI) throw new Error('MONGO_URI must be configured.');
   return process.env.MONGO_URI;
-};
-
-const sanitizeTournamentNames = (tournament) => {
-  if (!tournament || typeof tournament !== 'object') return tournament;
-  const data = sanitizePublicPersonalData(tournament);
-  const withoutPersonalContact = (entry) => {
-    if (!entry || typeof entry !== 'object') return entry;
-    const safeEntry = { ...entry };
-    for (const key of ['email', 'phone', 'idNumber', 'studentId', 'studentID', 'fideId']) delete safeEntry[key];
-    return safeEntry;
-  };
-  if (Array.isArray(data.playersList)) data.playersList = data.playersList.map(player => ({
-    ...withoutPersonalContact(player), name: stripStudentIdFromName(player?.name)
-  }));
-  if (Array.isArray(data.registrations)) data.registrations = data.registrations.map(registration => ({
-    ...withoutPersonalContact(registration), name: stripStudentIdFromName(registration?.name)
-  }));
-  if (Array.isArray(data.matches)) data.matches = data.matches.map(match => ({
-    ...match,
-    white: ['BYE', 'TBD'].includes(String(match?.white || '').toUpperCase()) || /^Winner of\b/i.test(String(match?.white || '')) ? match.white : stripStudentIdFromName(match?.white),
-    black: ['BYE', 'TBD'].includes(String(match?.black || '').toUpperCase()) || /^Winner of\b/i.test(String(match?.black || '')) ? match.black : stripStudentIdFromName(match?.black)
-  }));
-  if (Array.isArray(data.podium)) data.podium = data.podium.map(player => ({ ...withoutPersonalContact(player), name: stripStudentIdFromName(player?.name) }));
-  if (data.winner) data.winner = stripStudentIdFromName(data.winner);
-  // Availability windows are schedule data, not contact data: ship a key-sanitized copy
-  // so the mutual free-hours panel keeps working (an earlier privacy pass dropped the
-  // map entirely and silently disabled the feature).
-  const safePlayersAvailability = sanitizePlayersAvailability(data.playersAvailability);
-  delete data.playersAvailability;
-  if (Object.keys(safePlayersAvailability).length > 0) data.playersAvailability = safePlayersAvailability;
-  for (const mapName of ['playerProfiles', 'playerAvatars']) {
-    if (!data[mapName] || typeof data[mapName] !== 'object') continue;
-    data[mapName] = Object.fromEntries(Object.entries(data[mapName]).map(([key, value]) => {
-      if (key.includes('@')) return null;
-      const safeKey = /\d{5,}/.test(key) ? stripStudentIdFromName(key) : key;
-      const safeValue = value && typeof value === 'object' && value.name
-        ? { ...value, name: stripStudentIdFromName(value.name) }
-        : value;
-      return [safeKey, safeValue];
-    }).filter(Boolean));
-  }
-  return data;
 };
 
 // In-memory micro-cache to smoothly handle high-concurrency spikes (100+ concurrent users)
@@ -785,32 +746,6 @@ const announcementSlug = (title, fallbackId) => {
     .slice(0, 70);
   return base || `announcement-${fallbackId || Date.now()}`;
 };
-
-const announcementImageUrl = (doc) => {
-  if (doc?.image?.data && doc.image.contentType) {
-    return `/api/announcements/${encodeURIComponent(doc.slug)}/image?v=${doc.image.version || ''}`;
-  }
-  return doc?.imagePath || '';
-};
-
-const serializeAnnouncement = (doc) => ({
-  id: String(doc._id),
-  slug: doc.slug,
-  title: doc.title,
-  body: doc.body || '',
-  category: doc.category || 'club',
-  categoryLabel: doc.categoryLabel || 'Club',
-  link: doc.link || '',
-  linkLabel: doc.linkLabel || '',
-  pinned: Boolean(doc.pinned),
-  status: doc.status || 'draft',
-  publishedAt: doc.publishedAt || null,
-  date: doc.publishedAt
-    ? new Intl.DateTimeFormat('en-US', { month: 'short', day: 'numeric', year: 'numeric', timeZone: 'Africa/Cairo' }).format(new Date(doc.publishedAt))
-    : '',
-  image: announcementImageUrl(doc),
-  hasImage: Boolean(doc?.image?.data || doc?.imagePath)
-});
 
 // Seeded once, and only when the collection is empty, so the homepage keeps the
 // announcement it is showing today while it moves from the hardcoded array to records.
@@ -6846,17 +6781,6 @@ app.get('/api/members/:id/tournaments', async (req, res) => {
 
 // GET: fetch all users (for admin dashboard / public directory)
 // --- Club history (Hall of Fame & Winners + High Board History) --------------
-
-const serializeClubHistoryRecord = (doc) => {
-  const source = typeof doc?.toObject === 'function' ? doc.toObject() : (doc || {});
-  const { _id, kind, stableId, order, createdAt, updatedAt, aliases, legacyDesc, legacyTrophies, supersededBy, placementOverride, ...rest } = source;
-  // /api/club-history is public: the optional member email is an internal
-  // account reference and must never be exposed in the payload.
-  if (Array.isArray(rest.members)) {
-    rest.members = rest.members.map(({ email, ...member }) => member);
-  }
-  return { _id, kind, stableId, order, ...rest };
-};
 
 // Public read: the frontend renders whichever records exist; if the collection
 // is somehow empty the page falls back to the same static content that was migrated.
