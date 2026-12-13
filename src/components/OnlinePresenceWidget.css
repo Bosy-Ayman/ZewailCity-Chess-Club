@@ -663,9 +663,23 @@
     z-index: 1052;
   }
 
+  /* On a phone the content runs edge to edge, so a wide pill floats over the text of
+     whatever is underneath it - the Chess Hub's next-club-night tile was losing its last
+     words to it. It becomes the pulse alone: the count is in the drawer the tap opens, and
+     a 34px circle leaves the page readable underneath. */
   .online-presence-dock {
     bottom: calc(72px + env(safe-area-inset-bottom, 0px));
     z-index: 1051;
+    padding: 8px;
+    gap: 0;
+    min-width: 34px;
+    justify-content: center;
+  }
+
+  .online-presence-dock .dock-avatar-stack,
+  .online-presence-dock .dock-text-group,
+  .online-presence-dock .dock-expand-arrow {
+    display: none;
   }
 
   .online-presence-drawer {
