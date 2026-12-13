@@ -61,11 +61,11 @@ export default function PuzzleChallenge() {
   };
 
   // Helper: Get board FEN position at a specific step in the solution replay
-  const getSolutionBoardAtStep = (puzzle, step) => {
+  const getSolutionBoardAtStep = (puzzle, step, solutionMoves) => {
     if (!puzzle || !puzzle.initialFen) return "";
     try {
       const g = new Chess(puzzle.initialFen);
-      const moves = puzzle.correctMoves || [];
+      const moves = Array.isArray(solutionMoves) ? solutionMoves : [];
       for (let i = 0; i < step && i < moves.length; i++) {
         const uci = moves[i];
         if (uci && uci.length >= 4) {
@@ -82,11 +82,12 @@ export default function PuzzleChallenge() {
   };
 
   // Helper: Get detailed algebraic SAN notation for the solution moves
-  const getSolutionMovesDetails = (puzzle) => {
+  const getSolutionMovesDetails = (puzzle, solutionMoves) => {
     if (!puzzle || !puzzle.initialFen) return [];
+    const line = Array.isArray(solutionMoves) ? solutionMoves : [];
     try {
       const g = new Chess(puzzle.initialFen);
-      const moves = puzzle.correctMoves || [];
+      const moves = line;
       const result = [];
       moves.forEach((uci) => {
         if (!uci || uci.length < 4) return;
@@ -109,7 +110,7 @@ export default function PuzzleChallenge() {
       });
       return result;
     } catch (err) {
-      return (puzzle.correctMoves || []).map((uci, i) => ({
+      return line.map((uci, i) => ({
         uci,
         san: uci,
         isWhite: i % 2 === 0,
@@ -144,7 +145,42 @@ export default function PuzzleChallenge() {
   const [boardFen, setBoardFen] = useState("");
   const [boardOrientation, setBoardOrientation] = useState("white"); // 'white' | 'black'
   const [solutionBoardOrientation, setSolutionBoardOrientation] = useState("white"); // 'white' | 'black'
-  const [correctMovesList, setCorrectMovesList] = useState([]);
+  // Solution lines the server handed back when an attempt ended, keyed per arena and player.
+  // The read payloads never carry them, so the replay draws from here.
+  const [puzzleSolutions, setPuzzleSolutions] = useState({});
+
+  const solutionStorageKey = (tournamentId, email) =>
+    `puzzle_solutions_${tournamentId}_${String(email || "guest").trim().toLowerCase()}`;
+
+  const rememberPuzzleSolutions = (tournamentId, solutions, email) => {
+    if (!tournamentId || !Array.isArray(solutions) || solutions.length === 0) return;
+    const lines = {};
+    solutions.forEach((row) => {
+      if (row && row.puzzleId && Array.isArray(row.correctMoves) && row.correctMoves.length) {
+        lines[String(row.puzzleId)] = row.correctMoves.map((move) => String(move || "").toLowerCase());
+      }
+    });
+    if (Object.keys(lines).length === 0) return;
+    const key = solutionStorageKey(tournamentId, email);
+    setPuzzleSolutions((prev) => ({ ...prev, [key]: { ...(prev[key] || {}), ...lines } }));
+    try {
+      localStorage.setItem(key, JSON.stringify(lines));
+    } catch (e) {}
+  };
+
+  const storedSolutionLines = (tournamentId, email) => {
+    if (!tournamentId) return {};
+    const key = solutionStorageKey(tournamentId, email);
+    if (puzzleSolutions[key]) return puzzleSolutions[key];
+    try {
+      const raw = localStorage.getItem(key);
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        if (parsed && typeof parsed === "object") return parsed;
+      }
+    } catch (e) {}
+    return {};
+  };
   const [currentMoveIdx, setCurrentMoveIdx] = useState(0); // tracks index in correctMovesList
   const [selectedSquare, setSelectedSquare] = useState(null);
   const [optionSquares, setOptionSquares] = useState({});
@@ -805,7 +841,6 @@ export default function PuzzleChallenge() {
     boardLocked.current = false;
     setChessGame(freshChess);
     setBoardFen(freshChess.fen());
-    setCorrectMovesList(puzzle?.correctMoves || []);
     setCurrentMoveIdx(0);
     setTrials(3);
     setHintUsed(false);
@@ -1161,6 +1196,9 @@ export default function PuzzleChallenge() {
           body: JSON.stringify(payload)
         });
         if (data && data.data) {
+          // The attempt is over: this is the one response that carries the line, and the replay
+          // keeps it for this arena.
+          rememberPuzzleSolutions(tournament._id, data.solutions, payload.email);
           setActiveTournament(data.data);
           if (payload.completed !== false) {
             setCelebrationTournament(data.data);
@@ -2015,6 +2053,15 @@ export default function PuzzleChallenge() {
       {selectedSolutionsTournament && (() => {
         // Always use the live version from tournaments state so standings update after score submission
         const liveTournament = tournaments.find(t => t._id === selectedSolutionsTournament._id) || selectedSolutionsTournament;
+        // Staff reads still carry the line. A member's replay uses the lines the server returned
+        // when their attempt ended, since no read payload carries answers any more.
+        const storedSolutions = storedSolutionLines(liveTournament._id, userEmail);
+        const solutionMovesFor = (puzzle) => {
+          if (!puzzle) return [];
+          if (Array.isArray(puzzle.correctMoves) && puzzle.correctMoves.length) return puzzle.correctMoves;
+          return storedSolutions[String(puzzle._id)] || [];
+        };
+        const hasAnySolution = (liveTournament.puzzles || []).some((puzzle) => solutionMovesFor(puzzle).length > 0);
         return (
         <div className="solutions-modal-backdrop" onClick={() => setSelectedSolutionsTournament(null)}>
           <section className="solutions-modal" onClick={(e) => e.stopPropagation()}>
@@ -2293,10 +2340,7 @@ export default function PuzzleChallenge() {
                       Tactical Solutions are Locked
                     </h3>
                     <p style={{ color: "#aaa08f", maxWidth: "520px", margin: "0 auto 24px", lineHeight: "1.6", fontSize: "0.95rem" }}>
-                      To preserve tournament integrity, step-by-step puzzle solutions and tactical checkmate sequences remain hidden while the challenge is live. Solutions will be automatically revealed once this arena closes on{" "}
-                      <strong style={{ color: "#fff" }}>
-                        {liveTournament.endDate} {liveTournament.endTime || "23:59"}
-                      </strong>.
+                      To preserve tournament integrity, step-by-step puzzle solutions and tactical checkmate sequences remain hidden while the challenge is live. The replay opens to tacticians who finish the arena.
                     </p>
                     <button
                       type="button"
@@ -2318,14 +2362,42 @@ export default function PuzzleChallenge() {
                   </div>
                 ) : (!liveTournament.puzzles || liveTournament.puzzles.length === 0) ? (
                   <p className="no-scores-text">No tactical puzzles registered in this tournament.</p>
+                ) : !hasAnySolution ? (
+                  <div className="solutions-locked-view" style={{ textAlign: "center", padding: "48px 24px", background: "rgba(25, 23, 19, 0.7)", borderRadius: "14px", border: "1px solid rgba(243, 193, 68, 0.2)", margin: "16px 0" }}>
+                    <div style={{ fontSize: "3.5rem", marginBottom: "16px" }}>🧩</div>
+                    <h3 style={{ color: "#f3c144", margin: "0 0 12px", fontSize: "1.35rem" }}>
+                      Solution replay opens to finishers
+                    </h3>
+                    <p style={{ color: "#aaa08f", maxWidth: "520px", margin: "0 auto 24px", lineHeight: "1.6", fontSize: "0.95rem" }}>
+                      The step-by-step replay is unlocked for tacticians who completed this arena. The final standings are public.
+                    </p>
+                    <button
+                      type="button"
+                      className="btn-primary"
+                      style={{
+                        background: "linear-gradient(135deg, #f7ce68 0%, #f3c144 60%, #c99522 100%)",
+                        color: "#12100d",
+                        border: "none",
+                        fontWeight: "bold",
+                        padding: "10px 24px",
+                        borderRadius: "8px",
+                        cursor: "pointer",
+                        fontSize: "0.95rem"
+                      }}
+                      onClick={() => setSolutionsModalTab("standings")}
+                    >
+                      📊 View Arena Standings
+                    </button>
+                  </div>
                 ) : (
                   <div className="solutions-viewer-grid">
                     {/* Left Column: Solution Chessboard & Step Controller */}
                     <div className="solution-board-panel">
                       {(() => {
                         const currentPuzzle = liveTournament.puzzles[solutionPuzzleIdx] || liveTournament.puzzles[0];
-                        const currentFen = getSolutionBoardAtStep(currentPuzzle, solutionMoveStep);
-                        const movesDetails = getSolutionMovesDetails(currentPuzzle);
+                        const currentLine = solutionMovesFor(currentPuzzle);
+                        const currentFen = getSolutionBoardAtStep(currentPuzzle, solutionMoveStep, currentLine);
+                        const movesDetails = getSolutionMovesDetails(currentPuzzle, currentLine);
                         const maxSteps = movesDetails.length;
                         let isWhiteTurn = true;
                         try {
@@ -2462,9 +2534,11 @@ export default function PuzzleChallenge() {
                                 </div>
                               </div>
                               <div className="puzzle-card-right" style={{ display: "flex", alignItems: "center", gap: "8px" }}>
-                                <span className="moves-count-tag">
-                                  {(p.correctMoves || []).length} ply
-                                </span>
+                                {solutionMovesFor(p).length > 0 && (
+                                  <span className="moves-count-tag">
+                                    {solutionMovesFor(p).length} ply
+                                  </span>
+                                )}
                                 <span style={{ fontSize: "0.75rem", color: "#f3c144" }}>
                                   ⏱️ {p.timeLimit ? `${p.timeLimit}s (custom)` : `${liveTournament.timeLimit || 60}s`}
                                 </span>

@@ -12413,21 +12413,19 @@ app.post('/api/puzzle-tournaments', requireCapability('puzzle.create'), async (r
   }
 });
 
-// GET: fetch all puzzle tournaments
+// Every response that hands a puzzle tournament to a browser goes through this. The answers
+// are staff-only: the board plays against the server, so a player never needs the line to make
+// a move, and a member's replay reads the line from the response that ends their attempt.
 const annotatePuzzleTournamentForViewer = (tournament, viewerEmail, { staff = false } = {}) => {
-  const safe = sanitizePublicPersonalData(tournament);
+  const source = typeof tournament?.toObject === 'function' ? tournament.toObject() : (tournament || {});
+  const safe = sanitizePublicPersonalData(source);
   const norm = String(viewerEmail || '').trim().toLowerCase();
-  const viewerIsParticipant = Boolean(norm) && (Array.isArray(tournament?.participants) ? tournament.participants : [])
-    .some((p) => p?.email && String(p.email).trim().toLowerCase() === norm);
-  // The answers travel only to staff, and to a participant who is playing, because the board
-  // needs the continuation to answer the opponent's reply. Everyone else gets the position.
   if (Array.isArray(safe.puzzles)) {
-    const includeAnswers = staff || viewerIsParticipant;
-    safe.puzzles = safe.puzzles.map((puzzle) => publicPuzzleView(puzzle, { includeAnswers }));
+    safe.puzzles = safe.puzzles.map((puzzle) => publicPuzzleView(puzzle, { includeAnswers: staff }));
   }
   if (!norm) return safe;
-  const rawParticipants = Array.isArray(tournament?.participants) ? tournament.participants : [];
-  const rawLeaderboard = Array.isArray(tournament?.leaderboard) ? tournament.leaderboard : [];
+  const rawParticipants = Array.isArray(source.participants) ? source.participants : [];
+  const rawLeaderboard = Array.isArray(source.leaderboard) ? source.leaderboard : [];
   const inParticipants = rawParticipants.some((p) => p?.email && String(p.email).trim().toLowerCase() === norm);
   const myLeaderboardEntry = rawLeaderboard.find((e) => e?.email && String(e.email).trim().toLowerCase() === norm);
   safe.viewerHasJoined = Boolean(inParticipants || myLeaderboardEntry);
@@ -12448,6 +12446,20 @@ const annotatePuzzleTournamentForViewer = (tournament, viewerEmail, { staff = fa
   return safe;
 };
 
+// The solution lines in the shape the replay needs. They ride only the response that ends an
+// attempt, never a read a player could make before or during it.
+const puzzleSolutionLines = (tournament) => {
+  const source = typeof tournament?.toObject === 'function' ? tournament.toObject() : (tournament || {});
+  const puzzles = Array.isArray(source.puzzles) ? source.puzzles : [];
+  return puzzles
+    .map((puzzle) => ({
+      puzzleId: String(puzzle?._id || ''),
+      correctMoves: Array.isArray(puzzle?.correctMoves) ? puzzle.correctMoves.map((m) => String(m || '').toLowerCase()) : []
+    }))
+    .filter((row) => row.puzzleId && row.correctMoves.length);
+};
+
+// GET: fetch all puzzle tournaments
 app.get('/api/puzzle-tournaments', async (req, res) => {
   try {
     const viewer = await getVerifiedRequestUser(req).catch(() => null);
@@ -12504,7 +12516,7 @@ app.post('/api/puzzle-tournaments/:id/register', async (req, res) => {
       await tournament.save();
     }
 
-    res.json({ message: 'Registered successfully!', data: sanitizePublicPersonalData(tournament.toObject()) });
+    res.json({ message: 'Registered successfully!', data: annotatePuzzleTournamentForViewer(tournament, normalizedEmail) });
   } catch (error) {
     res.status(500).json({ error: 'Failed to register for tournament' });
   }
@@ -12544,7 +12556,7 @@ app.post('/api/puzzle-tournaments/:id/start-attempt', async (req, res) => {
     }
 
     const saved = await tournament.save();
-    res.json({ message: 'Attempt logged.', data: sanitizePublicPersonalData(saved.toObject()) });
+    res.json({ message: 'Attempt logged.', data: annotatePuzzleTournamentForViewer(saved, normalizedEmail) });
   } catch (error) {
     res.status(500).json({ error: 'Failed to record attempt start' });
   }
@@ -12823,7 +12835,7 @@ app.post('/api/puzzle-tournaments/:id/submit-score', async (req, res) => {
       // If challenge has concluded, still allow recording score within grace period
       const gracePeriodMs = 1000 * 60 * 60 * 24; // 24h grace
       if (now.getTime() - endAt.getTime() > gracePeriodMs) {
-        return res.json({ message: 'This challenge is closed.', data: tournament });
+        return res.json({ message: 'This challenge is closed.', data: annotatePuzzleTournamentForViewer(tournament, email) });
       }
     }
 
@@ -12879,7 +12891,14 @@ app.post('/api/puzzle-tournaments/:id/submit-score', async (req, res) => {
 
     const saved = await tournament.save();
 
-    res.json({ message: 'Score submitted successfully!', data: sanitizePublicPersonalData(saved.toObject()) });
+    const payload = {
+      message: 'Score submitted successfully!',
+      data: annotatePuzzleTournamentForViewer(saved, normalizedEmail)
+    };
+    // The solution line comes back here, once the attempt is over, and nowhere else. This is
+    // what the member's replay draws from; a player still in the arena never receives it.
+    if (isCompleted) payload.solutions = puzzleSolutionLines(saved);
+    res.json(payload);
   } catch (error) {
     res.status(500).json({ error: 'Failed to submit score' });
   }
