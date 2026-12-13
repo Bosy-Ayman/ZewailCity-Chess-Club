@@ -300,7 +300,7 @@ function registerTournamentMatchRoutes(app, deps) {
         notifyTournamentPairings(tournament, [newMatch]).catch(e => console.warn('Pairing alert error:', e.message));
       }
 
-      res.json({ message: "Match result added successfully!", data: tournament });
+      res.json({ message: "Match result added successfully!" });
     } catch (error) {
       res.status(500).json({ error: 'Server error adding match result' });
     }
@@ -622,7 +622,7 @@ function registerTournamentMatchRoutes(app, deps) {
           .catch(e => console.warn('Match time correction error:', e.message));
       }
 
-      res.json({ message: "Match updated successfully!", data: tournament });
+      res.json({ message: "Match updated successfully!" });
     } catch (error) {
       res.status(500).json({ error: 'Server error updating match' });
     }
@@ -1076,7 +1076,7 @@ function registerTournamentWriteRoutes(app, deps) {
       }
 
       const byeMsg = byePlayer ? ` Player "${byePlayer.name}" receives a BYE (+1 pt).` : '';
-      res.json({ message: `Round ${nextRound} FIDE Swiss pairings generated successfully!${byeMsg}`, data: tournament });
+      res.json({ message: `Round ${nextRound} FIDE Swiss pairings generated successfully!${byeMsg}` });
     } catch (error) {
       res.status(500).json({ error: 'Server error generating Swiss pairings' });
     }
@@ -1207,7 +1207,7 @@ function registerTournamentWriteRoutes(app, deps) {
         // 🔔 Automated knockout pairing alerts
         notifyTournamentPairings(tournament, newMatches).catch(e => console.warn('Knockout pairing alert error:', e.message));
 
-        return res.json({ message: "Knockout tournament tree generated successfully!", data: tournament });
+        return res.json({ message: "Knockout tournament tree generated successfully!" });
       }
 
       // CASE 2: Advance to Next Round (Round 2, 3, etc.)
@@ -1253,7 +1253,7 @@ function registerTournamentWriteRoutes(app, deps) {
 
         if (updatedCount > 0) {
           await tournament.save();
-          return res.json({ message: "Tournament bracket matchups updated successfully!", data: tournament });
+          return res.json({ message: "Tournament bracket matchups updated successfully!" });
         }
 
         const pendingMatches = existingMatches.filter(m => !m.result || m.result === "Pending");
@@ -1262,7 +1262,7 @@ function registerTournamentWriteRoutes(app, deps) {
             error: `Cannot advance further. There are still ${pendingMatches.length} pending match(es) waiting to be scored.` 
           });
         }
-        return res.json({ message: "Tournament bracket tree is fully generated and up to date!", data: tournament });
+        return res.json({ message: "Tournament bracket tree is fully generated and up to date!" });
       }
 
       // Check if any existing matches are still Pending
@@ -1301,7 +1301,7 @@ function registerTournamentWriteRoutes(app, deps) {
            newMatches.push({ round: 1, white: gf.white, black: gf.black, bracket: "grand_finals_reset", result: "Pending" });
            tournament.matches.push(...newMatches);
            await tournament.save();
-           return res.json({ message: "Grand Finals Reset generated!", data: tournament });
+           return res.json({ message: "Grand Finals Reset generated!" });
          } else {
            return res.status(400).json({ error: "The tournament is fully completed! Upper Bracket Champion won the Grand Finals." });
          }
@@ -1326,7 +1326,7 @@ function registerTournamentWriteRoutes(app, deps) {
          newMatches.push({ round: 1, white: upperWinner, black: lowerWinner, bracket: "grand_finals", result: "Pending" });
          tournament.matches.push(...newMatches);
          await tournament.save();
-         return res.json({ message: "Grand Finals generated!", data: tournament });
+         return res.json({ message: "Grand Finals generated!" });
       }
 
       // Otherwise, advance brackets
@@ -1418,7 +1418,7 @@ function registerTournamentWriteRoutes(app, deps) {
       // 🔔 Automated knockout pairing alerts
       notifyTournamentPairings(tournament, newMatches).catch(e => console.warn('Knockout pairing alert error:', e.message));
 
-      return res.json({ message: "Next Knockout round(s) generated successfully!", data: tournament });
+      return res.json({ message: "Next Knockout round(s) generated successfully!" });
     } catch (error) {
       res.status(500).json({ error: 'Server error generating next Knockout round' });
     }
