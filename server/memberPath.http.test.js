@@ -93,6 +93,7 @@ const doc = (data) => ({
 
 let server;
 let base;
+let tournamentDoc = null;
 
 const memberToken = () => jwt.sign(
   { userId: MEMBER_ID, email: MEMBER_EMAIL, role: 'member' },
@@ -127,6 +128,7 @@ test.before(async () => {
     players: 1,
     matches: [{ _id: MATCH_ID, round: 1, white: 'Fixture Member', black: 'Other Member', result: 'Pending' }]
   });
+  tournamentDoc = tournament;
   const announcement = doc({
     _id: ROW_ID,
     slug: 'fixture',
@@ -177,6 +179,18 @@ test.after(async () => {
   await mongoose.connection.close().catch(() => {});
 });
 
+// The routes share one fixture, and some of them clear the boards. Put the arena back before
+// every route so each test starts from the same state.
+test.beforeEach(() => {
+  if (!tournamentDoc) return;
+  const matches = [{ _id: MATCH_ID, round: 1, white: 'Fixture Member', black: 'Other Member', result: 'Pending' }];
+  // mongoose DocumentArrays expose .id(); the match handlers call it directly.
+  matches.id = (id) => matches.find((m) => String(m._id) === String(id));
+  tournamentDoc.matches = matches;
+  tournamentDoc.winner = null;
+  tournamentDoc.status = 'Ongoing';
+});
+
 const send = async (method, path, token, body) => {
   const response = await fetch(base + path, {
     method,
@@ -222,7 +236,12 @@ const STAFF_ROUTES = [
   ['POST', `/api/tournaments/${TOURNAMENT_ID}/generate-knockout-round`, { shuffle: false }],
   ['DELETE', `/api/tournaments/${TOURNAMENT_ID}/matches`, null],
   ['DELETE', `/api/tournaments/${TOURNAMENT_ID}/rounds/last`, null],
-  ['DELETE', `/api/tournaments/${TOURNAMENT_ID}/players/Fixture%20Member`, null]
+  ['DELETE', `/api/tournaments/${TOURNAMENT_ID}/players/Fixture%20Member`, null],
+  // The result-entry writes: the save the organizer's screen sends, adding a board, and the
+  // schedule notice.
+  ['PUT', `/api/tournaments/${TOURNAMENT_ID}/matches/${MATCH_ID}`, { result: '1-0' }],
+  ['PUT', `/api/tournaments/${TOURNAMENT_ID}/matches`, { round: 1, white: 'Fixture Member', black: 'Other Member', result: '0-1' }],
+  ['POST', `/api/tournaments/${TOURNAMENT_ID}/matches/${MATCH_ID}/schedule-notice`, { matchTime: '18:00' }]
 ];
 
 const EXEC_ROUTES = [
@@ -285,5 +304,5 @@ for (const [method, path, body] of READ_ROUTES) {
 }
 
 test('every moved route has a session check here', () => {
-  assert.equal(MEMBER_ROUTES.length + STAFF_ROUTES.length + EXEC_ROUTES.length + READ_ROUTES.length, 33);
+  assert.equal(MEMBER_ROUTES.length + STAFF_ROUTES.length + EXEC_ROUTES.length + READ_ROUTES.length, 36);
 });
