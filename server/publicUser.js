@@ -7,7 +7,7 @@ const PUBLIC_USER_FIELDS = [
   'chessComProfileLinked', 'chessComUsername', 'lichessRating', 'lichessRapidRating',
   'lichessBlitzRating', 'lichessBulletRating', 'lichessUsername', 'lichessProfileLinked',
   'chessTitle', 'major', 'batch', 'bio', 'favOpening', 'playstyle', 'verified',
-  'cheers', 'xpPoints', 'clubRoles',
+  'cheers', 'clubRoles',
   // Public archive link the member picks in Profile settings; the Hall of Fame
   // modal needs it to show the right account instead of guessing from the name.
   'linkedHistoricalName'
@@ -44,7 +44,6 @@ const toPublicUser = (user, { isOnline = false, isChampion = false, wonTournamen
   // profileImage used to carry the picture itself. Anything still reading that field gets the
   // same URL instead of the bytes, so no face disappears and nothing has to change on the client.
   if (safe.profileImage !== undefined) safe.profileImage = safe.avatarUrl;
-  safe.isOnline = Boolean(isOnline);
   safe.isChampion = Boolean(isChampion);
   safe.wonTournaments = Array.isArray(wonTournaments) ? wonTournaments : [];
   safe.isFollowing = Boolean(isFollowing);
