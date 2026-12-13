@@ -3,6 +3,7 @@
 // unchanged: same paths, same capability gates, same response shapes, same notices. Models and
 // server-local helpers are injected; the pairing and notice helpers come from their modules.
 
+const mongoose = require('mongoose');
 const { getPairingIdentity } = require('../tournamentPairings');
 const { planFixtureNotice } = require('../matchNotices');
 const { tournamentCategory } = require('../hallOfFame');

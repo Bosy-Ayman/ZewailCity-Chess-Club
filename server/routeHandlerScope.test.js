@@ -47,9 +47,25 @@ const findUnboundReferences = (source) => {
   return { handlersChecked: handlers.length, problems };
 };
 
+// The split moved most handlers out of server.js, so this check follows them into
+// server/routes/. A module that is registered without one of the helpers it uses reads an
+// undefined name and answers 500 on a real session; this is the static half of that guard,
+// and server/memberPath.http.test.js is the live half.
+const routeSources = () => {
+  const routesDir = path.join(__dirname, 'routes');
+  const modules = fs.existsSync(routesDir)
+    ? fs.readdirSync(routesDir).filter((name) => name.endsWith('.js')).sort().map((name) => path.join(routesDir, name))
+    : [];
+  return [path.join(__dirname, 'server.js'), ...modules];
+};
+
 test('route handlers never reference an undefined variable', () => {
-  const source = fs.readFileSync(path.join(__dirname, 'server.js'), 'utf8');
-  const { handlersChecked, problems } = findUnboundReferences(source);
+  const results = routeSources().map((file) => ({
+    file: path.basename(file),
+    ...findUnboundReferences(fs.readFileSync(file, 'utf8'))
+  }));
+  const handlersChecked = results.reduce((sum, result) => sum + result.handlersChecked, 0);
+  const problems = results.flatMap((result) => result.problems.map((problem) => `${result.file}: ${problem}`));
   assert.ok(handlersChecked > 100, `expected to inspect the route handlers, found ${handlersChecked}`);
   assert.deepStrictEqual(problems, [], '\n' + problems.join('\n'));
 });

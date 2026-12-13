@@ -5,7 +5,7 @@
 const express = require('express');
 
 function registerAdminBroadcastRoutes(app, {
-  Notification, BroadcastLog, User, requireCapability,
+  Notification, BroadcastLog, User, Tournament, requireCapability,
   getAppBaseUrl, generateClubEmailHtml, deliverDirectOrQueueEmail
 }) {
   app.post('/api/admin/broadcast-notification', requireCapability('broadcast.send'), async (req, res) => {
