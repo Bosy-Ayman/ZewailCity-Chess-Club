@@ -217,7 +217,10 @@ test('an authenticated run on each club night passes the guard into the worker',
 // requests here only proved the database timeout, so the route is pinned at the
 // wiring level instead: auth, then the day guard, then the single-flight wrapper.
 test('the cron route keeps its safety chain: auth -> day guard -> single-flighted pass', () => {
-  const source = fs.readFileSync(path.join(__dirname, 'server.js'), 'utf8');
+  // The route moved into routes/cronRoutes.js during the split, so read both files and let
+  // the search find it wherever it lives now.
+  const routeFiles = [path.join(__dirname, 'server.js'), path.join(__dirname, 'routes', 'cronRoutes.js')];
+  const source = routeFiles.map((file) => fs.readFileSync(file, 'utf8')).join('\n');
   const start = source.indexOf("app.get('/api/cron/chesshub-discovery'");
   assert.ok(start > -1, 'the discovery cron route must exist');
   const end = source.indexOf('\n});', start);

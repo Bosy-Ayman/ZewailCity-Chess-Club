@@ -18,6 +18,74 @@ const isValidCronSecret = (req, expectedSecret) => {
 };
 
 const crypto = require('crypto');
+const {
+  CLUB_TIME_ZONE, CLUB_TOURNAMENT_DAY_NAMES, getClubDateKey, getClubWeekdayName, isClubTournamentDay
+} = require('../clubSchedule');
+
+function registerChessHubCronRoutes(app, deps) {
+  const {
+  resultsSyncWorker, syncMemberChessComRatings, fillChessComAvatars,
+  discoveryWorker, ChessHubDiscoveryState
+  } = deps;
+  app.get('/api/cron/chesshub-results', async (req, res) => {
+    const cronSecret = process.env.CRON_SECRET;
+    if (!cronSecret) return res.status(503).json({ error: 'CRON_SECRET is not configured' });
+    if (!isValidCronSecret(req, cronSecret)) return res.status(401).json({ error: 'Unauthorized cron request' });
+
+    try {
+      const summary = await resultsSyncWorker.runScheduledPass();
+      // Tournaments whose standings were already synced never re-enter the pass
+      // above, so a small second pass gives them a featured game from the same data.
+      const featuredPicks = await resultsSyncWorker.runFeaturedPickPass();
+      // A username attached by an admin keeps its ratings current from here, instead of
+      // freezing at the value it had (or zero) the day it was attached. Bounded, so the
+      // pass stays inside the cron's wall time; the rest refresh on later nights.
+      const ratings = await syncMemberChessComRatings({ budget: 6 }).catch((err) => ({ error: err.message }));
+      // The picture for every linked member who still has none. Same nightly pass, after
+      // the ratings, so a member never loses their face to a slow ratings call.
+      const avatars = await fillChessComAvatars({ limit: 40 }).catch((err) => ({ error: err.message }));
+      return res.json({ success: true, timezone: CLUB_TIME_ZONE, summary, featuredPicks, ratings, avatars });
+    } catch (err) {
+      console.error('[ResultsSync] Scheduled pass failed:', err.message);
+      return res.status(500).json({ error: 'Results sync pass failed.' });
+    }
+  });
+
+  // Scheduled invocation. Vercel Cron calls this with the CRON_SECRET bearer token.
+  // There is deliberately no timer here: the schedule lives in vercel.json.
+  app.get('/api/cron/chesshub-discovery', async (req, res) => {
+    const cronSecret = process.env.CRON_SECRET;
+    if (!cronSecret) return res.status(503).json({ error: 'CRON_SECRET is not configured' });
+    if (!isValidCronSecret(req, cronSecret)) return res.status(401).json({ error: 'Unauthorized cron request' });
+
+    // The Vercel schedule already targets Thursday-Saturday, but Hobby plans allow
+    // only one daily run and Vercel fires in UTC, so the guard decides the day in
+    // club-local time (Africa/Cairo, DST-aware) rather than trusting UTC.
+    if (!isClubTournamentDay()) {
+      return res.json({
+        success: true,
+        skipped: 'outside_club_schedule',
+        timezone: CLUB_TIME_ZONE,
+        clubDate: getClubDateKey(),
+        clubWeekday: getClubWeekdayName(),
+        clubDays: CLUB_TOURNAMENT_DAY_NAMES
+      });
+    }
+
+    try {
+      // The worker owns the single-flight lock, so an overlapping admin pass is
+      // reported as skipped rather than scanning the same members twice.
+      const summary = await discoveryWorker.runScheduledPass();
+      if (!summary.skipped) {
+        await ChessHubDiscoveryState.updateOne({ key: 'discovery' }, { $set: { lastRunAt: new Date(), lastRunSummary: summary } });
+      }
+      return res.json({ success: true, summary });
+    } catch (err) {
+      console.error('[Discovery] Scheduled pass failed:', err.message);
+      return res.status(500).json({ error: 'Discovery pass failed.' });
+    }
+  });
+}
 
 function registerCronRoutes(app, deps) {
   const {
@@ -108,4 +176,5 @@ function registerCronRoutes(app, deps) {
   });
 }
 
-module.exports = { registerCronRoutes, isValidCronSecret };
+
+module.exports = { registerCronRoutes, registerChessHubCronRoutes, isValidCronSecret };
