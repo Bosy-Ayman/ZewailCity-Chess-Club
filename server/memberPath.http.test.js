@@ -21,6 +21,7 @@ const Notification = mongoose.model('Notification');
 const CommunityPost = mongoose.model('CommunityPost');
 const Announcement = mongoose.model('Announcement');
 const BroadcastLog = mongoose.model('BroadcastLog');
+const TournamentPrediction = mongoose.model('TournamentPrediction');
 
 const MEMBER_ID = '507f1f77bcf86cd799439011';
 const OTHER_ID = '507f1f77bcf86cd799439012';
@@ -140,7 +141,7 @@ test.before(async () => {
   likes.addToSet = (value) => { if (!likes.includes(value)) likes.push(value); };
   const post = doc({ _id: ROW_ID, likes, authorEmail: MEMBER_EMAIL, authorName: 'Fixture Member', content: 'hi' });
 
-  for (const [model, findOne] of [[User, member], [Tournament, tournament], [CommunityPost, post], [Announcement, announcement], [BroadcastLog, doc({ _id: ROW_ID, title: 'Fixture' })], [Notification, doc({ _id: ROW_ID })], [mongoose.model('EmailSendLog'), null]]) {
+  for (const [model, findOne] of [[User, member], [Tournament, tournament], [CommunityPost, post], [Announcement, announcement], [BroadcastLog, doc({ _id: ROW_ID, title: 'Fixture' })], [Notification, doc({ _id: ROW_ID })], [TournamentPrediction, doc({ _id: ROW_ID })], [mongoose.model('EmailSendLog'), null]]) {
     test.mock.method(model, 'findById', () => query(findOne || null));
     test.mock.method(model, 'findOne', () => query(findOne || null));
     test.mock.method(model, 'find', () => query(findOne ? [findOne] : []));
@@ -214,7 +215,14 @@ const MEMBER_ROUTES = [
 const STAFF_ROUTES = [
   ['POST', '/api/admin/announcements', { title: 'Fixture announcement', body: 'Body text' }],
   ['PUT', `/api/admin/announcements/${ROW_ID}`, { title: 'Fixture announcement edited' }],
-  ['POST', `/api/admin/announcements/${ROW_ID}/image`, { image: 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==' }]
+  ['POST', `/api/admin/announcements/${ROW_ID}/image`, { image: 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==' }],
+  // The tournament writes the organizer's screen calls while a round is running.
+  ['POST', `/api/tournaments/${TOURNAMENT_ID}/matches/${MATCH_ID}/send-15min-reminder`, {}],
+  ['POST', `/api/tournaments/${TOURNAMENT_ID}/generate-swiss-round`, {}],
+  ['POST', `/api/tournaments/${TOURNAMENT_ID}/generate-knockout-round`, { shuffle: false }],
+  ['DELETE', `/api/tournaments/${TOURNAMENT_ID}/matches`, null],
+  ['DELETE', `/api/tournaments/${TOURNAMENT_ID}/rounds/last`, null],
+  ['DELETE', `/api/tournaments/${TOURNAMENT_ID}/players/Fixture%20Member`, null]
 ];
 
 const EXEC_ROUTES = [
@@ -277,5 +285,5 @@ for (const [method, path, body] of READ_ROUTES) {
 }
 
 test('every moved route has a session check here', () => {
-  assert.equal(MEMBER_ROUTES.length + STAFF_ROUTES.length + EXEC_ROUTES.length + READ_ROUTES.length, 27);
+  assert.equal(MEMBER_ROUTES.length + STAFF_ROUTES.length + EXEC_ROUTES.length + READ_ROUTES.length, 33);
 });
