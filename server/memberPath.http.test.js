@@ -168,6 +168,9 @@ test.before(async () => {
   });
   test.mock.method(User, 'find', () => query([member, staff, exec]));
 
+  // new Tournament(...).save() on a document the create route builds itself.
+  test.mock.method(Tournament.prototype, 'save', async function saveDoc() { return this; });
+
   server = await new Promise((resolve) => {
     const listener = app.listen(0, '127.0.0.1', () => resolve(listener));
   });
@@ -241,7 +244,13 @@ const STAFF_ROUTES = [
   // schedule notice.
   ['PUT', `/api/tournaments/${TOURNAMENT_ID}/matches/${MATCH_ID}`, { result: '1-0' }],
   ['PUT', `/api/tournaments/${TOURNAMENT_ID}/matches`, { round: 1, white: 'Fixture Member', black: 'Other Member', result: '0-1' }],
-  ['POST', `/api/tournaments/${TOURNAMENT_ID}/matches/${MATCH_ID}/schedule-notice`, { matchTime: '18:00' }]
+  ['POST', `/api/tournaments/${TOURNAMENT_ID}/matches/${MATCH_ID}/schedule-notice`, { matchTime: '18:00' }],
+  // Creating, editing and deleting a tournament.
+  ['POST', '/api/tournaments', { title: 'Fixture Cup', type: 'Swiss', startDate: '2027-02-01' }],
+  ['PUT', `/api/tournaments/${TOURNAMENT_ID}`, { title: 'Fixture Swiss edited' }],
+  ['DELETE', `/api/tournaments/${TOURNAMENT_ID}`, null],
+  // The in-memory mock arena branch: no database, no schema.
+  ['DELETE', '/api/tournaments/mock-fixture-1', null]
 ];
 
 const EXEC_ROUTES = [
@@ -304,5 +313,5 @@ for (const [method, path, body] of READ_ROUTES) {
 }
 
 test('every moved route has a session check here', () => {
-  assert.equal(MEMBER_ROUTES.length + STAFF_ROUTES.length + EXEC_ROUTES.length + READ_ROUTES.length, 36);
+  assert.equal(MEMBER_ROUTES.length + STAFF_ROUTES.length + EXEC_ROUTES.length + READ_ROUTES.length, 40);
 });
