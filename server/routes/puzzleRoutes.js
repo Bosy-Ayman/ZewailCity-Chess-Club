@@ -3,6 +3,8 @@
 // Lifted out of server.js with no behaviour change: same paths, same gates, same response
 // shapes, and the same rule that answers never leave the server before an attempt ends.
 
+const mongoose = require('mongoose');
+const { applyPuzzleImageUrl, decodeInlineImage } = require('../tournamentResponse');
 const { publicPuzzleView, evaluateAnswer, resolvePuzzleMove, pointsForSolve } = require('../puzzleAnswers');
 const { sanitizePublicPersonalData } = require('../publicUser');
 const { validateEmailAddress } = require('../emailDelivery');
@@ -93,9 +95,29 @@ function registerPuzzleRoutes(app, deps) {
       const viewerIsStaff = Boolean(viewer) && userHasCapability(viewer, 'puzzle.view');
       const tournaments = await PuzzleTournament.find().sort({ createdAt: -1 }).lean();
       res.set('Cache-Control', viewerEmail ? 'private, no-store' : 'public, max-age=30, stale-while-revalidate=60')
-        .json(tournaments.map((t) => annotatePuzzleTournamentForViewer(t, viewerEmail, { staff: viewerIsStaff })));
+        .json(tournaments.map((t) => applyPuzzleImageUrl(annotatePuzzleTournamentForViewer(t, viewerEmail, { staff: viewerIsStaff }))));
     } catch (error) {
       res.status(500).json({ error: 'Failed to fetch puzzle tournaments' });
+    }
+  });
+
+  // The puzzle tournament picture, once, cached for a year. Same fallback as the tournament
+  // image: a record still holding the base64 inline is decoded here, so nothing had to be
+  // migrated and nothing renders blank.
+  app.get('/api/puzzle-tournaments/:id/image', async (req, res) => {
+    try {
+      if (!mongoose.Types.ObjectId.isValid(String(req.params.id || ''))) return res.status(400).end();
+      const tournament = await PuzzleTournament.findById(req.params.id).select('image').lean();
+      const image = tournament && typeof tournament.image === 'string' ? tournament.image : '';
+      if (!image) return res.status(404).json({ error: 'No image for this puzzle tournament' });
+      const decoded = decodeInlineImage(image);
+      if (!decoded) return res.redirect(302, image);
+      res.set('Content-Type', decoded.mime);
+      res.set('Cache-Control', 'public, max-age=31536000, immutable');
+      return res.send(decoded.buffer);
+    } catch (error) {
+      console.error('[GET /api/puzzle-tournaments/:id/image] Error:', error.message);
+      return res.status(500).json({ error: 'Failed to load puzzle tournament image' });
     }
   });
 
@@ -108,7 +130,7 @@ function registerPuzzleRoutes(app, deps) {
       const tournament = await PuzzleTournament.findById(req.params.id).lean();
       if (!tournament) return res.status(404).json({ error: 'Tournament not found' });
       res.set('Cache-Control', viewerEmail ? 'private, no-store' : 'public, max-age=30, stale-while-revalidate=60')
-        .json(annotatePuzzleTournamentForViewer(tournament, viewerEmail, { staff: viewerIsStaff }));
+        .json(applyPuzzleImageUrl(annotatePuzzleTournamentForViewer(tournament, viewerEmail, { staff: viewerIsStaff })));
     } catch (error) {
       res.status(500).json({ error: 'Failed to fetch tournament' });
     }

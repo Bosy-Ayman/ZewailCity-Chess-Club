@@ -1,6 +1,6 @@
 {
   "generatedFrom": "server/server.js",
-  "routeCount": 172,
+  "routeCount": 173,
   "routes": [
     {
       "method": "GET",
@@ -573,6 +573,11 @@
     {
       "method": "GET",
       "path": "/api/puzzle-tournaments/:id",
+      "access": "public"
+    },
+    {
+      "method": "GET",
+      "path": "/api/puzzle-tournaments/:id/image",
       "access": "public"
     },
     {

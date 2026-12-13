@@ -132,7 +132,7 @@ const {
   renderPairingSchedulePng
 } = require('./tournamentPairingSchedule');
 const { toPublicUser, toPublicNetworkUser, sanitizePublicPersonalData } = require('./publicUser');
-const { sanitizeTournamentNames } = require('./tournamentResponse');
+const { sanitizeTournamentNames, applyTournamentImageUrl, applyPuzzleImageUrl } = require('./tournamentResponse');
 const { serializeAnnouncement } = require('./announcementResponse');
 const { serializeClubHistoryRecord } = require('./clubHistoryResponse');
 const { registerAnnouncementsReads } = require('./routes/announcementsReads');
@@ -6062,7 +6062,7 @@ app.get('/api/homepage', async (req, res) => {
           ? new Set(t.playersList.map((player) => stripStudentIdFromName(player.name).toLowerCase()).filter(Boolean)).size
           : 0,
       });
-      return {
+      return applyTournamentImageUrl({
         _id: sanitized._id,
         title: sanitized.title,
         name: sanitized.name,
@@ -6077,7 +6077,7 @@ app.get('/api/homepage', async (req, res) => {
         playersCount: sanitized.players,
         matchesCount: Array.isArray(sanitized.matches) ? sanitized.matches.length : 0,
         currentRound: sanitized.currentRound,
-      };
+      });
     });
 
     const liveRaw = tournamentsRaw
@@ -6189,7 +6189,7 @@ app.get('/api/homepage', async (req, res) => {
         })
       : [];
 
-    const puzzleTournaments = puzzleRaw.map((pt) => ({
+    const puzzleTournaments = puzzleRaw.map((pt) => applyPuzzleImageUrl({
       _id: pt._id,
       title: pt.title,
       startDate: pt.startDate,

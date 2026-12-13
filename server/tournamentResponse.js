@@ -74,6 +74,22 @@ const applyTournamentImageUrl = (tournament) => {
   return tournament;
 };
 
+// Puzzle tournaments carry their own image field, so they need their own route. Same rule:
+// the document ships imageUrl, the bytes come once from a URL that never changes.
+const applyPuzzleImageUrl = (tournament) => {
+  if (!tournament || typeof tournament !== 'object') return tournament;
+  const image = typeof tournament.image === 'string' ? tournament.image.trim() : '';
+  if (!image) return tournament;
+  if (INLINE_IMAGE.test(image)) {
+    tournament.imageUrl = `/api/puzzle-tournaments/${tournament._id}/image?v=${tournamentImageVersion(image)}`;
+    delete tournament.image;
+    return tournament;
+  }
+  tournament.imageUrl = image;
+  delete tournament.image;
+  return tournament;
+};
+
 const decodeInlineImage = (image) => {
   const match = typeof image === 'string' ? image.match(/^data:([^;,]*)(;base64)?,([\s\S]*)$/i) : null;
   if (!match) return null;
@@ -87,4 +103,4 @@ const decodeInlineImage = (image) => {
   }
 };
 
-module.exports = { sanitizeTournamentNames, applyTournamentImageUrl, decodeInlineImage, tournamentImageVersion };
+module.exports = { sanitizeTournamentNames, applyTournamentImageUrl, applyPuzzleImageUrl, decodeInlineImage, tournamentImageVersion };
