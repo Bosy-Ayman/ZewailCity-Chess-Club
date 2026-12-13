@@ -133,6 +133,7 @@ const {
 } = require('./tournamentPairingSchedule');
 const { toPublicUser, toPublicNetworkUser, sanitizePublicPersonalData } = require('./publicUser');
 const { sanitizeTournamentNames, applyTournamentImageUrl, applyPuzzleImageUrl } = require('./tournamentResponse');
+const { readChessHubSnapshot, saveChessHubSnapshot } = require('./chessHubSnapshot');
 const { serializeAnnouncement } = require('./announcementResponse');
 const { serializeClubHistoryRecord } = require('./clubHistoryResponse');
 const { registerAnnouncementsReads } = require('./routes/announcementsReads');
@@ -7011,46 +7012,75 @@ app.get('/api/chesshub/ratings-backfill', requireCapability('chesshub.manage'), 
   }
 });
 
+// The whole public Chess Hub payload, built from the database and the sync. This is the
+// expensive half: the repair pass, the outbound sync, two reads of every published document,
+// and a member lookup per tournament for the profile id and the face. It now runs in the job
+// that stores the snapshot, and only on a request when there is no snapshot yet.
+const buildChessHubPublicPayload = async () => {
+  // Once per process: members whose id exists but whose linked flag is false would
+  // otherwise be skipped by every match below.
+  await repairChessComLinkedFlags();
+  // Refresh a bounded number of documents; everything else serves cached data.
+  const writable = await ChessHubTournament.find({ published: true });
+  await syncChessHubDocuments(writable, false, 6);
+  // Re-read after possible updates.
+  const freshDocs = await ChessHubTournament.find({ published: true }).lean();
+  const now = new Date();
+  const payloads = [];
+  for (const doc of freshDocs) {
+    payloads.push(await attachMemberProfileIds(serializeChessHubTournament({ ...doc, featuredGame: doc.featuredGame || null })));
+  }
+  const byStatus = { upcoming: [], live: [], completed: [] };
+  for (const payload of payloads) {
+    const status = payload.status in byStatus ? payload.status : 'completed';
+    (byStatus[status] || byStatus.completed).push(payload);
+  }
+  const sortByStartDesc = (a, b) => new Date(b.startsAt || 0) - new Date(a.startsAt || 0);
+  const upcoming = byStatus.upcoming.sort((a, b) => new Date(a.startsAt || 0) - new Date(b.startsAt || 0));
+  const live = byStatus.live.sort(sortByStartDesc);
+  const completed = byStatus.completed.sort(sortByStartDesc);
+  await attachMemberAvatars(payloads);
+  const featuredGames = payloads
+    .filter((p) => p.featuredGame)
+    .map((p) => ({ ...p.featuredGame, tournamentName: p.name, tournamentSlug: p.slug, timeClass: p.timeClass }));
+  return {
+    upcoming, live, completed, featuredGames,
+    lastUpdated: now.toISOString(),
+    // The club plays Thursday to Saturday, so an empty Upcoming tab can still
+    // show the next real night instead of nothing.
+    nextClubNight: nextClubTournamentNight(now, payloads),
+  };
+};
+
+// Rebuild the stored snapshot. Called by the Chess Hub crons; also the path a request takes
+// when there is no snapshot at all.
+const refreshChessHubSnapshot = async () => {
+  const payload = await buildChessHubPublicPayload();
+  const generatedAt = await saveChessHubSnapshot(payload);
+  return { payload, generatedAt };
+};
+
 app.get('/api/chesshub', async (req, res) => {
   try {
-    // Once per process: members whose id exists but whose linked flag is false would
-    // otherwise be skipped by every match below.
-    await repairChessComLinkedFlags();
-    // Refresh a bounded number of documents on read; everything else serves cached data.
-    const writable = await ChessHubTournament.find({ published: true });
-    await syncChessHubDocuments(writable, false, 6);
-    // Re-read after possible updates.
-    const freshDocs = await ChessHubTournament.find({ published: true }).lean();
-    const now = new Date();
-    const payloads = [];
-    for (const doc of freshDocs) {
-      payloads.push(await attachMemberProfileIds(serializeChessHubTournament({ ...doc, featuredGame: doc.featuredGame || null })));
-    }
-    const byStatus = { upcoming: [], live: [], completed: [] };
-    for (const payload of payloads) {
-      const status = payload.status in byStatus ? payload.status : 'completed';
-      (byStatus[status] || byStatus.completed).push(payload);
-    }
-    const sortByStartDesc = (a, b) => new Date(b.startsAt || 0) - new Date(a.startsAt || 0);
-    const upcoming = byStatus.upcoming.sort((a, b) => new Date(a.startsAt || 0) - new Date(b.startsAt || 0));
-    const live = byStatus.live.sort(sortByStartDesc);
-    const completed = byStatus.completed.sort(sortByStartDesc);
-    await attachMemberAvatars(payloads);
-    const featuredGames = payloads
-      .filter((p) => p.featuredGame)
-      .map((p) => ({ ...p.featuredGame, tournamentName: p.name, tournamentSlug: p.slug, timeClass: p.timeClass }));
+    const snapshot = await readChessHubSnapshot();
     // Set on the response itself, immediately before it is sent: the app-level
     // middleware's header was being replaced on this route.
-    if (!req.headers.authorization && !req.headers.cookie) {
-      res.set('Cache-Control', 'public, s-maxage=60, stale-while-revalidate=300');
+    const setPublicCache = () => {
+      if (!req.headers.authorization && !req.headers.cookie) {
+        res.set('Cache-Control', 'public, s-maxage=60, stale-while-revalidate=300');
+      }
+    };
+    if (snapshot && snapshot.payload) {
+      setPublicCache();
+      // The stored payload carries the time it was built, so a page that has not been
+      // refreshed by the job yet still says how old it is rather than looking current.
+      return res.json(snapshot.payload);
     }
-    return res.json({
-      upcoming, live, completed, featuredGames,
-      lastUpdated: now.toISOString(),
-      // The club plays Thursday to Saturday, so an empty Upcoming tab can still
-      // show the next real night instead of nothing.
-      nextClubNight: nextClubTournamentNight(now, payloads),
-    });
+    // No snapshot yet (a fresh database, or the first visit after this shipped): build one
+    // now so the page is never empty, and store it for every later request.
+    const { payload } = await refreshChessHubSnapshot();
+    setPublicCache();
+    return res.json(payload);
   } catch (err) {
     console.error('Chess Hub list error:', err.message);
     return res.status(500).json({ error: 'Failed to load the Chess Hub.' });
@@ -7952,7 +7982,7 @@ const fillChessComAvatars = async ({ limit = 80 } = {}) => {
 // Handlers live in routes/cronRoutes.js; registered here to keep the original order.
 registerChessHubCronRoutes(app, {
   resultsSyncWorker, syncMemberChessComRatings, fillChessComAvatars,
-  discoveryWorker, ChessHubDiscoveryState
+  discoveryWorker, ChessHubDiscoveryState, refreshChessHubSnapshot
 });
 
 

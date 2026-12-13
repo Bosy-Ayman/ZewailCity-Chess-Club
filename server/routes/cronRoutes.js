@@ -25,8 +25,23 @@ const {
 function registerChessHubCronRoutes(app, deps) {
   const {
   resultsSyncWorker, syncMemberChessComRatings, fillChessComAvatars,
-  discoveryWorker, ChessHubDiscoveryState
+  discoveryWorker, ChessHubDiscoveryState, refreshChessHubSnapshot
   } = deps;
+
+  // The public Chess Hub page reads a stored snapshot instead of rebuilding itself on every
+  // request. These two nightly jobs are the only things that change what it holds, so they
+  // are where it gets rebuilt. A failure here is reported in the job's own answer and never
+  // stops the sync that just ran.
+  const rebuildChessHubSnapshot = async () => {
+    if (typeof refreshChessHubSnapshot !== 'function') return { skipped: 'no snapshot builder' };
+    try {
+      const { generatedAt } = await refreshChessHubSnapshot();
+      return { rebuiltAt: generatedAt };
+    } catch (err) {
+      console.error('[ChessHub] Snapshot rebuild failed:', err.message);
+      return { error: err.message };
+    }
+  };
   app.get('/api/cron/chesshub-results', async (req, res) => {
     const cronSecret = process.env.CRON_SECRET;
     if (!cronSecret) return res.status(503).json({ error: 'CRON_SECRET is not configured' });
@@ -44,7 +59,8 @@ function registerChessHubCronRoutes(app, deps) {
       // The picture for every linked member who still has none. Same nightly pass, after
       // the ratings, so a member never loses their face to a slow ratings call.
       const avatars = await fillChessComAvatars({ limit: 40 }).catch((err) => ({ error: err.message }));
-      return res.json({ success: true, timezone: CLUB_TIME_ZONE, summary, featuredPicks, ratings, avatars });
+      const snapshot = await rebuildChessHubSnapshot();
+      return res.json({ success: true, timezone: CLUB_TIME_ZONE, summary, featuredPicks, ratings, avatars, snapshot });
     } catch (err) {
       console.error('[ResultsSync] Scheduled pass failed:', err.message);
       return res.status(500).json({ error: 'Results sync pass failed.' });
@@ -79,7 +95,8 @@ function registerChessHubCronRoutes(app, deps) {
       if (!summary.skipped) {
         await ChessHubDiscoveryState.updateOne({ key: 'discovery' }, { $set: { lastRunAt: new Date(), lastRunSummary: summary } });
       }
-      return res.json({ success: true, summary });
+      const snapshot = await rebuildChessHubSnapshot();
+      return res.json({ success: true, summary, snapshot });
     } catch (err) {
       console.error('[Discovery] Scheduled pass failed:', err.message);
       return res.status(500).json({ error: 'Discovery pass failed.' });
