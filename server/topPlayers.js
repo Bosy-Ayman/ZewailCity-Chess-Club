@@ -124,7 +124,7 @@ const buildClubTopPlayers = (users = [], { limit = 3 } = {}) => {
         return {
           _id: String(user._id || ''),
           name: cleanName,
-          profileImage: typeof user.profileImage === 'string' ? user.profileImage : '',
+          profileImage: memberAvatarUrl(user),
           avatarUrl: memberAvatarUrl(user),
           rating: Math.round(rating),
           lastSyncedAt: resolveLastSyncedAt(user, board.platform),

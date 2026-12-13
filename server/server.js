@@ -32,7 +32,7 @@ const { namesMatch, findClosestName } = require('./playerNameMatch');
 const { propagateRename } = require('./namePropagation');
 const { resolveMissingAvailability } = require('./availabilityJoin');
 const { pickNameMatch } = require('./playerContact');
-const { memberAvatarUrl } = require('./memberAvatar');
+const { memberAvatarUrl, ownPhotoUrl } = require('./memberAvatar');
 
 // Pushes a member's new name into every collection that stores a copy of it, then drops
 // the caches that served the old one. Tournaments key players by name, so without this a
@@ -5945,7 +5945,10 @@ app.get('/api/users', async (req, res) => {
       const nameClean = (uObj.name || '').toLowerCase().trim();
       const wonList = tournamentWinners.get(nameClean) || [];
       const isOnline = Boolean(uObj.lastSeen && new Date(uObj.lastSeen) >= twoMinsAgo);
-      if (isAdmin) uObj.avatarUrl = memberAvatarUrl(uObj);
+      if (isAdmin) {
+        uObj.avatarUrl = memberAvatarUrl(uObj);
+        if (uObj.profileImage !== undefined) uObj.profileImage = uObj.avatarUrl;
+      }
       return isAdmin ? uObj : toPublicUser(uObj, {
         isOnline,
         isChampion: wonList.length > 0,
@@ -7905,7 +7908,9 @@ app.get('/api/members/:id/photo', async (req, res) => {
     const inline = /^data:(image\/(?:png|jpe?g|webp|gif));base64,(.+)$/i.exec(raw);
     if (inline) {
       res.set('Content-Type', inline[1]);
-      res.set('Cache-Control', 'public, max-age=86400');
+      // A ?v= hash names these exact bytes, so the answer never has to be revalidated. The
+      // plain URL is still served the old way for anything that predates the version.
+      res.set('Cache-Control', req.query.v ? 'public, max-age=31536000, immutable' : 'public, max-age=86400');
       return res.send(Buffer.from(inline[2], 'base64'));
     }
     if (/^https:\/\//i.test(raw)) {
@@ -8230,13 +8235,16 @@ app.get('/api/players/avatars', async (req, res) => {
     const avatarMap = {};
     users.forEach(u => {
       if (u.name) {
+        // The same faces as before, served from their own cacheable URL instead of carried
+        // inside this map. A record that still holds the base64 is decoded by that route.
+        const face = ownPhotoUrl(u, u.profileImage);
         const rawName = String(u.name).trim();
-        avatarMap[rawName] = u.profileImage;
+        avatarMap[rawName] = face;
         // Rows print the name with the student ID stripped, so the map answers to that
         // form too; the first member wins when two accounts share a name.
         const strippedName = stripStudentIdFromName(rawName);
         if (strippedName && strippedName !== rawName && !avatarMap[strippedName]) {
-          avatarMap[strippedName] = u.profileImage;
+          avatarMap[strippedName] = face;
         }
       }
     });

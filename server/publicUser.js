@@ -41,6 +41,9 @@ const toPublicUser = (user, { isOnline = false, isChampion = false, wonTournamen
     .map(field => [field, source[field]]));
   // The face the browser should load, whatever the member's picture came from.
   safe.avatarUrl = memberAvatarUrl(source);
+  // profileImage used to carry the picture itself. Anything still reading that field gets the
+  // same URL instead of the bytes, so no face disappears and nothing has to change on the client.
+  if (safe.profileImage !== undefined) safe.profileImage = safe.avatarUrl;
   safe.isOnline = Boolean(isOnline);
   safe.isChampion = Boolean(isChampion);
   safe.wonTournaments = Array.isArray(wonTournaments) ? wonTournaments : [];
