@@ -344,57 +344,28 @@ const PORT = process.env.PORT || 5000;
 const HOST = process.env.HOST || (process.env.NODE_ENV === 'production' ? '0.0.0.0' : '127.0.0.1');
 
 // --- Middlewares ---
-app.use(cors({
-  origin: (origin, callback) => {
-    const configuredOrigins = String(process.env.CORS_ORIGINS || '').split(',').map(value => value.trim()).filter(Boolean);
-    const allowedOrigins = new Set([...configuredOrigins, getAppBaseUrl(), 'http://localhost:3000', 'http://127.0.0.1:3000']);
-    if (!origin || allowedOrigins.has(origin)) return callback(null, true);
-    return callback(new Error('Origin is not allowed by CORS.'));
-  },
-  credentials: true
-}));
-app.use(express.json({
-  limit: '15mb',
-  verify: (req, res, buffer) => {
-    if (req.originalUrl.startsWith('/api/email/webhooks/resend')) req.rawBody = Buffer.from(buffer);
-  }
-}));
-app.use(express.urlencoded({ limit: '15mb', extended: true }));
-app.use('/api', (req, res, next) => {
-  if (['GET', 'HEAD', 'OPTIONS'].includes(req.method)) return publicApiRateLimit(req, res, next);
-  return publicMutationRateLimit(req, res, next);
-});
-app.use((req, res, next) => {
-  res.set({
-    'X-Content-Type-Options': 'nosniff',
-    'X-Frame-Options': 'DENY',
-    'Referrer-Policy': 'strict-origin-when-cross-origin',
-    'Permissions-Policy': 'camera=(), microphone=(), geolocation=()',
-    'Cross-Origin-Resource-Policy': 'same-site',
-    'Content-Security-Policy-Report-Only': "default-src 'self'; object-src 'none'; base-uri 'self'; frame-ancestors 'none'; upgrade-insecure-requests"
-  });
-  if (req.secure || req.headers['x-forwarded-proto'] === 'https') {
-    res.set('Strict-Transport-Security', 'max-age=31536000; includeSubDomains');
-  }
-  next();
-});
+// The HTTP stack lives in server/startup/http.js and is applied here, in the same order it
+// used to be registered inline. See that module for why the order is the contract.
+const { applyHttpStack, describeMongoFailure, getMongoUri, getMongoOptions } = require('./startup/http');
 
-// A MongoDB failure, said in one line without the connection string. The driver's message
-// names the cause (bad auth, a missing role, an unresolvable host, a refused IP) and is the
-// difference between a five minute fix and an afternoon of guessing.
-const describeMongoFailure = (err) => {
-  const message = String((err && (err.message || err.reason)) || err || 'unknown error');
-  const code = err && (err.code || err.cause && err.cause.code);
-  return `${code ? code + ': ' : ''}${message}`.replace(/\s+/g, ' ').slice(0, 300);
-};
-
-// Serverless-friendly database connection manager with global promise caching
+// Serverless-friendly database connection manager: one cached promise, shared with the
+// connection block far below, which is why it stays here. http.js reaches it through dbState
+// so the connection block itself did not have to change.
 let cachedDbPromise = null;
-
-const getMongoUri = () => {
-  if (!process.env.MONGO_URI) throw new Error('MONGO_URI must be configured.');
-  return process.env.MONGO_URI;
+const dbState = {
+  get promise() { return cachedDbPromise; },
+  set promise(value) { cachedDbPromise = value; }
 };
+
+applyHttpStack(app, {
+  express,
+  cors,
+  getAppBaseUrl: () => getAppBaseUrl(),
+  publicApiRateLimit,
+  publicMutationRateLimit,
+  ensureEmailDeliveryIndexes: () => ensureEmailDeliveryIndexes(),
+  dbState
+});
 
 // In-memory micro-cache to smoothly handle high-concurrency spikes (100+ concurrent users)
 const memCache = new Map();
@@ -413,61 +384,6 @@ const clearCache = (prefix = '') => {
     if (key.startsWith(prefix)) memCache.delete(key);
   }
 };
-
-const getMongoOptions = () => ({
-  serverSelectionTimeoutMS: 10000,
-  connectTimeoutMS: 15000,
-  socketTimeoutMS: 30000,
-  tls: true,
-  maxPoolSize: process.env.VERCEL ? 2 : 25, // Auto-scales to 25 connections in standalone node server (supports 100+ concurrent users effortlessly)
-  minPoolSize: 0,
-  maxIdleTimeMS: 15000
-});
-
-const connectDB = async (req, res, next) => {
-  // Bypass database connection check for the diagnostics endpoint itself
-  if (req.path.includes('db-test') || req.url.includes('db-test')) {
-    return next();
-  }
-  // Test harness escape hatch: lets route-level tests (auth, validation) run
-  // without a database. Never set outside the test suites.
-  if (process.env.ZC_SKIP_DB === '1') {
-    return next();
-  }
-
-  const state = mongoose.connection.readyState;
-  
-  // 1 = connected
-  if (state === 1) {
-    try {
-      await ensureEmailDeliveryIndexes();
-      return next();
-    } catch (err) {
-      console.error('Email delivery indexes could not be initialized:', err.message);
-      return res.status(503).json({ error: 'Email delivery storage is unavailable' });
-    }
-  }
-
-  try {
-    if (!cachedDbPromise || state === 0 || state === 3) {
-      console.log('Establishing MongoDB Atlas connection (serverless)...');
-      const uri = getMongoUri();
-      cachedDbPromise = mongoose.connect(uri, getMongoOptions());
-    }
-    await cachedDbPromise;
-    await ensureEmailDeliveryIndexes();
-    next();
-  } catch (err) {
-    // The driver's own reason is the only thing that makes this diagnosable: "bad auth",
-    // "not authorized on <db>", "querySrv ENOTFOUND", a timeout. It never contains the
-    // connection string, so keep it in the log and keep it out of the public response.
-    console.error('Database connection failed in middleware:', describeMongoFailure(err));
-    cachedDbPromise = null;
-    res.status(500).json({ error: 'Database connection failed (middleware connect)' });
-  }
-};
-
-app.use(connectDB);
 
 // --- MongoDB Schema & Model ---
 const ApplicationSchema = new mongoose.Schema({
