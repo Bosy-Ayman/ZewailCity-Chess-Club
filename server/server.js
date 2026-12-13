@@ -5070,7 +5070,9 @@ registerAnnouncementsReads(app, { Announcement, ensureAnnouncementSeed, ANNOUNCE
 
 // Admin reads and writes. Editing is open to tournament staff; publishing and deleting
 // are admin actions, because those are what members see.
-registerAdminAnnouncementRoutes(app, { Announcement, requireCapability, clearCache });
+registerAdminAnnouncementRoutes(app, {
+  Announcement, requireCapability, clearCache, getVerifiedRequestUser, announcementSlug, parseAnnouncementImage
+});
 
 // Handlers live in routes/profileRoutes.js; registered here to keep the original order.
 registerProfileReadRoutes(app, {
@@ -11060,7 +11062,10 @@ registerTournamentRegistrationRoutes(app, {
 registerNotificationRoutes(app, { Notification, getVerifiedRequestUser });
 
 // POST: Admin Broadcast / Direct Notification & Email Dispatch
-registerAdminBroadcastRoutes(app, { Notification, BroadcastLog, User, requireCapability });
+registerAdminBroadcastRoutes(app, {
+  Notification, BroadcastLog, User, requireCapability,
+  getAppBaseUrl, generateClubEmailHtml, deliverDirectOrQueueEmail
+});
 
 
 

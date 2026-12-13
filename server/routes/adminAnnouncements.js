@@ -4,9 +4,12 @@
 // response shape. The model, the gate helper and the announcement serializer are injected.
 
 const express = require('express');
+const mongoose = require('mongoose');
 const { serializeAnnouncement } = require('../announcementResponse');
 
-function registerAdminAnnouncementRoutes(app, { Announcement, requireCapability, clearCache }) {
+function registerAdminAnnouncementRoutes(app, {
+  Announcement, requireCapability, clearCache, getVerifiedRequestUser, announcementSlug, parseAnnouncementImage
+}) {
   app.get('/api/admin/announcements', requireCapability('announcements.manage'), async (req, res) => {
     try {
       const docs = await Announcement.find().select('-image.data').sort({ pinned: -1, updatedAt: -1 }).lean();
