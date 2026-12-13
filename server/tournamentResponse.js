@@ -44,4 +44,47 @@ const sanitizeTournamentNames = (tournament) => {
   return data;
 };
 
-module.exports = { sanitizeTournamentNames };
+
+const crypto = require('crypto');
+
+// Tournament images are stored as base64 data URLs. Shipping one inside the document made
+// every tournament response about 130 KB bigger than it needed to be, and the browser could
+// not cache it: it came again with every read. The document now carries imageUrl instead,
+// and the bytes are fetched once and cached for a year.
+//
+// Nothing is migrated. A record that still holds an inline image keeps working exactly as
+// before: the URL decodes the stored value on the fly, so no document ever renders blank.
+const INLINE_IMAGE = /^data:([^;,]*)(;base64)?,/i;
+
+const tournamentImageVersion = (image) =>
+  crypto.createHash('sha1').update(image).digest('hex').slice(0, 12);
+
+const applyTournamentImageUrl = (tournament) => {
+  if (!tournament || typeof tournament !== 'object') return tournament;
+  const image = typeof tournament.image === 'string' ? tournament.image.trim() : '';
+  if (!image) return tournament;
+  if (INLINE_IMAGE.test(image)) {
+    tournament.imageUrl = `/api/tournaments/${tournament._id}/image?v=${tournamentImageVersion(image)}`;
+    delete tournament.image;
+    return tournament;
+  }
+  // Already a plain URL: hand it over in the one field the client reads.
+  tournament.imageUrl = image;
+  delete tournament.image;
+  return tournament;
+};
+
+const decodeInlineImage = (image) => {
+  const match = typeof image === 'string' ? image.match(/^data:([^;,]*)(;base64)?,([\s\S]*)$/i) : null;
+  if (!match) return null;
+  const [, mime, base64, payload] = match;
+  try {
+    const buffer = base64 ? Buffer.from(payload, 'base64') : Buffer.from(decodeURIComponent(payload), 'utf8');
+    if (!buffer.length) return null;
+    return { mime: mime || 'image/png', buffer };
+  } catch (err) {
+    return null;
+  }
+};
+
+module.exports = { sanitizeTournamentNames, applyTournamentImageUrl, decodeInlineImage, tournamentImageVersion };

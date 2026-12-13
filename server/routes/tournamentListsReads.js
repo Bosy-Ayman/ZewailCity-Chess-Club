@@ -1,4 +1,4 @@
-const { sanitizeTournamentNames } = require('../tournamentResponse');
+const { sanitizeTournamentNames, applyTournamentImageUrl } = require('../tournamentResponse');
 const { stripStudentIdFromName } = require('../emailDelivery');
 
 function registerTournamentListsReads(app, { Tournament, getCached, setCached }) {
@@ -20,7 +20,7 @@ function registerTournamentListsReads(app, { Tournament, getCached, setCached })
         t.players = t.playersList
           ? new Set(t.playersList.map(player => stripStudentIdFromName(player.name).toLowerCase()).filter(Boolean)).size
           : 0;
-        return sanitizeTournamentNames(t);
+        return applyTournamentImageUrl(sanitizeTournamentNames(t));
       });
       setCached('tournaments_all', dynamicTournaments, 5000);
       res.set('X-Total-Count', String(dynamicTournaments.length)).set('X-Page', String(page)).set('X-Page-Size', String(pageSize));

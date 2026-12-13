@@ -183,26 +183,42 @@ const isPredictionMatch = (match) => {
   return Boolean(match?._id && isRealPlayer(match.white) && isRealPlayer(match.black));
 };
 
+  // The first load brings the whole document. Every refresh after that - after a saved
+  // result, a generated round, a removed player - asks for the board only: the matches, the
+  // player list and the round state, a few kilobytes instead of a couple of hundred, and
+  // merges it over what is already on screen so nothing else has to arrive again.
   const fetchTournamentDetails = async (forceFresh = false) => {
     if (!tournamentId) {
       setError("No tournament selected.");
       setIsLoading(false);
       return;
     }
+    const boardOnly = forceFresh || tournamentLoadedRef.current;
     try {
-      const url = forceFresh
-        ? `${API_BASE}/api/tournaments/${tournamentId}?t=${Date.now()}`
+      const url = boardOnly
+        ? `${API_BASE}/api/tournaments/${tournamentId}/board?t=${Date.now()}`
         : `${API_BASE}/api/tournaments/${tournamentId}`;
-      const res = await fetch(url, forceFresh ? { cache: "no-store" } : undefined);
+      const res = await fetch(url, boardOnly ? { cache: "no-store" } : undefined);
       const text = await res.text();
       let data;
       try { data = JSON.parse(text); } catch (e) { throw new Error("Could not connect to backend server on port 5000."); }
       if (!res.ok) throw new Error(data.error || "Tournament not found");
-      setTournament(data);
-      if (data.type === "Swiss") {
-        setViewMode("table");
+      if (boardOnly) {
+        setTournament((prev) => (prev ? {
+          ...prev,
+          ...data,
+          playersList: data.playersList || prev.playersList || [],
+          matches: data.matches || prev.matches || [],
+          registrations: data.registrations || prev.registrations || []
+        } : data));
       } else {
-        setViewMode("bracket");
+        tournamentLoadedRef.current = true;
+        setTournament(data);
+        if (data.type === "Swiss") {
+          setViewMode("table");
+        } else {
+          setViewMode("bracket");
+        }
       }
     } catch (err) {
       setError(err.message);
@@ -502,6 +518,7 @@ const isPredictionMatch = (match) => {
     );
   });
 
+  const tournamentLoadedRef = useRef(false);
   const [matchModalOpen, setMatchModalOpen] = useState(false);
   const [matchForm, setMatchForm] = useState({ round: 1, white: "", black: "", result: "1-0", matchTime: "" });
 
@@ -633,7 +650,8 @@ const isPredictionMatch = (match) => {
       rounds: tournament.rounds || 5,
       tieBreakOrder: Array.isArray(tournament.tieBreakOrder) ? tournament.tieBreakOrder : ["DE", "BH-C1", "SB"],
       description: tournament.description || "",
-      image: tournament.image || ""
+      image: tournament.image || "",
+      imageUrl: tournament.imageUrl || ""
     });
     setEditModalOpen(true);
   };
@@ -641,10 +659,16 @@ const isPredictionMatch = (match) => {
   const handleEditTournamentSubmit = async (e) => {
     e.preventDefault();
     try {
+      // The document now carries the image as a URL, not as bytes. Posting an empty image
+      // back would wipe the stored one, so leave the field out unless the organizer picked
+      // a new file or removed the image on purpose.
+      const payload = { ...editForm };
+      delete payload.imageUrl;
+      if (!payload.image && editForm.imageUrl && !editForm.imageRemoved) delete payload.image;
       const res = await fetch(`${API_BASE}/api/tournaments/${tournamentId}`, {
         method: "PUT",
         headers: withAuthHeader({ "Content-Type": "application/json" }),
-        body: JSON.stringify(editForm)
+        body: JSON.stringify(payload)
       });
       const text = await res.text();
       let data;
@@ -5639,16 +5663,16 @@ const isPredictionMatch = (match) => {
                 <label style={{ display: "block", marginBottom: "6px", color: "#f3c144", fontWeight: "700" }}>
                   📷 Tournament Photo / Podium Celebration (Visible in History)
                 </label>
-                {editForm.image ? (
+                {editForm.image || editForm.imageUrl ? (
                   <div style={{ position: "relative", marginBottom: "10px" }}>
                     <img
-                      src={editForm.image}
+                      src={editForm.image || editForm.imageUrl}
                       alt="Tournament Cover"
                       style={{ width: "100%", maxHeight: "180px", objectFit: "cover", borderRadius: "10px", border: "1.5px solid #f3c144" }}
                     />
                     <button
                       type="button"
-                      onClick={() => setEditForm(prev => ({ ...prev, image: "" }))}
+                      onClick={() => setEditForm(prev => ({ ...prev, image: "", imageUrl: "", imageRemoved: true }))}
                       style={{ position: "absolute", top: "8px", right: "8px", background: "rgba(0,0,0,0.8)", color: "#f87171", border: "1px solid #f87171", borderRadius: "6px", padding: "4px 10px", cursor: "pointer", fontSize: "0.75rem", fontWeight: "800" }}
                     >
                       ✕ Remove Photo

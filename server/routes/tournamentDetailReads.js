@@ -1,5 +1,5 @@
 const mongoose = require('mongoose');
-const { sanitizeTournamentNames } = require('../tournamentResponse');
+const { sanitizeTournamentNames, applyTournamentImageUrl, decodeInlineImage } = require('../tournamentResponse');
 const { resolveMissingAvailability } = require('../availabilityJoin');
 
 function registerTournamentDetailReads(app, { Tournament, User, isMockId, getMockTournament, getLinkedChessComRating, getLinkedLichessRating, memberPhotoUrl, namesMatch }) {
@@ -160,10 +160,63 @@ function registerTournamentDetailReads(app, { Tournament, User, isMockId, getMoc
       obj.playerProfiles = playerProfiles;
       obj.playersAvailability = playersAvailability;
 
-      res.json(sanitizeTournamentNames(obj));
+      res.json(applyTournamentImageUrl(sanitizeTournamentNames(obj)));
     } catch (error) {
       console.error('[GET /api/tournaments/:id] Error:', error.message);
       res.status(500).json({ error: 'Failed to fetch tournament details' });
+    }
+  });
+
+  // The image, once, with a year of cache. A record that still holds the base64 inline is
+  // decoded here, so moving to a URL needed no data migration and nothing renders blank.
+  app.get('/api/tournaments/:id/image', async (req, res) => {
+    try {
+      let tournament = null;
+      if (isMockId(req.params.id)) {
+        tournament = getMockTournament(req.params.id);
+      } else if (mongoose.Types.ObjectId.isValid(req.params.id)) {
+        tournament = await Tournament.findById(req.params.id).select('image').lean();
+      }
+      const image = tournament && typeof tournament.image === 'string' ? tournament.image : '';
+      if (!image) return res.status(404).json({ error: 'No image for this tournament' });
+      const decoded = decodeInlineImage(image);
+      if (!decoded) return res.redirect(302, image);
+      res.set('Content-Type', decoded.mime);
+      res.set('Cache-Control', 'public, max-age=31536000, immutable');
+      return res.send(decoded.buffer);
+    } catch (error) {
+      console.error('[GET /api/tournaments/:id/image] Error:', error.message);
+      return res.status(500).json({ error: 'Failed to load tournament image' });
+    }
+  });
+
+  // The post-save refresh. An organizer scoring a board needs the pairings, the standings and
+  // the round list to move, not the player profile map and the availability join, which are
+  // most of the document and never change when a result does. The client merges this into the
+  // page it already has, so every field not sent here keeps its loaded value.
+  app.get('/api/tournaments/:id/board', async (req, res) => {
+    try {
+      let tournament;
+      if (isMockId(req.params.id)) {
+        tournament = getMockTournament(req.params.id);
+      } else if (!mongoose.Types.ObjectId.isValid(req.params.id)) {
+        return res.status(404).json({ error: 'Tournament not found' });
+      } else {
+        tournament = await Tournament.findById(req.params.id);
+      }
+      if (!tournament) return res.status(404).json({ error: 'Tournament not found' });
+      const full = typeof tournament.toObject === 'function' ? tournament.toObject() : { ...tournament };
+      const board = {};
+      const keys = ['_id', 'title', 'type', 'status', 'rounds', 'matches', 'playersList', 'registrations',
+        'winner', 'podium', 'tieBreakOrder', 'removedPlayers', 'predictionsEnabled', 'updatedAt'];
+      for (const key of keys) {
+        if (full[key] !== undefined) board[key] = full[key];
+      }
+      board.players = Array.isArray(full.playersList) ? full.playersList.length : (full.players || 0);
+      return res.json(sanitizeTournamentNames(board));
+    } catch (error) {
+      console.error('[GET /api/tournaments/:id/board] Error:', error.message);
+      return res.status(500).json({ error: 'Failed to fetch the tournament board' });
     }
   });
 }

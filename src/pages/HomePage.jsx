@@ -617,7 +617,7 @@ const HomePage = () => {
       date: featuredLiveEvent.startDate,
       // The live event is the one card that carries a picture: its own if the calendar
       // gives one, otherwise a current-season image that exists in public/Images/Tournaments.
-      image: featuredLiveEvent.image || (featuredLiveEvent.eventKind === "puzzle"
+      image: featuredLiveEvent.image || featuredLiveEvent.imageUrl || (featuredLiveEvent.eventKind === "puzzle"
         ? "/Images/Tournaments/2025-2026/PuzzleChallenge.jpg"
         : "/Images/Tournaments/2025-2026/KingQuest4.jpg"),
       link: featuredLiveEvent.eventKind === "puzzle" ? "/puzzlechallenge" : "/tournaments",
