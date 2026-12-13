@@ -1453,7 +1453,7 @@ function registerTournamentWriteRoutes(app, deps) {
         });
       }
 
-      res.json({ message: `Successfully rolled back Round ${maxRound}!`, data: tournament });
+      res.json({ message: `Successfully rolled back Round ${maxRound}!` });
     } catch (error) {
       res.status(500).json({ error: 'Server error rolling back round' });
     }
