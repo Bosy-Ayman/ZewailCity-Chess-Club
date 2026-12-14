@@ -1,11 +1,41 @@
 {
   "generatedFrom": "server/server.js",
-  "routeCount": 178,
+  "routeCount": 179,
   "routes": [
+    {
+      "method": "POST",
+      "path": "/api/account/deactivate",
+      "access": "session"
+    },
+    {
+      "method": "POST",
+      "path": "/api/account/deletion-request",
+      "access": "session"
+    },
+    {
+      "method": "PUT",
+      "path": "/api/account/email-preferences",
+      "access": "session"
+    },
+    {
+      "method": "GET",
+      "path": "/api/account/settings",
+      "access": "session"
+    },
     {
       "method": "GET",
       "path": "/api/activity",
       "access": "public"
+    },
+    {
+      "method": "GET",
+      "path": "/api/admin/account-flags",
+      "access": "session"
+    },
+    {
+      "method": "POST",
+      "path": "/api/admin/account/reactivate",
+      "access": "session"
     },
     {
       "method": "GET",
@@ -576,11 +606,6 @@
       "access": "public"
     },
     {
-      "method": "GET",
-      "path": "/api/puzzle-tournaments/:id/image",
-      "access": "public"
-    },
-    {
       "method": "PUT",
       "path": "/api/puzzle-tournaments/:id",
       "access": "session"
@@ -589,6 +614,11 @@
       "method": "POST",
       "path": "/api/puzzle-tournaments/:id/broadcast-winner",
       "access": "session"
+    },
+    {
+      "method": "GET",
+      "path": "/api/puzzle-tournaments/:id/image",
+      "access": "public"
     },
     {
       "method": "DELETE",
@@ -666,19 +696,14 @@
       "access": "public"
     },
     {
-      "method": "GET",
-      "path": "/api/tournaments/:id/image",
-      "access": "public"
+      "method": "PUT",
+      "path": "/api/tournaments/:id",
+      "access": "session"
     },
     {
       "method": "GET",
       "path": "/api/tournaments/:id/board",
       "access": "public"
-    },
-    {
-      "method": "PUT",
-      "path": "/api/tournaments/:id",
-      "access": "session"
     },
     {
       "method": "POST",
@@ -704,6 +729,11 @@
       "method": "POST",
       "path": "/api/tournaments/:id/generate-swiss-round",
       "access": "session"
+    },
+    {
+      "method": "GET",
+      "path": "/api/tournaments/:id/image",
+      "access": "public"
     },
     {
       "method": "POST",
@@ -873,31 +903,6 @@
     {
       "method": "POST",
       "path": "/api/warnings/:warningId/revoke",
-      "access": "session"
-    },
-    {
-      "method": "GET",
-      "path": "/api/account/settings",
-      "access": "session"
-    },
-    {
-      "method": "PUT",
-      "path": "/api/account/email-preferences",
-      "access": "session"
-    },
-    {
-      "method": "POST",
-      "path": "/api/account/deactivate",
-      "access": "session"
-    },
-    {
-      "method": "POST",
-      "path": "/api/account/deletion-request",
-      "access": "session"
-    },
-    {
-      "method": "POST",
-      "path": "/api/admin/account/reactivate",
       "access": "session"
     }
   ]

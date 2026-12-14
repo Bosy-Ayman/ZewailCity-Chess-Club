@@ -225,6 +225,9 @@ export default function AdminDashboard() {
   const [tournaments, setTournaments] = useState([]);
   const [applications, setApplications] = useState([]);
   const [users, setUsers] = useState([]);
+  // Account state the public member list cannot carry: who deactivated, who asked to be deleted.
+  const [accountFlags, setAccountFlags] = useState([]);
+  const [accountActionBusy, setAccountActionBusy] = useState("");
   const [warningSummary, setWarningSummary] = useState({ isStaff: false, warningCounts: {}, canModerateIds: [] });
   const [reviewModalUserId, setReviewModalUserId] = useState(null);
   const [roleModal, setRoleModal] = useState({ isOpen: false, user: null, selectedKeys: [] });
@@ -339,6 +342,28 @@ export default function AdminDashboard() {
     isSaving: false
   });
 
+  // Put a member back. The account was locked by the member, so the way back is staff-only and
+  // touches nothing else on the record.
+  const handleReactivateAccount = async (email) => {
+    if (!email) return;
+    setAccountActionBusy(String(email).toLowerCase());
+    try {
+      await safeFetchJson(`${API_BASE}/api/admin/account/reactivate`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json", ...withAuthHeader() },
+        body: JSON.stringify({ email })
+      });
+      setUsers((prev) => prev.map((u) => (String(u.email || "").toLowerCase() === String(email).toLowerCase()
+        ? { ...u, deactivatedAt: null } : u)));
+      setAccountFlags((prev) => prev.map((flag) => (String(flag.email || "").toLowerCase() === String(email).toLowerCase()
+        ? { ...flag, deactivatedAt: null } : flag)));
+    } catch (error) {
+      setErrorMessage(error.message || "Could not reactivate this account.");
+    } finally {
+      setAccountActionBusy("");
+    }
+  };
+
   // Fetch tournaments and applications
   const fetchData = async () => {
     setIsLoading(true);
@@ -369,6 +394,33 @@ export default function AdminDashboard() {
         try {
           const userData = await safeFetchJson(`${API_BASE}/api/users`, { headers: withAuthHeader() });
           if (Array.isArray(userData)) setUsers(userData);
+          // The public list drops deactivated members entirely, so staff had no row to act on
+          // and no way back. The flags arrive separately and only for the people who can use
+          // them; anyone carrying one is folded into the list, including the ones the public
+          // list filtered out.
+          if (can("members.admin", userRole)) {
+            try {
+              const flagData = await safeFetchJson(`${API_BASE}/api/admin/account-flags`, { headers: withAuthHeader() });
+              if (Array.isArray(flagData)) {
+                setAccountFlags(flagData);
+                setUsers((prev) => {
+                  const key = (value) => String(value || "").toLowerCase();
+                  const byEmail = new Map(flagData.map((flag) => [key(flag.email), flag]));
+                  const merged = prev.map((u) => {
+                    const flag = byEmail.get(key(u.email));
+                    return flag ? { ...u, deactivatedAt: flag.deactivatedAt, deletionRequestedAt: flag.deletionRequestedAt } : u;
+                  });
+                  const listed = new Set(prev.map((u) => key(u.email)));
+                  flagData.forEach((flag) => {
+                    if (!listed.has(key(flag.email))) merged.push({ ...flag, clubRoles: [] });
+                  });
+                  return merged;
+                });
+              }
+            } catch (flagError) {
+              console.warn("Failed to fetch account flags:", flagError.message);
+            }
+          }
           const warnRes = await safeFetchJson(`${API_BASE}/api/staff/warnings-summary`, { headers: withAuthHeader() }).catch(() => null);
           if (warnRes && warnRes.isStaff) {
             setWarningSummary({
@@ -3121,6 +3173,22 @@ const PrettyRoleData = ({ data }) => {
                                       {cr.position === "Head" ? "👑" : cr.position === "Vice Head" ? "⭐" : "✨"} {cr.position} · {cr.department.replace("Tournament Organizing Committee", "OC").replace("Human Resources", "HR").replace("Public Relations", "PR").replace("Multimedia & Design", "Media").replace("Training & Masterclasses", "Training").replace("Trainee Development Pathway", "Trainee")}
                                     </span>
                                   ))}
+                                </div>
+                              )}
+
+                              {u.deactivatedAt && (
+                                <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: "8px", margin: "10px 0", padding: "8px 10px", borderRadius: "8px", background: "rgba(239, 68, 68, 0.10)", border: "1px solid rgba(239, 68, 68, 0.35)" }}>
+                                  <span style={{ color: "#fca5a5", fontSize: "0.78rem", fontWeight: "700" }}>
+                                    ⏸ Deactivated {new Date(u.deactivatedAt).toLocaleDateString()}
+                                  </span>
+                                  <button
+                                    type="button"
+                                    disabled={accountActionBusy === String(u.email || "").toLowerCase()}
+                                    onClick={() => handleReactivateAccount(u.email)}
+                                    style={{ background: "rgba(46, 204, 113, 0.14)", color: "#6ee7b7", border: "1px solid rgba(46, 204, 113, 0.4)", borderRadius: "6px", padding: "5px 10px", fontSize: "0.76rem", fontWeight: "700", cursor: "pointer" }}
+                                  >
+                                    {accountActionBusy === String(u.email || "").toLowerCase() ? "…" : "Reactivate"}
+                                  </button>
                                 </div>
                               )}
 

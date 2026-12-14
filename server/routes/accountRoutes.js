@@ -132,6 +132,32 @@ function registerAccountRoutes(app, deps) {
     }
   });
 
+  // What the member list cannot see on its own: the public list drops deactivated members
+  // entirely, so staff had no way to find one and no way back. This returns the flags for the
+  // accounts that carry them, and only to the people who can act on them.
+  const ACCOUNT_FLAG_FIELDS = 'name email role major batch deactivatedAt deactivatedReason deletionRequestedAt deletionRequestReason';
+  app.get('/api/admin/account-flags', requireCapability('members.admin'), async (req, res) => {
+    try {
+      const accounts = await User.find({
+        $or: [{ deactivatedAt: { $ne: null } }, { deletionRequestedAt: { $ne: null } }]
+      }).select(ACCOUNT_FLAG_FIELDS).sort({ deactivatedAt: -1 }).limit(200).lean();
+      return res.json(accounts.map((account) => ({
+        _id: String(account._id),
+        name: account.name || '',
+        email: account.email || '',
+        role: account.role || 'member',
+        major: account.major || '',
+        batch: account.batch || '',
+        deactivatedAt: account.deactivatedAt || null,
+        deactivatedReason: account.deactivatedReason || '',
+        deletionRequestedAt: account.deletionRequestedAt || null,
+        deletionRequestReason: account.deletionRequestReason || ''
+      })));
+    } catch (error) {
+      return res.status(500).json({ error: 'Could not load account flags.' });
+    }
+  });
+
   // The way back, for an admin. Same capability that manages members.
   app.post('/api/admin/account/reactivate', requireCapability('members.admin'), async (req, res) => {
     try {
