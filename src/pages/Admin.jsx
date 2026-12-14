@@ -3229,7 +3229,8 @@ const PrettyRoleData = ({ data }) => {
                                 🛠️ {Array.isArray(u.clubRoles) && u.clubRoles.length > 0 ? "Manage Roles" : "Assign Roles"}
                               </button>
 
-                              {Array.isArray(u.clubRoles) && u.clubRoles.length > 0 && (
+
+                            {Array.isArray(u.clubRoles) && u.clubRoles.length > 0 && (
                                 <div className="admin-user-role-tags">
                                   {u.clubRoles.map((cr, cIdx) => (
                                     <span key={cIdx} title={`${cr.position} of ${cr.department}`}>
@@ -3330,6 +3331,21 @@ const PrettyRoleData = ({ data }) => {
                                 🛠️ Manage Roles
                               </button>
                             </div>
+                            {u.deactivatedAt && (
+                              <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: "8px", margin: "8px 0", padding: "8px 10px", borderRadius: "8px", background: "rgba(239, 68, 68, 0.10)", border: "1px solid rgba(239, 68, 68, 0.35)" }}>
+                                <span style={{ color: "#fca5a5", fontSize: "0.78rem", fontWeight: "700" }}>
+                                  ⏸ Deactivated {new Date(u.deactivatedAt).toLocaleDateString()}
+                                </span>
+                                <button
+                                  type="button"
+                                  disabled={accountActionBusy === String(u.email || "").toLowerCase()}
+                                  onClick={() => handleReactivateAccount(u.email)}
+                                  style={{ background: "rgba(46, 204, 113, 0.14)", color: "#6ee7b7", border: "1px solid rgba(46, 204, 113, 0.4)", borderRadius: "6px", padding: "6px 10px", fontSize: "0.78rem", fontWeight: "700", cursor: "pointer" }}
+                                >
+                                  {accountActionBusy === String(u.email || "").toLowerCase() ? "…" : "Reactivate"}
+                                </button>
+                              </div>
+                            )}
                             {warningSummary.isStaff && (warningSummary.canModerateIds || []).includes(String(u._id)) && (
                               <button
                                 type="button"
