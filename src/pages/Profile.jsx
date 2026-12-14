@@ -173,7 +173,11 @@ export default function Profile() {
     let cancelled = false;
     fetch(`${API_BASE}/api/account/settings`, { headers: withAuthHeader() })
       .then((res) => (res.ok ? res.json() : null))
-      .then((data) => { if (!cancelled && data) setAccountSettings(data); })
+      .then((data) => {
+        if (cancelled || !data || typeof data !== 'object') return;
+        // Merge, never replace: a response that omits a field must not blank the control.
+        setAccountSettings((prev) => ({ ...prev, ...data }));
+      })
       .catch(() => {});
     return () => { cancelled = true; };
   }, [isOwnProfile]);
@@ -3962,7 +3966,7 @@ const deriveAuthorityRoleFromClubRoles = (roles) => {
                     بيتقفل تسجيل الدخول، واسمك ووشك بيختفوا من قوايم الأعضاء والليدربورد. نتايجك وبطولاتك القديمة بتفضل زي ما هي، والأدمن يقدر يرجّع الحساب.
                   </p>
                   {!confirmDeactivate ? (
-                    <button type="button" className="btn-save-settings-primary" style={{ background: 'transparent', border: '1px solid rgba(255,255,255,0.2)' }} onClick={() => setConfirmDeactivate(true)}>
+                    <button type="button" className="btn-save-settings-primary" style={{ background: 'transparent', border: '1px solid rgba(243,193,68,0.45)', color: '#f3c144' }} onClick={() => setConfirmDeactivate(true)}>
                       إيقاف الحساب
                     </button>
                   ) : (
@@ -3978,7 +3982,7 @@ const deriveAuthorityRoleFromClubRoles = (roles) => {
                         <button type="button" className="btn-save-settings-primary" disabled={accountBusy === 'deactivate' || !accountPassword} onClick={deactivateAccount}>
                           {accountBusy === 'deactivate' ? '…' : 'تأكيد الإيقاف'}
                         </button>
-                        <button type="button" className="btn-save-settings-primary" style={{ background: 'transparent', border: '1px solid rgba(255,255,255,0.2)' }} onClick={() => { setConfirmDeactivate(false); setAccountPassword(''); }}>
+                        <button type="button" className="btn-save-settings-primary" style={{ background: 'transparent', border: '1px solid rgba(243,193,68,0.45)', color: '#f3c144' }} onClick={() => { setConfirmDeactivate(false); setAccountPassword(''); }}>
                           إلغاء
                         </button>
                       </div>
@@ -3994,7 +3998,7 @@ const deriveAuthorityRoleFromClubRoles = (roles) => {
                   {accountSettings.deletionRequestedAt ? (
                     <p className="settings-subtitle" role="status">الطلب مسجّل. اللجنة هتتواصل معاك.</p>
                   ) : !confirmDeletion ? (
-                    <button type="button" className="btn-save-settings-primary" style={{ background: 'transparent', border: '1px solid rgba(255,255,255,0.2)' }} onClick={() => setConfirmDeletion(true)}>
+                    <button type="button" className="btn-save-settings-primary" style={{ background: 'transparent', border: '1px solid rgba(243,193,68,0.45)', color: '#f3c144' }} onClick={() => setConfirmDeletion(true)}>
                       طلب حذف الحساب
                     </button>
                   ) : (
@@ -4002,7 +4006,7 @@ const deriveAuthorityRoleFromClubRoles = (roles) => {
                       <button type="button" className="btn-save-settings-primary" disabled={accountBusy === 'deletion'} onClick={requestDeletion}>
                         {accountBusy === 'deletion' ? '…' : 'أيوه، سجّل الطلب'}
                       </button>
-                      <button type="button" className="btn-save-settings-primary" style={{ background: 'transparent', border: '1px solid rgba(255,255,255,0.2)' }} onClick={() => setConfirmDeletion(false)}>
+                      <button type="button" className="btn-save-settings-primary" style={{ background: 'transparent', border: '1px solid rgba(243,193,68,0.45)', color: '#f3c144' }} onClick={() => setConfirmDeletion(false)}>
                         إلغاء
                       </button>
                     </div>
