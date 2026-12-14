@@ -3924,23 +3924,23 @@ const deriveAuthorityRoleFromClubRoles = (roles) => {
 
               </form>
 
-              {/* ---- الحساب: what email you get, and the two ways out ---- */}
+              {/* ---- Account: what email you get, and the two ways out ---- */}
               <div className="settings-section" id="account" style={{ marginTop: '28px', borderTop: '1px solid rgba(255,255,255,0.08)', paddingTop: '22px' }}>
                 <h3 className="card-title" style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                  <Settings size={18} /> الحساب
+                  <Settings size={18} /> Account
                 </h3>
-                <p className="settings-subtitle">إعدادات الإيميل، وإيقاف الحساب لو حبيت.</p>
+                <p className="settings-subtitle">Email settings, and how to close your account if you want to.</p>
 
                 {accountMessage && <p className="settings-success-text" role="status" style={{ color: '#6ee7b7', margin: '10px 0' }}>{accountMessage}</p>}
                 {accountError && <p className="settings-error-text" role="alert" style={{ color: '#fca5a5', margin: '10px 0' }}>{accountError}</p>}
 
                 <div style={{ marginTop: '16px' }}>
-                  <strong style={{ display: 'block', marginBottom: '4px' }}>إيميلات النادي</strong>
-                  <p className="settings-subtitle" style={{ marginTop: 0 }}>إيه اللي يوصلك على بريدك من النادي.</p>
+                  <strong style={{ display: 'block', marginBottom: '4px' }}>Club emails</strong>
+                  <p className="settings-subtitle" style={{ marginTop: 0 }}>What the club sends to your inbox.</p>
                   {[
-                    ['all', 'كل الإيميلات', 'نتايج الماتشات، التذكيرات، وإعلانات النادي.'],
-                    ['matches', 'نتايج الماتشات والتذكيرات بس', 'مفيش إعلانات ولا أخبار.'],
-                    ['none', 'مفيش إيميلات خالص', 'نفس اللي بيحصل لما تدوس unsubscribe في أي إيميل.']
+                    ['all', 'All emails', 'Match results, reminders, and club announcements.'],
+                    ['matches', 'Match results and reminders only', 'No announcements or news.'],
+                    ['none', 'No emails at all', 'The same as clicking unsubscribe in any email we send.']
                   ].map(([value, label, hint]) => (
                     <label key={value} style={{ display: 'flex', gap: '10px', alignItems: 'flex-start', padding: '10px 0', cursor: accountBusy === 'scope' ? 'wait' : 'pointer' }}>
                       <input
@@ -3961,29 +3961,32 @@ const deriveAuthorityRoleFromClubRoles = (roles) => {
                 </div>
 
                 <div style={{ marginTop: '26px' }}>
-                  <strong style={{ display: 'block', marginBottom: '4px' }}>إيقاف الحساب</strong>
+                  <strong style={{ display: 'block', marginBottom: '4px' }}>Deactivate account</strong>
                   <p className="settings-subtitle" style={{ marginTop: 0 }}>
-                    بيتقفل تسجيل الدخول، واسمك ووشك بيختفوا من قوايم الأعضاء والليدربورد. نتايجك وبطولاتك القديمة بتفضل زي ما هي، والأدمن يقدر يرجّع الحساب.
+                    It closes sign-in, and hides your name and photo from member lists and leaderboards. Your old results and tournaments stay exactly as they are, and an admin can restore the account.
                   </p>
                   {!confirmDeactivate ? (
                     <button type="button" className="btn-save-settings-primary" style={{ background: 'transparent', border: '1px solid rgba(243,193,68,0.45)', color: '#f3c144' }} onClick={() => setConfirmDeactivate(true)}>
-                      إيقاف الحساب
+                      Deactivate account
                     </button>
                   ) : (
-                    <div style={{ display: 'flex', flexDirection: 'column', gap: '10px', maxWidth: '360px' }}>
-                      <input
-                        type="password"
-                        placeholder="كلمة السر للتأكيد"
-                        value={accountPassword}
-                        onChange={(event) => setAccountPassword(event.target.value)}
-                        autoComplete="current-password"
-                      />
+                    <div style={{ display: 'flex', flexDirection: 'column', gap: '10px', maxWidth: '440px' }}>
+                      <div className="form-group">
+                        <label><Lock size={13} /> Password to confirm</label>
+                        <input
+                          type="password"
+                          placeholder="Your current password"
+                          value={accountPassword}
+                          onChange={(event) => setAccountPassword(event.target.value)}
+                          autoComplete="current-password"
+                        />
+                      </div>
                       <div style={{ display: 'flex', gap: '10px' }}>
                         <button type="button" className="btn-save-settings-primary" disabled={accountBusy === 'deactivate' || !accountPassword} onClick={deactivateAccount}>
-                          {accountBusy === 'deactivate' ? '…' : 'تأكيد الإيقاف'}
+                          {accountBusy === 'deactivate' ? '…' : 'Confirm deactivation'}
                         </button>
                         <button type="button" className="btn-save-settings-primary" style={{ background: 'transparent', border: '1px solid rgba(243,193,68,0.45)', color: '#f3c144' }} onClick={() => { setConfirmDeactivate(false); setAccountPassword(''); }}>
-                          إلغاء
+                          Cancel
                         </button>
                       </div>
                     </div>
@@ -3991,23 +3994,23 @@ const deriveAuthorityRoleFromClubRoles = (roles) => {
                 </div>
 
                 <div style={{ marginTop: '26px' }}>
-                  <strong style={{ display: 'block', marginBottom: '4px' }}>طلب حذف الحساب</strong>
+                  <strong style={{ display: 'block', marginBottom: '4px' }}>Request account deletion</strong>
                   <p className="settings-subtitle" style={{ marginTop: 0 }}>
-                    بيسجّل طلبك ويبلّغ اللجنة. مفيش أي حاجة بتتحذف من هنا.
+                    It records your request and notifies the committee. Nothing is deleted from here.
                   </p>
                   {accountSettings.deletionRequestedAt ? (
-                    <p className="settings-subtitle" role="status">الطلب مسجّل. اللجنة هتتواصل معاك.</p>
+                    <p className="settings-subtitle" role="status">Request recorded. The committee will be in touch.</p>
                   ) : !confirmDeletion ? (
                     <button type="button" className="btn-save-settings-primary" style={{ background: 'transparent', border: '1px solid rgba(243,193,68,0.45)', color: '#f3c144' }} onClick={() => setConfirmDeletion(true)}>
-                      طلب حذف الحساب
+                      Request account deletion
                     </button>
                   ) : (
                     <div style={{ display: 'flex', gap: '10px' }}>
                       <button type="button" className="btn-save-settings-primary" disabled={accountBusy === 'deletion'} onClick={requestDeletion}>
-                        {accountBusy === 'deletion' ? '…' : 'أيوه، سجّل الطلب'}
+                        {accountBusy === 'deletion' ? '…' : 'Yes, record the request'}
                       </button>
                       <button type="button" className="btn-save-settings-primary" style={{ background: 'transparent', border: '1px solid rgba(243,193,68,0.45)', color: '#f3c144' }} onClick={() => setConfirmDeletion(false)}>
-                        إلغاء
+                        Cancel
                       </button>
                     </div>
                   )}
