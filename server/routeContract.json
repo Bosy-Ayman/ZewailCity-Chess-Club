@@ -1,6 +1,6 @@
 {
   "generatedFrom": "server/server.js",
-  "routeCount": 173,
+  "routeCount": 178,
   "routes": [
     {
       "method": "GET",
@@ -873,6 +873,31 @@
     {
       "method": "POST",
       "path": "/api/warnings/:warningId/revoke",
+      "access": "session"
+    },
+    {
+      "method": "GET",
+      "path": "/api/account/settings",
+      "access": "session"
+    },
+    {
+      "method": "PUT",
+      "path": "/api/account/email-preferences",
+      "access": "session"
+    },
+    {
+      "method": "POST",
+      "path": "/api/account/deactivate",
+      "access": "session"
+    },
+    {
+      "method": "POST",
+      "path": "/api/account/deletion-request",
+      "access": "session"
+    },
+    {
+      "method": "POST",
+      "path": "/api/admin/account/reactivate",
       "access": "session"
     }
   ]

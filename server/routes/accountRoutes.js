@@ -1,0 +1,153 @@
+// The member's own account controls: what email they get, deactivating the account, and asking
+// for it to be deleted.
+//
+// Deactivation rather than deletion, because a member's name is inside tournament records,
+// standings and puzzle leaderboards. Deleting the account would either destroy that history or
+// leave holes in old results, so deactivating locks the sign-in, hides the member from the
+// public lists and keeps every past result exactly where it is. An admin can reverse it.
+//
+// Nothing here deletes anything.
+
+const EMAIL_SCOPES = ['all', 'matches', 'none'];
+
+const normaliseScope = (value) => (EMAIL_SCOPES.includes(String(value || '').trim().toLowerCase())
+  ? String(value).trim().toLowerCase()
+  : 'all');
+
+// The preference row keeps notificationsEnabled as the master switch because every
+// unsubscribe link already in a member's inbox writes that field. A row with it false is
+// "none", whatever scope it also carries.
+const scopeFromPreference = (preference) => {
+  if (!preference) return 'all';
+  if (preference.notificationsEnabled === false) return 'none';
+  return normaliseScope(preference.emailScope);
+};
+
+function registerAccountRoutes(app, deps) {
+  const {
+    User, EmailPreference, getVerifiedRequestUser, createNotification, requireCapability, bcrypt
+  } = deps;
+
+  const loadSelf = async (req, res) => {
+    const requestUser = await getVerifiedRequestUser(req);
+    if (!requestUser) {
+      res.status(401).json({ error: 'Sign in to manage your account.' });
+      return null;
+    }
+    const user = await User.findById(requestUser._id);
+    if (!user) {
+      res.status(404).json({ error: 'Account not found.' });
+      return null;
+    }
+    return user;
+  };
+
+  app.get('/api/account/settings', async (req, res) => {
+    try {
+      const user = await loadSelf(req, res);
+      if (!user) return undefined;
+      const preference = await EmailPreference.findOne({ email: String(user.email || '').toLowerCase() }).lean();
+      return res.json({
+        emailScope: scopeFromPreference(preference),
+        deactivatedAt: user.deactivatedAt || null,
+        deletionRequestedAt: user.deletionRequestedAt || null
+      });
+    } catch (error) {
+      return res.status(500).json({ error: 'Could not load your account settings.' });
+    }
+  });
+
+  app.put('/api/account/email-preferences', async (req, res) => {
+    try {
+      const user = await loadSelf(req, res);
+      if (!user) return undefined;
+      const scope = normaliseScope(req.body && req.body.scope);
+      const email = String(user.email || '').trim().toLowerCase();
+      // notificationsEnabled stays the master switch: "none" turns it off the same way the
+      // unsubscribe link in an old email does, and the other two turn it back on.
+      await EmailPreference.findOneAndUpdate(
+        { email },
+        { $set: { emailScope: scope, notificationsEnabled: scope !== 'none' } },
+        { upsert: true, new: true, setDefaultsOnInsert: true }
+      );
+      return res.json({ success: true, emailScope: scope });
+    } catch (error) {
+      return res.status(500).json({ error: 'Could not save your email preference.' });
+    }
+  });
+
+  app.post('/api/account/deactivate', async (req, res) => {
+    try {
+      const user = await loadSelf(req, res);
+      if (!user) return undefined;
+      if (user.deactivatedAt) return res.json({ success: true, alreadyDeactivated: true, deactivatedAt: user.deactivatedAt });
+      const password = String((req.body && req.body.password) || '');
+      if (!password) return res.status(400).json({ error: 'Enter your password to confirm.' });
+
+      let isMatch = false;
+      if (String(user.password || '').startsWith('$2a$') || String(user.password || '').startsWith('$2b$')) {
+        isMatch = await bcrypt.compare(password, user.password);
+      } else {
+        isMatch = user.password === password;
+      }
+      if (!isMatch) return res.status(401).json({ error: 'That password does not match this account.' });
+
+      user.deactivatedAt = new Date();
+      user.deactivatedReason = String((req.body && req.body.reason) || '').slice(0, 500);
+      await user.save();
+      // The member's own picture stops being served from the public photo route, because the
+      // lists that showed it are filtered on the same flag.
+      return res.json({ success: true, deactivatedAt: user.deactivatedAt });
+    } catch (error) {
+      return res.status(500).json({ error: 'Could not deactivate the account.' });
+    }
+  });
+
+  app.post('/api/account/deletion-request', async (req, res) => {
+    try {
+      const user = await loadSelf(req, res);
+      if (!user) return undefined;
+      if (user.deletionRequestedAt) {
+        return res.json({ success: true, alreadyRequested: true, deletionRequestedAt: user.deletionRequestedAt });
+      }
+      user.deletionRequestedAt = new Date();
+      user.deletionRequestReason = String((req.body && req.body.reason) || '').slice(0, 500);
+      await user.save();
+
+      // Tell the people who can act on it. Best effort: a notification failure must not make
+      // the member think their request was not recorded.
+      const staff = await User.find({ role: { $in: ['admin', 'president'] } }).select('email name').limit(20).lean();
+      await Promise.all(staff.map((member) => createNotification({
+        recipientEmail: member.email,
+        type: 'deletion_request',
+        actorName: user.name || 'A member',
+        actorEmail: user.email,
+        actorAvatar: '',
+        message: `${user.name || user.email} asked for their account to be deleted.`,
+        link: '/community'
+      }).catch(() => null)));
+      return res.json({ success: true, deletionRequestedAt: user.deletionRequestedAt });
+    } catch (error) {
+      return res.status(500).json({ error: 'Could not record the request.' });
+    }
+  });
+
+  // The way back, for an admin. Same capability that manages members.
+  app.post('/api/admin/account/reactivate', requireCapability('members.admin'), async (req, res) => {
+    try {
+      const { email } = req.body || {};
+      const target = String(email || '').trim().toLowerCase();
+      if (!target) return res.status(400).json({ error: 'An email is required.' });
+      const user = await User.findOne({ email: new RegExp(`^${target.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}$`, 'i') });
+      if (!user) return res.status(404).json({ error: 'Account not found.' });
+      user.deactivatedAt = null;
+      user.deactivatedReason = '';
+      await user.save();
+      return res.json({ success: true, email: user.email });
+    } catch (error) {
+      return res.status(500).json({ error: 'Could not reactivate the account.' });
+    }
+  });
+}
+
+module.exports = { registerAccountRoutes, scopeFromPreference, normaliseScope, EMAIL_SCOPES };

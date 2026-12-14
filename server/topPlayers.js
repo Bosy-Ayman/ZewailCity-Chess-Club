@@ -66,6 +66,8 @@ const isPublicMemberProfile = (user) => {
   if (user.isPublicProfile === false || user.publicProfile === false) return false;
   if (user.hideFromDirectory === true || user.hideFromLeaderboard === true) return false;
   if (String(user.profileVisibility || '').trim().toLowerCase() === 'private') return false;
+  // A deactivated account is off the leaderboards. Its past tournament results are not.
+  if (user.deactivatedAt) return false;
   return true;
 };
 

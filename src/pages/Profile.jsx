@@ -159,6 +159,88 @@ export default function Profile() {
         ? "progress"
         : "overview"
   )); // 'overview' | 'progress' | 'reviews' | 'tournaments' | 'challenges' | 'settings' | 'admin'
+  // ---- Account controls: what email you get, deactivating, asking for deletion ----
+  const [accountSettings, setAccountSettings] = useState({ emailScope: 'all', deactivatedAt: null, deletionRequestedAt: null });
+  const [accountPassword, setAccountPassword] = useState('');
+  const [accountBusy, setAccountBusy] = useState('');
+  const [accountMessage, setAccountMessage] = useState('');
+  const [accountError, setAccountError] = useState('');
+  const [confirmDeactivate, setConfirmDeactivate] = useState(false);
+  const [confirmDeletion, setConfirmDeletion] = useState(false);
+
+  useEffect(() => {
+    if (!isOwnProfile || !localStorage.getItem('adminToken')) return undefined;
+    let cancelled = false;
+    fetch(`${API_BASE}/api/account/settings`, { headers: withAuthHeader() })
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data) => { if (!cancelled && data) setAccountSettings(data); })
+      .catch(() => {});
+    return () => { cancelled = true; };
+  }, [isOwnProfile]);
+
+  const saveEmailScope = async (scope) => {
+    setAccountBusy('scope');
+    setAccountError('');
+    setAccountMessage('');
+    try {
+      const res = await fetch(`${API_BASE}/api/account/email-preferences`, {
+        method: 'PUT',
+        headers: withAuthHeader({ 'Content-Type': 'application/json' }),
+        body: JSON.stringify({ scope })
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data.error || 'Could not save that.');
+      setAccountSettings((prev) => ({ ...prev, emailScope: data.emailScope }));
+      setAccountMessage('Saved. This is the same setting the unsubscribe link in our emails changes.');
+    } catch (err) {
+      setAccountError(err.message);
+    } finally {
+      setAccountBusy('');
+    }
+  };
+
+  const deactivateAccount = async () => {
+    setAccountBusy('deactivate');
+    setAccountError('');
+    setAccountMessage('');
+    try {
+      const res = await fetch(`${API_BASE}/api/account/deactivate`, {
+        method: 'POST',
+        headers: withAuthHeader({ 'Content-Type': 'application/json' }),
+        body: JSON.stringify({ password: accountPassword })
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data.error || 'Could not deactivate the account.');
+      ['adminToken', 'userEmail', 'userName', 'userRole', 'userId', 'userAvatar'].forEach((key) => localStorage.removeItem(key));
+      window.location.href = '/';
+    } catch (err) {
+      setAccountError(err.message);
+      setAccountBusy('');
+    }
+  };
+
+  const requestDeletion = async () => {
+    setAccountBusy('deletion');
+    setAccountError('');
+    setAccountMessage('');
+    try {
+      const res = await fetch(`${API_BASE}/api/account/deletion-request`, {
+        method: 'POST',
+        headers: withAuthHeader({ 'Content-Type': 'application/json' }),
+        body: JSON.stringify({})
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data.error || 'Could not record the request.');
+      setAccountSettings((prev) => ({ ...prev, deletionRequestedAt: data.deletionRequestedAt }));
+      setConfirmDeletion(false);
+      setAccountMessage('Your request is recorded and the organisers have been notified. Nothing has been deleted.');
+    } catch (err) {
+      setAccountError(err.message);
+    } finally {
+      setAccountBusy('');
+    }
+  };
+
   const availabilityWalkthroughRef = useRef(null);
   const chessIdentitySavedRef = useRef(false);
   const [walkthroughChessUsername, setWalkthroughChessUsername] = useState("");
@@ -3837,6 +3919,96 @@ const deriveAuthorityRoleFromClubRoles = (roles) => {
                 </div>
 
               </form>
+
+              {/* ---- الحساب: what email you get, and the two ways out ---- */}
+              <div className="settings-section" id="account" style={{ marginTop: '28px', borderTop: '1px solid rgba(255,255,255,0.08)', paddingTop: '22px' }}>
+                <h3 className="card-title" style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                  <Settings size={18} /> الحساب
+                </h3>
+                <p className="settings-subtitle">إعدادات الإيميل، وإيقاف الحساب لو حبيت.</p>
+
+                {accountMessage && <p className="settings-success-text" role="status" style={{ color: '#6ee7b7', margin: '10px 0' }}>{accountMessage}</p>}
+                {accountError && <p className="settings-error-text" role="alert" style={{ color: '#fca5a5', margin: '10px 0' }}>{accountError}</p>}
+
+                <div style={{ marginTop: '16px' }}>
+                  <strong style={{ display: 'block', marginBottom: '4px' }}>إيميلات النادي</strong>
+                  <p className="settings-subtitle" style={{ marginTop: 0 }}>إيه اللي يوصلك على بريدك من النادي.</p>
+                  {[
+                    ['all', 'كل الإيميلات', 'نتايج الماتشات، التذكيرات، وإعلانات النادي.'],
+                    ['matches', 'نتايج الماتشات والتذكيرات بس', 'مفيش إعلانات ولا أخبار.'],
+                    ['none', 'مفيش إيميلات خالص', 'نفس اللي بيحصل لما تدوس unsubscribe في أي إيميل.']
+                  ].map(([value, label, hint]) => (
+                    <label key={value} style={{ display: 'flex', gap: '10px', alignItems: 'flex-start', padding: '10px 0', cursor: accountBusy === 'scope' ? 'wait' : 'pointer' }}>
+                      <input
+                        type="radio"
+                        name="emailScope"
+                        value={value}
+                        checked={accountSettings.emailScope === value}
+                        disabled={accountBusy === 'scope'}
+                        onChange={() => saveEmailScope(value)}
+                        style={{ marginTop: '3px' }}
+                      />
+                      <span>
+                        <span style={{ display: 'block' }}>{label}</span>
+                        <span className="settings-subtitle" style={{ display: 'block', marginTop: '2px' }}>{hint}</span>
+                      </span>
+                    </label>
+                  ))}
+                </div>
+
+                <div style={{ marginTop: '26px' }}>
+                  <strong style={{ display: 'block', marginBottom: '4px' }}>إيقاف الحساب</strong>
+                  <p className="settings-subtitle" style={{ marginTop: 0 }}>
+                    بيتقفل تسجيل الدخول، واسمك ووشك بيختفوا من قوايم الأعضاء والليدربورد. نتايجك وبطولاتك القديمة بتفضل زي ما هي، والأدمن يقدر يرجّع الحساب.
+                  </p>
+                  {!confirmDeactivate ? (
+                    <button type="button" className="btn-save-settings-primary" style={{ background: 'transparent', border: '1px solid rgba(255,255,255,0.2)' }} onClick={() => setConfirmDeactivate(true)}>
+                      إيقاف الحساب
+                    </button>
+                  ) : (
+                    <div style={{ display: 'flex', flexDirection: 'column', gap: '10px', maxWidth: '360px' }}>
+                      <input
+                        type="password"
+                        placeholder="كلمة السر للتأكيد"
+                        value={accountPassword}
+                        onChange={(event) => setAccountPassword(event.target.value)}
+                        autoComplete="current-password"
+                      />
+                      <div style={{ display: 'flex', gap: '10px' }}>
+                        <button type="button" className="btn-save-settings-primary" disabled={accountBusy === 'deactivate' || !accountPassword} onClick={deactivateAccount}>
+                          {accountBusy === 'deactivate' ? '…' : 'تأكيد الإيقاف'}
+                        </button>
+                        <button type="button" className="btn-save-settings-primary" style={{ background: 'transparent', border: '1px solid rgba(255,255,255,0.2)' }} onClick={() => { setConfirmDeactivate(false); setAccountPassword(''); }}>
+                          إلغاء
+                        </button>
+                      </div>
+                    </div>
+                  )}
+                </div>
+
+                <div style={{ marginTop: '26px' }}>
+                  <strong style={{ display: 'block', marginBottom: '4px' }}>طلب حذف الحساب</strong>
+                  <p className="settings-subtitle" style={{ marginTop: 0 }}>
+                    بيسجّل طلبك ويبلّغ اللجنة. مفيش أي حاجة بتتحذف من هنا.
+                  </p>
+                  {accountSettings.deletionRequestedAt ? (
+                    <p className="settings-subtitle" role="status">الطلب مسجّل. اللجنة هتتواصل معاك.</p>
+                  ) : !confirmDeletion ? (
+                    <button type="button" className="btn-save-settings-primary" style={{ background: 'transparent', border: '1px solid rgba(255,255,255,0.2)' }} onClick={() => setConfirmDeletion(true)}>
+                      طلب حذف الحساب
+                    </button>
+                  ) : (
+                    <div style={{ display: 'flex', gap: '10px' }}>
+                      <button type="button" className="btn-save-settings-primary" disabled={accountBusy === 'deletion'} onClick={requestDeletion}>
+                        {accountBusy === 'deletion' ? '…' : 'أيوه، سجّل الطلب'}
+                      </button>
+                      <button type="button" className="btn-save-settings-primary" style={{ background: 'transparent', border: '1px solid rgba(255,255,255,0.2)' }} onClick={() => setConfirmDeletion(false)}>
+                        إلغاء
+                      </button>
+                    </div>
+                  )}
+                </div>
+              </div>
             </div>
           </div>
         )}

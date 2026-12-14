@@ -13,6 +13,14 @@ const UserSchema = new mongoose.Schema({
   batch: { type: String, default: "" },
   role: { type: String, default: 'member' },
   profileImage: { type: String, default: "" },
+
+  // Account state. Deactivating locks the sign-in and hides the member from the public lists,
+  // and leaves every tournament record, standing and leaderboard row untouched. An admin can
+  // clear it. A deletion request is only a request: it records the ask and notifies the staff.
+  deactivatedAt: { type: Date, default: null },
+  deactivatedReason: { type: String, default: '' },
+  deletionRequestedAt: { type: Date, default: null },
+  deletionRequestReason: { type: String, default: '' },
   
   // Chess Profile & Rating Fields
   fideRating: { type: Number, default: 0 },

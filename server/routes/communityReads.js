@@ -39,13 +39,14 @@ function registerCommunityReads(app, { User, CommunityPost, getCached, setCached
 
       const users = await User.find({
         email: { $ne: 'chesszc@zewailcity.edu.eg' },
+        deactivatedAt: null,
         $or: [
           { chessComProfileLinked: true },
           { lichessUserId: { $exists: true, $nin: [null, ''] } }
         ]
       })
         .select(
-          'name profileImage email chessComProfileLinked chessComUsername chessComRapidRating chessComBlitzRating chessComBulletRating chessComLastSyncedAt lichessUserId lichessProfileLinked lichessProfileLinkedAt lichessRapidRating lichessBlitzRating lichessBulletRating lichessLastSyncedAt ratingHistory'
+          'name profileImage email chessComProfileLinked chessComUsername chessComRapidRating chessComBlitzRating chessComBulletRating chessComLastSyncedAt lichessUserId lichessProfileLinked lichessProfileLinkedAt lichessRapidRating lichessBlitzRating lichessBulletRating lichessLastSyncedAt ratingHistory deactivatedAt'
         )
         .lean();
 

@@ -903,6 +903,9 @@ const Header = ({ sidebarOpen: externalSidebarOpen, toggleSidebar: externalToggl
               <Link to="/profile" onClick={closeUserDrawer} className={`drawer-link ${location.pathname === "/profile" ? "drawer-link--active" : ""}`}>
                 <span className="drawer-link-icon">👤</span> My Profile
               </Link>
+              <Link to="/profile?tab=settings" onClick={closeUserDrawer} className="drawer-link">
+                <span className="drawer-link-icon">⚙️</span> Account Settings
+              </Link>
               <div className="drawer-section-label">Chess Activities</div>
               <Link to="/chesshub" onClick={closeUserDrawer} className={`drawer-link ${location.pathname.startsWith("/chesshub") ? "drawer-link--active" : ""}`}>
                 <span className="drawer-link-icon">⚔️</span> Chess Hub

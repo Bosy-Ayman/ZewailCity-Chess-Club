@@ -145,6 +145,7 @@ const { registerCommunityWriteRoutes, registerNotificationRoutes } = require('./
 const { registerAdminAnnouncementRoutes } = require('./routes/adminAnnouncements');
 const { registerAdminBroadcastRoutes } = require('./routes/adminBroadcast');
 const { registerProfileReadRoutes, registerProfileWriteRoutes } = require('./routes/profileRoutes');
+const { registerAccountRoutes, scopeFromPreference } = require('./routes/accountRoutes');
 const { registerTournamentRegistrationRoutes } = require('./routes/tournamentRegistrationRoutes');
 const { registerTournamentAdminRoutes, registerTournamentMatchRoutes, registerTournamentWriteRoutes } = require('./routes/tournamentWriteRoutes');
 const { registerPuzzleCertificateRoutes, registerPuzzleRoutes } = require('./routes/puzzleRoutes');
@@ -1199,6 +1200,10 @@ const EmailPreferenceSchema = new mongoose.Schema({
   email: { type: String, required: true, lowercase: true, trim: true, unique: true },
   unsubscribeTokenHash: { type: String, default: undefined, unique: true, sparse: true },
   notificationsEnabled: { type: Boolean, default: true },
+  // What the member asked to receive: everything, only match results and notices, or nothing.
+  // notificationsEnabled stays the master switch so every unsubscribe link already sent keeps
+  // working exactly as it did.
+  emailScope: { type: String, enum: ['all', 'matches', 'none'], default: 'all' },
   invalidAt: { type: Date, default: null },
   invalidReason: { type: String, default: '' },
   unsubscribedAt: { type: Date, default: null }
@@ -2113,10 +2118,21 @@ const deliverEmailNow = async ({
       await updateEmailSendLog(logId, { status: 'hard_bounce', attempts: 0, lastError: error });
       return { success: false, error, hardBounce: true };
     }
-    if (respectPreferences && emailPreference?.notificationsEnabled === false) {
-      const error = 'Recipient unsubscribed from email notifications.';
-      await updateEmailSendLog(logId, { status: 'skipped', attempts: 0, lastError: error });
-      return { success: false, skipped: true, error };
+    // What the member chose in their account settings. "none" is the same state the
+    // unsubscribe link in an old email writes, so both agree. Transactional mail - a sign-in
+    // code - is never suppressed: it is not club news, it is the only way back in.
+    const TRANSACTIONAL_TYPES = new Set(['signup_otp', 'password_reset', 'email_verification']);
+    const MATCH_TYPES = new Set(['match_alert', 'match_reminder', 'match_time_correction', 'prediction_open']);
+    if (!TRANSACTIONAL_TYPES.has(String(emailType || ''))) {
+      const scope = scopeFromPreference(emailPreference);
+      const blocked = scope === 'none' || (scope === 'matches' && !MATCH_TYPES.has(String(emailType || '')));
+      if (blocked) {
+        const error = scope === 'none'
+          ? 'Recipient unsubscribed from email notifications.'
+          : 'Recipient asked for match results and notices only.';
+        await updateEmailSendLog(logId, { status: 'skipped', attempts: 0, lastError: error });
+        return { success: false, skipped: true, error };
+      }
     }
 
     const resendConfigured = Boolean(String(process.env.RESEND_API_KEY || '').trim());
@@ -3811,6 +3827,15 @@ app.post('/api/admin/login', loginRateLimit, async (req, res) => {
       return res.status(401).json({ error: 'Invalid email or password' });
     }
 
+    // A deactivated account cannot sign in. It is reversible by an admin, and nothing about
+    // the member's history is touched by this flag.
+    if (user.deactivatedAt) {
+      return res.status(403).json({
+        error: 'This account is deactivated. Contact the club to have it restored.',
+        code: 'ACCOUNT_DEACTIVATED'
+      });
+    }
+
     // A password account that has not verified its email does not get a session yet.
     if (user.emailVerified === false) {
       return res.status(403).json({
@@ -4826,6 +4851,10 @@ registerAdminAnnouncementRoutes(app, {
 registerProfileReadRoutes(app, {
   User, getVerifiedRequestUser, createNotification, memberPhotoUrl,
   getLinkedChessComRating, getLinkedLichessRating, userHasCapability
+});
+
+registerAccountRoutes(app, {
+  User, EmailPreference, getVerifiedRequestUser, createNotification, requireCapability, bcrypt
 });
 
 
@@ -5879,7 +5908,11 @@ app.get('/api/users', async (req, res) => {
     const projection = isAdmin
       ? `-password ${privateProviderFields} -ratingHistory`
       : 'name role profileImage fideRating chessComRating chessComRapidRating chessComBlitzRating chessComBulletRating chessComProfileLinked chessComUsername lichessRating lichessRapidRating lichessBlitzRating lichessBulletRating lichessUsername chessTitle major batch bio favOpening playstyle verified cheers xpPoints clubRoles linkedHistoricalName lastSeen followers following';
-    const userQuery = isAdmin ? {} : { email: { $ne: 'chesszc@zewailcity.edu.eg' } };
+    // A deactivated member is not in the directory. Their tournament history is untouched:
+    // this is only the list of people.
+    const userQuery = isAdmin
+      ? {}
+      : { email: { $ne: 'chesszc@zewailcity.edu.eg' }, deactivatedAt: null };
     const [users, totalUsers] = await Promise.all([
       User.find(userQuery).select(projection).sort({ _id: 1 }).skip((page - 1) * pageSize).limit(pageSize).lean(),
       User.countDocuments(userQuery)
