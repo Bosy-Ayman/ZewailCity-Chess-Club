@@ -228,6 +228,9 @@ export default function AdminDashboard() {
   // Account state the public member list cannot carry: who deactivated, who asked to be deleted.
   const [accountFlags, setAccountFlags] = useState([]);
   const [accountActionBusy, setAccountActionBusy] = useState("");
+  // Requests to delete an account. The bell points here, so this list is the record.
+  const [deletionRequests, setDeletionRequests] = useState([]);
+  const [deletionBusy, setDeletionBusy] = useState("");
   const [warningSummary, setWarningSummary] = useState({ isStaff: false, warningCounts: {}, canModerateIds: [] });
   const [reviewModalUserId, setReviewModalUserId] = useState(null);
   const [roleModal, setRoleModal] = useState({ isOpen: false, user: null, selectedKeys: [] });
@@ -364,6 +367,27 @@ export default function AdminDashboard() {
     }
   };
 
+  // A request leaves the list once staff have dealt with it. Nothing is deleted: the member's
+  // record, results and history stay exactly as they are.
+  const handleClearDeletionRequest = async (email) => {
+    if (!email) return;
+    setDeletionBusy(String(email).toLowerCase());
+    try {
+      await safeFetchJson(`${API_BASE}/api/admin/deletion-requests/handle`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json", ...withAuthHeader() },
+        body: JSON.stringify({ email })
+      });
+      setDeletionRequests((prev) => prev.filter((entry) => String(entry.email || "").toLowerCase() !== String(email).toLowerCase()));
+      setUsers((prev) => prev.map((u) => (String(u.email || "").toLowerCase() === String(email).toLowerCase()
+        ? { ...u, deletionRequestedAt: null } : u)));
+    } catch (error) {
+      setErrorMessage(error.message || "Could not clear this request.");
+    } finally {
+      setDeletionBusy("");
+    }
+  };
+
   // Fetch tournaments and applications
   const fetchData = async () => {
     setIsLoading(true);
@@ -403,6 +427,8 @@ export default function AdminDashboard() {
               const flagData = await safeFetchJson(`${API_BASE}/api/admin/account-flags`, { headers: withAuthHeader() });
               if (Array.isArray(flagData)) {
                 setAccountFlags(flagData);
+                const requestData = await safeFetchJson(`${API_BASE}/api/admin/deletion-requests`, { headers: withAuthHeader() }).catch(() => []);
+                if (Array.isArray(requestData)) setDeletionRequests(requestData);
                 setUsers((prev) => {
                   const key = (value) => String(value || "").toLowerCase();
                   const byEmail = new Map(flagData.map((flag) => [key(flag.email), flag]));
@@ -3031,6 +3057,43 @@ const PrettyRoleData = ({ data }) => {
 
           {/* Tab 4: Manage Users */}
           {hasLoadedDashboard && activeTab === "manage-users" && <ChessHubMemberUsernameCard />}
+
+          {hasLoadedDashboard && activeTab === "manage-users" && can("members.admin", userRole) && (
+            <div className="table-card" id="deletion-requests" style={{ marginBottom: "18px", border: "1px solid rgba(239, 68, 68, 0.35)" }}>
+              <div style={{ display: "flex", alignItems: "baseline", justifyContent: "space-between", flexWrap: "wrap", gap: "8px" }}>
+                <h2 style={{ margin: 0 }}>Account deletion requests ({deletionRequests.length})</h2>
+                <span style={{ color: "#bab19c", fontSize: "0.82rem" }}>The bell points here. Nothing is deleted from this list.</span>
+              </div>
+              {deletionRequests.length === 0 ? (
+                <p style={{ color: "#bab19c", margin: "12px 0 0" }}>No open requests.</p>
+              ) : (
+                <div style={{ display: "flex", flexDirection: "column", gap: "10px", marginTop: "12px" }}>
+                  {deletionRequests.map((request) => (
+                    <div
+                      key={request._id || request.email}
+                      style={{ display: "flex", alignItems: "center", justifyContent: "space-between", flexWrap: "wrap", gap: "10px", padding: "10px 12px", borderRadius: "8px", background: "rgba(239, 68, 68, 0.08)", border: "1px solid rgba(239, 68, 68, 0.25)" }}
+                    >
+                      <div style={{ minWidth: 0 }}>
+                        <div style={{ fontWeight: 700 }}>{request.name || "Unnamed member"} <span style={{ color: "#bab19c", fontWeight: 400, fontSize: "0.82rem" }}>{request.email}</span></div>
+                        <div style={{ color: "#bab19c", fontSize: "0.8rem" }}>
+                          Asked {request.requestedAt ? new Date(request.requestedAt).toLocaleString() : "—"}
+                          {request.reason ? ` · ${request.reason}` : " · no reason given"}
+                        </div>
+                      </div>
+                      <button
+                        type="button"
+                        disabled={deletionBusy === String(request.email || "").toLowerCase()}
+                        onClick={() => handleClearDeletionRequest(request.email)}
+                        style={{ background: "rgba(46, 204, 113, 0.14)", color: "#6ee7b7", border: "1px solid rgba(46, 204, 113, 0.4)", borderRadius: "6px", padding: "7px 12px", fontSize: "0.8rem", fontWeight: "700", cursor: "pointer" }}
+                      >
+                        {deletionBusy === String(request.email || "").toLowerCase() ? "…" : "Mark handled"}
+                      </button>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+          )}
 
           {hasLoadedDashboard && activeTab === "manage-users" && (() => {
             const filteredUsers = users.filter((u) => {

@@ -139,7 +139,7 @@ function registerAccountRoutes(app, deps) {
         actorEmail: user.email,
         actorAvatar: '',
         message: `${user.name || user.email} asked for their account to be deleted.`,
-        link: '/community'
+        link: '/admin?tab=manage-users#deletion-requests'
       }).catch(() => null)));
       return res.json({ success: true, deletionRequestedAt: user.deletionRequestedAt });
     } catch (error) {
@@ -170,6 +170,48 @@ function registerAccountRoutes(app, deps) {
       })));
     } catch (error) {
       return res.status(500).json({ error: 'Could not load account flags.' });
+    }
+  });
+
+  // The requests themselves, in one place staff can work from. The bell entry is only a pointer
+  // now: a notification scrolls away after thirty newer ones, and a request that vanishes from
+  // view is a request nobody answers.
+  app.get('/api/admin/deletion-requests', requireCapability('members.admin'), async (req, res) => {
+    try {
+      const requests = await User.find({ deletionRequestedAt: { $ne: null } })
+        .select('name email major batch deletionRequestedAt deletionRequestReason')
+        .sort({ deletionRequestedAt: -1 })
+        .limit(200)
+        .lean();
+      return res.json(requests.map((entry) => ({
+        _id: String(entry._id),
+        name: entry.name || '',
+        email: entry.email || '',
+        major: entry.major || '',
+        batch: entry.batch || '',
+        requestedAt: entry.deletionRequestedAt || null,
+        reason: entry.deletionRequestReason || ''
+      })));
+    } catch (error) {
+      return res.status(500).json({ error: 'Could not load deletion requests.' });
+    }
+  });
+
+  // Handled means the request leaves the list. It clears the ask, and nothing else on the
+  // account: no deletion happens here either.
+  app.post('/api/admin/deletion-requests/handle', requireCapability('members.admin'), async (req, res) => {
+    try {
+      const target = String((req.body && req.body.email) || '').trim().toLowerCase();
+      if (!target) return res.status(400).json({ error: 'An email is required.' });
+      const pattern = new RegExp('^' + target.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '$', 'i');
+      const account = await User.findOne({ email: pattern });
+      if (!account) return res.status(404).json({ error: 'Account not found.' });
+      account.deletionRequestedAt = null;
+      account.deletionRequestReason = '';
+      await account.save();
+      return res.json({ success: true, email: account.email });
+    } catch (error) {
+      return res.status(500).json({ error: 'Could not clear this request.' });
     }
   });
 

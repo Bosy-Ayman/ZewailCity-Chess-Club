@@ -178,3 +178,64 @@ test('a deletion request reaches everyone who holds members.admin, not one role 
   const recipients = notifications.map((n) => n.recipientEmail).sort();
   assert.deepStrictEqual(recipients, ['president@example.com', 'vp@example.com']);
 });
+
+// The deletion-request list is staff-only, and "handled" only clears the ask.
+const makeGateWorld = ({ allowed }) => {
+  const applicant = {
+    _id: 'u7', email: 'asker@example.com', name: 'Asker', password: 'secret',
+    deactivatedAt: null, deletionRequestedAt: new Date('2026-12-14T10:00:00Z'), deletionRequestReason: 'moving abroad',
+    async save() { return this; }
+  };
+  const routes = {};
+  const record = (method) => (route, ...handlers) => { routes[`${method} ${route}`] = handlers; };
+  const app = { get: record('GET'), put: record('PUT'), post: record('POST') };
+  registerAccountRoutes(app, {
+    User: {
+      findById: async () => applicant,
+      find: () => ({ select: () => ({ sort: () => ({ limit: () => ({ lean: async () => [applicant] }) }) }) }),
+      findOne: async () => applicant
+    },
+    EmailPreference: { findOne: () => ({ lean: async () => null }), findOneAndUpdate: async () => ({}) },
+    getVerifiedRequestUser: async () => ({ _id: applicant._id, email: applicant.email }),
+    createNotification: async () => null,
+    requireCapability: () => (req, res, next) => (allowed ? next() : res.status(403).json({ error: 'Forbidden' })),
+    bcrypt: { compare: async () => true }
+  });
+  // Run the middleware chain the way Express would, gate included.
+  const run = async (key, req, res) => {
+    for (const handler of routes[key]) {
+      let passed = false;
+      await handler(req, res, () => { passed = true; });
+      if (!passed) return res;
+    }
+    return res;
+  };
+  return { routes, run, applicant };
+};
+
+test('a member who is not staff cannot read the deletion-request list', async () => {
+  const { run } = makeGateWorld({ allowed: false });
+  const res = await run('GET /api/admin/deletion-requests', {}, makeRes());
+  assert.strictEqual(res.statusCode, 403);
+  assert.deepStrictEqual(res.body, { error: 'Forbidden' });
+});
+
+test('handling a request clears the ask and deletes nothing', async () => {
+  const { run, applicant } = makeGateWorld({ allowed: true });
+  const res = await run('POST /api/admin/deletion-requests/handle', { body: { email: 'asker@example.com' } }, makeRes());
+  assert.strictEqual(res.statusCode, 200);
+  assert.strictEqual(applicant.deletionRequestedAt, null);
+  assert.strictEqual(applicant.deletionRequestReason, '');
+  assert.strictEqual(applicant.email, 'asker@example.com');
+  assert.strictEqual(applicant.deactivatedAt, null);
+});
+
+test('staff see who asked, when and why', async () => {
+  const { run } = makeGateWorld({ allowed: true });
+  const res = await run('GET /api/admin/deletion-requests', {}, makeRes());
+  assert.strictEqual(res.statusCode, 200);
+  assert.strictEqual(res.body.length, 1);
+  assert.strictEqual(res.body[0].email, 'asker@example.com');
+  assert.strictEqual(res.body[0].reason, 'moving abroad');
+  assert.ok(res.body[0].requestedAt);
+});

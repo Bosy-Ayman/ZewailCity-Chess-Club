@@ -1,6 +1,6 @@
 {
   "generatedFrom": "server/server.js",
-  "routeCount": 179,
+  "routeCount": 181,
   "routes": [
     {
       "method": "POST",
@@ -85,6 +85,16 @@
     {
       "method": "GET",
       "path": "/api/admin/chesscom/lookup",
+      "access": "session"
+    },
+    {
+      "method": "GET",
+      "path": "/api/admin/deletion-requests",
+      "access": "session"
+    },
+    {
+      "method": "POST",
+      "path": "/api/admin/deletion-requests/handle",
       "access": "session"
     },
     {
