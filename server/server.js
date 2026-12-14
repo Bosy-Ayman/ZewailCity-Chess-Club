@@ -4854,7 +4854,8 @@ registerProfileReadRoutes(app, {
 });
 
 registerAccountRoutes(app, {
-  User, EmailPreference, getVerifiedRequestUser, createNotification, requireCapability, bcrypt
+  User, EmailPreference, getVerifiedRequestUser, createNotification, requireCapability, bcrypt,
+  userHasCapability
 });
 
 

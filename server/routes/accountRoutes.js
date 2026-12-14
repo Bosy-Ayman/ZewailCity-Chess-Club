@@ -25,8 +25,23 @@ const scopeFromPreference = (preference) => {
 
 function registerAccountRoutes(app, deps) {
   const {
-    User, EmailPreference, getVerifiedRequestUser, createNotification, requireCapability, bcrypt
+    User, EmailPreference, getVerifiedRequestUser, createNotification, requireCapability, bcrypt,
+    userHasCapability
   } = deps;
+
+  // Who is expected to act on an account request: everyone holding the capability, not whoever
+  // happens to carry the legacy role string. That string only ever matched one account, so the
+  // Vice President and the rest of the executive never heard about a request they handle.
+  const staffWhoCanAct = async () => {
+    const candidates = await User.find({
+      $or: [
+        { role: { $in: ['admin', 'president', 'vice_president'] } },
+        { 'clubRoles.department': /executive/i }
+      ]
+    }).select('email name role clubRoles').limit(50).lean();
+    if (typeof userHasCapability !== 'function') return candidates;
+    return candidates.filter((member) => member.email && userHasCapability(member, 'members.admin'));
+  };
 
   const loadSelf = async (req, res) => {
     const requestUser = await getVerifiedRequestUser(req);
@@ -116,7 +131,7 @@ function registerAccountRoutes(app, deps) {
 
       // Tell the people who can act on it. Best effort: a notification failure must not make
       // the member think their request was not recorded.
-      const staff = await User.find({ role: { $in: ['admin', 'president'] } }).select('email name').limit(20).lean();
+      const staff = await staffWhoCanAct();
       await Promise.all(staff.map((member) => createNotification({
         recipientEmail: member.email,
         type: 'deletion_request',

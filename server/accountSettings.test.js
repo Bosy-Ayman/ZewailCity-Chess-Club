@@ -137,3 +137,44 @@ test('the email scope is enforced on the way out, and never on a sign-in code', 
   assert.match(server, /const TRANSACTIONAL_TYPES = new Set\(\['signup_otp'/, 'a sign-in code must never be suppressed');
   assert.match(server, /scope === 'matches' && !MATCH_TYPES\.has/, 'the matches-only scope must skip other mail');
 });
+
+// The request has to reach the people who can act on it. The old query matched the legacy role
+// string 'admin' or 'president', which only ever matched one account, so the Vice President and
+// the rest of the executive were never told about a request they are expected to handle.
+test('a deletion request reaches everyone who holds members.admin, not one role string', async () => {
+  // The server's own predicate: the capability table, not the legacy role string.
+  const { capabilitiesForUser } = require('./capabilities');
+  const userHasCapability = (user, capability) => capabilitiesForUser(user).includes(capability);
+  const people = [
+    { email: 'president@example.com', name: 'President', role: 'admin', clubRoles: [{ department: 'Executive High Board', position: 'President' }] },
+    { email: 'vp@example.com', name: 'Vice President', role: 'vice_president', clubRoles: [{ department: 'Executive High Board', position: 'Vice President' }] },
+    { email: 'member@example.com', name: 'Member', role: 'member', clubRoles: [] }
+  ];
+  const notifications = [];
+  const applicant = {
+    _id: 'u9', email: 'applicant@example.com', name: 'Applicant', password: 'secret',
+    deactivatedAt: null, deletionRequestedAt: null,
+    async save() { return this; }
+  };
+  const routes = {};
+  const record = (method) => (route, ...handlers) => { routes[`${method} ${route}`] = handlers[handlers.length - 1]; };
+  const app = { get: record('GET'), put: record('PUT'), post: record('POST') };
+  registerAccountRoutes(app, {
+    User: {
+      findById: async () => applicant,
+      find: () => ({ select: () => ({ limit: () => ({ lean: async () => people }) }) }),
+      findOne: async () => applicant
+    },
+    EmailPreference: { findOne: () => ({ lean: async () => null }), findOneAndUpdate: async () => ({}) },
+    getVerifiedRequestUser: async () => ({ _id: applicant._id, email: applicant.email }),
+    createNotification: async (payload) => { notifications.push(payload); return payload; },
+    requireCapability: () => (req, res, next) => next(),
+    bcrypt: { compare: async () => true },
+    userHasCapability
+  });
+  const res = makeRes();
+  await routes['POST /api/account/deletion-request']({ body: {} }, res);
+  assert.strictEqual(res.statusCode, 200);
+  const recipients = notifications.map((n) => n.recipientEmail).sort();
+  assert.deepStrictEqual(recipients, ['president@example.com', 'vp@example.com']);
+});
