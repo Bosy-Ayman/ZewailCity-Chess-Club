@@ -605,6 +605,10 @@ export default function EventHistory() {
     if (imgSrc.startsWith("http://") || imgSrc.startsWith("https://")) {
       return imgSrc;
     }
+    // The cacheable image routes are server paths, so they need the API origin in dev.
+    if (imgSrc.startsWith("/api/")) {
+      return `${API_BASE}${imgSrc}`;
+    }
     if (imgSrc.startsWith("/uploads") || imgSrc.startsWith("uploads")) {
       const cleanPath = imgSrc.startsWith("/") ? imgSrc : `/${imgSrc}`;
       return `${API_BASE}${cleanPath}`;
@@ -867,7 +871,9 @@ export default function EventHistory() {
             ...matchingDefault,
             ...t,
             category: "tournament",
-            image: t.image || (matchingDefault ? matchingDefault.image : null),
+            // The API ships the photo as imageUrl (the bytes live behind a cacheable
+            // route); reading only image left every refreshed card and modal blank.
+            image: t.imageUrl || t.image || (matchingDefault ? matchingDefault.image : null),
             description: t.description || (matchingDefault ? matchingDefault.description : ""),
             playersList: finalPlayersList
           };
@@ -898,7 +904,7 @@ export default function EventHistory() {
                 startDate: puzzle.startDate,
                 endDate: puzzle.endDate,
                 location: "ZC Chess Club Online Arena",
-                image: puzzle.image || "/Images/Tournaments/2025-2026/PuzzleChallenge.jpg",
+                image: puzzle.imageUrl || puzzle.image || "/Images/Tournaments/2025-2026/PuzzleChallenge.jpg",
                 description: `${puzzle.title} completed with ${rankedPlayers.length} participating tactician${rankedPlayers.length === 1 ? "" : "s"}.`,
                 playersList: rankedPlayers.map((player, index) => ({
                   email: player.email,

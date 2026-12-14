@@ -2051,21 +2051,21 @@ const PrettyRoleData = ({ data }) => {
                                     isOpen: true,
                                     tournamentId: t._id,
                                     tournamentTitle: t.title,
-                                    previewUrl: t.image || "",
+                                    previewUrl: (t.image || t.imageUrl) || "",
                                     isSaving: false
                                   })}
                                   style={{
-                                    background: t.image ? "rgba(46, 204, 113, 0.15)" : "rgba(255, 255, 255, 0.08)",
-                                    color: t.image ? "#2ecc71" : "#e5e5e5",
+                                    background: (t.image || t.imageUrl) ? "rgba(46, 204, 113, 0.15)" : "rgba(255, 255, 255, 0.08)",
+                                    color: (t.image || t.imageUrl) ? "#2ecc71" : "#e5e5e5",
                                     padding: "4px 10px",
                                     borderRadius: "6px",
-                                    border: t.image ? "1px solid rgba(46, 204, 113, 0.35)" : "1px solid rgba(255, 255, 255, 0.15)",
+                                    border: (t.image || t.imageUrl) ? "1px solid rgba(46, 204, 113, 0.35)" : "1px solid rgba(255, 255, 255, 0.15)",
                                     cursor: "pointer",
                                     fontSize: "0.8rem",
                                     fontWeight: "700"
                                   }}
                                 >
-                                  📷 {t.image ? "Photo ✓" : "+ Photo"}
+                                  📷 {(t.image || t.imageUrl) ? "Photo ✓" : "+ Photo"}
                                 </button>
                                 <button
                                   className="delete-btn"
@@ -2117,13 +2117,13 @@ const PrettyRoleData = ({ data }) => {
                               isOpen: true,
                               tournamentId: t._id,
                               tournamentTitle: t.title,
-                              previewUrl: t.image || "",
+                              previewUrl: (t.image || t.imageUrl) || "",
                               isSaving: false
                             })}
                             style={{
-                              background: t.image ? "rgba(46, 204, 113, 0.15)" : "rgba(255, 255, 255, 0.08)",
-                              color: t.image ? "#2ecc71" : "#e5e5e5",
-                              border: t.image ? "1px solid rgba(46, 204, 113, 0.35)" : "1px solid rgba(255, 255, 255, 0.15)",
+                              background: (t.image || t.imageUrl) ? "rgba(46, 204, 113, 0.15)" : "rgba(255, 255, 255, 0.08)",
+                              color: (t.image || t.imageUrl) ? "#2ecc71" : "#e5e5e5",
+                              border: (t.image || t.imageUrl) ? "1px solid rgba(46, 204, 113, 0.35)" : "1px solid rgba(255, 255, 255, 0.15)",
                               borderRadius: "6px",
                               padding: "8px 12px",
                               fontWeight: "700",
@@ -2131,7 +2131,7 @@ const PrettyRoleData = ({ data }) => {
                               cursor: "pointer"
                             }}
                           >
-                            📷 {t.image ? "Photo ✓" : "+ Photo"}
+                            📷 {(t.image || t.imageUrl) ? "Photo ✓" : "+ Photo"}
                           </button>
                           <button
                             className="delete-btn"
