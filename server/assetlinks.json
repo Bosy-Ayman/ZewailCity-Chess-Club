@@ -1,11 +1,13 @@
 [
   {
-    "relation": ["delegate_permission/common.handle_all_urls"],
+    "relation": [
+      "delegate_permission/common.handle_all_urls"
+    ],
     "target": {
       "namespace": "android_app",
-      "package_name": "com.zewailcity.chessclub",
+      "package_name": "app.vercel.zc_chess_club.twa",
       "sha256_cert_fingerprints": [
-        "__SHA256_CERT_FINGERPRINT__"
+        "4A:7A:D9:B5:EB:AF:45:4C:E6:08:73:63:B3:22:B8:69:4A:2C:1D:00:82:F7:E0:E3:78:EF:53:56:E3:F5:F9:CB"
       ]
     }
   }
