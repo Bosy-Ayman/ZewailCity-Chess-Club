@@ -1,7 +1,12 @@
 {
   "generatedFrom": "server/server.js",
-  "routeCount": 181,
+  "routeCount": 182,
   "routes": [
+    {
+      "method": "GET",
+      "path": "/.well-known/assetlinks.json",
+      "access": "public"
+    },
     {
       "method": "POST",
       "path": "/api/account/deactivate",
