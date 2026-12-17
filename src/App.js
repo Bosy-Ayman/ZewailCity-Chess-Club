@@ -1,6 +1,7 @@
 import React from "react";
 import { BrowserRouter as Router, Routes, Route, Navigate, useLocation } from "react-router-dom";
 import OnlinePresenceWidget from './components/OnlinePresenceWidget';
+import InstallPrompt from './components/InstallPrompt';
 import HomePage from './pages/HomePage';
 import Signup from './pages/SignUp';
 import ContactUs from './pages/ContactUs';
@@ -94,6 +95,7 @@ function App() {
         {/* 404 Catch-all */}
         <Route path="*" element={<NotFound />} />
       </Routes>
+      <InstallPrompt />
     </Router>
   );
 }

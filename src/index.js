@@ -5,6 +5,7 @@ import './theme-overrides.css';
 import App from './App';
 import reportWebVitals from './reportWebVitals';
 import { startHomeRequests } from './utils/homeRequests';
+import { captureInstallPrompt, registerServiceWorker } from './utils/pwa';
 
 document.documentElement.dataset.theme = "dark";
 document.documentElement.style.colorScheme = "dark";
@@ -22,3 +23,7 @@ root.render(
 // to log results (for example: reportWebVitals(console.log))
 // or send to an analytics endpoint. Learn more: https://bit.ly/CRA-vitals
 reportWebVitals();
+
+// The installable app: capture Chrome's install offer early, and keep the shell cached.
+captureInstallPrompt();
+registerServiceWorker();

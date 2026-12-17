@@ -37,7 +37,7 @@
   "scripts": {
     "start": "react-scripts start",
     "server": "node --watch server/server.js",
-    "build": "react-scripts build",
+    "build": "react-scripts build && node scripts/stamp-sw.js",
     "test": "react-scripts test",
     "eject": "react-scripts eject",
     "sync-capabilities": "node scripts/sync-capabilities.js",
