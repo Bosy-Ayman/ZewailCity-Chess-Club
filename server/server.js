@@ -147,6 +147,7 @@ const { registerAdminBroadcastRoutes } = require('./routes/adminBroadcast');
 const { registerProfileReadRoutes, registerProfileWriteRoutes } = require('./routes/profileRoutes');
 const { registerAccountRoutes, scopeFromPreference } = require('./routes/accountRoutes');
 const { registerAndroidAssetLinks } = require('./androidAssetLinks');
+const { registerHeadToHeadRoutes } = require('./routes/headToHead');
 const { registerTournamentRegistrationRoutes } = require('./routes/tournamentRegistrationRoutes');
 const { registerTournamentAdminRoutes, registerTournamentMatchRoutes, registerTournamentWriteRoutes } = require('./routes/tournamentWriteRoutes');
 const { registerPuzzleCertificateRoutes, registerPuzzleRoutes } = require('./routes/puzzleRoutes');
@@ -4853,6 +4854,9 @@ registerProfileReadRoutes(app, {
   User, getVerifiedRequestUser, createNotification, memberPhotoUrl,
   getLinkedChessComRating, getLinkedLichessRating, userHasCapability
 });
+
+// Head-to-head records and the statistics block on a profile, from stored results only.
+registerHeadToHeadRoutes(app, { Tournament, User });
 
 // Digital Asset Links for the Android app: one committed JSON file is the source of truth.
 registerAndroidAssetLinks(app);

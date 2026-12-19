@@ -1,6 +1,6 @@
 {
   "generatedFrom": "server/server.js",
-  "routeCount": 182,
+  "routeCount": 184,
   "routes": [
     {
       "method": "GET",
@@ -478,6 +478,16 @@
       "method": "POST",
       "path": "/api/members/:id/warnings",
       "access": "session"
+    },
+    {
+      "method": "GET",
+      "path": "/api/members/head-to-head",
+      "access": "public"
+    },
+    {
+      "method": "GET",
+      "path": "/api/members/head-to-head/stats",
+      "access": "public"
     },
     {
       "method": "GET",
