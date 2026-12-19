@@ -41,7 +41,10 @@ const performSafeFetchJson = async (url, options = {}, config = {}) => {
   if (!res.ok) {
     // A refused session is not an error to show: it ends the session and asks the person to
     // sign in again, with the stored session cleared so nothing stays half signed in.
-    if (isSessionRejection(res.status, data)) {
+    // A 401 from the sign-in endpoints is an answer about the credentials, not an ended session:
+    // typing a wrong password must say so, not tell the person their session expired.
+    const isSignInRequest = /\/api\/(admin\/)?(login|google-login|signup)$/.test(String(url).split('?')[0]);
+    if (isSessionRejection(res.status, data) && !isSignInRequest) {
       // Only end a session that exists. A public page may ask for something that needs a token,
       // and a 401 for a visitor who was never signed in must not read as "your session ended".
       const hadToken = typeof localStorage !== "undefined" && Boolean(localStorage.getItem("adminToken"));
