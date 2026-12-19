@@ -168,22 +168,6 @@ export default function Profile() {
   const [confirmDeactivate, setConfirmDeactivate] = useState(false);
   const [confirmDeletion, setConfirmDeletion] = useState(false);
 
-  // The statistics block is public data about whoever's profile this is, so it loads for every
-  // profile, signed in or not.
-  useEffect(() => {
-    const memberName = profile && profile.name;
-    if (!memberName) return undefined;
-    let statsCancelled = false;
-    fetch(`${API_BASE}/api/members/head-to-head?name=${encodeURIComponent(memberName)}`)
-      .then((response) => (response.ok ? response.json() : null))
-      .then((data) => {
-        if (statsCancelled) return;
-        // Nothing to show for a member with no completed games, so the section stays away.
-        setHeadToHead(data && Array.isArray(data.opponents) && data.opponents.length > 0 ? data : null);
-      })
-      .catch(() => { if (!statsCancelled) setHeadToHead(null); });
-    return () => { statsCancelled = true; };
-  }, [profile]);
 
   useEffect(() => {
     if (!isOwnProfile || !localStorage.getItem('adminToken')) return undefined;
@@ -267,9 +251,6 @@ export default function Profile() {
   const [walkthroughChessUsername, setWalkthroughChessUsername] = useState("");
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
 
-  // Head-to-head and the statistics block, from stored results only. Null until it is known
-  // that the member has at least one completed game.
-  const [headToHead, setHeadToHead] = useState(null);
   const [profile, setProfile] = useState(() => {
     if (isOwnProfile && loggedInEmail) {
       const cachedAvatar = localStorage.getItem("userAvatar");
@@ -284,6 +265,26 @@ export default function Profile() {
     }
     return null;
   });
+
+  // Head-to-head and the statistics block, from stored results only. Null until it is known
+  // that the member has at least one completed game.
+  const [headToHead, setHeadToHead] = useState(null);
+  // The statistics block is public data about whoever's profile this is, so it loads for every
+  // profile, signed in or not.
+  useEffect(() => {
+    const memberName = profile && profile.name;
+    if (!memberName) return undefined;
+    let statsCancelled = false;
+    fetch(`${API_BASE}/api/members/head-to-head?name=${encodeURIComponent(memberName)}`)
+      .then((response) => (response.ok ? response.json() : null))
+      .then((data) => {
+        if (statsCancelled) return;
+        // Nothing to show for a member with no completed games, so the section stays away.
+        setHeadToHead(data && Array.isArray(data.opponents) && data.opponents.length > 0 ? data : null);
+      })
+      .catch(() => { if (!statsCancelled) setHeadToHead(null); });
+    return () => { statsCancelled = true; };
+  }, [profile]);
 
   const savedChessIdentity = (profile?.chessComProfileLinked && profile.chessComUsername)
     || (profile?.lichessProfileLinked && profile.lichessUsername) || "";
