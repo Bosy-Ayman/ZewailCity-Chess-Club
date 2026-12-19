@@ -170,6 +170,11 @@
 
 #google-modal-signin-btn {
   width: 100%;
+  /* Google renders its button slightly wider than the box it is given, so the visible blue can
+     stick out past the iframe: a tap there lands on the container and nothing happens. Clip to
+     the box the iframe actually occupies, so what is visible is what is pressable. */
+  max-width: 100%;
+  overflow: hidden;
   display: flex;
   justify-content: center;
 }
