@@ -11,6 +11,7 @@ export default function LoginModal({ onClose }) {
   const [password, setPassword] = useState("");
   const [errorMessage, setErrorMessage] = useState("");
   const [isLoading, setIsLoading] = useState(false);
+  const [googleHint, setGoogleHint] = useState(false);
 
   const handleGoogleLoginSuccess = async (response) => {
     try {
@@ -78,6 +79,28 @@ export default function LoginModal({ onClose }) {
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+
+  // Google draws its button inside its own iframe. A press that lands in that frame never
+  // reaches this handler, so this only runs when the press hit the frame's padding or something
+  // sitting over it: exactly the case where the button looks pressable and nothing happens.
+  // Asking Google for the chooser directly turns a silent dead press into the account screen,
+  // or, when Google cannot show it, into a line of text that says what to do instead.
+  const handleGoogleAreaClick = () => {
+    const googleId = window.google && window.google.accounts && window.google.accounts.id;
+    if (!googleId || typeof googleId.prompt !== "function") {
+      setGoogleHint(true);
+      return;
+    }
+    try {
+      googleId.prompt((notification) => {
+        if (!notification) return;
+        if (notification.isNotDisplayed && notification.isNotDisplayed()) setGoogleHint(true);
+        else if (notification.isSkippedMoment && notification.isSkippedMoment()) setGoogleHint(true);
+      });
+    } catch (error) {
+      setGoogleHint(true);
+    }
+  };
 
   const handleEmailSubmit = async (e) => {
     e.preventDefault();
@@ -152,9 +175,15 @@ export default function LoginModal({ onClose }) {
           <span>OR</span>
         </div>
 
-        <div className="google-signin-container">
+        <div className="google-signin-container" onClick={handleGoogleAreaClick}>
           <div id="google-modal-signin-btn"></div>
         </div>
+        {googleHint && (
+          <p className="login-modal-google-hint" role="status">
+            Google&apos;s sign-in window didn&apos;t open. Sign in with your email and password
+            below, or open this page in Chrome.
+          </p>
+        )}
 
         <p className="login-modal-footer">
           Don't have an account?{" "}

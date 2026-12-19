@@ -184,6 +184,14 @@
   max-width: 100% !important;
 }
 
+.login-modal-google-hint {
+  margin: -8px 0 16px;
+  font-size: 0.82rem;
+  line-height: 1.4;
+  color: #d9a85f;
+  text-align: center;
+}
+
 .login-modal-footer {
   font-size: 0.85rem;
   color: #bab19c;
