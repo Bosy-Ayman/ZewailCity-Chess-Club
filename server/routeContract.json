@@ -1,6 +1,6 @@
 {
   "generatedFrom": "server/server.js",
-  "routeCount": 183,
+  "routeCount": 182,
   "routes": [
     {
       "method": "GET",
@@ -436,11 +436,6 @@
     {
       "method": "POST",
       "path": "/api/heartbeat",
-      "access": "public"
-    },
-    {
-      "method": "GET",
-      "path": "/api/helper/matches-tomorrow",
       "access": "public"
     },
     {

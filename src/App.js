@@ -1,4 +1,4 @@
-import React, { Suspense, useEffect, useState } from "react";
+import React from "react";
 import { BrowserRouter as Router, Routes, Route, Navigate, useLocation } from "react-router-dom";
 import OnlinePresenceWidget from './components/OnlinePresenceWidget';
 import InstallPrompt from './components/InstallPrompt';
@@ -35,23 +35,7 @@ import Admin from './pages/Admin';
 import ChessHubPage, { ChessHubTournamentDetails } from './pages/ChessHub';
 import ChessHubPlayerPage from './pages/ChessHubPlayer';
 
-// The helper bot is a separate chunk, mounted once the page is interactive: it must never be on
-// the critical path of the first render.
-const HelperBot = React.lazy(() => import('./components/HelperBot'));
 
-const DeferredHelperBot = () => {
-  const [ready, setReady] = useState(false);
-  useEffect(() => {
-    if (typeof window.requestIdleCallback === 'function') {
-      const id = window.requestIdleCallback(() => setReady(true), { timeout: 3000 });
-      return () => window.cancelIdleCallback(id);
-    }
-    const timer = setTimeout(() => setReady(true), 1200);
-    return () => clearTimeout(timer);
-  }, []);
-  if (!ready) return null;
-  return <Suspense fallback={null}><HelperBot /></Suspense>;
-};
 // API Base URL - works for both local and production
 export const API_URL = process.env.REACT_APP_API_URL || (process.env.NODE_ENV === 'production' ? '' : 'http://localhost:5000');
 
@@ -116,7 +100,6 @@ function App() {
         <Route path="*" element={<NotFound />} />
       </Routes>
       <InstallPrompt />
-      <DeferredHelperBot />
     </Router>
   );
 }
