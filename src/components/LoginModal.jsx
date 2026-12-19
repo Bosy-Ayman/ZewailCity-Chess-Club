@@ -49,7 +49,14 @@ export default function LoginModal({ onClose }) {
 
         window.google.accounts.id.initialize({
           client_id: GOOGLE_CLIENT_ID,
-          callback: handleGoogleLoginSuccess
+          callback: handleGoogleLoginSuccess,
+          // Ask Chrome to run the account chooser itself (FedCM) instead of opening a window.
+          // A standalone app or an in-app browser blocks the popup, and a blocked popup looks
+          // exactly like a dead button: the press registers and nothing happens. FedCM is
+          // browser UI, so there is nothing to block. Browsers without it ignore these flags
+          // and keep the popup, which is the right fallback.
+          use_fedcm_for_button: true,
+          use_fedcm_for_prompt: true
         });
         window.google.accounts.id.renderButton(
           btnEl,
