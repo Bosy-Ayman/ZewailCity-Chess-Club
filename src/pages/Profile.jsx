@@ -2255,57 +2255,6 @@ const deriveAuthorityRoleFromClubRoles = (roles) => {
             </div>
           </div>
 
-          {headToHead && headToHead.totals && headToHead.totals.games > 0 && (
-            <div className="settings-section profile-statistics-card" id="statistics" style={{ marginBottom: '22px' }}>
-              <h3 className="card-title" style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                📊 Statistics
-              </h3>
-              <p className="settings-subtitle">Every number here comes from finished games already recorded. Nothing is entered by hand.</p>
-
-              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(84px, 1fr))', gap: '10px', margin: '14px 0' }}>
-                {[
-                  ['Games', headToHead.totals.games],
-                  ['Wins', headToHead.totals.wins],
-                  ['Draws', headToHead.totals.draws],
-                  ['Losses', headToHead.totals.losses],
-                  ['Win %', headToHead.winPercentage === null ? '—' : `${headToHead.winPercentage}%`]
-                ].map(([label, value]) => (
-                  <div key={label} style={{ padding: '10px 12px', borderRadius: '10px', background: 'rgba(243, 193, 68, 0.07)', border: '1px solid rgba(243, 193, 68, 0.22)' }}>
-                    <div style={{ fontSize: '1.15rem', fontWeight: 800, color: '#f3c144' }}>{value}</div>
-                    <div style={{ fontSize: '0.74rem', color: '#bab19c', textTransform: 'uppercase', letterSpacing: '0.04em' }}>{label}</div>
-                  </div>
-                ))}
-              </div>
-
-              <div style={{ display: 'flex', flexWrap: 'wrap', gap: '18px', fontSize: '0.82rem', color: '#bab19c', marginBottom: '16px' }}>
-                <span><strong style={{ color: '#f0f0f0' }}>As White:</strong> {headToHead.totals.asWhite.games} {headToHead.totals.asWhite.games === 1 ? 'game' : 'games'} · {headToHead.totals.asWhite.wins}W {headToHead.totals.asWhite.draws}D {headToHead.totals.asWhite.losses}L</span>
-                <span><strong style={{ color: '#f0f0f0' }}>As Black:</strong> {headToHead.totals.asBlack.games} {headToHead.totals.asBlack.games === 1 ? 'game' : 'games'} · {headToHead.totals.asBlack.wins}W {headToHead.totals.asBlack.draws}D {headToHead.totals.asBlack.losses}L</span>
-              </div>
-
-              <h4 style={{ margin: '0 0 8px', fontSize: '0.95rem' }}>Head to head</h4>
-              <div style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
-                {headToHead.opponents.map((opponent) => (
-                  <div key={`${opponent.name}-${opponent.email || 'none'}`} style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '8px', padding: '9px 12px', borderRadius: '8px', background: 'rgba(255,255,255,0.03)', border: '1px solid rgba(255,255,255,0.07)' }}>
-                    <div>
-                      {opponent.email ? (
-                        <a href={`/profile?email=${encodeURIComponent(opponent.email)}`} style={{ color: '#f3c144', fontWeight: 700, textDecoration: 'none' }}>{opponent.name}</a>
-                      ) : (
-                        <span style={{ fontWeight: 700 }}>{opponent.name}</span>
-                      )}
-                      <span style={{ color: '#7d7663', fontSize: '0.76rem', marginLeft: '8px' }}>{opponent.games} game{opponent.games === 1 ? '' : 's'}</span>
-                    </div>
-                    <div style={{ fontSize: '0.82rem', color: '#d9d2c2' }}>
-                      <span style={{ color: '#6ee7b7', fontWeight: 700 }}>{opponent.wins}W</span>
-                      {' · '}
-                      <span style={{ color: '#bab19c' }}>{opponent.draws}D</span>
-                      {' · '}
-                      <span style={{ color: '#fca5a5', fontWeight: 700 }}>{opponent.losses}L</span>
-                    </div>
-                  </div>
-                ))}
-              </div>
-            </div>
-          )}
 
           {/* ZC Club Championships */}
           <div className="rating-card zc-club">
@@ -3000,6 +2949,57 @@ const deriveAuthorityRoleFromClubRoles = (roles) => {
                     <p className="progress-empty-message">No weekly coach assessments have been recorded yet.</p>
                   )}
                 </section>
+              </div>
+            )}
+            {headToHead && headToHead.totals && headToHead.totals.games > 0 && (
+              <div className="settings-section" id="statistics" style={{ marginTop: '18px' }}>
+                <h3 className="card-title" style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                  📊 Statistics
+                </h3>
+                <p className="settings-subtitle">Every number here comes from finished games already recorded. Nothing is entered by hand.</p>
+
+                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(84px, 1fr))', gap: '10px', margin: '14px 0' }}>
+                  {[
+                    ['Games', headToHead.totals.games],
+                    ['Wins', headToHead.totals.wins],
+                    ['Draws', headToHead.totals.draws],
+                    ['Losses', headToHead.totals.losses],
+                    ['Win %', headToHead.winPercentage === null ? '—' : `${headToHead.winPercentage}%`]
+                  ].map(([label, value]) => (
+                    <div key={label} style={{ padding: '10px 12px', borderRadius: '10px', background: 'rgba(243, 193, 68, 0.07)', border: '1px solid rgba(243, 193, 68, 0.22)' }}>
+                      <div style={{ fontSize: '1.15rem', fontWeight: 800, color: '#f3c144' }}>{value}</div>
+                      <div style={{ fontSize: '0.74rem', color: '#bab19c', textTransform: 'uppercase', letterSpacing: '0.04em' }}>{label}</div>
+                    </div>
+                  ))}
+                </div>
+
+                <div style={{ display: 'flex', flexWrap: 'wrap', gap: '18px', fontSize: '0.82rem', color: '#bab19c', marginBottom: '16px' }}>
+                  <span><strong style={{ color: '#f0f0f0' }}>As White:</strong> {headToHead.totals.asWhite.games} {headToHead.totals.asWhite.games === 1 ? 'game' : 'games'} · {headToHead.totals.asWhite.wins}W {headToHead.totals.asWhite.draws}D {headToHead.totals.asWhite.losses}L</span>
+                  <span><strong style={{ color: '#f0f0f0' }}>As Black:</strong> {headToHead.totals.asBlack.games} {headToHead.totals.asBlack.games === 1 ? 'game' : 'games'} · {headToHead.totals.asBlack.wins}W {headToHead.totals.asBlack.draws}D {headToHead.totals.asBlack.losses}L</span>
+                </div>
+
+                <h4 style={{ margin: '0 0 8px', fontSize: '0.95rem' }}>Head to head</h4>
+                <div style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
+                  {headToHead.opponents.map((opponent) => (
+                    <div key={`${opponent.name}-${opponent.email || 'none'}`} style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '8px', padding: '9px 12px', borderRadius: '8px', background: 'rgba(255,255,255,0.03)', border: '1px solid rgba(255,255,255,0.07)' }}>
+                      <div>
+                        {opponent.email ? (
+                          <a href={`/profile?email=${encodeURIComponent(opponent.email)}`} style={{ color: '#f3c144', fontWeight: 700, textDecoration: 'none' }}>{opponent.name}</a>
+                        ) : (
+                          <span style={{ fontWeight: 700 }}>{opponent.name}</span>
+                        )}
+                        <span style={{ color: '#7d7663', fontSize: '0.76rem', marginLeft: '8px' }}>{opponent.games} game{opponent.games === 1 ? '' : 's'}</span>
+                      </div>
+                      <div style={{ fontSize: '0.82rem', color: '#d9d2c2' }}>
+                        <span style={{ color: '#6ee7b7', fontWeight: 700 }}>{opponent.wins}W</span>
+                        {' · '}
+                        <span style={{ color: '#bab19c' }}>{opponent.draws}D</span>
+                        {' · '}
+                        <span style={{ color: '#fca5a5', fontWeight: 700 }}>{opponent.losses}L</span>
+                      </div>
+                    </div>
+                  ))}
+                </div>
               </div>
             )}
           </div>
