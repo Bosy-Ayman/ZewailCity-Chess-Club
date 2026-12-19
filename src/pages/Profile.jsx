@@ -2278,8 +2278,8 @@ const deriveAuthorityRoleFromClubRoles = (roles) => {
               </div>
 
               <div style={{ display: 'flex', flexWrap: 'wrap', gap: '18px', fontSize: '0.82rem', color: '#bab19c', marginBottom: '16px' }}>
-                <span><strong style={{ color: '#f0f0f0' }}>As White:</strong> {headToHead.totals.asWhite.games} games · {headToHead.totals.asWhite.wins}W {headToHead.totals.asWhite.draws}D {headToHead.totals.asWhite.losses}L</span>
-                <span><strong style={{ color: '#f0f0f0' }}>As Black:</strong> {headToHead.totals.asBlack.games} games · {headToHead.totals.asBlack.wins}W {headToHead.totals.asBlack.draws}D {headToHead.totals.asBlack.losses}L</span>
+                <span><strong style={{ color: '#f0f0f0' }}>As White:</strong> {headToHead.totals.asWhite.games} {headToHead.totals.asWhite.games === 1 ? 'game' : 'games'} · {headToHead.totals.asWhite.wins}W {headToHead.totals.asWhite.draws}D {headToHead.totals.asWhite.losses}L</span>
+                <span><strong style={{ color: '#f0f0f0' }}>As Black:</strong> {headToHead.totals.asBlack.games} {headToHead.totals.asBlack.games === 1 ? 'game' : 'games'} · {headToHead.totals.asBlack.wins}W {headToHead.totals.asBlack.draws}D {headToHead.totals.asBlack.losses}L</span>
               </div>
 
               <h4 style={{ margin: '0 0 8px', fontSize: '0.95rem' }}>Head to head</h4>
