@@ -4720,6 +4720,12 @@
     margin-bottom: 20px;
   }
 
+  /* The statistics block is a text section, not a rating tile. In a half-width cell it is a
+     squeezed strip of numbers, so on a phone it takes the whole row instead. */
+  .ratings-hero-grid > .profile-statistics-card {
+    grid-column: 1 / -1;
+  }
+
   .rating-card {
     padding: 12px 12px;
     border-radius: 14px;

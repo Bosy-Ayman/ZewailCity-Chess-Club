@@ -2256,7 +2256,7 @@ const deriveAuthorityRoleFromClubRoles = (roles) => {
           </div>
 
           {headToHead && headToHead.totals && headToHead.totals.games > 0 && (
-            <div className="settings-section" id="statistics" style={{ marginBottom: '22px' }}>
+            <div className="settings-section profile-statistics-card" id="statistics" style={{ marginBottom: '22px' }}>
               <h3 className="card-title" style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
                 📊 Statistics
               </h3>
