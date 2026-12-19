@@ -1,4 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { Link, useLocation } from 'react-router-dom';
 import CLUB_ROLES from '../data/clubRoles';
 import STRINGS from './helperBotStrings';
@@ -124,8 +125,15 @@ const HelperBot = () => {
 
   const questionIds = ['roles', 'tomorrow', 'register', 'chesscom', 'other'];
 
-  return (
-    <div style={{ position: 'fixed', left: '14px', bottom: 'calc(84px + env(safe-area-inset-bottom, 0px))', zIndex: 3200 }} className="helper-bot">
+  // Rendered into <body>: a transformed ancestor turns position:fixed into a position relative to
+  // that ancestor, which is one way a fixed button ends up on the wrong side of the screen on one
+  // page and not another. The style pins the physical left edge, never the inline one, so a
+  // right-to-left document cannot move it either.
+  return createPortal(
+    <div
+      className="helper-bot"
+      style={{ position: 'fixed', left: '14px', right: 'auto', bottom: 'calc(84px + env(safe-area-inset-bottom, 0px))', zIndex: 3200 }}
+    >
       {open && (
         <div
           ref={panelRef}
@@ -211,7 +219,8 @@ const HelperBot = () => {
       >
         ♟️ {STRINGS.launcher}
       </button>
-    </div>
+    </div>,
+    document.body
   );
 };
 
