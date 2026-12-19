@@ -168,6 +168,8 @@ export default function Profile() {
   const [confirmDeactivate, setConfirmDeactivate] = useState(false);
   const [confirmDeletion, setConfirmDeletion] = useState(false);
 
+  // The statistics block is public data about whoever's profile this is, so it loads for every
+  // profile, signed in or not.
   useEffect(() => {
     const memberName = profile && profile.name;
     if (!memberName) return undefined;
@@ -181,7 +183,9 @@ export default function Profile() {
       })
       .catch(() => { if (!statsCancelled) setHeadToHead(null); });
     return () => { statsCancelled = true; };
+  }, [profile]);
 
+  useEffect(() => {
     if (!isOwnProfile || !localStorage.getItem('adminToken')) return undefined;
     let cancelled = false;
     fetch(`${API_BASE}/api/account/settings`, { headers: withAuthHeader() })
