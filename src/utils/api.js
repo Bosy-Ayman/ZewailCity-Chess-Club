@@ -42,7 +42,10 @@ const performSafeFetchJson = async (url, options = {}, config = {}) => {
     // A refused session is not an error to show: it ends the session and asks the person to
     // sign in again, with the stored session cleared so nothing stays half signed in.
     if (isSessionRejection(res.status, data)) {
-      endSession({ message: SESSION_ENDED_MESSAGE, reason: "rejected" });
+      // Only end a session that exists. A public page may ask for something that needs a token,
+      // and a 401 for a visitor who was never signed in must not read as "your session ended".
+      const hadToken = typeof localStorage !== "undefined" && Boolean(localStorage.getItem("adminToken"));
+      if (hadToken) endSession({ message: SESSION_ENDED_MESSAGE, reason: "rejected" });
       throw new Error(SESSION_ENDED_MESSAGE);
     }
     let errorMsg = `Server returned status ${res.status}`;

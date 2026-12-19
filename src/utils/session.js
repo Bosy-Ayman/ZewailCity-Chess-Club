@@ -58,7 +58,9 @@ export const clearSession = (storage = typeof localStorage !== "undefined" ? loc
 // and offer the login again. Safe to call repeatedly: the second call finds nothing to clear.
 export const endSession = ({ message = SESSION_ENDED_MESSAGE, reason = "expired" } = {}) => {
   const hadSession = clearSession();
-  if (typeof window !== "undefined") {
+  // Nothing was signed in, so nothing ended. Announcing an ended session to a visitor who never
+  // had one is how a signed-out person was told their session had expired.
+  if (hadSession && typeof window !== "undefined") {
     window.dispatchEvent(new CustomEvent(SESSION_ENDED_EVENT, { detail: { message, reason, hadSession } }));
   }
   return hadSession;

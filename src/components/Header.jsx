@@ -83,6 +83,9 @@ const Header = ({ sidebarOpen: externalSidebarOpen, toggleSidebar: externalToggl
   // page showing a raw "Authentication required" under a signed-in name.
   useEffect(() => {
     const onSessionEnded = (event) => {
+      // Only a session that actually existed can end. A signed-out visitor browsing public pages
+      // was being told to sign in again because a public request answered 401.
+      if (event?.detail?.hadSession === false) return;
       const message = event?.detail?.message || "Your session ended. Please sign in again.";
       setIsLoggedIn(false);
       setUserRole(null);
