@@ -73,3 +73,30 @@ test('every registration email is collected once, with its names', () => {
   assert.equal(index.registrationEmails.size, 1);
   assert.deepEqual(index.registrationNamesByEmail.get('a@zc.test'), ['First Name', 'Second Name']);
 });
+
+test('a name shared by two accounts is answered by the one that has a photo', () => {
+  const users = [
+    { name: 'Farah Ahmed', email: 'old@zc.test', photo: '' },
+    { name: 'Farah Ahmed', email: 'new@zc.test', photo: '/api/members/new/photo' }
+  ];
+  const { avatars, findPhotoUser } = buildPlayerAvatarMap({
+    users,
+    nameArray: ['Farah Ahmed'],
+    memberPhotoUrl: photoOf
+  });
+  assert.equal(avatars['Farah Ahmed'], '/api/members/new/photo');
+  assert.equal(findPhotoUser('Farah Ahmed').email, 'new@zc.test');
+  assert.equal(findPhotoUser('Nobody Here'), null);
+});
+
+test('a name stored with a suffix still finds the member picture', () => {
+  const users = [{ name: 'Youssef Mohamed 20230123', email: 'y@zc.test', photo: '/api/members/y/photo' }];
+  const { findPhotoUser } = buildPlayerAvatarMap({
+    users,
+    nameArray: ['Youssef Mohamed'],
+    memberPhotoUrl: photoOf
+  });
+  assert.equal(findPhotoUser('Youssef Mohamed').email, 'y@zc.test');
+  // A different name must not borrow it.
+  assert.equal(findPhotoUser('Youssef Nassar'), null);
+});

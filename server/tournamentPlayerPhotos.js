@@ -35,6 +35,10 @@ const buildPlayerAvatarMap = ({
 }) => {
   const avatars = {};
   const usersByName = new Map();
+  // The member record that actually carries the picture for a name. A name can belong to more
+  // than one account (an old and a new one), and the one without a photo must not answer for it.
+  const photoUsers = new Map();
+  const photoUsersByName = [];
   const wanted = new Set((nameArray || []).map((name) => String(name || '').trim().toLowerCase()).filter(Boolean));
   const isRegistered = (value) => Boolean(value) && registrationEmails.has(value);
 
@@ -61,6 +65,10 @@ const buildPlayerAvatarMap = ({
     keys.forEach((key) => {
       const lowered = key.toLowerCase();
       usersByName.set(lowered, user);
+      if (photo) {
+        photoUsers.set(lowered, user);
+        photoUsersByName.push({ lowered, user });
+      }
       if (photo) avatars[key] = photo;
       // The bracket may print the registered name, so answer to it even when the account
       // name differs.
@@ -68,7 +76,17 @@ const buildPlayerAvatarMap = ({
     });
   });
 
-  return { avatars, usersByName };
+  // The record whose picture belongs to this name: an exact name first, then a name the member
+  // stored with a suffix (a student id, a nickname) that starts with the bracket's spelling.
+  const findPhotoUser = (name) => {
+    const lowered = String(name || '').trim().toLowerCase();
+    if (!lowered) return null;
+    if (photoUsers.has(lowered)) return photoUsers.get(lowered);
+    const prefixed = photoUsersByName.find((entry) => entry.lowered.startsWith(`${lowered} `));
+    return prefixed ? prefixed.user : null;
+  };
+
+  return { avatars, usersByName, photoUsers, findPhotoUser };
 };
 
 module.exports = { collectRegistrationIndex, buildPlayerAvatarMap };

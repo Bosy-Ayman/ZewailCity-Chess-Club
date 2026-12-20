@@ -6426,7 +6426,7 @@ const buildBracketPhotoMap = async (matches) => {
     .lean()
     .catch(() => []);
 
-  const { usersByName } = buildPlayerAvatarMap({
+  const { findPhotoUser } = buildPlayerAvatarMap({
     users,
     nameArray,
     registrationEmails,
@@ -6439,7 +6439,7 @@ const buildBracketPhotoMap = async (matches) => {
     while (queue.length) {
       const name = queue.shift();
       if (!name) break;
-      const user = usersByName.get(name.toLowerCase());
+      const user = findPhotoUser(name);
       if (!user) continue;
       // The same order the page's avatar helper uses: the member's own picture, then the face of
       // the chess.com account they linked. Anything else falls back to the site's placeholder.
