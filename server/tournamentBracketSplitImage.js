@@ -8,7 +8,7 @@
 //     posted as two files without anyone cropping by hand.
 const path = require('path');
 const { Resvg } = require('@resvg/resvg-js');
-const { buildRounds, readResult, displayName, fitName, placeholderDataUri } = require('./tournamentBracketImage');
+const { buildRounds, readResult, displayName, fitName, ownScore, placeholderDataUri } = require('./tournamentBracketImage');
 
 const FONT_PATH = path.join(__dirname, 'assets', 'fonts', 'NotoSansArabic.ttf');
 const GOLD = '#f3c144';
@@ -41,17 +41,6 @@ const sideColumns = (rounds, side) => rounds.map((round) => {
   };
 });
 
-// A score chip belongs to the player it sits beside: the winner reads 2-0, the loser reads 0-2.
-// A drawn score (an armageddon 1-1) reads the same from both sides, because neither player is
-// ahead on points there; the tie-break is what decides it.
-const rowScore = (label, sideKey) => {
-  const match = /^(\d+(?:\.\d+)?)-(\d+(?:\.\d+)?)(\*?)$/.exec(String(label || ''));
-  if (!match) return String(label || '');
-  const [, white, black, star] = match;
-  if (Number(white) === Number(black)) return `${white}-${black}${star}`;
-  return sideKey === 'white' ? `${white}-${black}${star}` : `${black}-${white}${star}`;
-};
-
 const renderBracket = ({ tournament, photos = new Map(), placeholder = '', width, height, mode, side }) => {
   const matches = (tournament && tournament.matches) || [];
   const rounds = buildRounds(matches);
@@ -82,7 +71,7 @@ const renderBracket = ({ tournament, photos = new Map(), placeholder = '', width
   const avatarSize = Math.max(18, Math.min(isHalf ? 40 : 30, Math.round(boxHeight * 0.30)));
   const nameFont = Math.max(13, Math.min(isHalf ? 38 : 34, Math.round(boxHeight * 0.30)));
   const scoreFont = Math.max(11, Math.round(nameFont * 0.9));
-  const chipWidth = Math.round(columnWidth * 0.16);
+  const chipWidth = Math.round(columnWidth * 0.10);
   const chipHeight = Math.round(boxHeight * 0.42);
 
   const centersFor = (matchCount) => {
@@ -147,7 +136,7 @@ const renderBracket = ({ tournament, photos = new Map(), placeholder = '', width
     const sizes = [nameFont, nameFont - 1, nameFont - 2, nameFont - 3, nameFont - 5, nameFont - 7, nameFont - 9]
       .filter((size) => size >= 10);
     const fitted = fitName(label, nameMax, sizes, weight);
-    const cy = top + boxHeight / 2;
+    const cy = top + boxHeight / 4;
     const parts = [];
     parts.push(`<circle cx="${avatarX + avatarSize / 2}" cy="${cy}" r="${avatarSize / 2}" fill="#221d15" stroke="${isWinner ? GOLD : 'rgba(255,255,255,0.16)'}" stroke-width="1.4"/>`);
     if (photo) {
@@ -162,7 +151,7 @@ const renderBracket = ({ tournament, photos = new Map(), placeholder = '', width
       parts.push(`<rect x="${x + 2}" y="${top + 2}" width="${boxW - 4}" height="${boxHeight / 2 - 4}" rx="5" fill="rgba(243,193,68,0.10)"/>`);
     }
     if (result.decided) {
-      const chipLabel = rowScore(result.label, sideKey);
+      const chipLabel = ownScore(result, sideKey);
       const chipFont = Math.max(9, Math.min(scoreFont, Math.round((chipWidth * 1.7) / Math.max(3, chipLabel.length))));
       const chipX = x + boxW - chipWidth - 5;
       parts.push(`<rect x="${chipX}" y="${cy - chipHeight / 2}" width="${chipWidth}" height="${chipHeight}" rx="${chipHeight / 2.6}" fill="${isWinner ? GOLD : '#2a2519'}" stroke="${isWinner ? GOLD : 'rgba(243,193,68,0.35)'}" stroke-width="1"/>`);

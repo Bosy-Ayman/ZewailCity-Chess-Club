@@ -113,6 +113,18 @@ const readResult = (raw) => {
   return { label: `${score[1]}-${score[2]}`, winner, decided: true };
 };
 
+// A score belongs to the player it sits beside: a 2-0 win reads "2" on the winner's row and "0"
+// on the loser's. An armageddon-decided 1-1 keeps the asterisk on the winner's single number.
+const ownScore = (result, sideKey) => {
+  if (!result || !result.decided) return '';
+  const match = /^(\d+(?:\.\d+)?)-(\d+(?:\.\d+)?)(\*?)$/.exec(String(result.label || ''));
+  if (!match) return String(result.label || '');
+  const [, white, black] = match;
+  const own = sideKey === 'white' ? white : black;
+  const star = result.armageddon && result.winner === sideKey ? '*' : '';
+  return `${own}${star}`;
+};
+
 const roundLabel = (round, totalRounds, playersInRound) => {
   const remaining = playersInRound;
   if (round === totalRounds) return 'Final';
@@ -201,7 +213,8 @@ const renderKnockoutBracketPng = ({ tournament, photos = new Map(), placeholder 
     const weight = isWinner ? 700 : 500;
     const avatarX = columnX + 9;
     const nameX = avatarX + avatarSize + 7;
-    const scoreWidth = result.decided ? textWidth(result.label, scoreFont, isWinner ? 700 : 500) + 14 : 0;
+    const scoreText = ownScore(result, side);
+    const scoreWidth = scoreText ? textWidth(scoreText, scoreFont, isWinner ? 700 : 500) + 14 : 0;
     const nameMax = Math.max(40, boxW - (nameX - columnX) - scoreWidth - 7);
     const nameSizes = [nameFont, nameFont - 1, nameFont - 2, nameFont - 3, nameFont - 4, nameFont - 5].filter((size) => size >= 11);
     const fitted = fitName(label, nameMax, nameSizes, weight);
@@ -216,7 +229,7 @@ const renderKnockoutBracketPng = ({ tournament, photos = new Map(), placeholder 
     }
     parts.push(`<text x="${nameX}" y="${rowCenter + nameFont * 0.36}" fill="${rawName ? (isWinner ? INK : '#cfc7b6') : '#7d7663'}" font-family="Noto Sans Arabic, sans-serif" font-size="${fitted.size}" font-weight="${weight}">${escapeXml(fitted.text)}</text>`);
     if (result.decided) {
-      parts.push(`<text x="${columnX + boxW - 9}" y="${rowCenter + scoreFont * 0.36}" text-anchor="end" fill="${isWinner ? GOLD : '#8e8778'}" font-family="Noto Sans Arabic, sans-serif" font-size="${scoreFont}" font-weight="${isWinner ? 700 : 500}">${escapeXml(result.label)}</text>`);
+      parts.push(`<text x="${columnX + boxW - 9}" y="${rowCenter + scoreFont * 0.36}" text-anchor="end" fill="${isWinner ? GOLD : '#8e8778'}" font-family="Noto Sans Arabic, sans-serif" font-size="${scoreFont}" font-weight="${isWinner ? 700 : 500}">${escapeXml(scoreText)}</text>`);
     }
     return parts.join('');
   };
@@ -295,6 +308,7 @@ const renderKnockoutBracketPng = ({ tournament, photos = new Map(), placeholder 
 };
 
 module.exports = {
+  ownScore,
   renderKnockoutBracketPng,
   buildRounds,
   readResult,

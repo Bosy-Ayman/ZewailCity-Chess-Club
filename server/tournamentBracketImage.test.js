@@ -7,6 +7,7 @@ const {
   displayName,
   fitName,
   readResult,
+  ownScore,
   renderKnockoutBracketPng,
   textWidth
 } = require('./tournamentBracketImage');
@@ -15,6 +16,17 @@ test('reads a stored score and names its winner', () => {
   assert.deepEqual(readResult('2-0'), { label: '2-0', winner: 'white', decided: true });
   assert.deepEqual(readResult('0-2'), { label: '0-2', winner: 'black', decided: true });
   assert.deepEqual(readResult('0.5-1.5'), { label: '0.5-1.5', winner: 'black', decided: true });
+});
+
+test('prints one score per player: that player\'s own', () => {
+  assert.equal(ownScore(readResult('2-0'), 'white'), '2');
+  assert.equal(ownScore(readResult('2-0'), 'black'), '0');
+  assert.equal(ownScore(readResult('0.5-1.5'), 'white'), '0.5');
+  assert.equal(ownScore(readResult('0.5-1.5'), 'black'), '1.5');
+  // an armageddon-decided draw keeps the asterisk on the winner's single number
+  assert.equal(ownScore(readResult('1-1 (Armageddon: Black Wins)'), 'black'), '1*');
+  assert.equal(ownScore(readResult('1-1 (Armageddon: Black Wins)'), 'white'), '1');
+  assert.equal(ownScore(readResult('Pending'), 'white'), '');
 });
 
 test('treats an empty or pending result as undecided', () => {
