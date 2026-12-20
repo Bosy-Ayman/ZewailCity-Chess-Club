@@ -1,6 +1,6 @@
 {
   "generatedFrom": "server/server.js",
-  "routeCount": 187,
+  "routeCount": 188,
   "routes": [
     {
       "method": "GET",
@@ -743,6 +743,11 @@
     {
       "method": "GET",
       "path": "/api/tournaments/:id/bracket-split.png",
+      "access": "public"
+    },
+    {
+      "method": "GET",
+      "path": "/api/tournaments/:id/bracket-poster.png",
       "access": "public"
     },
     {

@@ -42,7 +42,7 @@ test('each half renders at the size it is posted at', () => {
     const png = renderHalfBracketPng({ tournament: buildTournament(), side });
     const size = pngSize(png);
     assert.equal(size.width, 2000, `${side} half width`);
-    assert.equal(size.height, 2500, `${side} half height`);
+    assert.equal(size.height, 2000, `${side} half height`);
   }
 });
 

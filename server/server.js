@@ -136,6 +136,7 @@ const {
   placeholderDataUri
 } = require('./tournamentBracketImage');
 const { renderSplitBracketPng, renderHalfBracketPng } = require('./tournamentBracketSplitImage');
+const { renderBracketPosterPng } = require('./tournamentBracketPosterImage');
 const { toPublicUser, toPublicNetworkUser, sanitizePublicPersonalData } = require('./publicUser');
 const { sanitizeTournamentNames, applyTournamentImageUrl, applyPuzzleImageUrl } = require('./tournamentResponse');
 const { readChessHubSnapshot, saveChessHubSnapshot } = require('./chessHubSnapshot');
@@ -6542,6 +6543,28 @@ const buildSplitBracketTournament = async (id) => {
       .replace(/^_+|_+$/g, '') || 'Tournament'
   };
 };
+
+// One picture of the whole draw: the two halves stacked, converging on the final in the middle.
+// This is the shape that keeps 32 names readable in a single 4:5 post.
+app.get('/api/tournaments/:id/bracket-poster.png', async (req, res) => {
+  try {
+    const built = await buildSplitBracketTournament(req.params.id);
+    if (built.error) return res.status(built.error).json({ error: built.message });
+    const png = renderBracketPosterPng({
+      tournament: built.tournament,
+      photos: built.photos,
+      placeholder: placeholderDataUri()
+    });
+    return res
+      .set('Content-Type', 'image/png')
+      .set('Content-Disposition', `attachment; filename="${built.filenameTitle}_Bracket_Poster.png"`)
+      .set('Cache-Control', 'no-store')
+      .send(png);
+  } catch (error) {
+    console.error('Bracket poster image error:', error.message);
+    return res.status(500).json({ error: 'Could not build the bracket poster.' });
+  }
+});
 
 app.get('/api/tournaments/:id/bracket-split.png', async (req, res) => {
   try {

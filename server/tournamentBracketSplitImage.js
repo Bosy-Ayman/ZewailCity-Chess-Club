@@ -41,6 +41,17 @@ const sideColumns = (rounds, side) => rounds.map((round) => {
   };
 });
 
+// A score chip belongs to the player it sits beside: the winner reads 2-0, the loser reads 0-2.
+// A drawn score (an armageddon 1-1) reads the same from both sides, because neither player is
+// ahead on points there; the tie-break is what decides it.
+const rowScore = (label, sideKey) => {
+  const match = /^(\d+(?:\.\d+)?)-(\d+(?:\.\d+)?)(\*?)$/.exec(String(label || ''));
+  if (!match) return String(label || '');
+  const [, white, black, star] = match;
+  if (Number(white) === Number(black)) return `${white}-${black}${star}`;
+  return sideKey === 'white' ? `${white}-${black}${star}` : `${black}-${white}${star}`;
+};
+
 const renderBracket = ({ tournament, photos = new Map(), placeholder = '', width, height, mode, side }) => {
   const matches = (tournament && tournament.matches) || [];
   const rounds = buildRounds(matches);
@@ -51,7 +62,7 @@ const renderBracket = ({ tournament, photos = new Map(), placeholder = '', width
 
   const isHalf = mode === 'half';
   const columnsPerRow = isHalf ? sideRounds.length + 1 : sideRounds.length;
-  const padX = Math.round(width * 0.025);
+  const padX = Math.round(width * 0.018);
   const headerHeight = Math.round(height * (isHalf ? 0.17 : 0.16));
   const footerHeight = Math.round(height * (isHalf ? 0.045 : 0.05));
   const bracketTop = headerHeight + Math.round(height * 0.05);
@@ -60,18 +71,18 @@ const renderBracket = ({ tournament, photos = new Map(), placeholder = '', width
   const centreWidth = isHalf ? 0 : Math.round(width * 0.125);
   const centreX = Math.round((width - centreWidth) / 2);
   const sideWidth = isHalf ? width - padX * 2 : centreX - padX - Math.round(width * 0.012);
-  const columnGap = Math.round(sideWidth * (isHalf ? 0.025 : 0.035));
+  const columnGap = Math.round(sideWidth * (isHalf ? 0.024 : 0.03));
   const columnWidth = Math.floor((sideWidth - columnGap * (columnsPerRow - 1)) / Math.max(1, columnsPerRow));
 
   const firstColumnMatches = isHalf
     ? (sideColumns(sideRounds, side)[0] || { matches: [] }).matches.length
     : (sideColumns(sideRounds, 'left')[0] || { matches: [] }).matches.length;
   const spacing = (bracketBottom - bracketTop) / Math.max(1, firstColumnMatches);
-  const boxHeight = Math.max(28, Math.min(isHalf ? 168 : 150, Math.round(spacing * 0.8)));
-  const avatarSize = Math.max(18, Math.min(isHalf ? 40 : 30, Math.round(boxHeight * 0.36)));
-  const nameFont = Math.max(13, Math.min(34, Math.round(boxHeight * 0.30)));
+  const boxHeight = Math.max(28, Math.min(isHalf ? 190 : 160, Math.round(spacing * 0.86)));
+  const avatarSize = Math.max(18, Math.min(isHalf ? 40 : 30, Math.round(boxHeight * 0.30)));
+  const nameFont = Math.max(13, Math.min(isHalf ? 38 : 34, Math.round(boxHeight * 0.30)));
   const scoreFont = Math.max(11, Math.round(nameFont * 0.9));
-  const chipWidth = Math.round(columnWidth * 0.19);
+  const chipWidth = Math.round(columnWidth * 0.16);
   const chipHeight = Math.round(boxHeight * 0.42);
 
   const centersFor = (matchCount) => {
@@ -133,7 +144,9 @@ const renderBracket = ({ tournament, photos = new Map(), placeholder = '', width
     const avatarX = x + 8;
     const nameX = avatarX + avatarSize + 8;
     const nameMax = Math.max(30, boxW - (nameX - x) - chipWidth - 14);
-    const fitted = fitName(label, nameMax, [nameFont, nameFont - 1, nameFont - 2, nameFont - 3, nameFont - 5].filter((size) => size >= 10), weight);
+    const sizes = [nameFont, nameFont - 1, nameFont - 2, nameFont - 3, nameFont - 5, nameFont - 7, nameFont - 9]
+      .filter((size) => size >= 10);
+    const fitted = fitName(label, nameMax, sizes, weight);
     const cy = top + boxHeight / 2;
     const parts = [];
     parts.push(`<circle cx="${avatarX + avatarSize / 2}" cy="${cy}" r="${avatarSize / 2}" fill="#221d15" stroke="${isWinner ? GOLD : 'rgba(255,255,255,0.16)'}" stroke-width="1.4"/>`);
@@ -142,15 +155,31 @@ const renderBracket = ({ tournament, photos = new Map(), placeholder = '', width
       parts.push(`<clipPath id="${clipId}"><circle cx="${avatarX + avatarSize / 2}" cy="${cy}" r="${Math.max(5, avatarSize / 2 - 1)}"/></clipPath>`);
       parts.push(`<image href="${photo}" x="${avatarX}" y="${cy - avatarSize / 2}" width="${avatarSize}" height="${avatarSize}" preserveAspectRatio="xMidYMid slice" clip-path="url(#${clipId})"/>`);
     }
-    parts.push(`<text x="${nameX}" y="${cy + fitted.size * 0.36}" fill="${rawName ? (isWinner ? INK : '#d6cebd') : '#7d7663'}" font-family="Noto Sans Arabic, sans-serif" font-size="${fitted.size}" font-weight="${weight}">${escapeXml(fitted.text)}</text>`);
+    parts.push(`<text x="${nameX}" y="${cy + fitted.size * 0.36}" fill="${rawName ? (isWinner ? '#ffffff' : '#b8b0a0') : '#7d7663'}" font-family="Noto Sans Arabic, sans-serif" font-size="${fitted.size}" font-weight="${weight}">${escapeXml(fitted.text)}</text>`);
+    if (isWinner && result.decided) {
+      // a gold wash behind the winner's row, so the winner is obvious even when both rows print
+      // the same drawn score
+      parts.push(`<rect x="${x + 2}" y="${top + 2}" width="${boxW - 4}" height="${boxHeight / 2 - 4}" rx="5" fill="rgba(243,193,68,0.10)"/>`);
+    }
     if (result.decided) {
-      const chipFont = Math.max(9, Math.min(scoreFont, Math.round((chipWidth * 1.7) / Math.max(3, String(result.label).length))));
+      const chipLabel = rowScore(result.label, sideKey);
+      const chipFont = Math.max(9, Math.min(scoreFont, Math.round((chipWidth * 1.7) / Math.max(3, chipLabel.length))));
       const chipX = x + boxW - chipWidth - 5;
       parts.push(`<rect x="${chipX}" y="${cy - chipHeight / 2}" width="${chipWidth}" height="${chipHeight}" rx="${chipHeight / 2.6}" fill="${isWinner ? GOLD : '#2a2519'}" stroke="${isWinner ? GOLD : 'rgba(243,193,68,0.35)'}" stroke-width="1"/>`);
-      parts.push(`<text x="${chipX + chipWidth / 2}" y="${cy + chipFont * 0.36}" text-anchor="middle" fill="${isWinner ? '#1a1508' : '#cfc7b6'}" font-family="Noto Sans Arabic, sans-serif" font-size="${chipFont}" font-weight="700">${escapeXml(result.label)}</text>`);
+      parts.push(`<text x="${chipX + chipWidth / 2}" y="${cy + chipFont * 0.36}" text-anchor="middle" fill="${isWinner ? '#1a1508' : '#cfc7b6'}" font-family="Noto Sans Arabic, sans-serif" font-size="${chipFont}" font-weight="700">${escapeXml(chipLabel)}</text>`);
     }
     return parts.join('');
   };
+
+  const panels = columns.map((column) => {
+    const firstTop = column.centers[0] - boxHeight / 2;
+    const lastBottom = column.centers[column.centers.length - 1] + boxHeight / 2;
+    const top = firstTop - 10;
+    const height = lastBottom - firstTop + 20;
+    const fill = column.isFinal ? 'rgba(243,193,68,0.055)' : 'rgba(255,255,255,0.018)';
+    const stroke = column.isFinal ? 'rgba(243,193,68,0.28)' : 'rgba(255,255,255,0.05)';
+    return `<rect x="${column.x - 5}" y="${top}" width="${column.width + 10}" height="${height}" rx="12" fill="${fill}" stroke="${stroke}" stroke-width="1"/>`;
+  }).join('');
 
   const boxes = [];
   const connectors = [];
@@ -183,7 +212,8 @@ const renderBracket = ({ tournament, photos = new Map(), placeholder = '', width
       const startX = from.dir === 'ltr' ? from.x + from.width : from.x;
       const endX = from.dir === 'ltr' ? to.x : to.x + to.width;
       const midX = startX + (endX - startX) / 2;
-      connectors.push(`<path d="M ${startX} ${from.centers[matchIndex]} H ${midX} V ${to.centers[targetIndex]} H ${endX}" fill="none" stroke="${LINE}" stroke-width="1.5"/>`);
+      connectors.push(`<path d="M ${startX} ${from.centers[matchIndex]} H ${midX} V ${to.centers[targetIndex]} H ${endX}" fill="none" stroke="rgba(243,193,68,0.75)" stroke-width="2.6" stroke-linecap="square"/>`);
+      connectors.push(`<circle cx="${endX}" cy="${to.centers[targetIndex]}" r="3.4" fill="${GOLD}"/>`);
     });
   }
 
@@ -204,7 +234,8 @@ const renderBracket = ({ tournament, photos = new Map(), placeholder = '', width
       const startX = semi.dir === 'ltr' ? semi.x + semi.width : semi.x;
       const endX = semi.dir === 'ltr' ? centreX : centreX + centreWidth;
       const midX = startX + (endX - startX) / 2;
-      connectors.push(`<path d="M ${startX} ${semi.centers[0]} H ${midX} V ${finalY} H ${endX}" fill="none" stroke="${LINE}" stroke-width="1.5"/>`);
+      connectors.push(`<path d="M ${startX} ${semi.centers[0]} H ${midX} V ${finalY} H ${endX}" fill="none" stroke="rgba(243,193,68,0.75)" stroke-width="2.6" stroke-linecap="square"/>`);
+      connectors.push(`<circle cx="${endX}" cy="${finalY}" r="3.6" fill="${GOLD}"/>`);
     });
   }
 
@@ -240,6 +271,7 @@ const renderBracket = ({ tournament, photos = new Map(), placeholder = '', width
     <text x="${width / 2}" y="${Math.round(headerHeight * 0.88)}" text-anchor="middle" fill="${MUTED}" font-family="Noto Sans Arabic, sans-serif" font-size="${Math.round(nameFont * 0.62)}">${escapeXml(subtitle)}</text>
     ${isHalf ? `<text x="${width / 2}" y="${Math.round(headerHeight * 1.05)}" text-anchor="middle" fill="${GOLD}" font-family="Noto Sans Arabic, sans-serif" font-size="${Math.round(nameFont * 0.6)}" font-weight="700" letter-spacing="2">${escapeXml(halfLabel.toUpperCase())}</text>` : ''}
     ${roundHeaders}
+    ${panels}
     ${connectors.join('')}
     ${boxes.join('')}
     <line x1="${padX}" y1="${height - footerHeight + 6}" x2="${width - padX}" y2="${height - footerHeight + 6}" stroke="rgba(255,255,255,0.08)" stroke-width="1"/>
@@ -263,7 +295,7 @@ const renderSplitBracketPng = ({ tournament, photos = new Map(), placeholder = '
 });
 
 // One half on its own: four columns plus the final, so each file stands alone.
-const renderHalfBracketPng = ({ tournament, photos = new Map(), placeholder = '', side = 'left', width = 2000, height = 2500 }) => renderBracket({
+const renderHalfBracketPng = ({ tournament, photos = new Map(), placeholder = '', side = 'left', width = 2000, height = 2000 }) => renderBracket({
   tournament,
   photos,
   placeholder,
