@@ -167,7 +167,8 @@ export const compressBase64Image = (dataUrl, maxWidth = 200, maxHeight = 200, qu
  * 2. Static club champion / executive photos in /Winners/ or /Images/
  * 3. Fallback to /Icons/unknown.png
  */
-export const getPlayerAvatarUrl = (name, customAvatars = {}) => {
+export const getPlayerAvatarUrl = (name, customAvatars = {}, options = {}) => {
+  const { allowStaticClubPhotos = true } = options;
   if (!name || name === "TBD" || name === "BYE" || name === "— BYE —" || name === "Unknown") {
     return "/Icons/unknown.png";
   }
@@ -187,7 +188,10 @@ export const getPlayerAvatarUrl = (name, customAvatars = {}) => {
     }
   }
 
-  // 2. Static club player photos
+  // 2. Static club player photos. An export that must show only a face proven to belong to the
+  //    player turns this off: these pictures are keyed by a name, so a second member with the
+  //    same name would inherit a stranger's photo.
+  if (!allowStaticClubPhotos) return "/Icons/unknown.png";
   const staticMap = {
     "Abdelrahman Mohamed": "/Winners/AbdelrahmanMohamed.png",
     "Abdelrahman Mane3": "/Winners/AbdelrahmanMane3.png",

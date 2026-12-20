@@ -17,6 +17,7 @@ import {
   getCrowdPredictionComparison,
   summarizeCrowdPredictionResults
 } from "../utils/tournamentPredictionResults";
+import { renderPredictionResultsSocialPng } from "../utils/predictionSocialExport";
 import { LiveTournamentSkeleton, TableSkeleton, ListRowsSkeleton } from "../components/Skeleton";
 import './TournamentDetails.css';
 
@@ -60,6 +61,7 @@ export default function TournamentDetails() {
   const [predictionSavingMatchId, setPredictionSavingMatchId] = useState("");
   const [predictionSettingsSaving, setPredictionSettingsSaving] = useState(false);
   const [predictionExporting, setPredictionExporting] = useState(false);
+  const [predictionSocialExporting, setPredictionSocialExporting] = useState("");
   const [tomorrowPairingsExporting, setTomorrowPairingsExporting] = useState(false);
   const [bracketExporting, setBracketExporting] = useState(false);
   const [splitExporting, setSplitExporting] = useState("");
@@ -1290,7 +1292,9 @@ const isPredictionMatch = (match) => {
       const rowHeight = 68;
       const roundHeaderHeight = 42;
       const roundCount = new Set(predictionResultRows.map((row) => row.round)).size;
-      const height = 330 + predictionResultRows.length * rowHeight + roundCount * roundHeaderHeight + 70;
+      // The rows start below the title block and the column header, so the frame has to count those
+      // too, and leave the closing note its own strip under the last row instead of sitting on it.
+      const height = 300 + 46 + predictionResultRows.length * rowHeight + roundCount * roundHeaderHeight + 110;
       const canvas = document.createElement("canvas");
       canvas.width = width;
       canvas.height = height;
@@ -1341,6 +1345,64 @@ const isPredictionMatch = (match) => {
         statY + 59
       );
 
+      // Every player's face, resolved the way the posters do it: their own photo when the club has
+      // one, the default avatar when it does not. Loaded before the rows are drawn, so no row can
+      // come out faceless because a picture was still on its way.
+      const avatarSize = Math.round(rowHeight * 0.4);
+      const avatarRadius = avatarSize / 2;
+      const avatarNames = Array.from(new Set(
+        predictionResultRows
+          .flatMap((row) => [row.white, row.black])
+          .map((name) => String(name || "").trim())
+          .filter(Boolean)
+      ));
+      const avatarImages = new Map();
+      await Promise.all(avatarNames.map((name) => new Promise((resolve) => {
+        // Only a face proven to belong to the player: the static club photos are keyed by a name,
+        // so a second member with the same name would inherit a stranger's picture.
+        const source = getPlayerAvatarUrl(name, tournament?.playerAvatars, { allowStaticClubPhotos: false });
+        const loadFace = (src, attempt) => {
+          const image = new Image();
+          // Same-origin club photos load as they are; asking for CORS keeps a picture from any other
+          // host from tainting the canvas, which would make the whole export throw.
+          image.crossOrigin = "anonymous";
+          image.onload = () => { avatarImages.set(name, image); resolve(); };
+          image.onerror = () => {
+            // One retry: a photo route that hiccups once must not cost the player their face.
+            if (attempt === 0 && src !== "/Icons/unknown.png") { loadFace(src, 1); return; }
+            const fallback = new Image();
+            fallback.onload = () => { avatarImages.set(name, fallback); resolve(); };
+            fallback.onerror = () => resolve();
+            fallback.src = "/Icons/unknown.png";
+          };
+          image.src = src;
+        };
+        loadFace(source, 0);
+      })));
+      const drawFace = (name, centerX, centerY) => {
+        const image = avatarImages.get(String(name || "").trim());
+        ctx.save();
+        ctx.beginPath();
+        ctx.arc(centerX, centerY, avatarRadius, 0, Math.PI * 2);
+        ctx.fillStyle = "#2b2317";
+        ctx.fill();
+        if (image && image.width && image.height) {
+          ctx.save();
+          ctx.clip();
+          const scale = Math.max(avatarSize / image.width, avatarSize / image.height);
+          const drawWidth = image.width * scale;
+          const drawHeight = image.height * scale;
+          ctx.drawImage(image, centerX - drawWidth / 2, centerY - drawHeight / 2, drawWidth, drawHeight);
+          ctx.restore();
+        }
+        ctx.beginPath();
+        ctx.arc(centerX, centerY, avatarRadius, 0, Math.PI * 2);
+        ctx.strokeStyle = "rgba(243, 193, 68, 0.85)";
+        ctx.lineWidth = 2;
+        ctx.stroke();
+        ctx.restore();
+      };
+
       const tableX = 62;
       const tableWidth = width - 124;
       let y = 300;
@@ -1376,9 +1438,43 @@ const isPredictionMatch = (match) => {
         ctx.fillStyle = "#f3f0e8";
         ctx.font = "700 15px Arial, sans-serif";
         ctx.fillText(String(row.matchCode).slice(0, 24), 82, y + 27);
+        // Each player's face sits beside their own name, inside the matchup cell. The names are
+        // measured first: short ones keep their natural width and only a pair that would overrun
+        // the cell is shared down, so nothing ever reaches the crowd-pick column.
+        const cellLeft = 82;
+        const cellRight = 515;
+        const cellWidth = cellRight - cellLeft;
+        const faceBlock = avatarSize + 9;
+        const vsGap = 10;
+        const vsWidth = 16;
+        const faceY = y + rowHeight * 0.645;
+        const whiteName = String(row.white || "").slice(0, 60);
+        const blackName = String(row.black || "").slice(0, 60);
+        ctx.font = "14px Arial, sans-serif";
+        const naturalWhite = ctx.measureText(whiteName).width;
+        const naturalBlack = ctx.measureText(blackName).width;
+        const nameBudget = cellWidth - (faceBlock * 2) - (vsGap * 2) - vsWidth;
+        let whiteWidth = naturalWhite;
+        let blackWidth = naturalBlack;
+        if (naturalWhite + naturalBlack > nameBudget) {
+          const scale = nameBudget / (naturalWhite + naturalBlack);
+          whiteWidth = naturalWhite * scale;
+          blackWidth = naturalBlack * scale;
+        }
+        const whiteNameX = cellLeft + faceBlock;
+        const vsX = whiteNameX + whiteWidth + vsGap;
+        const secondFaceX = vsX + vsWidth + vsGap;
+        drawFace(row.white, cellLeft + avatarRadius, faceY);
         ctx.fillStyle = "#b7af9f";
         ctx.font = "14px Arial, sans-serif";
-        ctx.fillText(`${row.white} vs ${row.black}`.slice(0, 60), 82, y + 49, 420);
+        ctx.fillText(whiteName, whiteNameX, y + 49, Math.max(24, whiteWidth));
+        ctx.fillStyle = "#8e8677";
+        ctx.font = "13px Arial, sans-serif";
+        ctx.fillText("vs", vsX, y + 48);
+        drawFace(row.black, secondFaceX + avatarRadius, faceY);
+        ctx.fillStyle = "#b7af9f";
+        ctx.font = "14px Arial, sans-serif";
+        ctx.fillText(blackName, secondFaceX + faceBlock, y + 49, Math.max(24, blackWidth));
         ctx.fillStyle = "#f3f0e8";
         ctx.font = "15px Arial, sans-serif";
         ctx.fillText(String(row.crowdPick).slice(0, 36), 535, y + 39, 270);
@@ -1422,6 +1518,45 @@ const isPredictionMatch = (match) => {
       notify(`Could not export prediction results: ${exportError.message}`, "error");
     } finally {
       setPredictionExporting(false);
+    }
+  };
+
+  const handleExportPredictionSocialPNG = async (format) => {
+    if (!tournament || predictionResultRows.length === 0) return;
+    setPredictionSocialExporting(format);
+    try {
+      const { blob, failedPhotos } = await renderPredictionResultsSocialPng({
+        format,
+        rows: predictionResultRows,
+        tournamentTitle: tournament.title || "Tournament",
+        stats: predictionResultStats,
+        resolveAvatar: (name) => getPlayerAvatarUrl(name, tournament?.playerAvatars, { allowStaticClubPhotos: false })
+      });
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement("a");
+      const cleanTitle = String(tournament.title || "Tournament")
+        .replace(/[^\w\s-]/g, "")
+        .trim()
+        .replace(/\s+/g, "_") || "Tournament";
+      link.href = url;
+      link.download = `${cleanTitle}_Prediction_Results_${format === "story" ? "Story" : "Square"}.png`;
+      document.body.appendChild(link);
+      link.click();
+      document.body.removeChild(link);
+      window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+      notify(`${format === "story" ? "Story" : "Square post"} PNG downloaded.`, "success");
+      if (failedPhotos.length > 0) {
+        // A player the club has no picture for is expected; a picture that would not load is not.
+        // Say so, so a lost face is never mistaken for a missing photo.
+        notify(
+          `${failedPhotos.length} player photo${failedPhotos.length === 1 ? "" : "s"} could not be loaded and ${failedPhotos.length === 1 ? "is" : "are"} drawn as the default avatar: ${failedPhotos.slice(0, 3).join(", ")}${failedPhotos.length > 3 ? "…" : ""}`,
+          "warning"
+        );
+      }
+    } catch (exportError) {
+      notify(`Could not export the social image: ${exportError.message}`, "error");
+    } finally {
+      setPredictionSocialExporting("");
     }
   };
 
@@ -3242,6 +3377,24 @@ const isPredictionMatch = (match) => {
                       >
                         <Download size={15} aria-hidden="true" />
                         {predictionExporting ? "Preparing PNG…" : "Download results PNG"}
+                      </button>
+                      <button
+                        type="button"
+                        className="prediction-export-button"
+                        onClick={() => handleExportPredictionSocialPNG("square")}
+                        disabled={!predictionsLoaded || predictionResultRows.length === 0 || Boolean(predictionSocialExporting)}
+                      >
+                        <Download size={15} aria-hidden="true" />
+                        {predictionSocialExporting === "square" ? "Preparing…" : "Square post"}
+                      </button>
+                      <button
+                        type="button"
+                        className="prediction-export-button"
+                        onClick={() => handleExportPredictionSocialPNG("story")}
+                        disabled={!predictionsLoaded || predictionResultRows.length === 0 || Boolean(predictionSocialExporting)}
+                      >
+                        <Download size={15} aria-hidden="true" />
+                        {predictionSocialExporting === "story" ? "Preparing…" : "Story"}
                       </button>
                       <span className="prediction-live-badge"><span /> LIVE</span>
                     </div>

@@ -31,7 +31,12 @@ const buildPlayerAvatarMap = ({
   nameArray,
   registrationEmails = new Set(),
   registrationNamesByEmail = new Map(),
-  memberPhotoUrl
+  memberPhotoUrl,
+  // When a name answers to two accounts and neither the registration nor the picture settles
+  // which one it is, the caller may want no face at all rather than a coin toss. Posters keep
+  // the older last-one-wins behaviour; the live avatar map sets this so an export can never
+  // hand a player a stranger's photo.
+  requireUniqueAccount = false
 }) => {
   const avatars = {};
   const usersByName = new Map();
@@ -44,6 +49,21 @@ const buildPlayerAvatarMap = ({
 
   // A name can belong to more than one account. The one who actually registered for this
   // tournament owns it, so those records are processed last.
+  // Which account claimed each spelling, so a name two members answer to can be spotted.
+  const claimOwners = new Map();
+  const ambiguousKeys = new Set();
+  const recordClaim = (key, user, photo) => {
+    if (!photo) return;
+    const lowered = key.toLowerCase();
+    const owner = String((user && user._id) || '');
+    const existing = claimOwners.get(lowered);
+    if (existing && existing.owner !== owner && existing.photo !== photo) {
+      ambiguousKeys.add(lowered);
+      return;
+    }
+    claimOwners.set(lowered, { owner, photo });
+  };
+
   const ordered = (Array.isArray(users) ? users.slice() : []).sort((a, b) => {
     const aRegistered = isRegistered(String((a && a.email) || '').trim().toLowerCase()) ? 1 : 0;
     const bRegistered = isRegistered(String((b && b.email) || '').trim().toLowerCase()) ? 1 : 0;
@@ -64,6 +84,7 @@ const buildPlayerAvatarMap = ({
     });
     keys.forEach((key) => {
       const lowered = key.toLowerCase();
+      recordClaim(key, user, photo);
       usersByName.set(lowered, user);
       if (photo) {
         photoUsers.set(lowered, user);
@@ -75,6 +96,47 @@ const buildPlayerAvatarMap = ({
       if (photo && wanted.has(lowered)) avatars[key] = photo;
     });
   });
+
+  if (requireUniqueAccount) {
+    ambiguousKeys.forEach((lowered) => {
+      Object.keys(avatars).forEach((key) => {
+        if (key.toLowerCase() === lowered) delete avatars[key];
+      });
+    });
+
+    // A bracket name is only given a face when one account can be proven to answer to it: the
+    // account that registered under it, or - with no registration record - the one account whose
+    // own name matches it. A name two accounts answer to gets no face rather than a coin toss.
+    const normalizeName = (value) => String(value || '').replace(/\s+/g, ' ').trim().toLowerCase();
+    const answersTo = (candidate, target) => candidate === target || candidate.startsWith(`${target} `);
+    const accountList = Array.isArray(users) ? users : [];
+    const ownerFor = (boardName) => {
+      const target = normalizeName(boardName);
+      if (!target) return null;
+      const registered = accountList.filter((user) => {
+        const email = String((user && user.email) || '').trim().toLowerCase();
+        const registeredNames = (registrationNamesByEmail.get(email) || []).map(normalizeName).filter(Boolean);
+        return registeredNames.some((name) => answersTo(name, target));
+      });
+      if (registered.length === 1) return registered[0];
+      if (registered.length > 1) return null;
+      const named = accountList.filter((user) => answersTo(normalizeName(user && user.name), target));
+      return named.length === 1 ? named[0] : null;
+    };
+    (Array.isArray(nameArray) ? nameArray : []).forEach((boardName) => {
+      const lowered = normalizeName(boardName);
+      if (!lowered) return;
+      const owner = ownerFor(boardName);
+      const photo = owner && typeof memberPhotoUrl === 'function' ? memberPhotoUrl(owner) : '';
+      if (photo) {
+        avatars[String(boardName).trim()] = photo;
+        return;
+      }
+      Object.keys(avatars).forEach((key) => {
+        if (key.toLowerCase() === lowered) delete avatars[key];
+      });
+    });
+  }
 
   // The record whose picture belongs to this name: an exact name first, then a name the member
   // stored with a suffix (a student id, a nickname) that starts with the bracket's spelling.

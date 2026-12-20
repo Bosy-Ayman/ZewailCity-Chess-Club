@@ -6160,9 +6160,9 @@ app.get('/api/homepage', async (req, res) => {
       .sort((left, right) => new Date(right.startDate || 0) - new Date(left.startDate || 0))[0] || null;
 
     // The live board card draws a face for both sides of every match, so those names are
-    // resolved to members here, the same way the tournament page does it: app photo first,
-    // then the linked Chess.com face, through the one member photo route. A player who is
-    // only a name in the bracket keeps the client's own fallback.
+    // resolved to members here through the same rules the bracket picture uses: the registration
+    // record first, then the member's own name. A name that two accounts answer to and nothing
+    // settles is left out, so the card draws the default avatar instead of a stranger's photo.
     const livePlayerAvatars = {};
     if (liveRaw) {
       const boardNames = new Set();
@@ -6175,13 +6175,9 @@ app.get('/api/homepage', async (req, res) => {
       const nameArray = Array.from(boardNames);
       if (nameArray.length) {
         const liveRegistrations = await Tournament.findById(liveRaw._id).select('registrations').lean().catch(() => null);
-        const registrationEmails = new Set(
-          (liveRegistrations?.registrations || [])
-            .map((r) => String(r.email || '').trim().toLowerCase())
-            .filter(Boolean)
-        );
-        // Match rows carry the name with the student ID stripped, while an account name
-        // keeps it, so the lookup has to accept the stripped form as a prefix.
+        const { registrationEmails, registrationNamesByEmail } = collectRegistrationIndex(liveRegistrations?.registrations || []);
+        // Match rows carry the name with the student ID stripped, while an account name keeps it,
+        // so the lookup has to accept the stripped form as a prefix.
         const namePrefixFilters = nameArray.map((name) => ({
           name: new RegExp(`^${name.replace(/[-[\]{}()*+?.,\\^$|#\s]/g, '\\$&')}(?:\\s|$)`, 'i')
         }));
@@ -6195,34 +6191,30 @@ app.get('/api/homepage', async (req, res) => {
           .select('name email profileImage photoUpdatedAt chessComProfileLinked chessComUsername chessComAvatarUrl chessComAvatarFetchedAt')
           .lean()
           .catch(() => []);
-        const registrationNamesByEmail = new Map();
-        (liveRegistrations?.registrations || []).forEach((r) => {
-          const email = String(r.email || '').trim().toLowerCase();
-          const name = String(r.name || '').trim();
-          if (!email || !name) return;
-          if (!registrationNamesByEmail.has(email)) registrationNamesByEmail.set(email, []);
-          registrationNamesByEmail.get(email).push(name);
+        const built = buildPlayerAvatarMap({
+          users: liveUsers,
+          nameArray,
+          registrationEmails,
+          registrationNamesByEmail,
+          memberPhotoUrl,
+          requireUniqueAccount: true
         });
-        liveUsers.forEach((u) => {
-          const photo = memberPhotoUrl(u);
-          if (!photo) return;
-          const rawName = String(u.name || '').trim();
-          const strippedName = stripStudentIdFromName(rawName);
-          if (rawName) livePlayerAvatars[rawName] = photo;
-          if (strippedName) livePlayerAvatars[strippedName] = livePlayerAvatars[strippedName] || photo;
-          if (u.email) livePlayerAvatars[String(u.email).trim()] = photo;
-          // Key the map by the exact string the board row prints.
-          nameArray.forEach((boardName) => {
-            if (stripStudentIdFromName(boardName).toLowerCase() === strippedName.toLowerCase()) {
-              livePlayerAvatars[boardName] = photo;
-            }
+        Object.assign(livePlayerAvatars, built.avatars);
+        // A board name the registration did not settle can still be proven by the member's own
+        // name, but only when exactly one account answers to it. "John" for "John Ossama" is
+        // proof; a name two accounts carry is not.
+        const normalize = (value) => stripStudentIdFromName(value).replace(/\s+/g, ' ').trim().toLowerCase();
+        nameArray.forEach((boardName) => {
+          if (livePlayerAvatars[boardName]) return;
+          const target = normalize(boardName);
+          if (!target) return;
+          const candidates = liveUsers.filter((user) => {
+            const accountName = normalize(user.name);
+            return accountName === target || accountName.startsWith(`${target} `);
           });
-          const aliases = registrationNamesByEmail.get(String(u.email || '').trim().toLowerCase()) || [];
-          aliases.forEach((alias) => {
-            livePlayerAvatars[alias] = photo;
-            const strippedAlias = stripStudentIdFromName(alias);
-            if (strippedAlias) livePlayerAvatars[strippedAlias] = livePlayerAvatars[strippedAlias] || photo;
-          });
+          if (candidates.length !== 1) return;
+          const photo = memberPhotoUrl(candidates[0]);
+          if (photo) livePlayerAvatars[boardName] = photo;
         });
       }
     }

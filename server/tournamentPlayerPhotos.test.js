@@ -111,3 +111,62 @@ test('a title in front of the name does not lose the picture', () => {
   assert.equal(findPhotoUser('Dr Ahmed El Deeb').email, 'deeb@zc.test');
   assert.equal(findPhotoUser('Ahmed El Deeb').email, 'deeb@zc.test');
 });
+
+test('a name two accounts answer to is dropped when the caller needs proof', () => {
+  const users = [
+    { _id: 'a', name: 'Youssef Mohamed 202505316', email: 'y1@zc.test', photo: '/api/members/y1/photo' },
+    { _id: 'b', name: 'Youssef Mohamed', email: 'y2@zc.test', photo: '/api/members/y2/photo' }
+  ];
+  const strict = buildPlayerAvatarMap({
+    users,
+    nameArray: ['Youssef Mohamed'],
+    memberPhotoUrl: photoOf,
+    requireUniqueAccount: true
+  });
+  assert.equal(strict.avatars['Youssef Mohamed'], undefined);
+  // The full account name still answers for its own owner.
+  assert.equal(strict.avatars['Youssef Mohamed 202505316'], '/api/members/y1/photo');
+
+  // The posters keep the older behaviour, where the last record answers for the name.
+  const loose = buildPlayerAvatarMap({ users, nameArray: ['Youssef Mohamed'], memberPhotoUrl: photoOf });
+  assert.ok(loose.avatars['Youssef Mohamed']);
+});
+
+test('the registration settles which account owns a shared name', () => {
+  const registrations = [{ email: 'y1@zc.test', name: 'Youssef Mohamed' }];
+  const { registrationEmails, registrationNamesByEmail } = collectRegistrationIndex(registrations);
+  const users = [
+    { _id: 'a', name: 'Youssef Mohamed 202505316', email: 'y1@zc.test', photo: '/api/members/y1/photo' },
+    { _id: 'b', name: 'Youssef Mohamed', email: 'y2@zc.test', photo: '/api/members/y2/photo' }
+  ];
+  const { avatars } = buildPlayerAvatarMap({
+    users,
+    nameArray: ['Youssef Mohamed'],
+    registrationEmails,
+    registrationNamesByEmail,
+    memberPhotoUrl: photoOf,
+    requireUniqueAccount: true
+  });
+  assert.equal(avatars['Youssef Mohamed'], '/api/members/y1/photo');
+});
+
+test('two registrations under one name prove nothing and get no face', () => {
+  const registrations = [
+    { email: 'y1@zc.test', name: 'Youssef Mohamed' },
+    { email: 'y2@zc.test', name: 'Youssef Mohamed' }
+  ];
+  const { registrationEmails, registrationNamesByEmail } = collectRegistrationIndex(registrations);
+  const users = [
+    { _id: 'a', name: 'Youssef Mohamed 202505316', email: 'y1@zc.test', photo: '/api/members/y1/photo' },
+    { _id: 'b', name: 'Youssef Mohamed', email: 'y2@zc.test', photo: '/api/members/y2/photo' }
+  ];
+  const { avatars } = buildPlayerAvatarMap({
+    users,
+    nameArray: ['Youssef Mohamed'],
+    registrationEmails,
+    registrationNamesByEmail,
+    memberPhotoUrl: photoOf,
+    requireUniqueAccount: true
+  });
+  assert.equal(avatars['Youssef Mohamed'], undefined);
+});
