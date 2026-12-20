@@ -131,6 +131,7 @@ const {
   getTomorrowPairings,
   renderPairingSchedulePng
 } = require('./tournamentPairingSchedule');
+const { renderPairingsPosterPng } = require('./tournamentPairingsPoster');
 const {
   renderKnockoutBracketPng,
   placeholderDataUri
@@ -2905,12 +2906,36 @@ async function checkAndSendTomorrowPairingPngEmails(now = new Date()) {
         .replace(/[^\w-]+/g, '_')
         .replace(/^_+|_+$/g, '') || 'Tournament';
       const filename = `${filenameTitle}_Pairings_${schedule.dateKey}.png`;
-      const png = renderPairingSchedulePng({
-        tournamentTitle: tournament.title || 'Tournament',
-        dateLabel: schedule.dateLabel,
-        matches: schedule.matches.map(match => ({ ...match, white: stripStudentIdFromName(match.white), black: stripStudentIdFromName(match.black) })),
-        isKnockout: schedule.isKnockout
-      });
+      const emailPairings = schedule.matches.map(match => ({
+        ...match,
+        white: stripStudentIdFromName(match.white),
+        black: stripStudentIdFromName(match.black)
+      }));
+      // The attachment is the same 4:5 poster the button on the page gives, so the email and the
+      // page show one picture. If the poster cannot be drawn for any reason the email still goes
+      // out: it falls back to the table image rather than sending with no attachment.
+      let png;
+      try {
+        png = renderPairingsPosterPng({
+          tournamentTitle: tournament.title || 'Tournament',
+          dateLabel: schedule.dateLabel,
+          matches: emailPairings,
+          photos: await buildPlayerPhotoMap(
+            emailPairings.flatMap(match => [match.white, match.black]),
+            tournament.registrations || []
+          ),
+          placeholder: placeholderDataUri(),
+          width: PAIRINGS_POSTER_WIDTH
+        }).png;
+      } catch (error) {
+        console.warn(`[Daily Pairing PNG] Poster render failed for ${tournament.title}, using the table image:`, error.message);
+        png = renderPairingSchedulePng({
+          tournamentTitle: tournament.title || 'Tournament',
+          dateLabel: schedule.dateLabel,
+          matches: emailPairings,
+          isKnockout: schedule.isKnockout
+        });
+      }
 
       const noticeClaim = await Tournament.updateOne(
         { _id: tournament._id, dailyPairingPngNoticeKeys: { $ne: noticeKey } },
@@ -6604,6 +6629,15 @@ app.get('/api/tournaments/:id/bracket-split.png', async (req, res) => {
 
 
 
+// Tomorrow's pairings as the 4:5 poster the club posts: one card per match, the two faces looking
+// across it, the time in the gold chip the bracket uses for a score.
+//
+// The poster is drawn in a 1080 x 1350 frame and rasterised at 3240, three times that frame, so it
+// is sharp at post size and every name keeps the size it has in the proofed design. 3240 keeps the
+// body at about 3 MB even on the heaviest schedule (two columns of cards with a face on each), which
+// leaves room under the serverless response limit; 4320 would push the heaviest case to about 4.2 MB
+// and over on some schedules.
+const PAIRINGS_POSTER_WIDTH = 3240;
 app.get('/api/tournaments/:id/pairings/tomorrow.png', async (req, res) => {
   try {
     const tournament = isMockId(req.params.id)
@@ -6627,13 +6661,13 @@ app.get('/api/tournaments/:id/pairings/tomorrow.png', async (req, res) => {
       tournament.registrations || []
     );
 
-    const png = renderPairingSchedulePng({
+    const { png } = renderPairingsPosterPng({
       tournamentTitle: tournament.title || 'Tournament',
       dateLabel: schedule.dateLabel,
       matches: pairings,
-      isKnockout: schedule.isKnockout,
       photos,
-      placeholder: placeholderDataUri()
+      placeholder: placeholderDataUri(),
+      width: PAIRINGS_POSTER_WIDTH
     });
     const filenameTitle = String(tournament.title || 'Tournament')
       .replace(/[^\w-]+/g, '_')
