@@ -83,7 +83,15 @@ const buildPlayerAvatarMap = ({
     if (!lowered) return null;
     if (photoUsers.has(lowered)) return photoUsers.get(lowered);
     const prefixed = photoUsersByName.find((entry) => entry.lowered.startsWith(`${lowered} `));
-    return prefixed ? prefixed.user : null;
+    if (prefixed) return prefixed.user;
+    // "Dr Ahmed El Deeb" on a bracket is "Ahmed El Deeb" on his account.
+    const withoutTitle = lowered.replace(/^(?:dr|eng|mr|mrs|ms|prof|coach)\.?\s+/, '');
+    if (withoutTitle && withoutTitle !== lowered) {
+      if (photoUsers.has(withoutTitle)) return photoUsers.get(withoutTitle);
+      const titled = photoUsersByName.find((entry) => entry.lowered.startsWith(`${withoutTitle} `));
+      if (titled) return titled.user;
+    }
+    return null;
   };
 
   return { avatars, usersByName, photoUsers, findPhotoUser };

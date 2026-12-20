@@ -100,3 +100,14 @@ test('a name stored with a suffix still finds the member picture', () => {
   // A different name must not borrow it.
   assert.equal(findPhotoUser('Youssef Nassar'), null);
 });
+
+test('a title in front of the name does not lose the picture', () => {
+  const users = [{ name: 'Ahmed El Deeb', email: 'deeb@zc.test', photo: '/api/members/deeb/photo' }];
+  const { findPhotoUser } = buildPlayerAvatarMap({
+    users,
+    nameArray: ['Dr Ahmed El Deeb'],
+    memberPhotoUrl: photoOf
+  });
+  assert.equal(findPhotoUser('Dr Ahmed El Deeb').email, 'deeb@zc.test');
+  assert.equal(findPhotoUser('Ahmed El Deeb').email, 'deeb@zc.test');
+});
