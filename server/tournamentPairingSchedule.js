@@ -190,7 +190,21 @@ const fitText = (value, x, y, maxWidth) => {
   return `<text x="${x}" y="${y}" fill="#fff8e8" font-family="Noto Sans Arabic, sans-serif" font-size="17" font-weight="600"${fit}>${text}</text>`;
 };
 
-const buildPairingScheduleSvg = ({ tournamentTitle, dateLabel, matches, isKnockout = false }) => {
+// Each player gets a round photo in front of their name, so a pairing reads like a versus card:
+// white on the left, black on the right, the two faces looking across the row at each other.
+const avatarCircle = (photo, placeholder, id, cx, cy, radius) => {
+  const image = photo || placeholder;
+  const inner = Math.max(4, radius - 1.5);
+  if (!image) {
+    return `<circle cx="${cx}" cy="${cy}" r="${radius}" fill="#221d15" stroke="rgba(255,255,255,0.14)" stroke-width="1.2" />`;
+  }
+  return `
+    <clipPath id="${id}"><circle cx="${cx}" cy="${cy}" r="${inner}" /></clipPath>
+    <circle cx="${cx}" cy="${cy}" r="${radius}" fill="#221d15" stroke="rgba(243,193,68,0.45)" stroke-width="1.2" />
+    <image href="${image}" x="${cx - radius}" y="${cy - radius}" width="${radius * 2}" height="${radius * 2}" preserveAspectRatio="xMidYMid slice" clip-path="url(#${id})" />`;
+};
+
+const buildPairingScheduleSvg = ({ tournamentTitle, dateLabel, matches, isKnockout = false, photos = new Map(), placeholder = '' }) => {
   const width = 1400;
   const top = 330;
   const rowHeight = 88;
@@ -199,13 +213,26 @@ const buildPairingScheduleSvg = ({ tournamentTitle, dateLabel, matches, isKnocko
     const y = top + index * rowHeight;
     const fill = index % 2 === 0 ? '#24221b' : '#2d2a21';
     const roundLabel = isKnockout ? `Round ${match.round}` : `Round ${match.round}  |  Board ${match.board}`;
-    const matchup = [match.white, match.black]
-      .map((name) => String(name || '').trim())
+    const whiteName = String(match.white || '').trim();
+    const blackName = String(match.black || '').trim();
+    const whitePhoto = photos.get(whiteName) || '';
+    const blackPhoto = photos.get(blackName) || '';
+    const cy = y + rowHeight / 2;
+    // A knockout mini-match reverses colours, so those rows stay a neutral matchup: the two faces
+    // sit together in front of "A vs B" instead of claiming a colour for either player.
+    const matchup = [whiteName, blackName]
       .sort((left, right) => left.localeCompare(right, undefined, { sensitivity: 'base' }))
       .join('  vs  ');
     const playerColumns = isKnockout
-      ? `${fitText(matchup, 330, y + 51, 760)}`
-      : `${fitText(match.white, 330, y + 51, 340)}${fitText(match.black, 735, y + 51, 340)}`;
+      ? `
+      ${avatarCircle(whitePhoto, placeholder, `av-w-${index}`, 348, cy, 19)}
+      ${avatarCircle(blackPhoto, placeholder, `av-b-${index}`, 392, cy, 19)}
+      ${fitText(matchup, 430, y + 51, 660)}`
+      : `
+      ${avatarCircle(whitePhoto, placeholder, `av-w-${index}`, 348, cy, 19)}
+      ${fitText(whiteName, 380, y + 51, 300)}
+      ${avatarCircle(blackPhoto, placeholder, `av-b-${index}`, 753, cy, 19)}
+      ${fitText(blackName, 785, y + 51, 300)}`;
     return `
       <rect x="64" y="${y}" width="1272" height="${rowHeight}" rx="8" fill="${fill}" />
       ${fitText(roundLabel, 92, y + 51, 185)}
@@ -217,12 +244,12 @@ const buildPairingScheduleSvg = ({ tournamentTitle, dateLabel, matches, isKnocko
   const headers = isKnockout
     ? `
       <text x="92" y="319" fill="#f3c144" font-family="Noto Sans Arabic, sans-serif" font-size="15" font-weight="700">ROUND</text>
-      <text x="330" y="319" fill="#f3c144" font-family="Noto Sans Arabic, sans-serif" font-size="15" font-weight="700">MATCHUP</text>
+      <text x="430" y="319" fill="#f3c144" font-family="Noto Sans Arabic, sans-serif" font-size="15" font-weight="700">MATCHUP</text>
       <text x="1165" y="319" fill="#f3c144" font-family="Noto Sans Arabic, sans-serif" font-size="15" font-weight="700">TIME</text>`
     : `
       <text x="92" y="319" fill="#f3c144" font-family="Noto Sans Arabic, sans-serif" font-size="15" font-weight="700">ROUND / BOARD</text>
-      <text x="330" y="319" fill="#f3c144" font-family="Noto Sans Arabic, sans-serif" font-size="15" font-weight="700">WHITE</text>
-      <text x="735" y="319" fill="#f3c144" font-family="Noto Sans Arabic, sans-serif" font-size="15" font-weight="700">BLACK</text>
+      <text x="380" y="319" fill="#f3c144" font-family="Noto Sans Arabic, sans-serif" font-size="15" font-weight="700">WHITE</text>
+      <text x="785" y="319" fill="#f3c144" font-family="Noto Sans Arabic, sans-serif" font-size="15" font-weight="700">BLACK</text>
       <text x="1165" y="319" fill="#f3c144" font-family="Noto Sans Arabic, sans-serif" font-size="15" font-weight="700">TIME</text>`;
 
   return `

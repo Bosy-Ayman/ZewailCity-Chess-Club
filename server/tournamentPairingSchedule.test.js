@@ -84,13 +84,13 @@ test('keeps ordinary player names at natural width and fits only oversized names
       matchTime: '10:30 AM'
     }]
   });
-  const ordinaryName = svg.match(/<text x="330"[^>]*>Youssef Mohamed 202505316<\/text>/)?.[0];
-  const oversizedName = svg.match(/<text x="735"[^>]*>Alexandria International Chess Championship Player<\/text>/)?.[0];
+  const ordinaryName = svg.match(/<text x="380"[^>]*>Youssef Mohamed 202505316<\/text>/)?.[0];
+  const oversizedName = svg.match(/<text x="785"[^>]*>Alexandria International Chess Championship Player<\/text>/)?.[0];
 
   assert.ok(ordinaryName);
   assert.doesNotMatch(ordinaryName, /textLength/);
   assert.ok(oversizedName);
-  assert.match(oversizedName, /textLength="340" lengthAdjust="spacingAndGlyphs"/);
+  assert.match(oversizedName, /textLength="300" lengthAdjust="spacingAndGlyphs"/);
 });
 
 test('renders knockout schedules as neutral matchups without boards or color labels', () => {

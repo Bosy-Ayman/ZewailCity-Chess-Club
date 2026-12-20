@@ -6402,10 +6402,11 @@ const fetchImageAsDataUri = async (url, timeoutMs = 4000) => {
   }
 };
 
-const buildBracketPhotoMap = async (matches) => {
+// The photos behind a list of tournament names, as inline data URIs a PNG renderer can draw.
+// Every export that shows a face goes through this, so none of them can miss one the page shows.
+const buildPlayerPhotoMap = async (names, registrations) => {
   const photos = new Map();
-  const nameArray = Array.from(new Set((matches || [])
-    .flatMap((match) => [match && match.white, match && match.black])
+  const nameArray = Array.from(new Set((names || [])
     .map((name) => String(name || '').trim())
     .filter(Boolean)));
   if (nameArray.length === 0) return photos;
@@ -6413,8 +6414,7 @@ const buildBracketPhotoMap = async (matches) => {
   // The tournament's own registrations carry the name a member entered with, which is not always
   // the name on their account. Both spellings are read, the same way the tournament page reads
   // them, so a face that shows on the page shows here too.
-  const tournament = matches.tournament || null;
-  const { registrationEmails, registrationNamesByEmail } = collectRegistrationIndex(tournament && tournament.registrations);
+  const { registrationEmails, registrationNamesByEmail } = collectRegistrationIndex(registrations);
   const users = await User.find({
     $or: [
       { name: { $in: nameArray } },
@@ -6481,8 +6481,10 @@ app.get('/api/tournaments/:id/bracket.png', async (req, res) => {
       return res.status(404).json({ error: 'This tournament has no bracket matches to export yet.' });
     }
 
-    matches.tournament = { registrations: tournament.registrations || [] };
-    const photos = await buildBracketPhotoMap(matches);
+    const photos = await buildPlayerPhotoMap(
+      matches.flatMap((match) => [match.white, match.black]),
+      tournament.registrations || []
+    );
 
     const png = renderKnockoutBracketPng({
       tournament: {
@@ -6521,11 +6523,24 @@ app.get('/api/tournaments/:id/pairings/tomorrow.png', async (req, res) => {
       return res.status(404).json({ error: 'No scheduled pairings were found for tomorrow.' });
     }
 
+    const pairings = schedule.matches.map((match) => ({
+      ...match,
+      white: stripStudentIdFromName(match.white),
+      black: stripStudentIdFromName(match.black)
+    }));
+    // The same photo resolution the bracket export uses, so both sheets show the same faces.
+    const photos = await buildPlayerPhotoMap(
+      pairings.flatMap((match) => [match.white, match.black]),
+      tournament.registrations || []
+    );
+
     const png = renderPairingSchedulePng({
       tournamentTitle: tournament.title || 'Tournament',
       dateLabel: schedule.dateLabel,
-        matches: schedule.matches.map(match => ({ ...match, white: stripStudentIdFromName(match.white), black: stripStudentIdFromName(match.black) })),
-      isKnockout: schedule.isKnockout
+      matches: pairings,
+      isKnockout: schedule.isKnockout,
+      photos,
+      placeholder: placeholderDataUri()
     });
     const filenameTitle = String(tournament.title || 'Tournament')
       .replace(/[^\w-]+/g, '_')
