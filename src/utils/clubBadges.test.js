@@ -83,3 +83,51 @@ describe('club badges', () => {
     expect(badges['club-night-podium'].unlocked).toBe(false);
   });
 });
+
+describe('badge captions', () => {
+  test('the stored award strings are rewritten without nested brackets', () => {
+    const badges = byKey(buildClubBadges({
+      profile: { name: 'Member', createdAt: '2026-01-01T00:00:00.000Z' },
+      tournamentAchievements: {
+        isChampion: true,
+        isPodium: true,
+        wonTournaments: [
+          'AAST University Championship (1st Place (Girls Champion))',
+          'Nile University Championship (1st Place (Girls Champion))'
+        ],
+        podiumTournaments: [
+          'Puzzle Challenge III (3rd Place)',
+          'Friday Puzzle Challenge (1st Place)'
+        ],
+        historicalList: []
+      },
+      activeTournaments: [],
+      tournaments: [],
+      headToHead: null,
+      memberBadges: null
+    }));
+
+    expect(badges.champion.detail).toBe(
+      'Won 2 championships: AAST University Championship (Girls Champion), Nile University Championship (Girls Champion)'
+    );
+    expect(badges.podium.detail).toBe(
+      '2 top-3 finishes: 3rd place at Puzzle Challenge III, 1st place at Friday Puzzle Challenge'
+    );
+    expect(badges.champion.detail).not.toMatch(/\([^()]*\([^()]*\)/);
+    expect(badges.podium.detail).not.toMatch(/\([^()]*\([^()]*\)/);
+  });
+
+  test('a single title reads as one sentence', () => {
+    const badges = byKey(buildClubBadges({
+      profile: { name: 'Member' },
+      tournamentAchievements: {
+        isChampion: true,
+        isPodium: false,
+        wonTournaments: ['Friday Puzzle Challenge (1st Place)'],
+        podiumTournaments: [],
+        historicalList: []
+      }
+    }));
+    expect(badges.champion.detail).toBe('1st place at Friday Puzzle Challenge');
+  });
+});

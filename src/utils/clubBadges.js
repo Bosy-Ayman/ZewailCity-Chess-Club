@@ -11,6 +11,31 @@
 // disappears.
 const plural = (count, one, many) => `${count} ${count === 1 ? one : many}`;
 
+// The stored award strings read like "AAST University Championship (1st Place (Girls
+// Champion))" or "Puzzle Challenge III (3rd Place)". Stored that way on purpose, they are hard
+// to read on a badge, so the caption is rewritten as a sentence: the event, then the placing,
+// with at most one set of brackets. What is stored is not touched.
+const readAward = (raw) => {
+  const text = String(raw || '').trim();
+  if (!text) return { event: '', place: '', note: '' };
+  const open = text.indexOf(' (');
+  if (open === -1) return { event: text, place: '', note: '' };
+  const event = text.slice(0, open).trim();
+  let rest = text.slice(open + 2).trim();
+  if (rest.endsWith(')')) rest = rest.slice(0, -1);
+  let note = '';
+  const inner = rest.lastIndexOf(' (');
+  if (inner !== -1 && rest.endsWith(')')) {
+    note = rest.slice(inner + 2, -1).trim();
+    rest = rest.slice(0, inner).trim();
+  }
+  // Drop the medal emoji some stored awards carry in front of the placing.
+  const place = rest.replace(/^[^\p{L}\p{N}]+/u, '').replace(/\bPlace\b/g, 'place').trim();
+  return { event, place, note };
+};
+
+const withNote = (award) => (award.note ? `${award.event} (${award.note})` : award.event);
+
 const monthsSince = (value) => {
   const then = new Date(value);
   if (Number.isNaN(then.getTime())) return 0;
@@ -52,7 +77,11 @@ export const buildClubBadges = ({
       emoji: '🏆',
       name: 'Tournament Champion',
       detail: achievements.isChampion
-        ? `Won ${plural(achievements.wonTournaments?.length || 0, 'championship', 'championships')}: ${(achievements.wonTournaments || []).join(', ')}`
+        ? (() => {
+          const titles = (achievements.wonTournaments || []).map(readAward);
+          if (titles.length === 1) return `1st place at ${withNote(titles[0])}`;
+          return `Won ${plural(titles.length, 'championship', 'championships')}: ${titles.map(withNote).join(', ')}`;
+        })()
         : 'Win first place in a club tournament to unlock',
       unlocked: Boolean(achievements.isChampion)
     },
@@ -61,7 +90,11 @@ export const buildClubBadges = ({
       emoji: '🥈',
       name: 'Podium Finisher',
       detail: achievements.isPodium
-        ? `Top 3 in ${(achievements.podiumTournaments || []).join(', ')}`
+        ? (() => {
+          const finishes = (achievements.podiumTournaments || []).map(readAward);
+          const described = finishes.map((award) => (award.place ? `${award.place} at ${award.event}` : award.event));
+          return `${plural(described.length, 'top-3 finish', 'top-3 finishes')}: ${described.join(', ')}`;
+        })()
         : 'Place in the top 3 of a club tournament to unlock',
       unlocked: Boolean(achievements.isPodium)
     },

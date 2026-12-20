@@ -120,4 +120,10 @@
   .club-medal-detail {
     font-size: 0.63rem;
   }
+
+  /* On a phone the online-status pill floats at the bottom-right, and it was landing on the
+     last caption. The shelf keeps that corner clear, so no badge text ever sits under it. */
+  .club-accolades {
+    padding-bottom: 46px;
+  }
 }
