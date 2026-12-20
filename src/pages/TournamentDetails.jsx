@@ -61,7 +61,8 @@ export default function TournamentDetails() {
   const [predictionSettingsSaving, setPredictionSettingsSaving] = useState(false);
   const [predictionExporting, setPredictionExporting] = useState(false);
   const [tomorrowPairingsExporting, setTomorrowPairingsExporting] = useState(false);
-  const [posterExporting, setPosterExporting] = useState("");
+  const [bracketExporting, setBracketExporting] = useState(false);
+  const [splitExporting, setSplitExporting] = useState("");
   const [predictionLeaderboard, setPredictionLeaderboard] = useState([]);
   const [predictionPersonalStats, setPredictionPersonalStats] = useState(null);
   const [adminPredictionVotes, setAdminPredictionVotes] = useState(null);
@@ -1455,10 +1456,41 @@ const isPredictionMatch = (match) => {
   };
 
 
+  const handleDownloadBracketPNG = async () => {
+    if (!tournament || !tournamentId) return;
+    setBracketExporting(true);
+    try {
+      const response = await fetch(`${API_BASE}/api/tournaments/${tournamentId}/bracket.png`);
+      if (!response.ok) {
+        const data = await response.json().catch(() => ({}));
+        throw new Error(data.error || "Could not download the bracket image.");
+      }
+
+      const png = await response.blob();
+      if (png.type !== "image/png") throw new Error("The server did not return a PNG image.");
+      const url = URL.createObjectURL(png);
+      const link = document.createElement("a");
+      const disposition = response.headers.get("content-disposition") || "";
+      const filename = disposition.match(/filename="?([^";]+)"?/i)?.[1] || "Knockout_Bracket.png";
+      link.href = url;
+      link.download = filename;
+      document.body.appendChild(link);
+      link.click();
+      document.body.removeChild(link);
+      window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+      notify("Bracket PNG downloaded.", "success");
+    } catch (exportError) {
+      notify(`Could not download the bracket PNG: ${exportError.message}`, "error");
+    } finally {
+      setBracketExporting(false);
+    }
+  };
+
+
   // The championship poster: the whole draw in one picture, both halves converging on the final.
   const handleDownloadBracketPoster = async () => {
     if (!tournament || !tournamentId) return;
-    setPosterExporting("poster");
+    setSplitExporting("poster");
     try {
       const response = await fetch(`${API_BASE}/api/tournaments/${tournamentId}/bracket-poster.png`);
       if (!response.ok) {
@@ -1481,7 +1513,7 @@ const isPredictionMatch = (match) => {
     } catch (exportError) {
       notify(`Could not download the bracket poster: ${exportError.message}`, "error");
     } finally {
-      setPosterExporting("");
+      setSplitExporting("");
     }
   };
 
@@ -4360,13 +4392,23 @@ const isPredictionMatch = (match) => {
 
                     <button
                       type="button"
+                      onClick={handleDownloadBracketPNG}
+                      className="export-tournament-btn png-btn bracket-export-btn"
+                      disabled={bracketExporting}
+                      title="Download a 1080x1350 picture of the whole bracket with each player's photo, ready to post"
+                    >
+                      <Download size={15} aria-hidden="true" />
+                      <span>{bracketExporting ? "Preparing PNG…" : "Instagram PNG"}</span>
+                    </button>
+                    <button
+                      type="button"
                       onClick={handleDownloadBracketPoster}
                       className="export-tournament-btn png-btn bracket-export-btn"
-                      disabled={Boolean(posterExporting)}
+                      disabled={Boolean(splitExporting)}
                       title="Download the whole draw as one poster: both halves converging on the final"
                     >
                       <Download size={15} aria-hidden="true" />
-                      <span>{posterExporting === "poster" ? "Preparing PNG…" : "Bracket poster"}</span>
+                      <span>{splitExporting === "poster" ? "Preparing PNG…" : "Bracket poster"}</span>
                     </button>
                   </div>
 
