@@ -135,6 +135,7 @@ const {
   renderKnockoutBracketPng,
   placeholderDataUri
 } = require('./tournamentBracketImage');
+const { renderSplitBracketPng, renderHalfBracketPng } = require('./tournamentBracketSplitImage');
 const { toPublicUser, toPublicNetworkUser, sanitizePublicPersonalData } = require('./publicUser');
 const { sanitizeTournamentNames, applyTournamentImageUrl, applyPuzzleImageUrl } = require('./tournamentResponse');
 const { readChessHubSnapshot, saveChessHubSnapshot } = require('./chessHubSnapshot');
@@ -6510,6 +6511,68 @@ app.get('/api/tournaments/:id/bracket.png', async (req, res) => {
     return res.status(500).json({ error: 'Could not build the bracket image.' });
   }
 });
+
+// The same bracket in the symmetric championship layout: both halves facing a centred final.
+// ?half=left|right gives one side on its own, four columns plus the final, ready to post.
+const buildSplitBracketTournament = async (id) => {
+  const tournament = isMockId(id) ? getMockTournament(id) : await Tournament.findById(id);
+  if (!tournament) return { error: 404, message: 'Tournament not found.' };
+  const matches = (tournament.matches || []).map((match) => ({
+    ...(match.toObject ? match.toObject() : match),
+    white: stripStudentIdFromName(match.white),
+    black: stripStudentIdFromName(match.black)
+  }));
+  if (matches.length === 0) {
+    return { error: 404, message: 'This tournament has no bracket matches to export yet.' };
+  }
+  const photos = await buildPlayerPhotoMap(
+    matches.flatMap((match) => [match.white, match.black]),
+    tournament.registrations || []
+  );
+  return {
+    tournament: {
+      title: tournament.title || 'Knockout Bracket',
+      type: tournament.type,
+      status: tournament.status,
+      matches
+    },
+    photos,
+    filenameTitle: String(tournament.title || 'Tournament')
+      .replace(/[^\w-]+/g, '_')
+      .replace(/^_+|_+$/g, '') || 'Tournament'
+  };
+};
+
+app.get('/api/tournaments/:id/bracket-split.png', async (req, res) => {
+  try {
+    const built = await buildSplitBracketTournament(req.params.id);
+    if (built.error) return res.status(built.error).json({ error: built.message });
+    const half = String(req.query.half || '').toLowerCase();
+    const png = half === 'left' || half === 'right'
+      ? renderHalfBracketPng({
+        tournament: built.tournament,
+        photos: built.photos,
+        placeholder: placeholderDataUri(),
+        side: half
+      })
+      : renderSplitBracketPng({
+        tournament: built.tournament,
+        photos: built.photos,
+        placeholder: placeholderDataUri()
+      });
+    const suffix = half === 'left' || half === 'right' ? `_${half === 'left' ? 'Left' : 'Right'}_Half` : '_Split';
+    return res
+      .set('Content-Type', 'image/png')
+      .set('Content-Disposition', `attachment; filename="${built.filenameTitle}${suffix}.png"`)
+      .set('Cache-Control', 'no-store')
+      .send(png);
+  } catch (error) {
+    console.error('Split bracket image error:', error.message);
+    return res.status(500).json({ error: 'Could not build the split bracket image.' });
+  }
+});
+
+
 
 app.get('/api/tournaments/:id/pairings/tomorrow.png', async (req, res) => {
   try {

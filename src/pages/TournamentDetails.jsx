@@ -62,6 +62,7 @@ export default function TournamentDetails() {
   const [predictionExporting, setPredictionExporting] = useState(false);
   const [tomorrowPairingsExporting, setTomorrowPairingsExporting] = useState(false);
   const [bracketExporting, setBracketExporting] = useState(false);
+  const [splitExporting, setSplitExporting] = useState("");
   const [predictionLeaderboard, setPredictionLeaderboard] = useState([]);
   const [predictionPersonalStats, setPredictionPersonalStats] = useState(null);
   const [adminPredictionVotes, setAdminPredictionVotes] = useState(null);
@@ -1482,6 +1483,38 @@ const isPredictionMatch = (match) => {
       notify(`Could not download the bracket PNG: ${exportError.message}`, "error");
     } finally {
       setBracketExporting(false);
+    }
+  };
+
+
+  // The symmetric championship layout: one big picture, or either half on its own.
+  const handleDownloadSplitBracket = async (half = "") => {
+    if (!tournament || !tournamentId) return;
+    setSplitExporting(half || "full");
+    try {
+      const query = half ? `?half=${half}` : "";
+      const response = await fetch(`${API_BASE}/api/tournaments/${tournamentId}/bracket-split.png${query}`);
+      if (!response.ok) {
+        const data = await response.json().catch(() => ({}));
+        throw new Error(data.error || "Could not download the split bracket image.");
+      }
+      const png = await response.blob();
+      if (png.type !== "image/png") throw new Error("The server did not return a PNG image.");
+      const url = URL.createObjectURL(png);
+      const link = document.createElement("a");
+      const disposition = response.headers.get("content-disposition") || "";
+      const filename = disposition.match(/filename="?([^";]+)"?/i)?.[1] || "Bracket_Split.png";
+      link.href = url;
+      link.download = filename;
+      document.body.appendChild(link);
+      link.click();
+      document.body.removeChild(link);
+      window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+      notify("Split bracket PNG downloaded.", "success");
+    } catch (exportError) {
+      notify(`Could not download the split bracket image: ${exportError.message}`, "error");
+    } finally {
+      setSplitExporting("");
     }
   };
 
@@ -4367,6 +4400,36 @@ const isPredictionMatch = (match) => {
                     >
                       <Download size={15} aria-hidden="true" />
                       <span>{bracketExporting ? "Preparing PNG…" : "Instagram PNG"}</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => handleDownloadSplitBracket("")}
+                      className="export-tournament-btn png-btn bracket-export-btn"
+                      disabled={Boolean(splitExporting)}
+                      title="Download the whole draw in the symmetric layout: two halves facing a centred final"
+                    >
+                      <Download size={15} aria-hidden="true" />
+                      <span>{splitExporting === "full" ? "Preparing PNG…" : "Split PNG"}</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => handleDownloadSplitBracket("left")}
+                      className="export-tournament-btn png-btn bracket-export-btn"
+                      disabled={Boolean(splitExporting)}
+                      title="Download the left half of the draw, ready to post on its own"
+                    >
+                      <Download size={15} aria-hidden="true" />
+                      <span>{splitExporting === "left" ? "Preparing PNG…" : "Left half PNG"}</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => handleDownloadSplitBracket("right")}
+                      className="export-tournament-btn png-btn bracket-export-btn"
+                      disabled={Boolean(splitExporting)}
+                      title="Download the right half of the draw, ready to post on its own"
+                    >
+                      <Download size={15} aria-hidden="true" />
+                      <span>{splitExporting === "right" ? "Preparing PNG…" : "Right half PNG"}</span>
                     </button>
                   </div>
 
