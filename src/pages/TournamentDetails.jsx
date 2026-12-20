@@ -11,6 +11,7 @@ import { resolveMemberAvatar } from "../utils/memberAvatar";
 import { findCommonFreeSlots, findNearOverlapSlots, UNIVERSAL_CAMPUS_SLOTS } from "../utils/availabilityMatcher";
 import { createKnockoutAvailabilityWalkthroughUrl } from "../utils/availabilityGuidance";
 import { isKnockoutTournament } from "../utils/tournamentRegistration";
+import { computeKnockoutStandings } from "../utils/knockoutStandings";
 import { withAuthHeader } from "../utils/authHeaders";
 import { canDownloadExports, canDownloadSheets } from "../utils/adminAccess";
 import { generateWinnerCertificate } from "../utils/certificateGenerator";
@@ -4767,25 +4768,23 @@ const isPredictionMatch = (match) => {
                     const players = tournament?.playersList || [];
                     if (players.length === 0) return null;
 
-                    // Build a ranking: winner first, then runner-up, then rest alphabetically
-                    const matchesArr = tournament?.matches || [];
-                    const maxRound = matchesArr.length > 0 ? Math.max(...matchesArr.map(m => m.round || 1)) : 0;
-                    const finalMatch = maxRound > 0 ? matchesArr.filter(m => (m.round || 1) === maxRound).find(m => m.black !== "BYE") : null;
-                    const champName = finalMatch ? (isWhiteWinner(finalMatch.result) ? finalMatch.white : (isBlackWinner(finalMatch.result) ? finalMatch.black : null)) : (tournament?.winner || null);
-                    const runnerUpName = finalMatch ? (isWhiteWinner(finalMatch.result) ? finalMatch.black : (isBlackWinner(finalMatch.result) ? finalMatch.white : null)) : null;
-
-                    const sorted = [...players].sort((a, b) => {
-                      if (a.name === champName) return -1;
-                      if (b.name === champName) return 1;
-                      if (a.name === runnerUpName) return -1;
-                      if (b.name === runnerUpName) return 1;
-                      return 0;
-                    });
-
-                    const knockoutRankStr = (pName, idx) => {
-                      if (pName === champName) return "Grand Champion • First Place";
-                      if (pName === runnerUpName) return "Runner-Up Finalist • Second Place";
-                      return `#${idx + 1} Rank Competitor`;
+                    // A knockout is ranked by how far each player got, never by the order they
+                    // registered in: champion, runner-up, then everyone still alive, then the
+                    // rounds they went out in, latest first. Players who share a round share a
+                    // rank. The rule and the bracket reading live in utils/knockoutStandings.
+                    const knockout = computeKnockoutStandings(
+                      players,
+                      tournament?.matches || [],
+                      (result) => (isWhiteWinner(result) ? "white" : isBlackWinner(result) ? "black" : null),
+                      tournament?.winner
+                    );
+                    const champName = knockout.championName;
+                    const runnerUpName = knockout.runnerUpName;
+                    const playersByName = new Map(players.map((player) => [String(player.name || "").trim(), player]));
+                    const sorted = knockout.rows.map((row) => ({ ...(playersByName.get(row.name) || { name: row.name }), ...row }));
+                    const knockoutRankStr = (pName) => {
+                      const row = knockout.rows.find((entry) => entry.name === String(pName || "").trim());
+                      return row ? row.rankString : "";
                     };
 
                     return (
@@ -4868,7 +4867,7 @@ const isPredictionMatch = (match) => {
                                 const canViewCert = certificatesAvailable && (isStaff || isMe);
                                 const rStr = knockoutRankStr(p.name, idx);
                                 const rankColor = p.name === champName ? "#f3c144" : p.name === runnerUpName ? "#d0d0d0" : "#e8e8e8";
-                                const rankLabel = p.name === champName ? "🥇 Champion" : p.name === runnerUpName ? "🥈 Finalist" : `#${idx + 1}`;
+                                const rankLabel = p.rankLabel;
                                 return (
                                   <tr key={idx} style={{ background: p.name === champName ? "rgba(243,193,68,0.08)" : "transparent" }}>
                                     <td style={{ fontWeight: "bold", color: rankColor }}>{rankLabel}</td>
@@ -4966,7 +4965,7 @@ const isPredictionMatch = (match) => {
                             const canViewCert = certificatesAvailable && (isStaff || isMe);
                             const rStr = knockoutRankStr(p.name, idx);
                             const rankColor = p.name === champName ? "#f3c144" : p.name === runnerUpName ? "#d0d0d0" : "#e8e8e8";
-                            const rankLabel = p.name === champName ? "🥇 Champion" : p.name === runnerUpName ? "🥈 Finalist" : `#${idx + 1} Rank`;
+                            const rankLabel = p.isChampion || p.isRunnerUp ? p.rankLabel : `#${p.rank} Rank`;
                             return (
                               <div key={idx} className="mobile-tournament-card" style={{ borderColor: p.name === champName ? "rgba(243,193,68,0.5)" : "rgba(57,52,40,0.6)" }}>
                                 <div className="mobile-card-header">
