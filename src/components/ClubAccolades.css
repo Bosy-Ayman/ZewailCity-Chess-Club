@@ -1,0 +1,123 @@
+/* The badge shelf. Round medals in a row on a laptop, four across on a phone. Earned medals are
+   gold and glowing; the rest are dim with a dashed ring, so the shelf always shows what is left
+   to earn instead of hiding it. */
+.club-accolades {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.club-accolades-head {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+}
+
+.club-accolades-counter {
+  font-size: 0.72rem;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  font-weight: 800;
+  color: #0d0b09;
+  background: linear-gradient(120deg, #f3c144, #e0a92e);
+  border-radius: 999px;
+  padding: 6px 12px;
+  white-space: nowrap;
+}
+
+.club-accolades-shelf {
+  display: grid;
+  grid-template-columns: repeat(8, minmax(0, 1fr));
+  gap: 16px 10px;
+}
+
+.club-medal {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  min-width: 0;
+}
+
+.club-medal-disc {
+  width: 64px;
+  height: 64px;
+  margin-bottom: 8px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  font-size: 1.7rem;
+  line-height: 1;
+  background: radial-gradient(circle at 32% 26%, rgba(243, 193, 68, 0.3), rgba(243, 193, 68, 0.05) 62%, rgba(0, 0, 0, 0.5));
+  border: 2px solid #f3c144;
+  box-shadow: 0 0 0 4px rgba(243, 193, 68, 0.08), 0 10px 22px -12px rgba(243, 193, 68, 0.55);
+}
+
+.club-medal-name {
+  font-size: 0.74rem;
+  font-weight: 700;
+  line-height: 1.25;
+  color: #f5f0e4;
+}
+
+.club-medal-detail {
+  font-size: 0.66rem;
+  line-height: 1.3;
+  color: #bab19c;
+  margin-top: 3px;
+}
+
+.club-medal.is-locked .club-medal-disc {
+  border: 2px dashed rgba(186, 177, 156, 0.34);
+  background: radial-gradient(circle at 32% 26%, rgba(255, 255, 255, 0.05), rgba(0, 0, 0, 0.45));
+  box-shadow: none;
+  filter: grayscale(1) brightness(0.6);
+}
+
+.club-medal.is-locked .club-medal-name {
+  color: #bab19c;
+  font-weight: 600;
+}
+
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+@media (max-width: 1100px) {
+  .club-accolades-shelf {
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 768px) {
+  .club-accolades-head {
+    justify-content: flex-start;
+  }
+
+  .club-accolades-shelf {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 14px 6px;
+  }
+
+  .club-medal-disc {
+    width: 58px;
+    height: 58px;
+    font-size: 1.55rem;
+  }
+
+  .club-medal-name {
+    font-size: 0.7rem;
+  }
+
+  .club-medal-detail {
+    font-size: 0.63rem;
+  }
+}

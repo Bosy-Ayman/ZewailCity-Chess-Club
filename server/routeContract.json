@@ -1,6 +1,6 @@
 {
   "generatedFrom": "server/server.js",
-  "routeCount": 184,
+  "routeCount": 185,
   "routes": [
     {
       "method": "GET",
@@ -487,6 +487,11 @@
     {
       "method": "GET",
       "path": "/api/members/head-to-head/stats",
+      "access": "public"
+    },
+    {
+      "method": "GET",
+      "path": "/api/members/:id/badges",
       "access": "public"
     },
     {

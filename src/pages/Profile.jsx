@@ -6,6 +6,8 @@ import Header from "../components/Header";
 import Footer from "../components/Footer";
 import { safeFetchJson, safeSetLocalStorage, compressImage, getPlayerAvatarUrl } from "../utils/api";
 import { resolveMemberAvatar } from "../utils/memberAvatar";
+import { buildClubBadges } from "../utils/clubBadges";
+import ClubAccolades from "../components/ClubAccolades";
 import { getUserTournamentAchievements, getHistoricalTournamentsForUser, ALL_HISTORICAL_PLAYERS } from "../utils/tournamentWinners";
 import { findCommonFreeSlots, timeStringToMinutes, minutesToTimeString } from "../utils/availabilityMatcher";
 import { generateWinnerCertificate } from "../utils/certificateGenerator";
@@ -269,6 +271,10 @@ export default function Profile() {
   // Head-to-head and the statistics block, from stored results only. Null until it is known
   // that the member has at least one completed game.
   const [headToHead, setHeadToHead] = useState(null);
+  // The counts behind the badge shelf that the profile payload does not already carry:
+  // predictions, weekly puzzle challenges and Chess Hub nights. Read-only, from the same
+  // records those features show.
+  const [memberBadges, setMemberBadges] = useState(null);
   // The statistics block is public data about whoever's profile this is, so it loads for every
   // profile, signed in or not.
   useEffect(() => {
@@ -284,6 +290,17 @@ export default function Profile() {
       })
       .catch(() => { if (!statsCancelled) setHeadToHead(null); });
     return () => { statsCancelled = true; };
+  }, [profile]);
+
+  useEffect(() => {
+    const memberId = profile?.id || profile?._id;
+    if (!memberId) return undefined;
+    let cancelled = false;
+    fetch(`${API_BASE}/api/members/${encodeURIComponent(memberId)}/badges`)
+      .then((response) => (response.ok ? response.json() : null))
+      .then((data) => { if (!cancelled) setMemberBadges(data); })
+      .catch(() => { if (!cancelled) setMemberBadges(null); });
+    return () => { cancelled = true; };
   }, [profile]);
 
   const savedChessIdentity = (profile?.chessComProfileLinked && profile.chessComUsername)
@@ -2693,55 +2710,16 @@ const deriveAuthorityRoleFromClubRoles = (roles) => {
                   </div>
                 </div>
 
-                <div className="accolades-grid">
-                  <div className="accolade-badge-card unlocked">
-                    <div className="accolade-icon">👑</div>
-                    <div className="accolade-info">
-                      <div className="accolade-name">Student</div>
-                      <div className="accolade-desc">Active Zewail City chess participant</div>
-                    </div>
-                    <CheckCircle2 size={16} className="accolade-status-icon" />
-                  </div>
-
-                  <div className={`accolade-badge-card ${tournamentAchievements.isChampion ? 'unlocked' : 'locked'}`}>
-                    <div className="accolade-icon">🏆</div>
-                    <div className="accolade-info">
-                      <div className="accolade-name">Tournament Champion</div>
-                      <div className="accolade-desc">
-                        {tournamentAchievements.isChampion 
-                          ? `Won ${tournamentAchievements.wonTournaments.length} championship(s): ${tournamentAchievements.wonTournaments.join(', ')}` 
-                          : "Win 1st place in an official club tournament to unlock"}
-                      </div>
-                    </div>
-                    {tournamentAchievements.isChampion ? <CheckCircle2 size={16} className="accolade-status-icon" /> : <Lock size={16} className="accolade-status-icon" />}
-                  </div>
-
-                  <div className={`accolade-badge-card ${tournamentAchievements.isPodium ? 'unlocked' : 'locked'}`}>
-                    <div className="accolade-icon">🥈</div>
-                    <div className="accolade-info">
-                      <div className="accolade-name">Podium Finisher</div>
-                      <div className="accolade-desc">
-                        {tournamentAchievements.isPodium 
-                          ? `Podium finish in: ${tournamentAchievements.podiumTournaments.join(', ')}` 
-                          : "Place top 3 in an official club tournament to unlock"}
-                      </div>
-                    </div>
-                    {tournamentAchievements.isPodium ? <CheckCircle2 size={16} className="accolade-status-icon" /> : <Lock size={16} className="accolade-status-icon" />}
-                  </div>
-
-                  <div className={`accolade-badge-card ${(activeTournaments.length + (tournamentAchievements?.historicalList?.length || 0)) > 0 ? 'unlocked' : 'locked'}`}>
-                    <div className="accolade-icon">⚔️</div>
-                    <div className="accolade-info">
-                      <div className="accolade-name">Tournament Competitor</div>
-                      <div className="accolade-desc">
-                        {activeTournaments.length > 0 
-                          ? `Competed in ${tournaments.length} official championship(s)` 
-                          : "Register and compete in an official tournament to unlock"}
-                      </div>
-                    </div>
-                    {activeTournaments.length > 0 ? <CheckCircle2 size={16} className="accolade-status-icon" /> : <Lock size={16} className="accolade-status-icon" />}
-                  </div>
-                </div>
+                <ClubAccolades
+                  badges={buildClubBadges({
+                    profile,
+                    tournamentAchievements,
+                    activeTournaments,
+                    tournaments,
+                    headToHead,
+                    memberBadges
+                  })}
+                />
               </div>
 
             </div>

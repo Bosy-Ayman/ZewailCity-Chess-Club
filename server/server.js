@@ -7957,6 +7957,67 @@ app.post('/api/chesshub/admin/results-backfill', requireCapability('chesshub.man
 // A member's profile picture, served as an image instead of inlined in the Hub payload.
 // Inlining it put a base64 photo on every result row and grew /api/chesshub from 75KB to
 // 830KB; as a URL the browser fetches each member's picture once and caches it.
+// The counts behind the profile's badge shelf, read from the records that already back the
+// features showing them: predictions use the same personal counter as the leaderboard's
+// "your standing", club nights the same standings the Chess Hub builds, and puzzle challenges
+// the same query behind the progress chart. Nothing is recomputed here, so a badge can never
+// disagree with the page it came from.
+app.get('/api/members/:id/badges', async (req, res) => {
+  try {
+    const id = String(req.params.id || '');
+    if (!mongoose.Types.ObjectId.isValid(id)) return res.status(400).json({ error: 'A member id is required.' });
+    const member = await User.findById(id).select('email name').lean();
+    if (!member) return res.status(404).json({ error: 'Member not found.' });
+    const email = String(member.email || '').trim().toLowerCase();
+    if (!email) {
+      return res.json({ memberId: id, predictions: { correct: 0 }, puzzleChallenges: { played: 0 }, clubNights: { played: 0, podiums: 0 } });
+    }
+    const emailPattern = new RegExp(`^${email.replace(/[-[\]{}()*+?.,\\^$|#\s]/g, '\\$&')}$`, 'i');
+
+    const [puzzleChallenges, clubTournaments, predictionTournamentIds] = await Promise.all([
+      PuzzleTournament.countDocuments({ leaderboard: { $elemMatch: { email: emailPattern } } }).catch(() => 0),
+      ChessHubTournament.find({ published: true }).lean().catch(() => []),
+      TournamentPrediction.distinct('tournamentId', { voterEmail: email }).catch(() => [])
+    ]);
+
+    let clubNightsPlayed = 0;
+    let clubNightPodiums = 0;
+    (Array.isArray(clubTournaments) ? clubTournaments : []).forEach((tournament) => {
+      const own = buildPublicStandings(tournament)
+        .find((row) => String(row.memberEmail || '').trim().toLowerCase() === email);
+      if (!own) return;
+      clubNightsPlayed += 1;
+      const place = Number(own.place);
+      if (place >= 1 && place <= 3) clubNightPodiums += 1;
+    });
+
+    let correctPredictions = 0;
+    if (Array.isArray(predictionTournamentIds) && predictionTournamentIds.length > 0) {
+      const [tournaments, predictions] = await Promise.all([
+        Tournament.find({ _id: { $in: predictionTournamentIds } }).select('matches').lean().catch(() => []),
+        TournamentPrediction.find({ voterEmail: email })
+          .select('tournamentId matchId voterEmail winnerName').lean().catch(() => [])
+      ]);
+      (Array.isArray(tournaments) ? tournaments : []).forEach((tournament) => {
+        const own = predictions.filter((prediction) => String(prediction.tournamentId) === String(tournament._id));
+        const stats = buildPredictionPersonalStats(tournament.matches, own, email);
+        correctPredictions += Number(stats && stats.correctPredictions) || 0;
+      });
+    }
+
+    res.set('Cache-Control', 'public, max-age=60');
+    return res.json({
+      memberId: id,
+      predictions: { correct: correctPredictions },
+      puzzleChallenges: { played: puzzleChallenges },
+      clubNights: { played: clubNightsPlayed, podiums: clubNightPodiums }
+    });
+  } catch (error) {
+    console.error('Member badges error:', error.message);
+    return res.status(500).json({ error: 'Could not read the badge records.' });
+  }
+});
+
 app.get('/api/members/:id/photo', async (req, res) => {
   try {
     if (!mongoose.Types.ObjectId.isValid(String(req.params.id || ''))) return res.status(400).end();
