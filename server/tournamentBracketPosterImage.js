@@ -103,6 +103,8 @@ const renderBracketPosterPng = ({ tournament, photos = new Map(), placeholder = 
   let semiBottom = { left: null, right: null };
 
   const drawBlock = (block, side) => {
+    // which half of the draw this block is, set to the right of its round headers where nothing else sits
+    labels.push(`<text x="${width - padX}" y="${block.y0 - Math.round(height * 0.006)}" text-anchor="end" fill="${MUTED}" font-family="Noto Sans Arabic, sans-serif" font-size="${Math.round(nameFont * 0.56)}" font-weight="700" letter-spacing="2">${escapeXml(side === 'left' ? 'LEFT HALF' : 'RIGHT HALF')}</text>`);
     const columns = sideRounds.map((round, index) => {
       const half = round.matches.length / 2;
       const columnMatches = side === 'left' ? round.matches.slice(0, half) : round.matches.slice(half);
