@@ -4363,10 +4363,10 @@ const isPredictionMatch = (match) => {
                       onClick={handleDownloadBracketPNG}
                       className="export-tournament-btn png-btn bracket-export-btn"
                       disabled={bracketExporting}
-                      title="Download the whole bracket with player photos as one PNG (1080x1350, ready for Instagram)"
+                      title="Download a 1080x1350 picture of the whole bracket with each player's photo, ready to post"
                     >
                       <Download size={15} aria-hidden="true" />
-                      <span>{bracketExporting ? "Preparing bracket PNG…" : "Bracket PNG"}</span>
+                      <span>{bracketExporting ? "Preparing PNG…" : "Instagram PNG"}</span>
                     </button>
                   </div>
 
