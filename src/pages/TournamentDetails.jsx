@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useRef } from "react";
 import { PDFDocument } from "pdf-lib";
-import { useNavigate } from "react-router-dom";
+import { Link, useNavigate } from "react-router-dom";
 import { X, Search, Users, UserPlus, Check, Download } from "lucide-react";
 import Header from "../components/Header";
 import Footer from "../components/Footer";
@@ -3206,15 +3206,51 @@ const isPredictionMatch = (match) => {
                       </div>
                       {predictionLeaderboard.length > 0 ? (
                         <div className="prediction-leader-list">
-                          {predictionLeaderboard.map((leader, index) => (
-                            <div className="prediction-leader" key={`${leader.name}-${leader.rank}-${index}`}>
-                              <span className="prediction-leader-rank">#{leader.rank}</span>
-                              <strong>{leader.name}</strong>
-                              <span>
-                                {leader.correctPredictions} correct {leader.correctPredictions === 1 ? "pick" : "picks"}
-                              </span>
-                            </div>
-                          ))}
+                          {predictionLeaderboard.map((leader, index) => {
+                            // Same face rule as every other member list on the site, so a
+                            // predictor with no picture gets the club placeholder rather than a
+                            // broken image.
+                            const avatarSrc = resolveMemberAvatar({ avatarUrl: leader.avatarUrl });
+                            // A predictor the club can still point at gets a face and a link; a
+                            // scorer whose account no longer resolves keeps the plain name and
+                            // no link, because a dead link is worse than none.
+                            const profilePath = leader.memberId
+                              ? `/profile?id=${encodeURIComponent(leader.memberId)}`
+                              : null;
+                            const face = (
+                              <img
+                                src={avatarSrc}
+                                alt=""
+                                className="prediction-leader-avatar"
+                                loading="lazy"
+                                onError={(event) => {
+                                  if (!event.currentTarget.src.endsWith("/Icons/unknown.png")) {
+                                    event.currentTarget.src = "/Icons/unknown.png";
+                                  }
+                                }}
+                              />
+                            );
+                            return (
+                              <div className="prediction-leader" key={`${leader.name}-${leader.rank}-${index}`}>
+                                <span className="prediction-leader-rank">#{leader.rank}</span>
+                                {profilePath ? (
+                                  <Link to={profilePath} className="prediction-leader-face" aria-label={`Open ${leader.name}'s profile`}>
+                                    {face}
+                                  </Link>
+                                ) : face}
+                                {profilePath ? (
+                                  <Link to={profilePath} className="prediction-leader-name">
+                                    <strong>{leader.name}</strong>
+                                  </Link>
+                                ) : (
+                                  <strong>{leader.name}</strong>
+                                )}
+                                <span>
+                                  {leader.correctPredictions} correct {leader.correctPredictions === 1 ? "pick" : "picks"}
+                                </span>
+                              </div>
+                            );
+                          })}
                         </div>
                       ) : (
                         <p>No correct winner predictions yet. The leaderboard updates as match results are recorded.</p>

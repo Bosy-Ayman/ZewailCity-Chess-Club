@@ -6342,12 +6342,20 @@ async function getTournamentPredictionLeaderboard(tournamentId, matches, voterEm
     (Array.isArray(predictions) ? predictions : []).map(p => String(p.voterEmail || '').trim().toLowerCase()).filter(Boolean)
   )];
   const voters = voterEmails.length > 0
-    ? await User.find({ email: { $in: voterEmails } }).select('name email').lean().catch(() => [])
+    ? await User.find({ email: { $in: voterEmails } })
+      .select('name email profileImage chessComAvatarUrl chessComUsername chessComProfileLinked')
+      .lean().catch(() => [])
     : [];
   const userNames = new Map(voters.map(v => [String(v.email || '').trim().toLowerCase(), stripStudentIdFromName(v.name || '')]));
+  // The face and the profile link for each predictor, built by the same rule every other list
+  // uses, so a predictor with no picture falls back exactly like a club top player does.
+  const memberFaces = new Map(voters.map(v => [
+    String(v.email || '').trim().toLowerCase(),
+    { id: v._id, avatarUrl: memberAvatarUrl(v) }
+  ]));
 
   const response = {
-    leaders: buildPredictionLeaderboard(decidedMatches, predictions, userNames),
+    leaders: buildPredictionLeaderboard(decidedMatches, predictions, userNames, memberFaces),
     personal: buildPredictionPersonalStats(decidedMatches, predictions, voterEmail)
   };
   if (includeAllVotes) {

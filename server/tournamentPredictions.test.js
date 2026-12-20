@@ -103,7 +103,7 @@ test('leaderboard counts correct picks only for decisive resolved matches', () =
       predictions,
       new Map([['leader@example.com', 'Top Predictor'], ['other@example.com', 'Other Player']])
     ),
-    [{ name: 'Top Predictor', correctPredictions: 2, rank: 1 }],
+    [{ name: 'Top Predictor', correctPredictions: 2, rank: 1, memberId: null, avatarUrl: '' }],
     'the known member shows under their real name'
   );
   assert.equal(
@@ -127,8 +127,8 @@ test('shows tied top predictors by their real names without exposing voter email
       new Map([['first@example.com', 'First'], ['second@example.com', 'Second']])
     ),
     [
-      { name: 'First', correctPredictions: 1, rank: 1 },
-      { name: 'Second', correctPredictions: 1, rank: 1 }
+      { name: 'First', correctPredictions: 1, rank: 1, memberId: null, avatarUrl: '' },
+      { name: 'Second', correctPredictions: 1, rank: 1, memberId: null, avatarUrl: '' }
     ]
   );
 
@@ -140,8 +140,8 @@ test('shows tied top predictors by their real names without exposing voter email
       new Map([['first@example.com', 'First']])
     ),
     [
-      { name: 'First', correctPredictions: 1, rank: 1 },
-      { name: 'Predictor 2', correctPredictions: 1, rank: 1 }
+      { name: 'First', correctPredictions: 1, rank: 1, memberId: null, avatarUrl: '' },
+      { name: 'Predictor 2', correctPredictions: 1, rank: 1, memberId: null, avatarUrl: '' }
     ]
   );
 });
@@ -171,10 +171,10 @@ test('returns the top three leaderboard ranks and includes ties for third place'
   ]);
 
   assert.deepEqual(buildPredictionLeaderboard(matches, predictions, userNames), [
-    { name: 'First', correctPredictions: 4, rank: 1 },
-    { name: 'Second', correctPredictions: 3, rank: 2 },
-    { name: 'Third A', correctPredictions: 2, rank: 3 },
-    { name: 'Third B', correctPredictions: 2, rank: 3 }
+    { name: 'First', correctPredictions: 4, rank: 1, memberId: null, avatarUrl: '' },
+    { name: 'Second', correctPredictions: 3, rank: 2, memberId: null, avatarUrl: '' },
+    { name: 'Third A', correctPredictions: 2, rank: 3, memberId: null, avatarUrl: '' },
+    { name: 'Third B', correctPredictions: 2, rank: 3, memberId: null, avatarUrl: '' }
   ]);
 });
 
@@ -183,7 +183,7 @@ test('prediction leaderboards expose anonymous labels, never voter names or emai
   const leaders = buildPredictionLeaderboard(matches, [
     { matchId: 'match-1', voterEmail: 'person@example.com', winnerName: 'White Player' }
   ]);
-  assert.deepEqual(leaders, [{ name: 'Predictor 1', correctPredictions: 1, rank: 1 }]);
+  assert.deepEqual(leaders, [{ name: 'Predictor 1', correctPredictions: 1, rank: 1, memberId: null, avatarUrl: '' }]);
   assert.equal(JSON.stringify(leaders).includes('person@example.com'), false);
 });
 
@@ -312,4 +312,58 @@ test('the vote audit includes votes on undecided matches, not only decided ones'
   ]);
   assert.equal(audit.length, 2, 'votes cast for upcoming matches appear too');
   assert.ok(audit.some(v => v.matchId === 'pending' && v.voterEmail === 'b@example.com'));
+});
+
+test('a predictor who is a member carries their face and profile id, and a stranger carries neither', () => {
+  const matches = [
+    { _id: 'match-1', white: 'White Player', black: 'Black Player', result: '1-0' },
+    { _id: 'match-2', white: 'White Two', black: 'Black Two', result: '0-1' }
+  ];
+  const predictions = [
+    { matchId: 'match-1', voterEmail: 'member@example.com', winnerName: 'White Player' },
+    { matchId: 'match-2', voterEmail: 'member@example.com', winnerName: 'Black Two' },
+    { matchId: 'match-1', voterEmail: 'gone@example.com', winnerName: 'White Player' }
+  ];
+  const leaders = buildPredictionLeaderboard(
+    matches,
+    predictions,
+    new Map([['member@example.com', 'Member Player']]),
+    new Map([['member@example.com', { id: 'member-id-1', avatarUrl: '/api/members/member-id-1/photo' }]])
+  );
+
+  assert.deepEqual(leaders, [
+    {
+      name: 'Member Player',
+      correctPredictions: 2,
+      rank: 1,
+      memberId: 'member-id-1',
+      avatarUrl: '/api/members/member-id-1/photo'
+    },
+    {
+      name: 'Predictor 2',
+      correctPredictions: 1,
+      rank: 2,
+      memberId: null,
+      avatarUrl: ''
+    }
+  ], 'the member gets a link target and a face; the vanished account gets neither');
+});
+
+test('a member with no picture is still linkable, with no picture URL', () => {
+  const matches = [{ _id: 'match-1', white: 'White Player', black: 'Black Player', result: '1-0' }];
+  const predictions = [{ matchId: 'match-1', voterEmail: 'plain@example.com', winnerName: 'White Player' }];
+  const leaders = buildPredictionLeaderboard(
+    matches,
+    predictions,
+    new Map([['plain@example.com', 'Plain Member']]),
+    new Map([['plain@example.com', { id: 'member-id-2', avatarUrl: '' }]])
+  );
+
+  assert.deepEqual(leaders, [{
+    name: 'Plain Member',
+    correctPredictions: 1,
+    rank: 1,
+    memberId: 'member-id-2',
+    avatarUrl: ''
+  }], 'a member with no photo keeps the link and gets the placeholder face');
 });

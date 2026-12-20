@@ -1289,6 +1289,38 @@ html {
   font-weight: 900;
 }
 
+.prediction-leader-avatar {
+  width: 26px;
+  height: 26px;
+  flex: 0 0 auto;
+  border-radius: 50%;
+  object-fit: cover;
+  background: #141210;
+  border: 1px solid rgba(243, 193, 68, 0.28);
+}
+
+.prediction-leader-face {
+  display: inline-flex;
+  flex: 0 0 auto;
+}
+
+.prediction-leader-name {
+  color: #f5f0e4;
+  text-decoration: none;
+}
+
+.prediction-leader-name strong {
+  color: inherit;
+}
+
+.prediction-leader-name:hover strong {
+  color: #f3c144;
+}
+
+.prediction-leader-face:hover .prediction-leader-avatar {
+  border-color: #f3c144;
+}
+
 .prediction-personal-stats {
   display: flex;
   align-items: center;

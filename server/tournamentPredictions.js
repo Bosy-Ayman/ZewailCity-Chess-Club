@@ -77,7 +77,10 @@ const getPredictionMatchWinner = (match) => {
   return null;
 };
 
-const buildPredictionLeaderboard = (matches, predictions, userNames = new Map()) => {
+// userNames: email -> display name. memberFaces: email -> { id, avatarUrl }, so a leader who is
+// a member of the club can be shown with their face and linked to their profile, while a scorer
+// whose account is gone gets neither.
+const buildPredictionLeaderboard = (matches, predictions, userNames = new Map(), memberFaces = new Map()) => {
   const winnersByMatchId = new Map(
     getPredictionMatches(matches)
       .map((match) => [String(match._id), getPredictionMatchWinner(match)])
@@ -109,13 +112,18 @@ const buildPredictionLeaderboard = (matches, predictions, userNames = new Map())
   })).sort((left, right) =>
     right.correctPredictions - left.correctPredictions ||
     left.privateSortKey.localeCompare(right.privateSortKey)
-  ).map((entry, index) => ({
-    ...entry,
-    // Real member names when known; 'Predictor N' only as a fallback for an
-    // account that no longer exists.
-    name: (userNames instanceof Map ? userNames.get(entry.privateSortKey) : userNames?.[entry.privateSortKey])
-      || `Predictor ${index + 1}`
-  }));
+  ).map((entry, index) => {
+    const face = memberFaces instanceof Map ? memberFaces.get(entry.privateSortKey) : memberFaces?.[entry.privateSortKey];
+    return {
+      ...entry,
+      // Real member names when known; 'Predictor N' only as a fallback for an
+      // account that no longer exists.
+      name: (userNames instanceof Map ? userNames.get(entry.privateSortKey) : userNames?.[entry.privateSortKey])
+        || `Predictor ${index + 1}`,
+      memberId: face && face.id ? String(face.id) : null,
+      avatarUrl: face && face.avatarUrl ? String(face.avatarUrl) : ''
+    };
+  });
   let rank = 0;
   let previousScore = null;
   return leaderboard.reduce((topThree, entry, index) => {
@@ -125,7 +133,9 @@ const buildPredictionLeaderboard = (matches, predictions, userNames = new Map())
       topThree.push({
         name: entry.name,
         correctPredictions: entry.correctPredictions,
-        rank
+        rank,
+        memberId: entry.memberId,
+        avatarUrl: entry.avatarUrl
       });
     }
     return topThree;
