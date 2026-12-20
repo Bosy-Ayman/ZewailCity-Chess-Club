@@ -136,7 +136,7 @@ const {
   placeholderDataUri
 } = require('./tournamentBracketImage');
 const { renderSplitBracketPng, renderHalfBracketPng } = require('./tournamentBracketSplitImage');
-const { renderBracketPosterPng } = require('./tournamentBracketPosterImage');
+const { renderMirrorBracketPng } = require('./tournamentBracketMirrorImage');
 const { toPublicUser, toPublicNetworkUser, sanitizePublicPersonalData } = require('./publicUser');
 const { sanitizeTournamentNames, applyTournamentImageUrl, applyPuzzleImageUrl } = require('./tournamentResponse');
 const { readChessHubSnapshot, saveChessHubSnapshot } = require('./chessHubSnapshot');
@@ -6544,16 +6544,23 @@ const buildSplitBracketTournament = async (id) => {
   };
 };
 
-// One picture of the whole draw: the two halves stacked, converging on the final in the middle.
-// This is the shape that keeps 32 names readable in a single 4:5 post.
+// One picture of the whole draw: the left and right halves face each other and converge on the
+// final in the middle, with the third-place match underneath it.
+//
+// 4800 wide is four and a half times the width an Instagram post is shown at, so every name stays
+// sharp at post size, and the response lands around 2.8 MB - comfortably inside the serverless
+// response limit. 12800, the size the poster was proofed at, would be an 8 MB body, which does
+// not; 4800 is also the smallest width that keeps every label identical to that proof.
+const BRACKET_POSTER_WIDTH = 4800;
 app.get('/api/tournaments/:id/bracket-poster.png', async (req, res) => {
   try {
     const built = await buildSplitBracketTournament(req.params.id);
     if (built.error) return res.status(built.error).json({ error: built.message });
-    const png = renderBracketPosterPng({
+    const { png } = renderMirrorBracketPng({
       tournament: built.tournament,
       photos: built.photos,
-      placeholder: placeholderDataUri()
+      placeholder: placeholderDataUri(),
+      width: BRACKET_POSTER_WIDTH
     });
     return res
       .set('Content-Type', 'image/png')

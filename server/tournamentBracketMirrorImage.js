@@ -165,15 +165,22 @@ const shortFormsFor = (names) => {
 // long name can keep its whole spelling instead of dropping straight to an initial.
 const nameSizes = (nameFont) => {
   const floor = Math.max(16, Math.round(nameFont * 0.85));
+  // The ladder shrinks in proportional steps, so a canvas half the size still has as many sizes to
+  // try when a long name needs to stack instead of being cut. A fixed 2px step is 5% of the type on
+  // a small canvas and barely 2% on a large one, which made the same draw label names differently.
+  const step = Math.max(1, Math.round(nameFont * 0.017));
   const sizes = [];
-  for (let size = nameFont; size >= floor; size -= 2) sizes.push(size);
+  for (let size = nameFont; size >= floor; size -= step) sizes.push(size);
   return sizes.length ? sizes : [nameFont];
 };
 
-// The gap between the face and the name, in canvas pixels. The label fitting and the drawing both
-// use this, so a fitted name always lands inside the space the card actually leaves for it.
+// The face-to-name gap and the card's own padding are fractions of the card width, not fixed pixel
+// counts, so the same draw gives the same labels whether it is rendered at 4320 or 12800 wide.
+// Fixed pixels here would eat a bigger share of a narrow column and silently shorten names.
 const avatarGapFor = (avatar) => Math.max(8, Math.round(avatar * 0.18));
-const nameMaxFor = (cardWidth, pill, avatar) => Math.floor(cardWidth - pill - 12 - (5 + avatar + avatarGapFor(avatar)));
+const cardInsetFor = (cardWidth) => Math.max(2, Math.round(cardWidth * 0.0045));
+const nameMarginFor = (cardWidth) => Math.max(4, Math.round(cardWidth * 0.0107));
+const nameMaxFor = (cardWidth, pill, avatar) => Math.floor(cardWidth - pill - nameMarginFor(cardWidth) - (cardInsetFor(cardWidth) + avatar + avatarGapFor(avatar)));
 
 const fitPlayerLabels = (names, cardWidth, pill, avatar, nameFont, shortForms, twoLine = false) => {
   const nameMax = nameMaxFor(cardWidth, pill, avatar);
@@ -246,14 +253,15 @@ const row = ({
   const pill = pillWidth;
   const parts = [];
 
-  const avatarX = align === 'right' ? x + width - pill - avatarSize - 5 : x + 5;
+  const inset = cardInsetFor(width);
+  const avatarX = align === 'right' ? x + width - pill - avatarSize - inset : x + inset;
   // The face and the name are two elements, not one, so the gap between them scales with the face
   // instead of staying a hairline that vanishes at post size.
   const avatarGap = avatarGapFor(avatarSize);
   const nameX = align === 'right' ? avatarX - avatarGap : avatarX + avatarSize + avatarGap;
   const nameMax = Math.floor((align === 'right'
-    ? nameX - x - 10
-    : x + width - pill - 12 - nameX));
+    ? nameX - x - nameMarginFor(width)
+    : x + width - pill - nameMarginFor(width) - nameX));
 
   parts.push(`<circle cx="${avatarX + avatarSize / 2}" cy="${cy}" r="${avatarSize / 2}" fill="#2b2317" stroke="${isWinner ? GOLD : 'rgba(255,255,255,0.22)'}" stroke-width="${isWinner ? 2.4 : 1.4}"/>`);
   const photo = (rawName && photos.get(rawName)) || placeholder;
@@ -372,7 +380,7 @@ const layoutFor = ({ rounds, width, height, showStartedLine }) => {
   const nameFont = Math.max(12, Math.min(Math.round(rowH * 0.44), columnNameFont));
   // The face grows with the row, but stops where it would start eating the name box: past that
   // point a longer surname has to abbreviate, and a full name matters more than another 20px.
-  const avatarSize = Math.min(Math.round(rowH * 0.74), Math.round(columnW * 0.22));
+  const avatarSize = Math.min(Math.round(rowH * 0.74), Math.round(columnW * 0.195));
   const pillW = Math.round(columnW * 0.10);
   const headerFont = Math.max(11, Math.round(nameFont * 0.86));
   return { padX, centreW, innerGap, colGap, columnCount, columnW, regionY0, regionY1, halfGap, rowH, cardH, nameFont, avatarSize, pillW, headerFont };
@@ -527,7 +535,6 @@ const renderMirrorBracketPng = ({ tournament, photos = new Map(), placeholder = 
   const labelFont = Math.round(nameFont * 0.85);
   const centreCardW = centreW;
   const centreCardH = Math.round(Math.min(rowH * 2.3, height * 0.13));
-  const thirdRowH = Math.round(rowH * 1.15);
   // The finals card is narrower than a bracket column in a short draw, so it caps its own face and
   // type instead of borrowing sizes that were measured against a wider card.
   const centrePill = Math.max(24, Math.round(Math.min(pillW * 1.05, centreW * 0.10)));
@@ -541,7 +548,7 @@ const renderMirrorBracketPng = ({ tournament, photos = new Map(), placeholder = 
   const gapAfterThird = Math.round(height * 0.050);
   const groupFinals = Math.round(finalsFont * 1.1) + (dates ? Math.round(datesFont * 1.7) : 0);
   const groupTitle = Math.round(labelFont * 1.6) + centreCardH;
-  const groupThird = Math.round(labelFont * 1.6) + thirdRowH;
+  const groupThird = Math.round(labelFont * 1.6) + centreCardH;
   const groupVenue = Math.round(nameFont * 2.4);
   const clusterH = groupFinals + gapAfterFinals + groupTitle + gapAfterTitle + groupThird + gapAfterThird + groupVenue;
   const regionH = regionY1 - regionY0;
@@ -572,24 +579,45 @@ const renderMirrorBracketPng = ({ tournament, photos = new Map(), placeholder = 
     parts.push(`<text x="${centreCX}" y="${titleMatchY + centreCardH * 0.6}" text-anchor="middle" fill="${MUTED}" font-family="Noto Sans Arabic, sans-serif" font-size="${centreNameFont}" font-weight="600">Not scheduled yet</text>`);
   }
 
-  // Third place: the club's bracket holds no third-place match and no third-place players, so the
-  // block is shown the way an undecided slot is - present, labelled, and empty.
+  // Third place is the match between the two beaten semi-finalists, so the row is derived from the
+  // semi-finals rather than typed: a decided semi names its loser, an undecided one keeps the
+  // placeholder the draw itself uses and the site's default face. When the club has recorded the
+  // third-place match, its winner and score come from that match.
+  const semiRound = totalRounds >= 2 ? allRounds[totalRounds - 2] : null;
+  const semiMatches = (semiRound && semiRound.matches) || [];
+  const loserOf = (match, index) => {
+    if (!match) return '';
+    const result = readResult(match.result);
+    if (result.winner === 'white') return String(match.black || '');
+    if (result.winner === 'black') return String(match.white || '');
+    return `Loser R${semiRound.round}-M${index + 1}`;
+  };
+  const thirdLeft = loserOf(semiMatches[0], 0);
+  const thirdRight = loserOf(semiMatches[1], 1);
+  const thirdPair = [thirdLeft, thirdRight].filter(Boolean).sort().join('|');
+  const playedThird = thirdPair
+    ? ((tournament && tournament.matches) || []).find((match) => [String(match.white || ''), String(match.black || '')].sort().join('|') === thirdPair)
+    : null;
+  const thirdMatch = {
+    _id: 'third-place',
+    white: thirdLeft,
+    black: thirdRight,
+    result: playedThird ? playedThird.result : 'Pending'
+  };
+  const thirdShortForms = shortFormsFor([thirdLeft, thirdRight]);
+
   cursor = titleMatchY + centreCardH + gapAfterTitle;
   const thirdLabelBaseline = cursor + Math.round(labelFont);
   parts.push(`<text x="${centreCX}" y="${thirdLabelBaseline}" text-anchor="middle" fill="${CENTRE_LABEL}" font-family="Noto Sans Arabic, sans-serif" font-size="${labelFont}" font-weight="700" letter-spacing="2">3RD PLACE</text>`);
   const thirdLabelY = thirdLabelBaseline + Math.round(labelFont * 0.7);
-  parts.push(`<rect x="${centreX}" y="${thirdLabelY}" width="${centreCardW}" height="${thirdRowH}" rx="4" fill="${CARD}" stroke="${CARD_EDGE}" stroke-width="1.2"/>`);
-  // The empty row still carries the default face, the same as an undecided slot in the tree.
-  const thirdCy = thirdLabelY + thirdRowH * 0.5;
-  const thirdAvatarX = centreX + 5;
-  parts.push(`<circle cx="${thirdAvatarX + centreAvatar / 2}" cy="${thirdCy}" r="${centreAvatar / 2}" fill="#2b2317" stroke="rgba(255,255,255,0.22)" stroke-width="1.4"/>`);
-  if (placeholderUri) {
-    parts.push(`<clipPath id="mc-third"><circle cx="${thirdAvatarX + centreAvatar / 2}" cy="${thirdCy}" r="${Math.max(4, centreAvatar / 2 - 1.5)}"/></clipPath>`);
-    parts.push(`<image href="${placeholderUri}" x="${thirdAvatarX}" y="${thirdCy - centreAvatar / 2}" width="${centreAvatar}" height="${centreAvatar}" preserveAspectRatio="xMidYMid slice" clip-path="url(#mc-third)"/>`);
-  }
-  parts.push(`<text x="${thirdAvatarX + centreAvatar + avatarGapFor(centreAvatar)}" y="${thirdCy + centreNameFont * 0.35}" fill="#8b8472" font-family="Noto Sans Arabic, sans-serif" font-size="${centreNameFont}" font-weight="600">Not played</text>`);
+  parts.push(matchCard({
+    match: thirdMatch, x: centreX, y: thirdLabelY, width: centreCardW, height: centreCardH,
+    photos, placeholder: placeholderUri, nameFont: centreNameFont, avatarSize: centreAvatar, pillWidth: centrePill,
+    shortForms: thirdShortForms,
+    labels: fitPlayerLabels([thirdLeft, thirdRight], centreW, centrePill, centreAvatar, centreNameFont, thirdShortForms, twoLineNames)
+  }));
 
-  cursor = thirdLabelY + thirdRowH + gapAfterThird;
+  cursor = thirdLabelY + centreCardH + gapAfterThird;
   const venueBaseline = cursor + Math.round(nameFont);
   if (venue) {
     parts.push(`<text x="${centreCX}" y="${venueBaseline}" text-anchor="middle" fill="${INK}" font-family="Noto Sans Arabic, sans-serif" font-size="${Math.round(nameFont * 0.92)}" font-weight="700" letter-spacing="3">${escapeXml(venue.toUpperCase())}</text>`);

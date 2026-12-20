@@ -326,6 +326,44 @@ function convertDBMatchesToBracket(dbMatches = [], dbPlayers = [], tournamentWin
     }
   }
 
+  // Third place is the match between the two beaten semi-finalists, so it is derived from the
+  // semi-finals instead of being stored: every knockout draw that has semis has it, and a draw
+  // with no semi-finals simply has no third-place node. A side whose semi is still open keeps the
+  // placeholder the rest of the tree uses. If the club records the third-place match itself, that
+  // match's players, winner and score take over.
+  let thirdPlace = null;
+  if (!isDoubleElim && upperRounds.length >= 2) {
+    const semiRound = upperRounds[upperRounds.length - 2];
+    if (semiRound && semiRound.matches.length === 2) {
+      const loserSide = (match) => {
+        if (!match) return null;
+        if (match.status === "Completed") {
+          const loser = match.p1.isWinner ? match.p2 : (match.p2.isWinner ? match.p1 : null);
+          if (loser && loser.name && loser.name !== "BYE") {
+            return { seed: loser.seed, name: loser.name, score: "-", isWinner: false, isOpen: false };
+          }
+        }
+        return { seed: "—", name: `Loser ${match.matchCode}`, score: "-", isWinner: false, isOpen: true };
+      };
+      const openSide = loserSide(semiRound.matches[0]);
+      const closedSide = loserSide(semiRound.matches[1]);
+      const bothKnown = openSide && closedSide && !openSide.isOpen && !closedSide.isOpen;
+      const played = bothKnown
+        ? dbMatches.find((m) => [String(m.white || ""), String(m.black || "")].sort().join("|") === [openSide.name, closedSide.name].sort().join("|"))
+        : null;
+      const parsed = played ? parseMatches([played])[0] : null;
+      thirdPlace = {
+        id: parsed ? parsed.id : "third-place",
+        matchCode: parsed ? parsed.matchCode : "3rd Place",
+        p1: parsed ? parsed.p1 : openSide,
+        p2: parsed ? parsed.p2 : closedSide,
+        status: parsed ? parsed.status : "Pending",
+        matchTime: parsed ? parsed.matchTime : "",
+        isFeeder: true
+      };
+    }
+  }
+
   // Fallback: If tournament was explicitly marked Completed with a winner in DB
   if (!champion && (tournamentStatus === "Completed" || tournamentWinner)) {
     const winner = tournamentWinner;
@@ -335,7 +373,7 @@ function convertDBMatchesToBracket(dbMatches = [], dbPlayers = [], tournamentWin
     }
   }
 
-  return { upper: upperRounds, lower: lowerRounds, champion, runnerUp };
+  return { upper: upperRounds, lower: lowerRounds, champion, runnerUp, thirdPlace };
 }
 
 export default function ChallongeBracket({ 
@@ -488,8 +526,26 @@ export default function ChallongeBracket({
       championPos = { x: champX, y: champY };
     }
 
-    return { positions, canvasWidth, canvasHeight, championPos };
-  }, [currentRounds, activeTab, bracketData.champion]);
+    // The third-place node sits in the final's column, below the final, so it reads as its own
+    // small match off to the side of the run to the title.
+    let thirdPos = null;
+    if (activeTab === "upper" && bracketData.thirdPlace && positions.length > 0) {
+      const lastR = currentRounds.length - 1;
+      const yFinal = positions[lastR][0] || canvasHeight / 2;
+      thirdPos = {
+        x: lastR * (CARD_WIDTH + COL_GAP),
+        y: yFinal + CARD_HEIGHT / 2 + 96
+      };
+    }
+
+    return {
+      positions,
+      canvasWidth,
+      canvasHeight: Math.max(canvasHeight, thirdPos ? thirdPos.y + CARD_HEIGHT + 80 : 0),
+      championPos,
+      thirdPos
+    };
+  }, [currentRounds, activeTab, bracketData.champion, bracketData.thirdPlace]);
 
   // Zoom control handlers
   const handleZoomIn = () => setZoomLevel((prev) => Math.min(Number((prev + 0.15).toFixed(2)), 1.5));
@@ -832,7 +888,7 @@ export default function ChallongeBracket({
     if (currentRounds.length === 0 || layoutGeometry.positions.length === 0) return null;
 
     const paths = [];
-    const { positions, championPos } = layoutGeometry;
+    const { positions, championPos, thirdPos } = layoutGeometry;
 
     currentRounds.forEach((round, r) => {
       if (r === currentRounds.length - 1) return;
@@ -918,6 +974,32 @@ export default function ChallongeBracket({
           className={`bracket-connector-path champ-line ${isChampPlayer ? "path-highlighted" : ""}`}
           fill="none"
         />
+      );
+    }
+
+    // The two beaten semi-finalists feed the third-place match. The elbows run in the gap between
+    // the semi-final and final columns, so they never cross a card.
+    if (activeTab === "upper" && thirdPos && currentRounds.length >= 2) {
+      const semiIdx = currentRounds.length - 2;
+      const xSemi = semiIdx * (CARD_WIDTH + COL_GAP) + CARD_WIDTH;
+      const xMidT = xSemi + COL_GAP / 2;
+      const yTarget = thirdPos.y + CARD_HEIGHT * 0.5 + 14;
+
+      [0, 1].forEach((i) => {
+        const ySemi = positions[semiIdx] ? positions[semiIdx][i] : undefined;
+        if (ySemi === undefined) return;
+        const d = `M ${xSemi} ${ySemi} H ${xMidT} V ${yTarget} H ${thirdPos.x}`;
+        paths.push(
+          <path
+            key={`third-line-${i}`}
+            d={d}
+            className="bracket-connector-path third-place-line"
+            fill="none"
+          />
+        );
+      });
+      paths.push(
+        <circle key="third-node" cx={xMidT} cy={yTarget} r={2.5} className="bracket-junction-dot" />
       );
     }
 
@@ -1296,6 +1378,61 @@ export default function ChallongeBracket({
                     <span className="runnerup-seed">#{bracketData.runnerUp.seed}</span>
                   </div>
                 )}
+              </div>
+            )}
+
+            {/* ── THIRD PLACE: the match between the two beaten semi-finalists ── */}
+            {activeTab === "upper" && layoutGeometry.thirdPos && bracketData.thirdPlace && (
+              <div
+                className="bracket-third-place"
+                style={{
+                  position: "absolute",
+                  left: `${layoutGeometry.thirdPos.x}px`,
+                  top: `${layoutGeometry.thirdPos.y}px`,
+                  width: `${CARD_WIDTH}px`
+                }}
+              >
+                <div className="round-header-box">
+                  <span className="round-number-tag">🥉</span>
+                  <span className="round-name-text">3rd Place</span>
+                </div>
+
+                <div
+                  id="third-place-card"
+                  className="match-card glass-panel-card"
+                  style={{ position: "relative", width: `${CARD_WIDTH}px`, height: `${CARD_HEIGHT}px` }}
+                >
+                  <div className="match-card-header">
+                    <span className="match-code">{bracketData.thirdPlace.matchCode}</span>
+                    <span className={`match-status-badge ${bracketData.thirdPlace.status ? bracketData.thirdPlace.status.toLowerCase() : "pending"}`}>
+                      {bracketData.thirdPlace.status}
+                    </span>
+                  </div>
+
+                  {[bracketData.thirdPlace.p1, bracketData.thirdPlace.p2].map((side, sideIndex) => (
+                    <React.Fragment key={sideIndex}>
+                      {sideIndex === 1 && <div className="match-vs-divider" />}
+                      <div className={`match-player-row ${side.isWinner ? "winner" : "loser"}`}>
+                        <div className="player-meta">
+                          <img
+                            src={side.isOpen ? "/Icons/unknown.png" : getPlayerAvatarUrl(side.name, playerAvatars)}
+                            alt={side.name}
+                            className="bracket-player-avatar"
+                            onError={(e) => { e.target.onerror = null; e.target.src = "/Icons/unknown.png"; }}
+                          />
+                          <span className="player-seed">{side.seed !== "-" && side.seed !== "—" ? `#${side.seed}` : "—"}</span>
+                          <span className={`player-name ${side.isOpen ? "name-feeder" : ""}`} title={side.name}>
+                            {side.name}
+                          </span>
+                        </div>
+                        <div className="player-score">
+                          {side.score}
+                          {side.isWinner && <span className="winner-check">✓</span>}
+                        </div>
+                      </div>
+                    </React.Fragment>
+                  ))}
+                </div>
               </div>
             )}
           </div>
