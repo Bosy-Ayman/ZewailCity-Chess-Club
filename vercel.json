@@ -75,7 +75,7 @@
   ],
   "functions": {
     "api/index.js": {
-      "includeFiles": "server/assets/fonts/**"
+      "includeFiles": "server/assets/**"
     }
   }
 }

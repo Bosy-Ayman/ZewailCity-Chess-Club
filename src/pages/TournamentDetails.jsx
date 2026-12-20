@@ -61,6 +61,7 @@ export default function TournamentDetails() {
   const [predictionSettingsSaving, setPredictionSettingsSaving] = useState(false);
   const [predictionExporting, setPredictionExporting] = useState(false);
   const [tomorrowPairingsExporting, setTomorrowPairingsExporting] = useState(false);
+  const [bracketExporting, setBracketExporting] = useState(false);
   const [predictionLeaderboard, setPredictionLeaderboard] = useState([]);
   const [predictionPersonalStats, setPredictionPersonalStats] = useState(null);
   const [adminPredictionVotes, setAdminPredictionVotes] = useState(null);
@@ -1453,6 +1454,36 @@ const isPredictionMatch = (match) => {
     }
   };
 
+
+  const handleDownloadBracketPNG = async () => {
+    if (!tournament || !tournamentId) return;
+    setBracketExporting(true);
+    try {
+      const response = await fetch(`${API_BASE}/api/tournaments/${tournamentId}/bracket.png`);
+      if (!response.ok) {
+        const data = await response.json().catch(() => ({}));
+        throw new Error(data.error || "Could not download the bracket image.");
+      }
+
+      const png = await response.blob();
+      if (png.type !== "image/png") throw new Error("The server did not return a PNG image.");
+      const url = URL.createObjectURL(png);
+      const link = document.createElement("a");
+      const disposition = response.headers.get("content-disposition") || "";
+      const filename = disposition.match(/filename="?([^";]+)"?/i)?.[1] || "Knockout_Bracket.png";
+      link.href = url;
+      link.download = filename;
+      document.body.appendChild(link);
+      link.click();
+      document.body.removeChild(link);
+      window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+      notify("Bracket PNG downloaded.", "success");
+    } catch (exportError) {
+      notify(`Could not download the bracket PNG: ${exportError.message}`, "error");
+    } finally {
+      setBracketExporting(false);
+    }
+  };
 
   // Export Standings and Results as CSV (including FIDE BH-1 and SB tiebreaks)
   const handleExportCSV = () => {
@@ -4326,6 +4357,17 @@ const isPredictionMatch = (match) => {
                         📋 Table View
                       </button>
                     </div>
+
+                    <button
+                      type="button"
+                      onClick={handleDownloadBracketPNG}
+                      className="export-tournament-btn png-btn bracket-export-btn"
+                      disabled={bracketExporting}
+                      title="Download the whole bracket with player photos as one PNG (1080x1350, ready for Instagram)"
+                    >
+                      <Download size={15} aria-hidden="true" />
+                      <span>{bracketExporting ? "Preparing bracket PNG…" : "Bracket PNG"}</span>
+                    </button>
                   </div>
 
                   {viewMode === "bracket" ? (

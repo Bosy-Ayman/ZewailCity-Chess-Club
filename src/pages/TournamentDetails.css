@@ -3474,6 +3474,11 @@ textarea:focus-visible {
   margin: 0;
 }
 
+.knockout-section-heading .bracket-export-btn {
+  flex: 0 0 auto;
+  white-space: nowrap;
+}
+
 .knockout-view-toggle {
   display: inline-flex;
   flex: 0 0 auto;
@@ -3683,6 +3688,12 @@ textarea:focus-visible {
 
   .knockout-view-toggle {
     width: 100%;
+    box-sizing: border-box;
+  }
+
+  .knockout-section-heading .bracket-export-btn {
+    width: 100%;
+    justify-content: center;
     box-sizing: border-box;
   }
 

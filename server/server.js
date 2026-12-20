@@ -131,6 +131,10 @@ const {
   getTomorrowPairings,
   renderPairingSchedulePng
 } = require('./tournamentPairingSchedule');
+const {
+  renderKnockoutBracketPng,
+  placeholderDataUri
+} = require('./tournamentBracketImage');
 const { toPublicUser, toPublicNetworkUser, sanitizePublicPersonalData } = require('./publicUser');
 const { sanitizeTournamentNames, applyTournamentImageUrl, applyPuzzleImageUrl } = require('./tournamentResponse');
 const { readChessHubSnapshot, saveChessHubSnapshot } = require('./chessHubSnapshot');
@@ -6374,6 +6378,112 @@ async function getTournamentPredictionLeaderboard(tournamentId, matches, voterEm
   }
   return response;
 }
+
+// One ready-to-post picture of the knockout tree, drawn the same way the pairings and the
+// prediction results are: an SVG, rasterised on the server. Every face comes through the member
+// photo rule, so a player without a picture gets the site's own placeholder rather than a hole.
+const fetchImageAsDataUri = async (url, timeoutMs = 2500) => {
+  if (!/^https:\/\//i.test(String(url || ''))) return '';
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
+  try {
+    const response = await fetch(url, { signal: controller.signal });
+    if (!response.ok) return '';
+    const type = String(response.headers.get('content-type') || '');
+    if (!/^image\//i.test(type)) return '';
+    const buffer = Buffer.from(await response.arrayBuffer());
+    if (buffer.length === 0 || buffer.length > 2 * 1024 * 1024) return '';
+    return `data:${type.split(';')[0]};base64,${buffer.toString('base64')}`;
+  } catch (error) {
+    return '';
+  } finally {
+    clearTimeout(timer);
+  }
+};
+
+const buildBracketPhotoMap = async (names) => {
+  const photos = new Map();
+  const clean = Array.from(new Set((names || []).map((name) => String(name || '').trim()).filter(Boolean)));
+  if (clean.length === 0) return photos;
+  const filters = clean.map((name) => ({ name: new RegExp(`^${name.replace(/[-[\]{}()*+?.,\\^$|#\s]/g, '\\$&')}(?:\s|$)`, 'i') }));
+  const users = await User.find({ $or: filters })
+    .select('name profileImage chessComAvatarUrl chessComUsername chessComProfileLinked')
+    .lean()
+    .catch(() => []);
+  const queue = users.slice(0, 40);
+  const workers = Array.from({ length: Math.min(6, queue.length || 1) }, async () => {
+    while (queue.length) {
+      const user = queue.shift();
+      if (!user) break;
+      const own = String(user.profileImage || '').trim();
+      let uri = '';
+      if (/^data:image\//i.test(own)) uri = own;
+      else if (/^https:\/\//i.test(own)) uri = await fetchImageAsDataUri(own);
+      if (!uri) {
+        const remote = String(user.chessComAvatarUrl || '').trim();
+        if (/^https:\/\//i.test(remote)) uri = await fetchImageAsDataUri(remote);
+      }
+      if (!uri) continue;
+      const rawName = String(user.name || '').trim();
+      const strippedName = stripStudentIdFromName(rawName);
+      clean.forEach((name) => {
+        if (name.toLowerCase() === rawName.toLowerCase() || name.toLowerCase() === strippedName.toLowerCase()) {
+          photos.set(name, uri);
+        }
+      });
+    }
+  });
+  await Promise.all(workers);
+  return photos;
+};
+
+app.get('/api/tournaments/:id/bracket.png', async (req, res) => {
+  try {
+    const tournament = isMockId(req.params.id)
+      ? getMockTournament(req.params.id)
+      : await Tournament.findById(req.params.id);
+    if (!tournament) return res.status(404).json({ error: 'Tournament not found.' });
+
+    const matches = (tournament.matches || []).map((match) => ({
+      ...(match.toObject ? match.toObject() : match),
+      white: stripStudentIdFromName(match.white),
+      black: stripStudentIdFromName(match.black)
+    }));
+    if (matches.length === 0) {
+      return res.status(404).json({ error: 'This tournament has no bracket matches to export yet.' });
+    }
+
+    const names = [];
+    matches.forEach((match) => {
+      if (match.white) names.push(match.white);
+      if (match.black) names.push(match.black);
+    });
+    const photos = await buildBracketPhotoMap(names);
+
+    const png = renderKnockoutBracketPng({
+      tournament: {
+        title: tournament.title || 'Knockout Bracket',
+        type: tournament.type,
+        status: tournament.status,
+        matches
+      },
+      photos,
+      placeholder: placeholderDataUri()
+    });
+
+    const filenameTitle = String(tournament.title || 'Tournament')
+      .replace(/[^\w-]+/g, '_')
+      .replace(/^_+|_+$/g, '') || 'Tournament';
+    return res
+      .set('Content-Type', 'image/png')
+      .set('Content-Disposition', `attachment; filename="${filenameTitle}_Bracket.png"`)
+      .set('Cache-Control', 'no-store')
+      .send(png);
+  } catch (error) {
+    console.error('Bracket image error:', error.message);
+    return res.status(500).json({ error: 'Could not build the bracket image.' });
+  }
+});
 
 app.get('/api/tournaments/:id/pairings/tomorrow.png', async (req, res) => {
   try {
