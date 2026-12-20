@@ -6382,8 +6382,8 @@ async function getTournamentPredictionLeaderboard(tournamentId, matches, voterEm
 // One ready-to-post picture of the knockout tree, drawn the same way the pairings and the
 // prediction results are: an SVG, rasterised on the server. Every face comes through the member
 // photo rule, so a player without a picture gets the site's own placeholder rather than a hole.
-const fetchImageAsDataUri = async (url, timeoutMs = 2500) => {
-  if (!/^https?:\/\//i.test(String(url || ''))) return '';
+const fetchImageAsDataUri = async (url, timeoutMs = 4000) => {
+  if (!/^https:\/\//i.test(String(url || ''))) return '';
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), timeoutMs);
   try {
@@ -6401,13 +6401,13 @@ const fetchImageAsDataUri = async (url, timeoutMs = 2500) => {
   }
 };
 
-const buildBracketPhotoMap = async (names, origin) => {
+const buildBracketPhotoMap = async (names) => {
   const photos = new Map();
   const clean = Array.from(new Set((names || []).map((name) => String(name || '').trim()).filter(Boolean)));
   if (clean.length === 0) return photos;
   const filters = clean.map((name) => ({ name: new RegExp(`^${name.replace(/[-[\]{}()*+?.,\\^$|#\s]/g, '\\$&')}(?:\s|$)`, 'i') }));
   const users = await User.find({ $or: filters })
-    .select('name profileImage chessComAvatarUrl chessComUsername chessComProfileLinked photoUpdatedAt chessComAvatarFetchedAt updatedAt')
+    .select('name profileImage chessComAvatarUrl chessComUsername chessComProfileLinked')
     .lean()
     .catch(() => []);
   const queue = users.slice(0, 40);
@@ -6415,10 +6415,23 @@ const buildBracketPhotoMap = async (names, origin) => {
     while (queue.length) {
       const user = queue.shift();
       if (!user) break;
-      // The page draws every avatar through memberPhotoUrl, so the picture in the export is the
-      // same one the page shows, including a face resolved from a linked chess.com handle.
-      const relative = memberPhotoUrl(user);
-      const uri = relative ? await fetchImageAsDataUri(new URL(relative, origin).toString()) : '';
+      // The same order the page's avatar helper uses: the member's own picture, then the face of
+      // the chess.com account they linked. Anything else falls back to the site's placeholder.
+      const own = String(user.profileImage || '').trim();
+      let uri = '';
+      if (/^data:image\//i.test(own)) uri = own;
+      else if (/^https:\/\//i.test(own)) uri = await fetchImageAsDataUri(own);
+      if (!uri) {
+        const stored = safeAvatarUrl(user.chessComAvatarUrl);
+        if (stored) uri = await fetchImageAsDataUri(stored);
+      }
+      if (!uri && user.chessComProfileLinked) {
+        const handle = String(user.chessComUsername || '').trim();
+        if (handle) {
+          const avatar = await fetchChessComAvatarOnly(handle).catch(() => '');
+          if (avatar) uri = await fetchImageAsDataUri(avatar);
+        }
+      }
       if (!uri) continue;
       const rawName = String(user.name || '').trim();
       const strippedName = stripStudentIdFromName(rawName);
@@ -6454,7 +6467,7 @@ app.get('/api/tournaments/:id/bracket.png', async (req, res) => {
       if (match.white) names.push(match.white);
       if (match.black) names.push(match.black);
     });
-    const photos = await buildBracketPhotoMap(names, `${req.protocol}://${req.get('host')}`);
+    const photos = await buildBracketPhotoMap(names);
 
     const png = renderKnockoutBracketPng({
       tournament: {
