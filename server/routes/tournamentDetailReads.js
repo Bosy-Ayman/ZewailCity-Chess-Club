@@ -1,6 +1,7 @@
 const mongoose = require('mongoose');
 const { sanitizeTournamentNames, applyTournamentImageUrl, decodeInlineImage } = require('../tournamentResponse');
 const { resolveMissingAvailability } = require('../availabilityJoin');
+const { buildPlayerAvatarMap } = require('../tournamentPlayerPhotos');
 
 function registerTournamentDetailReads(app, { Tournament, User, isMockId, getMockTournament, getLinkedChessComRating, getLinkedLichessRating, memberPhotoUrl, namesMatch }) {
   app.get('/api/tournaments/:id', async (req, res) => {
@@ -94,18 +95,19 @@ function registerTournamentDetailReads(app, { Tournament, User, isMockId, getMoc
         const bRegistered = isRegisteredEmail(b.email?.trim().toLowerCase()) ? 1 : 0;
         return aRegistered - bRegistered;
       });
+      // One shared resolution for every face in the tournament, so the page, the results table
+      // and the bracket picture cannot disagree about who has a photo.
+      Object.assign(playerAvatars, buildPlayerAvatarMap({
+        users,
+        nameArray,
+        registrationEmails,
+        registrationNamesByEmail,
+        memberPhotoUrl
+      }).avatars);
+
       users.forEach(u => {
         const email = u.email?.trim().toLowerCase();
         const registrationAliases = email ? (registrationNamesByEmail.get(email) || []) : [];
-        // The same avatar rule as everywhere else: app photo, then the linked Chess.com
-        // face, then a handle the photo route resolves. The results table reads this map,
-        // which is why it was still showing initials for members with a Chess.com picture.
-        const photo = memberPhotoUrl(u);
-        if (photo) {
-          if (u.name) playerAvatars[u.name.trim()] = photo;
-          if (u.email) playerAvatars[u.email.trim()] = photo;
-          registrationAliases.forEach(name => { playerAvatars[name] = photo; });
-        }
         const effectiveRating = (getLinkedChessComRating(u) > 0 && getLinkedChessComRating(u)) ||
                                 (u.fideRating > 0 && u.fideRating) ||
                                 (getLinkedLichessRating(u) > 0 && getLinkedLichessRating(u)) ||

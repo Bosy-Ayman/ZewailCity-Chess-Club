@@ -145,6 +145,7 @@ const { registerCommunityReads } = require('./routes/communityReads');
 const { registerClubHistoryReads } = require('./routes/clubHistoryReads');
 const { registerTournamentListsReads } = require('./routes/tournamentListsReads');
 const { registerTournamentDetailReads } = require('./routes/tournamentDetailReads');
+const { collectRegistrationIndex, buildPlayerAvatarMap } = require('./tournamentPlayerPhotos');
 const { registerCommunityWriteRoutes, registerNotificationRoutes } = require('./routes/memberRoutes');
 const { registerAdminAnnouncementRoutes } = require('./routes/adminAnnouncements');
 const { registerAdminBroadcastRoutes } = require('./routes/adminBroadcast');
@@ -6401,20 +6402,45 @@ const fetchImageAsDataUri = async (url, timeoutMs = 4000) => {
   }
 };
 
-const buildBracketPhotoMap = async (names) => {
+const buildBracketPhotoMap = async (matches) => {
   const photos = new Map();
-  const clean = Array.from(new Set((names || []).map((name) => String(name || '').trim()).filter(Boolean)));
-  if (clean.length === 0) return photos;
-  const filters = clean.map((name) => ({ name: new RegExp(`^${name.replace(/[-[\]{}()*+?.,\\^$|#\s]/g, '\\$&')}(?:\s|$)`, 'i') }));
-  const users = await User.find({ $or: filters })
-    .select('name profileImage chessComAvatarUrl chessComUsername chessComProfileLinked')
+  const nameArray = Array.from(new Set((matches || [])
+    .flatMap((match) => [match && match.white, match && match.black])
+    .map((name) => String(name || '').trim())
+    .filter(Boolean)));
+  if (nameArray.length === 0) return photos;
+
+  // The tournament's own registrations carry the name a member entered with, which is not always
+  // the name on their account. Both spellings are read, the same way the tournament page reads
+  // them, so a face that shows on the page shows here too.
+  const tournament = matches.tournament || null;
+  const { registrationEmails, registrationNamesByEmail } = collectRegistrationIndex(tournament && tournament.registrations);
+  const users = await User.find({
+    $or: [
+      { name: { $in: nameArray } },
+      { email: { $in: nameArray } },
+      { email: { $in: Array.from(registrationEmails) } }
+    ]
+  })
+    .select('name email profileImage chessComAvatarUrl chessComUsername chessComProfileLinked')
     .lean()
     .catch(() => []);
-  const queue = users.slice(0, 40);
+
+  const { usersByName } = buildPlayerAvatarMap({
+    users,
+    nameArray,
+    registrationEmails,
+    registrationNamesByEmail,
+    memberPhotoUrl
+  });
+
+  const queue = nameArray.slice();
   const workers = Array.from({ length: Math.min(8, queue.length || 1) }, async () => {
     while (queue.length) {
-      const user = queue.shift();
-      if (!user) break;
+      const name = queue.shift();
+      if (!name) break;
+      const user = usersByName.get(name.toLowerCase());
+      if (!user) continue;
       // The same order the page's avatar helper uses: the member's own picture, then the face of
       // the chess.com account they linked. Anything else falls back to the site's placeholder.
       const own = String(user.profileImage || '').trim();
@@ -6432,14 +6458,7 @@ const buildBracketPhotoMap = async (names) => {
           if (avatar) uri = await fetchImageAsDataUri(avatar);
         }
       }
-      if (!uri) continue;
-      const rawName = String(user.name || '').trim();
-      const strippedName = stripStudentIdFromName(rawName);
-      clean.forEach((name) => {
-        if (name.toLowerCase() === rawName.toLowerCase() || name.toLowerCase() === strippedName.toLowerCase()) {
-          photos.set(name, uri);
-        }
-      });
+      if (uri) photos.set(name, uri);
     }
   });
   await Promise.all(workers);
@@ -6462,12 +6481,8 @@ app.get('/api/tournaments/:id/bracket.png', async (req, res) => {
       return res.status(404).json({ error: 'This tournament has no bracket matches to export yet.' });
     }
 
-    const names = [];
-    matches.forEach((match) => {
-      if (match.white) names.push(match.white);
-      if (match.black) names.push(match.black);
-    });
-    const photos = await buildBracketPhotoMap(names);
+    matches.tournament = { registrations: tournament.registrations || [] };
+    const photos = await buildBracketPhotoMap(matches);
 
     const png = renderKnockoutBracketPng({
       tournament: {
