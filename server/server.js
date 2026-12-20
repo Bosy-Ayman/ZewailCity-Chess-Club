@@ -6560,6 +6560,12 @@ const buildSplitBracketTournament = async (id) => {
       title: tournament.title || 'Knockout Bracket',
       type: tournament.type,
       status: tournament.status,
+      // The poster prints the draw's own room and dates under the finals, so the record has to be
+      // carried through: without these the renderer finds nothing and drops both lines, which is
+      // what production was doing while the proof had them.
+      location: tournament.location,
+      startDate: tournament.startDate,
+      endDate: tournament.endDate,
       matches
     },
     photos,
