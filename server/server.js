@@ -6484,7 +6484,7 @@ const buildPlayerPhotoMap = async (names, registrations) => {
   return photos;
 };
 
-app.get('/api/tournaments/:id/bracket.png', async (req, res) => {
+app.get('/api/tournaments/:id/bracket.png', requireCapability('exports.download'), async (req, res) => {
   try {
     const tournament = isMockId(req.params.id)
       ? getMockTournament(req.params.id)
@@ -6575,7 +6575,7 @@ const buildSplitBracketTournament = async (id) => {
 // response limit. 12800, the size the poster was proofed at, would be an 8 MB body, which does
 // not; 4800 is also the smallest width that keeps every label identical to that proof.
 const BRACKET_POSTER_WIDTH = 4800;
-app.get('/api/tournaments/:id/bracket-poster.png', async (req, res) => {
+app.get('/api/tournaments/:id/bracket-poster.png', requireCapability('exports.download'), async (req, res) => {
   try {
     const built = await buildSplitBracketTournament(req.params.id);
     if (built.error) return res.status(built.error).json({ error: built.message });
@@ -6596,7 +6596,7 @@ app.get('/api/tournaments/:id/bracket-poster.png', async (req, res) => {
   }
 });
 
-app.get('/api/tournaments/:id/bracket-split.png', async (req, res) => {
+app.get('/api/tournaments/:id/bracket-split.png', requireCapability('exports.download'), async (req, res) => {
   try {
     const built = await buildSplitBracketTournament(req.params.id);
     if (built.error) return res.status(built.error).json({ error: built.message });
@@ -6636,7 +6636,7 @@ app.get('/api/tournaments/:id/bracket-split.png', async (req, res) => {
 // leaves room under the serverless response limit; 4320 would push the heaviest case to about 4.2 MB
 // and over on some schedules.
 const PAIRINGS_POSTER_WIDTH = 3240;
-app.get('/api/tournaments/:id/pairings/tomorrow.png', async (req, res) => {
+app.get('/api/tournaments/:id/pairings/tomorrow.png', requireCapability('exports.sheets'), async (req, res) => {
   try {
     const tournament = isMockId(req.params.id)
       ? getMockTournament(req.params.id)

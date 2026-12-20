@@ -738,17 +738,17 @@
     {
       "method": "GET",
       "path": "/api/tournaments/:id/bracket.png",
-      "access": "public"
+      "access": "session"
     },
     {
       "method": "GET",
       "path": "/api/tournaments/:id/bracket-split.png",
-      "access": "public"
+      "access": "session"
     },
     {
       "method": "GET",
       "path": "/api/tournaments/:id/bracket-poster.png",
-      "access": "public"
+      "access": "session"
     },
     {
       "method": "POST",
@@ -813,7 +813,7 @@
     {
       "method": "GET",
       "path": "/api/tournaments/:id/pairings/tomorrow.png",
-      "access": "public"
+      "access": "session"
     },
     {
       "method": "PUT",

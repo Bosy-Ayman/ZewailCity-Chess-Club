@@ -22,6 +22,18 @@ export const can = (capability, userRole = getStoredUserRole(), userClubRoles = 
   capabilities.hasCapability(getUserCapabilities(userRole, userClubRoles), capability)
 );
 
+// The pictures that carry the club's name out into the world: the prediction results, the
+// social canvases, the bracket pictures. Executive only.
+export const canDownloadExports = (userRole = getStoredUserRole(), userClubRoles = getStoredUserClubRoles()) => (
+  can("exports.download", userRole, userClubRoles)
+);
+
+// The working sheets the Organizing Committee runs a tournament with: tomorrow's pairings, the
+// standings, the CSV, the printed board sheet. Executive and OC.
+export const canDownloadSheets = (userRole = getStoredUserRole(), userClubRoles = getStoredUserClubRoles()) => (
+  can("exports.sheets", userRole, userClubRoles)
+);
+
 export const canViewTrainingAnalytics = (userRole = getStoredUserRole(), userClubRoles = getStoredUserClubRoles()) => (
   can("training.view", userRole, userClubRoles)
 );

@@ -2,6 +2,7 @@ import React, { useState, useEffect, useRef, useMemo } from "react";
 import { FileText, Image as ImageIcon, X } from "lucide-react";
 import { PDFDocument } from "pdf-lib";
 import { getPlayerAvatarUrl } from "../utils/api";
+import { canDownloadExports } from "../utils/adminAccess";
 import { findCommonFreeSlots, findNearOverlapSlots, getNextDateForDay, UNIVERSAL_CAMPUS_SLOTS } from "../utils/availabilityMatcher";
 import { BracketSkeleton } from "./Skeleton";
 import "./ChallongeBracket.css";
@@ -1049,16 +1050,19 @@ export default function ChallongeBracket({
             <button onClick={handleResetZoom} title="Reset Zoom to 100%" className="zoom-btn reset">Reset</button>
             <button onClick={handleFitToScreen} title="Fit Entire Bracket to View" className="zoom-btn reset fit-btn">Fit View</button>
           </div>
-          <div className="bracket-export-controls">
-            <button type="button" className="bracket-export-btn" onClick={handleDownloadPng} disabled={currentRounds.length === 0 || isLoading} aria-label={`Download ${activeTab} bracket as PNG`}>
-              <ImageIcon size={16} aria-hidden="true" />
-              PNG
-            </button>
-            <button type="button" className="bracket-export-btn" onClick={handleDownloadPdf} disabled={currentRounds.length === 0 || isLoading} aria-label={`Download ${activeTab} bracket as PDF`}>
-              <FileText size={16} aria-hidden="true" />
-              PDF
-            </button>
-          </div>
+          {/* The bracket picture and PDF are exports like any other: the admin tier only. */}
+          {canDownloadExports() && (
+            <div className="bracket-export-controls">
+              <button type="button" className="bracket-export-btn" onClick={handleDownloadPng} disabled={currentRounds.length === 0 || isLoading} aria-label={`Download ${activeTab} bracket as PNG`}>
+                <ImageIcon size={16} aria-hidden="true" />
+                PNG
+              </button>
+              <button type="button" className="bracket-export-btn" onClick={handleDownloadPdf} disabled={currentRounds.length === 0 || isLoading} aria-label={`Download ${activeTab} bracket as PDF`}>
+                <FileText size={16} aria-hidden="true" />
+                PDF
+              </button>
+            </div>
+          )}
         </div>
       </div>
       {exportError && <p className="bracket-export-error" role="alert">{exportError}</p>}

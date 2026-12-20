@@ -12,6 +12,7 @@ import { findCommonFreeSlots, findNearOverlapSlots, UNIVERSAL_CAMPUS_SLOTS } fro
 import { createKnockoutAvailabilityWalkthroughUrl } from "../utils/availabilityGuidance";
 import { isKnockoutTournament } from "../utils/tournamentRegistration";
 import { withAuthHeader } from "../utils/authHeaders";
+import { canDownloadExports, canDownloadSheets } from "../utils/adminAccess";
 import { generateWinnerCertificate } from "../utils/certificateGenerator";
 import {
   getCrowdPredictionComparison,
@@ -104,6 +105,11 @@ export default function TournamentDetails() {
   );
   const isAdminOrTournamentOC = isLoggedIn && ["admin", "president", "vice_president", "oc", "member_oc"].includes(userRole);
   const canManagePredictions = isAdminOrTournamentOC || (isLoggedIn && userRole === "vice_head_oc");
+  // Two download tiers, both read from the one capability table and both enforced by the server:
+  // the working sheets belong to the executive and the organizing committee, the pictures that
+  // carry the club's name out to the world belong to the executive alone.
+  const showDownloads = isLoggedIn && canDownloadExports();
+  const showSheetDownloads = isLoggedIn && canDownloadSheets();
   const loggedInUserName = (localStorage.getItem("userName") || "").trim();
   const loggedInUserEmail = (localStorage.getItem("userEmail") || localStorage.getItem("adminEmail") || "").trim().toLowerCase();
   const hasPredictionToken = Boolean(localStorage.getItem("adminToken"));
@@ -1564,7 +1570,7 @@ const isPredictionMatch = (match) => {
     if (!tournament || !tournamentId) return;
     setTomorrowPairingsExporting(true);
     try {
-      const response = await fetch(`${API_BASE}/api/tournaments/${tournamentId}/pairings/tomorrow.png`);
+      const response = await fetch(`${API_BASE}/api/tournaments/${tournamentId}/pairings/tomorrow.png`, { headers: withAuthHeader() });
       if (!response.ok) {
         const data = await response.json();
         throw new Error(data.error || "Could not download tomorrow's pairings.");
@@ -1595,7 +1601,7 @@ const isPredictionMatch = (match) => {
     if (!tournament || !tournamentId) return;
     setBracketExporting(true);
     try {
-      const response = await fetch(`${API_BASE}/api/tournaments/${tournamentId}/bracket.png`);
+      const response = await fetch(`${API_BASE}/api/tournaments/${tournamentId}/bracket.png`, { headers: withAuthHeader() });
       if (!response.ok) {
         const data = await response.json().catch(() => ({}));
         throw new Error(data.error || "Could not download the bracket image.");
@@ -1627,7 +1633,7 @@ const isPredictionMatch = (match) => {
     if (!tournament || !tournamentId) return;
     setSplitExporting("poster");
     try {
-      const response = await fetch(`${API_BASE}/api/tournaments/${tournamentId}/bracket-poster.png`);
+      const response = await fetch(`${API_BASE}/api/tournaments/${tournamentId}/bracket-poster.png`, { headers: withAuthHeader() });
       if (!response.ok) {
         const data = await response.json().catch(() => ({}));
         throw new Error(data.error || "Could not download the bracket poster.");
@@ -3127,17 +3133,19 @@ const isPredictionMatch = (match) => {
                       <span>Manage / Edit Info</span>
                     </button>
                   )}
-                  <button
-                    type="button"
-                    onClick={handleDownloadTomorrowPairingsPNG}
-                    className="export-tournament-btn png-btn"
-                    disabled={tomorrowPairingsExporting}
-                    title="Download tomorrow's scheduled pairings and times as a PNG (Cairo local time)"
-                  >
-                    <Download size={15} aria-hidden="true" />
-                    <span>{tomorrowPairingsExporting ? "Preparing pairings PNG…" : "Tomorrow's Pairings PNG"}</span>
-                  </button>
-                  {isAdminOrTournamentOC && tournament.status === "Completed" && (
+                  {showSheetDownloads && (
+                    <button
+                      type="button"
+                      onClick={handleDownloadTomorrowPairingsPNG}
+                      className="export-tournament-btn png-btn"
+                      disabled={tomorrowPairingsExporting}
+                      title="Download tomorrow's scheduled pairings and times as a PNG (Cairo local time)"
+                    >
+                      <Download size={15} aria-hidden="true" />
+                      <span>{tomorrowPairingsExporting ? "Preparing pairings PNG…" : "Tomorrow's Pairings PNG"}</span>
+                    </button>
+                  )}
+                  {showSheetDownloads && tournament.status === "Completed" && (
                     <button
                       type="button"
                       onClick={handleExportPNG}
@@ -3148,7 +3156,7 @@ const isPredictionMatch = (match) => {
                       <span>Download PNG (Image)</span>
                     </button>
                   )}
-                  {isAdminOrTournamentOC && isSwissFormat && (
+                  {showSheetDownloads && isSwissFormat && (
                     <button
                       type="button"
                       onClick={handleExportStandingsPDF}
@@ -3164,7 +3172,7 @@ const isPredictionMatch = (match) => {
                       <span>Export Standings PDF</span>
                     </button>
                   )}
-                  {isAdminOrTournamentOC && <button
+                  {showSheetDownloads && <button
                     type="button"
                     onClick={handleExportCSV}
                     className="export-tournament-btn csv-btn"
@@ -3369,6 +3377,7 @@ const isPredictionMatch = (match) => {
                       <p>Choose a winner for each matchup, then compare the crowd favorite with the official result.</p>
                     </div>
                     <div className="prediction-header-actions">
+                      {showDownloads && (<>
                       <button
                         type="button"
                         className="prediction-export-button"
@@ -3396,6 +3405,7 @@ const isPredictionMatch = (match) => {
                         <Download size={15} aria-hidden="true" />
                         {predictionSocialExporting === "story" ? "Preparing…" : "Story"}
                       </button>
+                      </>)}
                       <span className="prediction-live-badge"><span /> LIVE</span>
                     </div>
                   </div>
@@ -4210,7 +4220,7 @@ const isPredictionMatch = (match) => {
                           <h3 style={{ color: "#f3c144", fontSize: "1.1rem", margin: 0, textTransform: "uppercase", letterSpacing: "0.5px" }}>
                             Round {activePairingRound} Pairings & Results
                           </h3>
-                          <button
+                          {showSheetDownloads && (<button
                             type="button"
                             onClick={() => handlePrintPairingsSheet(activePairingRound)}
                             style={{
@@ -4230,7 +4240,7 @@ const isPredictionMatch = (match) => {
                           >
                             <span>🖨️</span>
                             <span>Print Round {activePairingRound} Board Sheet</span>
-                          </button>
+                          </button>)}
                         </div>
                         {/* Desktop Table View */}
                         <div className="application-table-wrapper tournaments-desktop-table tournament-standings-wrapper">
@@ -4543,26 +4553,30 @@ const isPredictionMatch = (match) => {
                       </button>
                     </div>
 
-                    <button
-                      type="button"
-                      onClick={handleDownloadBracketPNG}
-                      className="export-tournament-btn png-btn bracket-export-btn"
-                      disabled={bracketExporting}
-                      title="Download a 1080x1350 picture of the whole bracket with each player's photo, ready to post"
-                    >
-                      <Download size={15} aria-hidden="true" />
-                      <span>{bracketExporting ? "Preparing PNG…" : "Instagram PNG"}</span>
-                    </button>
-                    <button
-                      type="button"
-                      onClick={handleDownloadBracketPoster}
-                      className="export-tournament-btn png-btn bracket-export-btn"
-                      disabled={Boolean(splitExporting)}
-                      title="Download the whole draw as one poster: both halves converging on the final"
-                    >
-                      <Download size={15} aria-hidden="true" />
-                      <span>{splitExporting === "poster" ? "Preparing PNG…" : "Bracket poster"}</span>
-                    </button>
+                    {showDownloads && (
+                      <>
+                        <button
+                          type="button"
+                          onClick={handleDownloadBracketPNG}
+                          className="export-tournament-btn png-btn bracket-export-btn"
+                          disabled={bracketExporting}
+                          title="Download a 1080x1350 picture of the whole bracket with each player's photo, ready to post"
+                        >
+                          <Download size={15} aria-hidden="true" />
+                          <span>{bracketExporting ? "Preparing PNG…" : "Instagram PNG"}</span>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={handleDownloadBracketPoster}
+                          className="export-tournament-btn png-btn bracket-export-btn"
+                          disabled={Boolean(splitExporting)}
+                          title="Download the whole draw as one poster: both halves converging on the final"
+                        >
+                          <Download size={15} aria-hidden="true" />
+                          <span>{splitExporting === "poster" ? "Preparing PNG…" : "Bracket poster"}</span>
+                        </button>
+                      </>
+                    )}
                   </div>
 
                   {viewMode === "bracket" ? (

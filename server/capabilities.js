@@ -87,6 +87,14 @@ const CAPABILITY_ROLES = {
   // Club history is an executive record.
   'history.manage': [...GROUPS.exec],
 
+  // Downloads, in two tiers. The working sheets are how the Organizing Committee runs a
+  // tournament - tomorrow's pairings, the standings, the CSV, the board sheet they print - so
+  // they keep them. The pictures that carry the club's name out into the world - the prediction
+  // results, the social canvases, the bracket pictures - stay with the executive, because a
+  // wrong one cannot be recalled once it has been posted.
+  'exports.download': [...GROUPS.exec],
+  'exports.sheets': [...GROUPS.exec, ...GROUPS.oc],
+
   // Training: trainers mark attendance and record assessments; HR and the executive read.
   'training.view': [...GROUPS.exec, ...GROUPS.trainerAll, ...GROUPS.hrLead],
   'training.manage': [...GROUPS.exec, ...GROUPS.trainerAll]
@@ -114,6 +122,8 @@ const CAPABILITY_LABELS = {
   'broadcast.delete': 'executive',
   'inquiries.manage': 'inquiries',
   'history.manage': 'executive',
+  'exports.download': 'admin',
+  'exports.sheets': 'tournament staff',
   'training.view': 'training staff',
   'training.manage': 'training staff'
 };
