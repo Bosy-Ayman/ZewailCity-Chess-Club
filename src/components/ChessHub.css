@@ -2209,3 +2209,53 @@
   color: rgba(255, 255, 255, 0.55);
   font-size: 0.82rem;
 }
+
+/* The rule's score, so two candidate rows are not interchangeable at a glance. */
+.chub-candidate-score {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: rgba(243, 193, 68, 0.14);
+  border: 1px solid rgba(243, 193, 68, 0.38);
+  color: #f3c144;
+  font-size: 0.72rem;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+/* Why a button on this row cannot act, said on the row rather than in a failed request. */
+.chub-candidate-blocked {
+  flex-basis: 100%;
+  color: #fcd34d;
+  font-size: 0.74rem;
+}
+
+@media (max-width: 520px) {
+  .chub-candidate-item .chub-admin-btn {
+    margin-left: 0 !important;
+    width: 100%;
+  }
+}
+
+/* The Recent Results list is capped; this line says so instead of leaving the tab count and
+   the list disagreeing with no explanation. */
+.chub-list-note {
+  margin: 14px 0 0;
+  font-size: 0.86rem;
+  color: var(--text-muted, #a4aec0);
+  text-align: center;
+}
+.chub-list-note-link {
+  background: none;
+  border: 0;
+  padding: 0;
+  font: inherit;
+  font-weight: 600;
+  color: #f3c144;
+  cursor: pointer;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+.chub-list-note-link:hover { text-decoration-thickness: 2px; }
+.chub-list-note-link:focus-visible { outline: 2px solid #f3c144; outline-offset: 2px; border-radius: 4px; }

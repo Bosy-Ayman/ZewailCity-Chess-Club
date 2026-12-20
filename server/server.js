@@ -7384,6 +7384,57 @@ const refreshChessHubSnapshot = async () => {
   return { payload, generatedAt };
 };
 
+// A staff write has to show on the Hub page at once, but the full build is expensive - a repair
+// pass, an outbound sync and a member lookup per tournament - and this project has already hit
+// its free CPU limit once. So a write does not rebuild the world: it rebuilds the one tournament
+// it touched and swaps that into the stored snapshot. The crons still own the full rebuild, and
+// nothing here runs on a visitor's request.
+const patchChessHubSnapshotTournament = async (slug) => {
+  const key = String(slug || '').trim().toLowerCase();
+  if (!key) return false;
+  try {
+    const snapshot = await readChessHubSnapshot();
+    // No snapshot yet means the next request builds a complete one, so there is nothing to patch.
+    if (!snapshot || !snapshot.payload) return false;
+    const payload = snapshot.payload;
+    const buckets = ['upcoming', 'live', 'completed'];
+    for (const bucket of buckets) {
+      if (Array.isArray(payload[bucket])) payload[bucket] = payload[bucket].filter((row) => row.slug !== key);
+    }
+    payload.featuredGames = (Array.isArray(payload.featuredGames) ? payload.featuredGames : [])
+      .filter((game) => game.tournamentSlug !== key);
+    const doc = await ChessHubTournament.findOne({ slug: key }).lean();
+    // A deleted or unpublished tournament simply stays out of the snapshot.
+    if (doc && doc.published) {
+      const fresh = await attachMemberProfileIds(serializeChessHubTournament({ ...doc, featuredGame: doc.featuredGame || null }));
+      await attachMemberAvatars([fresh]);
+      const bucket = buckets.includes(fresh.status) ? fresh.status : 'completed';
+      payload[bucket] = Array.isArray(payload[bucket]) ? payload[bucket] : [];
+      payload[bucket].push(fresh);
+      if (fresh.featuredGame) {
+        payload.featuredGames.push({
+          ...fresh.featuredGame,
+          tournamentName: fresh.name,
+          tournamentSlug: fresh.slug,
+          timeClass: fresh.timeClass
+        });
+      }
+    }
+    const newestFirst = (a, b) => new Date(b.startsAt || 0) - new Date(a.startsAt || 0);
+    payload.upcoming = (payload.upcoming || []).sort((a, b) => new Date(a.startsAt || 0) - new Date(b.startsAt || 0));
+    payload.live = (payload.live || []).sort(newestFirst);
+    payload.completed = (payload.completed || []).sort(newestFirst);
+    payload.lastUpdated = new Date().toISOString();
+    payload.nextClubNight = nextClubTournamentNight(new Date(), [...payload.upcoming, ...payload.live, ...payload.completed]);
+    await saveChessHubSnapshot(payload);
+    return true;
+  } catch (error) {
+    // The page keeps serving the older snapshot rather than breaking on a failed patch.
+    console.error('Chess Hub snapshot patch failed:', error?.message || error);
+    return false;
+  }
+};
+
 app.get('/api/chesshub', async (req, res) => {
   try {
     const snapshot = await readChessHubSnapshot();
@@ -7608,6 +7659,7 @@ app.post('/api/chesshub/admin/register', requireCapability('chesshub.manage'), a
     }
     doc.slug = slug;
     await doc.save();
+    await patchChessHubSnapshotTournament(doc.slug);
     return res.status(201).json(serializeChessHubTournament(doc, { includeAdminData: true }));
   } catch (err) {
     console.error('Chess Hub register error:', err.message);
@@ -7636,6 +7688,7 @@ app.put('/api/chesshub/admin/:slug', requireCapability('chesshub.manage'), async
       doc.finishesAtOverride = date;
     } else if (body.clearFinishesAtOverride) doc.finishesAtOverride = undefined;
     await doc.save();
+    await patchChessHubSnapshotTournament(doc.slug);
     return res.json(await attachMemberIdentity(serializeChessHubTournament(doc, { includeAdminData: true })));
   } catch (err) {
     console.error('Chess Hub edit error:', err.message);
@@ -7732,6 +7785,7 @@ app.put('/api/chesshub/admin/:slug/results', requireCapability('chesshub.manage'
     }
     doc.manualResultsUpdatedAt = new Date();
     await doc.save();
+    await patchChessHubSnapshotTournament(doc.slug);
     return res.json(await attachMemberIdentity(serializeChessHubTournament(doc, { includeAdminData: true })));
   } catch (err) {
     console.error('Chess Hub results error:', err.message);
@@ -7831,20 +7885,29 @@ app.get('/api/chesshub/admin/:slug/game-candidates', requireCapability('chesshub
       memberReports.push(report);
     }
 
-    candidates.sort((a, b) => (b.endTime || 0) - (a.endTime || 0));
-    // Suggest the most exciting game so the committee does not have to review
-    // all of them. The suggestion is advisory: the admin still picks the featured
-    // game explicitly. The scoring runs on the full PGN before the payload is
-    // slimmed; only the suggested candidate keeps its PGN so "Feature" can save it.
-    // The suggestion is the automatic pick's own rule, so what the committee sees
-    // suggested is exactly what the Hub would have featured by itself.
+    // Suggest the most exciting game so the committee does not have to review all of them. The
+    // suggestion is advisory: the admin still picks the featured game explicitly. The suggestion
+    // is the automatic pick's own rule, so what the committee sees suggested is exactly what the
+    // Hub would have featured by itself.
     const autoPick = pickFeaturedGame(candidates);
     const suggestedUrl = autoPick.qualified && autoPick.game ? autoPick.game.url : '';
     const scored = candidates.map((game) => ({ ...game, ...scoreGameCandidate(game) }));
-    const list = scored.map(({ pgn, ...rest }) => ({
+    // The panel shows the first twenty, so the best games have to be at the top of the list:
+    // the rule's own score first, then the newer game. Newest-first alone put a weak game above
+    // a strong one and made the rows look interchangeable.
+    scored.sort((a, b) => (
+      (b.score || 0) - (a.score || 0) ||
+      (b.endTime || 0) - (a.endTime || 0) ||
+      String(a.url || '').localeCompare(String(b.url || ''))
+    ));
+    // Every row the panel draws keeps its PGN, so every "Feature" button can actually save the
+    // game it sits on. Rows past the visible ones stay slim.
+    const VISIBLE_CANDIDATES = 20;
+    const list = scored.map(({ pgn, ...rest }, index) => ({
       ...rest,
       pgnLength: pgn.length,
-      ...(suggestedUrl && rest.url === suggestedUrl ? { pgn, suggested: true } : {})
+      ...(index < VISIBLE_CANDIDATES || (suggestedUrl && rest.url === suggestedUrl) ? { pgn } : {}),
+      ...(suggestedUrl && rest.url === suggestedUrl ? { suggested: true } : {})
     }));
     // Why the list is empty, in words the committee can act on, instead of a bare
     // "no candidate games found".
@@ -8075,6 +8138,7 @@ app.put('/api/chesshub/admin/:slug/featured-game', requireCapability('chesshub.m
       };
     }
     await doc.save();
+    await patchChessHubSnapshotTournament(doc.slug);
     return res.json(await attachMemberIdentity(serializeChessHubTournament(doc, { includeAdminData: true })));
   } catch (err) {
     console.error('Chess Hub featured game error:', err.message);
@@ -8098,6 +8162,7 @@ app.put('/api/chesshub/admin/:slug/publish', requireCapability('chesshub.manage'
     }
     doc.published = wantPublished;
     await doc.save();
+    await patchChessHubSnapshotTournament(doc.slug);
     return res.json(await attachMemberIdentity(serializeChessHubTournament(doc, { includeAdminData: true })));
   } catch (err) {
     console.error('Chess Hub publish error:', err.message);
@@ -8109,6 +8174,7 @@ app.delete('/api/chesshub/admin/:slug', requireCapability('chesshub.delete'), as
   try {
     const doc = await ChessHubTournament.findOneAndDelete({ slug: String(req.params.slug || '').trim().toLowerCase() });
     if (!doc) return res.status(404).json({ error: 'Tournament not found in the Chess Hub.' });
+    await patchChessHubSnapshotTournament(doc.slug);
     return res.json({ success: true });
   } catch (err) {
     console.error('Chess Hub delete error:', err.message);
@@ -8161,6 +8227,7 @@ app.put('/api/chesshub/admin/candidates/:slug/approve', requireCapability('chess
     }
     Object.assign(candidate, approvalFields({ registeredSlug: result.tournament.slug, email: req.authEmail, note: req.body?.note }));
     await candidate.save();
+    await patchChessHubSnapshotTournament(result.tournament.slug);
     return res.json({
       candidate: serializeCandidate(candidate),
       tournament: await attachMemberIdentity(serializeChessHubTournament(result.tournament, { includeAdminData: true })),

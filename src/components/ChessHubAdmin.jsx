@@ -219,8 +219,20 @@ const ChessHubAdmin = () => {
       });
       setFeaturedPgn("");
       setFeaturedDescription("");
-      setCandidates(null);
       await load();
+      // Reload the list rather than clearing it: replacing the featured game should be one
+      // more press on the next row, not a trip back to "Find tournament games". The saved
+      // game stays visible in the featured card below, and the toast confirms the save.
+      if (game?.url) {
+        try {
+          const data = await api(`/api/chesshub/admin/${tournament.slug}/game-candidates`);
+          setCandidates({ slug: tournament.slug, list: data.candidates || [], diagnostics: data.diagnostics || null });
+        } catch (_) {
+          setCandidates(null);
+        }
+      } else {
+        setCandidates(null);
+      }
       notify("ok", "Featured game saved.");
     } catch (err) {
       notify("error", err.message);
@@ -601,15 +613,24 @@ const ChessHubAdmin = () => {
                           {Array.isArray(game.reasons) && game.reasons.length > 0 ? game.reasons.join(" · ") : ""}
                         </span>
                         <span style={{ opacity: 0.7 }}>{game.result}</span>
+                        {typeof game.score === "number" && (
+                          <span className="chub-candidate-score" title="How strongly the rule rates this game: longer games, a decisive result, a checkmate finish and a big rating gap all add to it">
+                            {game.score} pts
+                          </span>
+                        )}
                         <button
                           type="button"
-                          className="chub-admin-btn secondary"
+                          className="chub-admin-btn"
                           style={{ marginLeft: "auto" }}
+                          title={game.pgn ? "Make this the featured game" : "This row arrived without its game record, so it cannot be featured. Press Find tournament games again."}
                           onClick={() => handleFeatured(tournament, { ...game, description: featuredDescription })}
-                          disabled={busy === `feature-${game.url}`}
+                          disabled={busy === `feature-${game.url}` || !game.pgn}
                         >
-                          Feature ⭐
+                          {busy === `feature-${game.url}` ? "Saving…" : "Feature this game"}
                         </button>
+                        {!game.pgn && (
+                          <span className="chub-candidate-blocked">No game record on this row — search again to feature it.</span>
+                        )}
                       </div>
                     ))}
                     {candidates.list.some((g) => g.suggested) && (
@@ -628,6 +649,9 @@ const ChessHubAdmin = () => {
                     <button type="button" className="chub-admin-btn" onClick={() => handleFeatured(tournament)} disabled={busy === `feature-${tournament.slug}` || !featuredPgn.trim()}>
                       {busy === `feature-${tournament.slug}` ? "Saving…" : "Save featured game"}
                     </button>
+                    {!featuredPgn.trim() && (
+                      <span className="chub-candidate-blocked">Paste a PGN above to enable this button.</span>
+                    )}
                     {tournament.featuredGame && (
                       <button type="button" className="chub-admin-btn secondary" onClick={() => handleAction(`/api/chesshub/admin/${tournament.slug}/featured-game`, `clear-${tournament.slug}`, { clearFeaturedGame: true })}>
                         Remove current

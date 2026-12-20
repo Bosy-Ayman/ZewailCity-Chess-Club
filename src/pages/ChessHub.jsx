@@ -25,6 +25,9 @@ const TABS = [
 ];
 
 const MEDALS = { 1: "🥇", 2: "🥈", 3: "🥉" };
+// The Recent Results tab is a short list on purpose; the Archive tab holds every tournament,
+// so the count in the tab label and this list say how they relate instead of disagreeing.
+const RECENT_RESULTS_LIMIT = 9;
 
 // Statuses come from computeHubStatus, which may also return an admin override or a
 // raw Chess.com status. Anything unexpected is shown verbatim rather than hidden.
@@ -602,11 +605,21 @@ const ChessHubPage = () => {
 
             {shownTab === "results" && (
               data.completed?.length ? (
-                <div className="chub-night-list">
-                  {[...data.completed].slice(0, 9).map((tournament) => (
-                    <NightRow key={tournament.slug} tournament={tournament} seasonPointsByKey={seasonPointsByKey} />
-                  ))}
-                </div>
+                <>
+                  <div className="chub-night-list">
+                    {[...data.completed].slice(0, RECENT_RESULTS_LIMIT).map((tournament) => (
+                      <NightRow key={tournament.slug} tournament={tournament} seasonPointsByKey={seasonPointsByKey} />
+                    ))}
+                  </div>
+                  {data.completed.length > RECENT_RESULTS_LIMIT && (
+                    <p className="chub-list-note">
+                      Showing the {RECENT_RESULTS_LIMIT} most recent of {data.completed.length} completed tournaments.{" "}
+                      <button type="button" className="chub-list-note-link" onClick={() => setActiveTab("archive")}>
+                        See all {data.completed.length} in the Archive
+                      </button>
+                    </p>
+                  )}
+                </>
               ) : (
                 <div className="chub-empty">No completed tournaments have been published yet.</div>
               )
