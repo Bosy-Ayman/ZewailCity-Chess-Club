@@ -133,3 +133,24 @@ test('renders a PNG with the bundled font for Latin and Arabic names', () => {
 
   assert.equal(png.subarray(0, 8).toString('hex'), '89504e470d0a1a0a');
 });
+
+test('draws both players faces, and the placeholder when a member has none', () => {
+  const photos = new Map([['Ziad Player', 'data:image/png;base64,AAAA']]);
+  const svg = buildPairingScheduleSvg({
+    tournamentTitle: 'Crown Elimination II',
+    dateLabel: 'Monday, December 21, 2026',
+    matches: [{ round: 3, white: 'Ziad Player', black: 'Ahmed Player', matchTime: '7:30 PM' }],
+    isKnockout: true,
+    photos,
+    placeholder: 'data:image/png;base64,PLACEHOLDER'
+  });
+
+  // Two faces per row: one real, one the site's placeholder.
+  assert.match(svg, /<image href="data:image\/png;base64,AAAA"/);
+  assert.match(svg, /<image href="data:image\/png;base64,PLACEHOLDER"/);
+  assert.match(svg, /clipPath id="av-w-0"/);
+  assert.match(svg, /clipPath id="av-b-0"/);
+  // The neutral matchup and the time are still printed.
+  assert.match(svg, /Ahmed Player  vs  Ziad Player/);
+  assert.match(svg, /7:30 PM/);
+});
