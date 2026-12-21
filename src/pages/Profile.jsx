@@ -119,6 +119,12 @@ export default function Profile() {
   const toggleSidebar = () => setSidebarOpen(!sidebarOpen);
 
   const queryParams = new URLSearchParams(window.location.search);
+  // A page can ask to get the member back after they connect (the Collegiate League prompt does).
+  // Only an in-app path is honoured, so the parameter can never send anyone off the site.
+  const settingsReturnTo = (() => {
+    const raw = new URLSearchParams(window.location.search).get("returnTo") || "";
+    return /^\/(?!\/)/.test(raw) ? raw : "";
+  })();
   const queryId = queryParams.get("id");
   const queryEmail = queryParams.get("email");
   const queryName = queryParams.get("name");
@@ -1154,6 +1160,11 @@ const deriveAuthorityRoleFromClubRoles = (roles) => {
         chessComProfileLinked: true
       } : prev);
       setSaveSuccess(`Chess.com profile connected. Rapid: ${data.rapidRating || "Unrated"} · Blitz: ${data.blitzRating || "Unrated"} · Bullet: ${data.bulletRating || "Unrated"}. Ratings sync automatically each day.`);
+      if (settingsReturnTo) {
+        // Back where they came from, ready to carry on with what needed the account.
+        window.location.href = settingsReturnTo;
+        return;
+      }
     } catch (err) {
       setSaveError(err.message || "Could not connect Chess.com profile.");
     } finally {

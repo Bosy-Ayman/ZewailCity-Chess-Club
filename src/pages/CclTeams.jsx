@@ -1,10 +1,12 @@
-import React, { useCallback, useEffect, useMemo, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import Header from "../components/Header";
 import Footer from "../components/Footer";
 import { safeFetchJson } from "../utils/api";
 import { withAuthHeader } from "../utils/authHeaders";
 import { can } from "../utils/adminAccess";
+import { driver } from "driver.js";
+import "driver.js/dist/driver.css";
 import "./CclTeams.css";
 
 const API_BASE = process.env.REACT_APP_API_URL || (process.env.NODE_ENV === "production" ? "" : "http://localhost:5000");
@@ -27,7 +29,7 @@ const Avatar = ({ member }) => (
 
 // Where a member actually links Chess.com: the Chess.com card in the profile's settings, the
 // same control the profile uses. Not the knockout walkthrough, which is a tournament-only page.
-const CCL_CONNECT_URL = "/profile?tab=settings#chesscom-account";
+const CCL_CONNECT_URL = "/profile?tab=settings&returnTo=%2Fccl#chesscom-account";
 
 const MemberName = ({ name, handle }) => (
   <Link className="ccl-member-name" to={profileHref(name || handle)} title={`Open ${name || handle}'s profile`}>
@@ -65,6 +67,9 @@ export default function CclTeams() {
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [board, setBoard] = useState(null);
   const [mine, setMine] = useState(undefined);
+  // The league has its own walkthrough: four steps, on this page only, for a player who has not
+  // sent a request yet. Dismissing it is remembered for that member.
+  const cclTourRef = useRef(null);
   const [me, setMe] = useState(null);
   const [queue, setQueue] = useState(null);
   const [rosterSize, setRosterSize] = useState(4);
@@ -104,6 +109,83 @@ export default function CclTeams() {
   }, []);
 
   useEffect(() => { load(); }, [load]);
+
+  // Four steps, in the order a player goes through them. Same component and look as the knockout
+  // walkthrough, and only ever on this page: a player with no request in, who has not dismissed it.
+  useEffect(() => {
+    if (!signedIn || !me || mine || isAdmin) return undefined;
+    const key = `ccl-walkthrough-dismissed:${me.email || localStorage.getItem("userEmail") || "member"}`;
+    if (localStorage.getItem(key) === "1") return undefined;
+
+    const stop = () => {
+      localStorage.setItem(key, "1");
+      cclTourRef.current?.destroy();
+      cclTourRef.current = null;
+    };
+
+    const timer = setTimeout(() => {
+      const tour = driver({
+        animate: true,
+        smoothScroll: true,
+        allowScroll: true,
+        overlayOpacity: 0.72,
+        overlayClickBehavior: "none",
+        stagePadding: 8,
+        stageRadius: 12,
+        showProgress: true,
+        progressText: "Step {{current}} of {{total}}",
+        nextBtnText: "Next",
+        prevBtnText: "Back",
+        doneBtnText: "Got it",
+        closeBtnLabel: "Close the walkthrough",
+        popoverClass: "ccl-tour",
+        onCloseClick: stop,
+        onDestroyed: stop,
+        steps: [
+          {
+            element: "#ccl-tour-chesscom",
+            popover: {
+              title: "Your Chess.com account",
+              description: "Your team number comes from this account, so it has to be the Chess.com account on your profile. If it is not connected, this is where you connect it.",
+              side: "bottom",
+              showButtons: ["next", "close"]
+            }
+          },
+          {
+            element: "#ccl-tour-send",
+            popover: {
+              title: "Send your request",
+              description: "One request, from that account. We read your blitz games and account age straight from Chess.com.",
+              side: "bottom",
+              showButtons: ["next", "previous", "close"]
+            }
+          },
+          {
+            element: "#ccl-tour-next",
+            popover: {
+              title: "What happens next",
+              description: "The admin reviews the request. Once it is approved you join the approved pool, and the admin places you on a team.",
+              side: "bottom",
+              showButtons: ["next", "previous", "close"]
+            }
+          },
+          {
+            element: "#ccl-tour-number",
+            popover: {
+              title: "The number",
+              description: "Your team's division comes from the mean of its top four players' 30-day peak blitz ratings, fixed when the team is locked.",
+              side: "top",
+              showButtons: ["previous", "close"]
+            }
+          }
+        ]
+      });
+      cclTourRef.current = tour;
+      tour.drive(0);
+    }, 900);
+
+    return () => clearTimeout(timer);
+  }, [signedIn, me, mine, isAdmin]);
 
   const act = async (key, work, successMessage) => {
     setBusy(key);
@@ -239,7 +321,7 @@ export default function CclTeams() {
         {notice && <p className="ccl-banner ccl-banner-ok" role="status">{notice}</p>}
 
         {/* ── MY REQUEST ── */}
-        <section className="ccl-card ccl-mine">
+        <section className="ccl-card ccl-mine" id="ccl-tour-next">
           <div className="ccl-card-head">
             <h2>Your request</h2>
             {mine && <StatusPill status={mine.status} />}
@@ -252,7 +334,7 @@ export default function CclTeams() {
           )}
 
           {signedIn && me?.chessComLinked === false && (
-            <div className="ccl-connect">
+            <div className="ccl-connect" id="ccl-tour-chesscom">
               <p className="ccl-muted">Connect your Chess.com account on your profile.</p>
               <a className="ccl-btn ccl-btn-primary" href={CCL_CONNECT_URL}>
                 Connect Chess.com
@@ -261,11 +343,11 @@ export default function CclTeams() {
           )}
 
           {signedIn && me?.chessComLinked !== false && (
-            <div className="ccl-form">
+            <div className="ccl-form" id="ccl-tour-chesscom">
               <label>Chess.com account on your profile</label>
               <div className="ccl-form-row">
                 <span className="ccl-linked-handle">@{me?.chessComUsername || "…"}</span>
-                <button type="button" className="ccl-btn ccl-btn-primary" disabled={busy === "submit"} onClick={submitRequest}>
+                <button type="button" id="ccl-tour-send" className="ccl-btn ccl-btn-primary" disabled={busy === "submit"} onClick={submitRequest}>
                   {busy === "submit" ? "Reading Chess.com…" : mine ? "Send again" : "Send request"}
                 </button>
               </div>
@@ -313,7 +395,7 @@ export default function CclTeams() {
         </section>
 
         {/* ── THE FOUR TEAMS ── */}
-        <section className="ccl-teams">
+        <section className="ccl-teams" id="ccl-tour-number">
           {teams.map((team) => (
             <article key={team.label} className={`ccl-team ${team.locked ? "is-locked" : ""}`}>
               <div className="ccl-team-head">
