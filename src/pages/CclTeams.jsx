@@ -15,6 +15,17 @@ const TEAM_LABELS = ["A", "B", "C", "D"];
 // The app's own member profile route, the one the community page links to.
 const profileHref = (name) => `/profile?name=${encodeURIComponent(name || "")}`;
 
+const Avatar = ({ member }) => (
+  <img
+    className="ccl-avatar"
+    src={member?.avatarUrl || "/Icons/unknown.png"}
+    alt=""
+    aria-hidden="true"
+    loading="lazy"
+    onError={(event) => { event.currentTarget.onerror = null; event.currentTarget.src = "/Icons/unknown.png"; }}
+  />
+);
+
 const MemberName = ({ name, handle }) => (
   <Link className="ccl-member-name" to={profileHref(name || handle)} title={`Open ${name || handle}'s profile`}>
     {name || handle}
@@ -155,6 +166,29 @@ export default function CclTeams() {
     }, { retries: 0 });
   }, `Split the pool by strength at ${rosterSize} per team.`);
 
+  // Off a team: back to the approved pool, unplaced. Out of the season: the request goes.
+  const removeFromTeam = (member) => act(`remove-${member.requestId}`, async () => {
+    await safeFetchJson(`${API_BASE}/api/ccl/requests/${member.requestId}/team`, {
+      method: "POST",
+      headers: withAuthHeader({ "Content-Type": "application/json" }),
+      body: JSON.stringify({ team: "" })
+    }, { retries: 0 });
+  }, `${member.name || member.chessComUsername} is back in the approved pool.`);
+
+  const removeFromSeason = (member) => {
+    const label = member.name || member.chessComUsername;
+    const confirmed = typeof window !== "undefined" && window.confirm(
+      `Remove ${label} from the CCL season?\n\nThis deletes their request and the rating stored with it, and takes them off any team. They can send a new request afterwards.`
+    );
+    if (!confirmed) return;
+    act(`delete-${member.requestId}`, async () => {
+      await safeFetchJson(`${API_BASE}/api/ccl/requests/${member.requestId}`, {
+        method: "DELETE",
+        headers: withAuthHeader()
+      }, { retries: 0 });
+    }, `${label} is out of the season.`);
+  };
+
   const lockTeam = (label) => act(`lock-${label}`, async () => {
     await safeFetchJson(`${API_BASE}/api/ccl/teams/${label}/lock`, {
       method: "POST",
@@ -247,9 +281,12 @@ export default function CclTeams() {
               <div className="ccl-mine-values">
                 <div>
                   <span className="ccl-label">You</span>
-                  <Link className="ccl-mine-name" to={profileHref(mine.name || mine.chessComUsername)}>
-                    {mine.name || mine.chessComUsername}
-                  </Link>
+                  <div className="ccl-mine-identity">
+                    <Avatar member={mine} />
+                    <Link className="ccl-mine-name" to={profileHref(mine.name || mine.chessComUsername)}>
+                      {mine.name || mine.chessComUsername}
+                    </Link>
+                  </div>
                   <span className="ccl-source">@{mine.chessComUsername}</span>
                 </div>
                 <div>
@@ -313,9 +350,21 @@ export default function CclTeams() {
                 <ul className="ccl-members">
                   {team.members.map((member) => (
                     <li key={member.requestId}>
+                      <Avatar member={member} />
                       <MemberName name={member.name} handle={member.chessComUsername} />
                       <span className="ccl-member-handle">@{member.chessComUsername}</span>
                       <span className="ccl-member-value">{member.blitz.value || "—"}</span>
+                      {isAdmin && (
+                        <button
+                          type="button"
+                          className="ccl-remove"
+                          disabled={busy === `remove-${member.requestId}`}
+                          onClick={() => removeFromTeam(member)}
+                          title={`Take ${member.name || member.chessComUsername} off Team ${team.label}`}
+                        >
+                          Remove
+                        </button>
+                      )}
                       {member.problems?.length > 0 && <span className="ccl-member-flag">not eligible</span>}
                     </li>
                   ))}
@@ -331,9 +380,21 @@ export default function CclTeams() {
             <ul className="ccl-members ccl-pool">
               {board.pool.map((member) => (
                 <li key={member.requestId}>
+                  <Avatar member={member} />
                   <MemberName name={member.name} handle={member.chessComUsername} />
                   <span className="ccl-member-handle">@{member.chessComUsername}</span>
                   <span className="ccl-member-value">{member.blitz.value || "—"}</span>
+                  {isAdmin && (
+                    <button
+                      type="button"
+                      className="ccl-remove ccl-remove-danger"
+                      disabled={busy === `delete-${member.requestId}`}
+                      onClick={() => removeFromSeason(member)}
+                      title={`Remove ${member.name || member.chessComUsername} from the season`}
+                    >
+                      Remove
+                    </button>
+                  )}
                 </li>
               ))}
             </ul>
@@ -351,6 +412,7 @@ export default function CclTeams() {
               {board.ineligible.map((member) => (
                 <li key={member.requestId}>
                   <div className="ccl-admin-who">
+                    <Avatar member={member} />
                     <Link className="ccl-admin-name" to={profileHref(member.name || member.chessComUsername)}>{member.name || member.chessComUsername}</Link>
                     <span className="ccl-member-handle">@{member.chessComUsername}</span>
                     <span className="ccl-admin-value">{member.blitz.value || "—"}</span>
@@ -403,6 +465,7 @@ export default function CclTeams() {
                 {pending.map((request) => (
                   <li key={request.requestId}>
                     <div className="ccl-admin-who">
+                      <Avatar member={request} />
                       <Link className="ccl-admin-name" to={profileHref(request.name || request.chessComUsername)}>{request.name || request.chessComUsername}</Link>
                       <span className="ccl-member-handle">@{request.chessComUsername}</span>
                       <span className="ccl-admin-value">{request.blitz.value || "—"} <em>{request.blitz.source}</em></span>
@@ -442,6 +505,7 @@ export default function CclTeams() {
                 {approved.map((request) => (
                   <li key={request.requestId}>
                     <div className="ccl-admin-who">
+                      <Avatar member={request} />
                       <Link className="ccl-admin-name" to={profileHref(request.name || request.chessComUsername)}>{request.name || request.chessComUsername}</Link>
                       <span className="ccl-member-handle">@{request.chessComUsername}</span>
                       <span className="ccl-admin-value">{request.blitz.value || "—"} <em>{request.blitz.source}</em></span>
@@ -473,7 +537,8 @@ export default function CclTeams() {
                   {approvedIneligible.map((request) => (
                     <li key={request.requestId}>
                       <div className="ccl-admin-who">
-                        <Link className="ccl-admin-name" to={profileHref(request.name || request.chessComUsername)}>{request.name || request.chessComUsername}</Link>
+                        <Avatar member={request} />
+                      <Link className="ccl-admin-name" to={profileHref(request.name || request.chessComUsername)}>{request.name || request.chessComUsername}</Link>
                         <span className="ccl-member-handle">@{request.chessComUsername}</span>
                         <span className="ccl-admin-value">{request.blitz.value || "—"}</span>
                       </div>

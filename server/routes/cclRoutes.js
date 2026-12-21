@@ -25,6 +25,7 @@ const {
   rankMembers,
   findDoubleMemberships
 } = require('../cclTeams');
+const { memberAvatarUrl } = require('../memberAvatar');
 
 const seasonRules = () => ({
   season: CCL_SEASON,
@@ -36,8 +37,11 @@ const seasonRules = () => ({
   ratingRule: "A team's division is set by the mean of its top four players' 30-day peak Chess.com blitz ratings, fixed when the team is locked."
 });
 
-const publicMember = (request) => ({
+const publicMember = (request, member = null) => ({
   requestId: String(request._id),
+  userId: String(request.userId || ''),
+  // The same picture URL the profile card and the community page use, including its fallback.
+  avatarUrl: memberAvatarUrl(member) || '',
   name: request.name || '',
   chessComUsername: request.chessComUsername || '',
   status: request.status,
@@ -58,12 +62,20 @@ const publicMember = (request) => ({
   problems: eligibilityProblems(request)
 });
 
-const buildBoard = async () => {
+const buildBoard = async (User) => {
   const requests = await CclRequest.find({ season: CCL_SEASON }).sort({ submittedAt: 1 }).lean();
+  const memberById = new Map();
+  if (User && requests.length) {
+    const members = await User.find({ _id: { $in: requests.map((request) => request.userId).filter(Boolean) } })
+      .select('name profileImage photoUpdatedAt chessComAvatarFetchedAt')
+      .lean();
+    members.forEach((member) => memberById.set(String(member._id), member));
+  }
+  const withMember = (request) => publicMember(request, memberById.get(String(request.userId)) || null);
   const locks = await CclTeam.find({ season: CCL_SEASON }).lean();
   const lockByLabel = new Map(locks.map((lock) => [lock.label, lock]));
 
-  const approvedAll = requests.filter((request) => request.status === 'Approved').map(publicMember);
+  const approvedAll = requests.filter((request) => request.status === 'Approved').map(withMember);
   // An ineligible player is never placed on a team: they sit in their own list with the reason,
   // so the split and the averages only ever see players who can actually play.
   const approved = rankMembers(approvedAll.filter(isEligible));
@@ -105,7 +117,7 @@ function registerCclRoutes(app, deps) {
     const identity = await getVerifiedRequestUser(req);
     if (!identity?._id) return null;
     const member = await User.findById(identity._id)
-      .select('name email role clubRoles chessComProfileLinked chessComUsername')
+      .select('name email role clubRoles chessComProfileLinked chessComUsername profileImage photoUpdatedAt chessComAvatarFetchedAt')
       .lean();
     return member || null;
   };
@@ -117,7 +129,7 @@ function registerCclRoutes(app, deps) {
   // The page itself: public, because the roster is meant to be read by the club.
   app.get('/api/ccl/board', async (req, res) => {
     try {
-      return res.json(await buildBoard());
+      return res.json(await buildBoard(User));
     } catch (error) {
       return res.status(500).json({ error: 'Could not load the CCL teams.' });
     }
@@ -130,7 +142,7 @@ function registerCclRoutes(app, deps) {
       if (!requestUser) return res.status(401).json({ error: 'Sign in to see your CCL request.' });
       const mine = await CclRequest.findOne({ season: CCL_SEASON, userId: requestUser._id }).lean();
       return res.json({
-        request: mine ? publicMember(mine) : null,
+        request: mine ? publicMember(mine, requestUser) : null,
         // The request is made against the account on the member's profile, so the page has to
         // know whether there is one before it offers the button.
         chessComLinked: isChessComLinked(requestUser),
@@ -217,12 +229,17 @@ function registerCclRoutes(app, deps) {
   app.get('/api/ccl/requests', requireCapability('ccl.manage'), async (req, res) => {
     try {
       const requests = await CclRequest.find({ season: CCL_SEASON }).sort({ submittedAt: 1 }).lean();
+      const members = requests.length
+        ? await User.find({ _id: { $in: requests.map((row) => row.userId).filter(Boolean) } })
+          .select('name profileImage photoUpdatedAt chessComAvatarFetchedAt').lean()
+        : [];
+      const memberById = new Map(members.map((member) => [String(member._id), member]));
       return res.json({
         ...seasonRules(),
         // Highest value first, the same number printed beside the name: the queue and the
         // ranking then read the same way, and a player cannot appear below a weaker one.
         requests: rankMembers(requests.map((request) => ({
-          ...publicMember(request),
+          ...publicMember(request, memberById.get(String(request.userId)) || null),
           email: request.email || '',
           submittedAt: request.submittedAt || null,
           reviewedAt: request.reviewedAt || null,
@@ -268,7 +285,7 @@ function registerCclRoutes(app, deps) {
       request.reviewedBy = requestUser?.email || '';
       await request.save();
 
-      return res.json({ request: publicMember(request.toObject ? request.toObject() : request), board: await buildBoard() });
+      return res.json({ request: publicMember(request.toObject ? request.toObject() : request), board: await buildBoard(User) });
     } catch (error) {
       return res.status(error.statusCode || 500).json({ error: error.message || 'Could not update the request.' });
     }
@@ -308,7 +325,7 @@ function registerCclRoutes(app, deps) {
       request.team = label;
       await request.save();
 
-      return res.json({ request: publicMember(request.toObject ? request.toObject() : request), board: await buildBoard() });
+      return res.json({ request: publicMember(request.toObject ? request.toObject() : request), board: await buildBoard(User) });
     } catch (error) {
       return res.status(500).json({ error: 'Could not move the player.' });
     }
@@ -353,9 +370,21 @@ function registerCclRoutes(app, deps) {
         ))
       ]);
 
-      return res.json({ rosterSize, assigned: ranked.length, ineligible: ineligible.length, board: await buildBoard() });
+      return res.json({ rosterSize, assigned: ranked.length, ineligible: ineligible.length, board: await buildBoard(User) });
     } catch (error) {
       return res.status(500).json({ error: 'Could not distribute the players.' });
+    }
+  });
+
+  // Remove a player from the season: the request goes, so they are back to having none and can
+  // send a fresh one. Taking someone off a team is the team endpoint with an empty label.
+  app.delete('/api/ccl/requests/:id', requireCapability('ccl.manage'), async (req, res) => {
+    try {
+      const deleted = await CclRequest.findOneAndDelete({ _id: req.params.id, season: CCL_SEASON });
+      if (!deleted) return res.status(404).json({ error: 'Request not found.' });
+      return res.json({ removed: publicMember(deleted.toObject ? deleted.toObject() : deleted), board: await buildBoard(User) });
+    } catch (error) {
+      return res.status(500).json({ error: 'Could not remove the player.' });
     }
   });
 
@@ -373,7 +402,7 @@ function registerCclRoutes(app, deps) {
         return res.status(409).json({ error: `Team ${label} needs at least ${MIN_ROSTER} approved players before it can be locked.` });
       }
 
-      const board = await buildBoard();
+      const board = await buildBoard(User);
       const teamWarnings = board.teams.find((team) => team.label === label)?.warnings || [];
 
       const top = topFourOf(members.map((member) => publicMember(member)));
@@ -398,7 +427,7 @@ function registerCclRoutes(app, deps) {
         { new: true, upsert: true }
       );
 
-      return res.json({ team: locked, warnings: teamWarnings, board: await buildBoard() });
+      return res.json({ team: locked, warnings: teamWarnings, board: await buildBoard(User) });
     } catch (error) {
       return res.status(500).json({ error: 'Could not lock the team.' });
     }
@@ -415,7 +444,7 @@ function registerCclRoutes(app, deps) {
         { $set: { locked: false, lockedAt: null, lockedBy: '', topFour: [], average: null } },
         { upsert: true }
       );
-      return res.json({ board: await buildBoard() });
+      return res.json({ board: await buildBoard(User) });
     } catch (error) {
       return res.status(500).json({ error: 'Could not unlock the team.' });
     }

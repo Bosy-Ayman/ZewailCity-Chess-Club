@@ -688,3 +688,80 @@
   text-decoration: none;
   margin-bottom: 2px;
 }
+
+.ccl-remove {
+  grid-area: remove;
+  justify-self: start;
+  align-self: center;
+  margin: 6px 0 0;
+  white-space: nowrap;
+  background: transparent;
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  color: #c9c1b0;
+  font-size: 0.68rem;
+  font-weight: 800;
+  letter-spacing: 0.5px;
+  text-transform: uppercase;
+  padding: 3px 9px;
+  border-radius: 999px;
+  cursor: pointer;
+}
+
+.ccl-remove:hover:not(:disabled) {
+  border-color: rgba(243, 193, 68, 0.6);
+  color: #f3c144;
+}
+
+.ccl-remove:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.ccl-remove-danger:hover:not(:disabled) {
+  border-color: rgba(231, 76, 60, 0.7);
+  color: #ff9b90;
+}
+
+.ccl-avatar {
+  width: 26px;
+  height: 26px;
+  min-width: 26px;
+  border-radius: 50%;
+  object-fit: cover;
+  background: #15120c;
+  border: 1.5px solid rgba(243, 193, 68, 0.45);
+  grid-row: span 2;
+  align-self: center;
+}
+
+.ccl-members li,
+.ccl-admin-who {
+  grid-template-columns: auto 1fr auto;
+}
+
+.ccl-members li {
+  grid-template-areas: "avatar name value" "avatar handle value";
+}
+
+.ccl-members li .ccl-avatar { grid-area: avatar; }
+
+@media (max-width: 640px) {
+  .ccl-remove {
+    padding: 4px 6px;
+    font-size: 0.6rem;
+    letter-spacing: 0.3px;
+    margin-left: 2px;
+  }
+  .ccl-avatar { width: 22px; height: 22px; min-width: 22px; }
+  .ccl-members li { gap: 0 6px; }
+}
+.ccl-mine-identity { display: flex; align-items: center; gap: 8px; }
+.ccl-admin-who .ccl-avatar { margin-right: 2px; }
+
+/* The pool is a list, not a grid of tiles: a full-width row keeps the name readable. */
+.ccl-pool { grid-template-columns: 1fr; }
+
+/* Inside a team card the name gets the whole width; the rating moves beside the handle. */
+.ccl-teams .ccl-members li {
+  grid-template-areas: "avatar name name" "avatar handle value" "remove remove remove";
+}

@@ -1,6 +1,6 @@
 {
   "generatedFrom": "server/server.js",
-  "routeCount": 197,
+  "routeCount": 198,
   "routes": [
     {
       "method": "GET",
@@ -210,6 +210,11 @@
     {
       "method": "POST",
       "path": "/api/ccl/requests",
+      "access": "session"
+    },
+    {
+      "method": "DELETE",
+      "path": "/api/ccl/requests/:id",
       "access": "session"
     },
     {
