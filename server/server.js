@@ -145,6 +145,7 @@ const { serializeAnnouncement } = require('./announcementResponse');
 const { serializeClubHistoryRecord } = require('./clubHistoryResponse');
 const { registerAnnouncementsReads } = require('./routes/announcementsReads');
 const { registerCommunityReads } = require('./routes/communityReads');
+const { registerCclRoutes } = require('./routes/cclRoutes');
 const { registerClubHistoryReads } = require('./routes/clubHistoryReads');
 const { registerTournamentListsReads } = require('./routes/tournamentListsReads');
 const { registerTournamentDetailReads } = require('./routes/tournamentDetailReads');
@@ -5041,6 +5042,8 @@ app.put('/api/challenges/respond', express.json(), async (req, res) => {
 
 // GET: Community Stats (Real Active Online Tacticians & Emails)
 registerCommunityReads(app, { User, CommunityPost, getCached, setCached, getVerifiedRequestUser });
+// Collegiate Chess League team registration. On demand only: no timer, no scheduled pass.
+registerCclRoutes(app, { requireCapability, getVerifiedRequestUser });
 
 // Handlers live in routes/memberRoutes.js; registered here to keep the original order.
 registerCommunityWriteRoutes(app, { User, CommunityPost, getVerifiedRequestUser });

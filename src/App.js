@@ -33,6 +33,7 @@ import PRForm from './pages/PRForm';
 import SoftwareDevForm from './pages/SoftwareDevForm';
 import Admin from './pages/Admin';
 import ChessHubPage, { ChessHubTournamentDetails } from './pages/ChessHub';
+import CclTeams from './pages/CclTeams';
 import ChessHubPlayerPage from './pages/ChessHubPlayer';
 
 
@@ -68,6 +69,7 @@ function App() {
         <Route path="/clubroles" element={<ClubRoles />} />
         <Route path="/tournamentdetails" element={<TournamentDetails />} />
         <Route path="/tournamentdetailsKnockout" element={<TournamentDetailsKnockout />} />
+        <Route path="/ccl" element={<CclTeams />} />
         <Route path="/chesshub" element={<ChessHubPage />} />
         <Route path="/chesshub/player/:key" element={<ChessHubPlayerPage />} />
         <Route path="/chesshub/:slug" element={<ChessHubTournamentDetails />} />

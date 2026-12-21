@@ -1,0 +1,633 @@
+/* CCL team registration page.
+   Same black-and-gold language as the rest of the site: dark panels, one gold accent, and a
+   single column on a phone so nothing has to be pinched or scrolled sideways. */
+
+.ccl-page {
+  min-height: 100vh;
+  background:
+    radial-gradient(120% 70% at 50% 0%, rgba(243, 193, 68, 0.08) 0%, rgba(8, 7, 5, 0) 60%),
+    #0b0a07;
+  color: #f5f0e4;
+}
+
+.ccl-main {
+  max-width: 1180px;
+  margin: 0 auto;
+  padding: 36px 20px 64px;
+}
+
+.ccl-hero {
+  text-align: center;
+  margin-bottom: 28px;
+}
+
+.ccl-eyebrow {
+  margin: 0 0 8px;
+  font-size: 0.78rem;
+  font-weight: 800;
+  letter-spacing: 1.4px;
+  text-transform: uppercase;
+  color: #f3c144;
+}
+
+.ccl-hero h1 {
+  margin: 0 0 12px;
+  font-size: 2.2rem;
+  font-weight: 800;
+  letter-spacing: -0.5px;
+  color: #fff;
+}
+
+.ccl-lede {
+  max-width: 720px;
+  margin: 0 auto 16px;
+  color: #b9b1a0;
+  line-height: 1.6;
+  font-size: 0.95rem;
+}
+
+.ccl-hero-facts {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 10px;
+}
+
+.ccl-hero-facts span {
+  background: rgba(255, 255, 255, 0.05);
+  border: 1px solid rgba(255, 255, 255, 0.09);
+  border-radius: 999px;
+  padding: 6px 14px;
+  font-size: 0.8rem;
+  color: #c9c1b0;
+}
+
+.ccl-hero-facts strong {
+  color: #f3c144;
+}
+
+.ccl-banner {
+  margin: 0 0 16px;
+  padding: 10px 14px;
+  border-radius: 10px;
+  font-size: 0.88rem;
+  font-weight: 600;
+}
+
+.ccl-banner-error {
+  background: rgba(231, 76, 60, 0.14);
+  border: 1px solid rgba(231, 76, 60, 0.45);
+  color: #ff9b90;
+}
+
+.ccl-banner-ok {
+  background: rgba(46, 204, 113, 0.12);
+  border: 1px solid rgba(46, 204, 113, 0.4);
+  color: #8ee0ae;
+}
+
+.ccl-card {
+  background: linear-gradient(160deg, rgba(28, 24, 16, 0.96) 0%, rgba(13, 11, 8, 0.98) 100%);
+  border: 1px solid rgba(243, 193, 68, 0.18);
+  border-radius: 16px;
+  padding: 20px;
+  margin-bottom: 20px;
+}
+
+.ccl-card-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 14px;
+  flex-wrap: wrap;
+}
+
+.ccl-card-head h2 {
+  margin: 0;
+  font-size: 1.1rem;
+  font-weight: 800;
+  color: #fff;
+}
+
+.ccl-subhead {
+  margin: 22px 0 10px;
+  font-size: 0.82rem;
+  font-weight: 800;
+  letter-spacing: 1px;
+  text-transform: uppercase;
+  color: #f3c144;
+}
+
+.ccl-muted {
+  margin: 0;
+  color: #a89e88;
+  font-size: 0.88rem;
+  line-height: 1.5;
+}
+
+.ccl-hint {
+  margin: 8px 0 0;
+  color: #8f8776;
+  font-size: 0.78rem;
+  line-height: 1.5;
+}
+
+.ccl-muted a {
+  color: #f3c144;
+  font-weight: 700;
+}
+
+/* ── MY REQUEST ── */
+.ccl-form label {
+  display: block;
+  font-size: 0.76rem;
+  font-weight: 800;
+  letter-spacing: 0.8px;
+  text-transform: uppercase;
+  color: #b9b1a0;
+  margin-bottom: 6px;
+}
+
+.ccl-form-row {
+  display: flex;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.ccl-form-row input {
+  flex: 1 1 240px;
+  min-width: 0;
+  background: #131009;
+  border: 1px solid #36322a;
+  border-radius: 10px;
+  padding: 11px 14px;
+  color: #fff;
+  font-size: 0.95rem;
+  outline: none;
+}
+
+.ccl-form-row input:focus {
+  border-color: #f3c144;
+  box-shadow: 0 0 0 3px rgba(243, 193, 68, 0.16);
+}
+
+.ccl-btn {
+  border: 1px solid rgba(243, 193, 68, 0.4);
+  background: rgba(243, 193, 68, 0.08);
+  color: #f3c144;
+  font-weight: 800;
+  font-size: 0.85rem;
+  padding: 10px 18px;
+  border-radius: 10px;
+  cursor: pointer;
+  transition: background 0.18s ease, transform 0.18s ease;
+}
+
+.ccl-btn:hover:not(:disabled) {
+  background: rgba(243, 193, 68, 0.18);
+}
+
+.ccl-btn:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.ccl-btn-primary {
+  background: #f3c144;
+  border-color: #f3c144;
+  color: #15120c;
+}
+
+.ccl-btn-primary:hover:not(:disabled) {
+  background: #ffd45e;
+}
+
+.ccl-mine-body {
+  margin-top: 16px;
+  display: grid;
+  gap: 12px;
+}
+
+.ccl-mine-values {
+  display: flex;
+  gap: 28px;
+  flex-wrap: wrap;
+}
+
+.ccl-label {
+  display: block;
+  font-size: 0.7rem;
+  font-weight: 800;
+  letter-spacing: 1px;
+  text-transform: uppercase;
+  color: #8f8776;
+  margin-bottom: 4px;
+}
+
+.ccl-big {
+  display: block;
+  font-size: 1.35rem;
+  font-weight: 800;
+  color: #fff;
+}
+
+.ccl-source {
+  display: block;
+  font-size: 0.75rem;
+  color: #8f8776;
+  margin-top: 2px;
+}
+
+.ccl-elig-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.ccl-elig {
+  font-size: 0.75rem;
+  font-weight: 700;
+  padding: 4px 10px;
+  border-radius: 999px;
+  border: 1px solid transparent;
+}
+
+.ccl-elig.is-ok {
+  color: #8ee0ae;
+  background: rgba(46, 204, 113, 0.12);
+  border-color: rgba(46, 204, 113, 0.35);
+}
+
+.ccl-elig.is-off {
+  color: #ff9b90;
+  background: rgba(231, 76, 60, 0.12);
+  border-color: rgba(231, 76, 60, 0.35);
+}
+
+.ccl-status {
+  font-size: 0.72rem;
+  font-weight: 900;
+  letter-spacing: 0.8px;
+  text-transform: uppercase;
+  padding: 4px 10px;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  color: #c9c1b0;
+}
+
+.ccl-status-pending {
+  color: #f3c144;
+  border-color: rgba(243, 193, 68, 0.5);
+  background: rgba(243, 193, 68, 0.1);
+}
+
+.ccl-status-approved {
+  color: #8ee0ae;
+  border-color: rgba(46, 204, 113, 0.45);
+  background: rgba(46, 204, 113, 0.1);
+}
+
+.ccl-status-rejected {
+  color: #ff9b90;
+  border-color: rgba(231, 76, 60, 0.45);
+  background: rgba(231, 76, 60, 0.1);
+}
+
+/* ── THE FOUR TEAMS ── */
+.ccl-teams {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 16px;
+  margin-bottom: 20px;
+}
+
+.ccl-team {
+  background: linear-gradient(160deg, rgba(28, 24, 16, 0.96) 0%, rgba(13, 11, 8, 0.98) 100%);
+  border: 1px solid rgba(243, 193, 68, 0.18);
+  border-radius: 16px;
+  padding: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-width: 0;
+}
+
+.ccl-team.is-locked {
+  border-color: rgba(243, 193, 68, 0.55);
+  box-shadow: 0 0 0 1px rgba(243, 193, 68, 0.2), 0 10px 30px rgba(0, 0, 0, 0.45);
+}
+
+.ccl-team-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.ccl-team-label {
+  display: block;
+  font-size: 1.05rem;
+  font-weight: 800;
+  color: #fff;
+}
+
+.ccl-team-count {
+  display: block;
+  font-size: 0.74rem;
+  color: #8f8776;
+  margin-top: 2px;
+}
+
+.ccl-team-average {
+  text-align: right;
+  flex-shrink: 0;
+}
+
+.ccl-team-average strong {
+  display: block;
+  font-size: 1.5rem;
+  font-weight: 900;
+  color: #f3c144;
+  line-height: 1.1;
+}
+
+.ccl-team-average span {
+  font-size: 0.68rem;
+  color: #8f8776;
+  text-transform: uppercase;
+  letter-spacing: 0.6px;
+}
+
+.ccl-locked-line {
+  margin: 0;
+  font-size: 0.75rem;
+  color: #c9c1b0;
+}
+
+.ccl-drift {
+  color: #ff9b90;
+}
+
+.ccl-warnings {
+  margin: 0;
+  padding: 10px 12px;
+  list-style: none;
+  border-radius: 10px;
+  background: rgba(231, 76, 60, 0.1);
+  border: 1px solid rgba(231, 76, 60, 0.32);
+  display: grid;
+  gap: 6px;
+}
+
+.ccl-warnings li {
+  font-size: 0.76rem;
+  line-height: 1.4;
+  color: #ffb3aa;
+}
+
+.ccl-members {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 6px;
+}
+
+.ccl-members li {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  grid-template-areas: "name value" "handle value";
+  align-items: center;
+  gap: 0 8px;
+  padding: 8px 10px;
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.035);
+  border: 1px solid rgba(255, 255, 255, 0.05);
+  min-width: 0;
+}
+
+.ccl-member-name {
+  grid-area: name;
+  font-size: 0.85rem;
+  font-weight: 700;
+  color: #f2ecdd;
+  line-height: 1.25;
+  /* A full name matters more than a tidy single line: it wraps to a second line first. */
+  overflow: hidden;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow-wrap: anywhere;
+}
+
+.ccl-member-handle {
+  grid-area: handle;
+  font-size: 0.72rem;
+  color: #8f8776;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ccl-member-value {
+  grid-area: value;
+  font-size: 0.95rem;
+  font-weight: 900;
+  color: #f3c144;
+}
+
+.ccl-member-flag {
+  grid-column: 1 / -1;
+  font-size: 0.68rem;
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: 0.6px;
+  color: #ff9b90;
+  margin-top: 4px;
+}
+
+.ccl-pool {
+  grid-template-columns: repeat(auto-fill, minmax(210px, 1fr));
+  display: grid;
+}
+
+/* ── ADMIN ── */
+.ccl-admin-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 10px;
+}
+
+.ccl-admin-list li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  flex-wrap: wrap;
+  padding: 12px 14px;
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.035);
+  border: 1px solid rgba(255, 255, 255, 0.06);
+}
+
+.ccl-admin-who {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  min-width: 0;
+}
+
+.ccl-admin-who strong {
+  font-size: 0.9rem;
+  color: #fff;
+}
+
+.ccl-admin-value {
+  font-size: 0.85rem;
+  font-weight: 900;
+  color: #f3c144;
+}
+
+.ccl-admin-value em {
+  font-style: normal;
+  font-weight: 600;
+  font-size: 0.7rem;
+  color: #8f8776;
+  margin-left: 4px;
+}
+
+.ccl-admin-actions {
+  display: flex;
+  gap: 8px;
+  flex-shrink: 0;
+}
+
+.ccl-team-picker .ccl-chip {
+  width: 36px;
+  height: 36px;
+  border-radius: 10px;
+  border: 1px solid rgba(243, 193, 68, 0.35);
+  background: rgba(243, 193, 68, 0.06);
+  color: #f3c144;
+  font-weight: 900;
+  cursor: pointer;
+}
+
+.ccl-team-picker .ccl-chip.is-on {
+  background: #f3c144;
+  border-color: #f3c144;
+  color: #15120c;
+}
+
+.ccl-lock-row {
+  display: flex;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.ccl-lock-item {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 12px;
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.035);
+  border: 1px solid rgba(255, 255, 255, 0.06);
+  font-size: 0.85rem;
+  font-weight: 700;
+  color: #c9c1b0;
+}
+
+/* ── PHONE ── */
+@media (max-width: 980px) {
+  .ccl-teams {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 640px) {
+  .ccl-main {
+    padding: 22px 14px 48px;
+  }
+
+  .ccl-hero h1 {
+    font-size: 1.6rem;
+  }
+
+  .ccl-lede {
+    font-size: 0.88rem;
+  }
+
+  .ccl-card {
+    padding: 16px 14px;
+    border-radius: 14px;
+  }
+
+  .ccl-teams {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .ccl-form-row {
+    flex-direction: column;
+  }
+
+  /* In a column the flex-basis would become the input's height, so it is released here. */
+  .ccl-form-row input,
+  .ccl-form-row .ccl-btn {
+    width: 100%;
+    flex: none;
+  }
+
+  .ccl-mine-values {
+    gap: 18px;
+  }
+
+  .ccl-admin-list li {
+    align-items: flex-start;
+  }
+
+  .ccl-admin-actions {
+    width: 100%;
+  }
+
+  .ccl-admin-actions .ccl-btn {
+    flex: 1;
+  }
+}
+
+.ccl-split-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+  margin-top: 10px;
+}
+
+.ccl-split-row label {
+  font-size: 0.78rem;
+  font-weight: 800;
+  letter-spacing: 0.6px;
+  text-transform: uppercase;
+  color: #b9b1a0;
+}
+
+.ccl-split-row select {
+  background: #131009;
+  border: 1px solid #36322a;
+  border-radius: 10px;
+  color: #fff;
+  padding: 9px 12px;
+  font-size: 0.9rem;
+  font-weight: 700;
+}
+
+@media (max-width: 640px) {
+  .ccl-split-row select,
+  .ccl-split-row .ccl-btn {
+    width: 100%;
+  }
+}

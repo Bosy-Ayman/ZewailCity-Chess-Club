@@ -1,6 +1,6 @@
 {
   "generatedFrom": "server/server.js",
-  "routeCount": 188,
+  "routeCount": 197,
   "routes": [
     {
       "method": "GET",
@@ -190,6 +190,51 @@
     {
       "method": "PUT",
       "path": "/api/applications/:id/status",
+      "access": "session"
+    },
+    {
+      "method": "GET",
+      "path": "/api/ccl/board",
+      "access": "public"
+    },
+    {
+      "method": "GET",
+      "path": "/api/ccl/me",
+      "access": "session"
+    },
+    {
+      "method": "GET",
+      "path": "/api/ccl/requests",
+      "access": "session"
+    },
+    {
+      "method": "POST",
+      "path": "/api/ccl/requests",
+      "access": "session"
+    },
+    {
+      "method": "POST",
+      "path": "/api/ccl/requests/:id/review",
+      "access": "session"
+    },
+    {
+      "method": "POST",
+      "path": "/api/ccl/requests/:id/team",
+      "access": "session"
+    },
+    {
+      "method": "POST",
+      "path": "/api/ccl/teams/auto-assign",
+      "access": "session"
+    },
+    {
+      "method": "POST",
+      "path": "/api/ccl/teams/:label/lock",
+      "access": "session"
+    },
+    {
+      "method": "POST",
+      "path": "/api/ccl/teams/:label/unlock",
       "access": "session"
     },
     {

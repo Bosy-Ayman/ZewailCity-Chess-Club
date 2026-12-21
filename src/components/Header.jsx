@@ -775,6 +775,9 @@ const Header = ({ sidebarOpen: externalSidebarOpen, toggleSidebar: externalToggl
                 <span className="mobile-sidebar-link-icon">👤</span><span>My Profile</span>
               </NavLink>
               <div className="mobile-menu-section-label">Chess Activities</div>
+              <NavLink to="/ccl" onClick={toggleSidebar} className={({ isActive }) => `mobile-sidebar-link ${isActive ? "mobile-sidebar-link--active" : ""}`}>
+                <span className="mobile-sidebar-link-icon">🎓</span><span>Collegiate League</span>
+              </NavLink>
               {NAV_ITEMS.filter(({ to }) => ["/puzzlechallenge", "/calendar", "/history"].includes(to)).map(({ to, label, icon }) => (
                 <NavLink key={to} to={to} onClick={toggleSidebar} className={({ isActive }) => `mobile-sidebar-link ${isActive ? "mobile-sidebar-link--active" : ""}`}>
                   <span className="mobile-sidebar-link-icon">{icon}</span><span>{label === "History" ? "History & Archives" : label === "News" ? "Announcements" : label}</span>
@@ -915,6 +918,9 @@ const Header = ({ sidebarOpen: externalSidebarOpen, toggleSidebar: externalToggl
               </Link>
               <Link to="/puzzlechallenge" onClick={closeUserDrawer} className={`drawer-link ${location.pathname === "/puzzlechallenge" ? "drawer-link--active" : ""}`}>
                 <span className="drawer-link-icon">🧩</span> Puzzles
+              </Link>
+              <Link to="/ccl" onClick={closeUserDrawer} className={`drawer-link ${location.pathname === "/ccl" ? "drawer-link--active" : ""}`}>
+                <span className="drawer-link-icon">🎓</span> Collegiate League
               </Link>
               <Link to="/calendar" onClick={closeUserDrawer} className={`drawer-link ${location.pathname === "/calendar" ? "drawer-link--active" : ""}`}>
                 <span className="drawer-link-icon">📅</span> Calendar

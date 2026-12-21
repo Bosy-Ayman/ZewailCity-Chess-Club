@@ -1,0 +1,445 @@
+import React, { useCallback, useEffect, useMemo, useState } from "react";
+import { Link } from "react-router-dom";
+import Header from "../components/Header";
+import Footer from "../components/Footer";
+import { safeFetchJson } from "../utils/api";
+import { withAuthHeader } from "../utils/authHeaders";
+import { can } from "../utils/adminAccess";
+import "./CclTeams.css";
+
+const API_BASE = process.env.REACT_APP_API_URL || (process.env.NODE_ENV === "production" ? "" : "http://localhost:5000");
+
+const TEAM_LABELS = ["A", "B", "C", "D"];
+
+const formatDate = (value) => {
+  if (!value) return "";
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return "";
+  return date.toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" });
+};
+
+const sourceLabel = (source) => {
+  if (source === "archive-30d") return "30-day peak from the game archive";
+  if (source === "current-rating") return "current rating, no blitz game in the last 30 days";
+  return "no blitz rating found";
+};
+
+const StatusPill = ({ status }) => (
+  <span className={`ccl-status ccl-status-${String(status || "").toLowerCase()}`}>{status || "No request"}</span>
+);
+
+const EligibilityMark = ({ ok, label }) => (
+  <span className={`ccl-elig ${ok ? "is-ok" : "is-off"}`} title={label}>
+    <span aria-hidden="true">{ok ? "✓" : "✕"}</span> {label}
+  </span>
+);
+
+export default function CclTeams() {
+  const [sidebarOpen, setSidebarOpen] = useState(false);
+  const [board, setBoard] = useState(null);
+  const [mine, setMine] = useState(undefined);
+  const [queue, setQueue] = useState(null);
+  const [username, setUsername] = useState("");
+  const [rosterSize, setRosterSize] = useState(4);
+  const [busy, setBusy] = useState("");
+  const [error, setError] = useState("");
+  const [notice, setNotice] = useState("");
+
+  const isAdmin = can("ccl.manage");
+  const signedIn = Boolean(typeof localStorage !== "undefined" && localStorage.getItem("adminToken"));
+
+  const load = useCallback(async () => {
+    try {
+      const nextBoard = await safeFetchJson(`${API_BASE}/api/ccl/board`);
+      setBoard(nextBoard);
+      if (nextBoard?.rosterSize) setRosterSize((current) => (current === 4 ? nextBoard.rosterSize : current));
+    } catch (err) {
+      setError(err.message || "Could not load the CCL page.");
+    }
+
+    try {
+      const me = await safeFetchJson(`${API_BASE}/api/ccl/me`, { headers: withAuthHeader() });
+      setMine(me?.request || null);
+    } catch (err) {
+      setMine(null);
+    }
+
+    if (can("ccl.manage")) {
+      try {
+        const nextQueue = await safeFetchJson(`${API_BASE}/api/ccl/requests`, { headers: withAuthHeader() });
+        setQueue(nextQueue?.requests || []);
+      } catch (err) {
+        setQueue([]);
+      }
+    }
+  }, []);
+
+  useEffect(() => { load(); }, [load]);
+
+  const act = async (key, work, successMessage) => {
+    setBusy(key);
+    setError("");
+    setNotice("");
+    try {
+      await work();
+      if (successMessage) setNotice(successMessage);
+      await load();
+    } catch (err) {
+      setError(err.message || "That did not go through.");
+    } finally {
+      setBusy("");
+    }
+  };
+
+  const submitRequest = (event) => {
+    event.preventDefault();
+    if (!username.trim()) {
+      setError("Enter your Chess.com username.");
+      return;
+    }
+    act("submit", async () => {
+      const result = await safeFetchJson(`${API_BASE}/api/ccl/requests`, {
+        method: "POST",
+        headers: withAuthHeader({ "Content-Type": "application/json" }),
+        body: JSON.stringify({ chessComUsername: username.trim() })
+      }, { retries: 0, timeoutMs: 30000 });
+      setMine(result?.request || null);
+    }, "Request submitted. It stays pending until the admin reviews it.");
+  };
+
+  const review = (id, status) => act(`review-${id}`, async () => {
+    await safeFetchJson(`${API_BASE}/api/ccl/requests/${id}/review`, {
+      method: "POST",
+      headers: withAuthHeader({ "Content-Type": "application/json" }),
+      body: JSON.stringify({ status })
+    }, { retries: 0, timeoutMs: 30000 });
+  }, status === "Approved" ? "Approved, with a fresh rating reading." : "Request rejected.");
+
+  const assign = (id, team) => act(`assign-${id}`, async () => {
+    await safeFetchJson(`${API_BASE}/api/ccl/requests/${id}/team`, {
+      method: "POST",
+      headers: withAuthHeader({ "Content-Type": "application/json" }),
+      body: JSON.stringify({ team })
+    }, { retries: 0 });
+  }, team ? `Moved to Team ${team}.` : "Moved back to the pool.");
+
+  const autoAssign = () => act("auto", async () => {
+    await safeFetchJson(`${API_BASE}/api/ccl/teams/auto-assign`, {
+      method: "POST",
+      headers: withAuthHeader({ "Content-Type": "application/json" }),
+      body: JSON.stringify({ rosterSize: Number(rosterSize) })
+    }, { retries: 0 });
+  }, `Split the pool by strength at ${rosterSize} per team.`);
+
+  const lockTeam = (label) => act(`lock-${label}`, async () => {
+    await safeFetchJson(`${API_BASE}/api/ccl/teams/${label}/lock`, {
+      method: "POST",
+      headers: withAuthHeader({ "Content-Type": "application/json" }),
+      body: JSON.stringify({})
+    }, { retries: 0 });
+  }, `Team ${label} locked.`);
+
+  const unlockTeam = (label) => act(`unlock-${label}`, async () => {
+    await safeFetchJson(`${API_BASE}/api/ccl/teams/${label}/unlock`, {
+      method: "POST",
+      headers: withAuthHeader({ "Content-Type": "application/json" }),
+      body: JSON.stringify({})
+    }, { retries: 0 });
+  }, `Team ${label} unlocked.`);
+
+  const teams = board?.teams || [];
+  const pending = useMemo(() => (queue || []).filter((request) => request.status === "Pending"), [queue]);
+  const approved = useMemo(() => (queue || []).filter((request) => request.status === "Approved"), [queue]);
+
+  return (
+    <div className="ccl-page">
+      <Header sidebarOpen={sidebarOpen} toggleSidebar={setSidebarOpen} />
+
+      <main className="ccl-main">
+        <header className="ccl-hero">
+          <p className="ccl-eyebrow">Team registration · {board?.season || "Spring 2027"}</p>
+          <h1>Collegiate League</h1>
+          <p className="ccl-lede">
+            A team's division is set by the mean of its top four players' 30-day peak Chess.com blitz
+            ratings, fixed when the team is locked. Send a request with your Chess.com username; the
+            admin approves it and places you on a team.
+          </p>
+          <div className="ccl-hero-facts">
+            <span><strong>{board?.minRoster ?? 4}–{board?.maxRoster ?? 8}</strong> players per team</span>
+            <span><strong>{board?.minBlitzGames ?? 25}</strong> rated blitz games needed</span>
+            <span><strong>{board?.minAccountDays ?? 90}</strong> day old Chess.com account</span>
+            <span>Registration closes <strong>{formatDate(board?.deadline)}</strong></span>
+          </div>
+        </header>
+
+        {error && <p className="ccl-banner ccl-banner-error" role="alert">{error}</p>}
+        {notice && <p className="ccl-banner ccl-banner-ok" role="status">{notice}</p>}
+
+        {/* ── MY REQUEST ── */}
+        <section className="ccl-card ccl-mine">
+          <div className="ccl-card-head">
+            <h2>Your request</h2>
+            {mine && <StatusPill status={mine.status} />}
+          </div>
+
+          {!signedIn && mine === null && (
+            <p className="ccl-muted">
+              <Link to="/login">Sign in</Link> to send a request with your Chess.com username.
+            </p>
+          )}
+
+          {signedIn && (
+            <form className="ccl-form" onSubmit={submitRequest}>
+              <label htmlFor="ccl-username">Chess.com username</label>
+              <div className="ccl-form-row">
+                <input
+                  id="ccl-username"
+                  value={username}
+                  onChange={(event) => setUsername(event.target.value)}
+                  placeholder="e.g. ahmedgamal"
+                  autoComplete="off"
+                  spellCheck="false"
+                />
+                <button type="submit" className="ccl-btn ccl-btn-primary" disabled={busy === "submit"}>
+                  {busy === "submit" ? "Reading Chess.com…" : mine ? "Send again" : "Send request"}
+                </button>
+              </div>
+              <p className="ccl-hint">
+                We read your blitz games from the last 30 days and your account age straight from Chess.com.
+                Nothing is posted to your account.
+              </p>
+            </form>
+          )}
+
+          {mine && (
+            <div className="ccl-mine-body">
+              <div className="ccl-mine-values">
+                <div>
+                  <span className="ccl-label">Blitz value</span>
+                  <strong className="ccl-big">{mine.blitz?.value || "—"}</strong>
+                  <span className="ccl-source">{sourceLabel(mine.blitz?.source)}</span>
+                  {mine.blitz?.peakDate && <span className="ccl-source">reached {formatDate(mine.blitz.peakDate)}</span>}
+                </div>
+                <div>
+                  <span className="ccl-label">Team</span>
+                  <strong className="ccl-big">{mine.team ? `Team ${mine.team}` : "Not placed yet"}</strong>
+                  <span className="ccl-source">{mine.chessComUsername}</span>
+                </div>
+              </div>
+              <div className="ccl-elig-row">
+                <EligibilityMark ok={mine.eligibility?.blitzGames} label={`${mine.blitz?.totalBlitzGames ?? 0} rated blitz games`} />
+                <EligibilityMark ok={mine.eligibility?.accountAge} label={`account ${mine.blitz?.accountAgeDays ?? "?"} days old`} />
+              </div>
+              {mine.status === "Rejected" && (
+                <p className="ccl-muted">The admin rejected this request. You can send it again if something was wrong with it.</p>
+              )}
+            </div>
+          )}
+        </section>
+
+        {/* ── THE FOUR TEAMS ── */}
+        <section className="ccl-teams">
+          {teams.map((team) => (
+            <article key={team.label} className={`ccl-team ${team.locked ? "is-locked" : ""}`}>
+              <div className="ccl-team-head">
+                <div>
+                  <span className="ccl-team-label">Team {team.label}</span>
+                  <span className="ccl-team-count">
+                    {team.members.length} player{team.members.length === 1 ? "" : "s"}
+                  </span>
+                </div>
+                <div className="ccl-team-average">
+                  <strong>{team.average ?? "—"}</strong>
+                  <span>top-four mean</span>
+                </div>
+              </div>
+
+              {team.locked && (
+                <p className="ccl-locked-line">
+                  Locked {formatDate(team.lockedAt)} at <strong>{team.lockedAverage ?? "—"}</strong>
+                  {team.average !== null && team.lockedAverage !== null && team.average !== team.lockedAverage && (
+                    <span className="ccl-drift"> (now reads {team.average})</span>
+                  )}
+                </p>
+              )}
+
+              {team.warnings?.length > 0 && (
+                <ul className="ccl-warnings">
+                  {team.warnings.map((warning) => <li key={warning}>{warning}</li>)}
+                </ul>
+              )}
+
+              {team.members.length === 0 ? (
+                <p className="ccl-muted">Nobody assigned yet.</p>
+              ) : (
+                <ul className="ccl-members">
+                  {team.members.map((member) => (
+                    <li key={member.requestId}>
+                      <span className="ccl-member-name">{member.name || member.chessComUsername}</span>
+                      <span className="ccl-member-handle">@{member.chessComUsername}</span>
+                      <span className="ccl-member-value">{member.blitz.value || "—"}</span>
+                      {member.problems?.length > 0 && <span className="ccl-member-flag">not eligible</span>}
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </article>
+          ))}
+        </section>
+
+        {board?.pool?.length > 0 && (
+          <section className="ccl-card">
+            <div className="ccl-card-head"><h2>Approved, not yet placed</h2></div>
+            <ul className="ccl-members ccl-pool">
+              {board.pool.map((member) => (
+                <li key={member.requestId}>
+                  <span className="ccl-member-name">{member.name || member.chessComUsername}</span>
+                  <span className="ccl-member-handle">@{member.chessComUsername}</span>
+                  <span className="ccl-member-value">{member.blitz.value || "—"}</span>
+                </li>
+              ))}
+            </ul>
+          </section>
+        )}
+
+        {/* ── ADMIN ── */}
+        {isAdmin && (
+          <section className="ccl-card ccl-admin">
+            <div className="ccl-card-head">
+              <h2>Admin</h2>
+              <span className="ccl-muted">{pending.length} pending · {approved.length} approved</span>
+            </div>
+
+            <h3 className="ccl-subhead">Split by strength</h3>
+            <p className="ccl-hint">
+              Ranks every approved player by their 30-day peak blitz, highest first, and fills Team A,
+              then B, then C, then D at the size below. Nobody on a lower team can outrank a higher
+              team's top four, so the split satisfies that rule on its own. Move anyone by hand afterwards.
+            </p>
+            <div className="ccl-split-row">
+              <label htmlFor="ccl-roster-size">Players per team</label>
+              <select
+                id="ccl-roster-size"
+                value={rosterSize}
+                onChange={(event) => setRosterSize(Number(event.target.value))}
+              >
+                {[4, 5, 6, 7, 8].map((size) => <option key={size} value={size}>{size}</option>)}
+              </select>
+              <button
+                type="button"
+                className="ccl-btn ccl-btn-primary"
+                disabled={busy === "auto" || approved.length === 0}
+                onClick={autoAssign}
+              >
+                {busy === "auto" ? "Distributing…" : "Distribute by strength"}
+              </button>
+            </div>
+
+            <h3 className="ccl-subhead">Requests to review</h3>
+            {pending.length === 0 ? (
+              <p className="ccl-muted">No pending requests.</p>
+            ) : (
+              <ul className="ccl-admin-list">
+                {pending.map((request) => (
+                  <li key={request.requestId}>
+                    <div className="ccl-admin-who">
+                      <strong>{request.name || request.chessComUsername}</strong>
+                      <span className="ccl-member-handle">@{request.chessComUsername}</span>
+                      <span className="ccl-admin-value">{request.blitz.value || "—"} <em>{request.blitz.source}</em></span>
+                      <span className="ccl-elig-row">
+                        <EligibilityMark ok={request.eligibility.blitzGames} label={`${request.blitz.totalBlitzGames} blitz games`} />
+                        <EligibilityMark ok={request.eligibility.accountAge} label={`${request.blitz.accountAgeDays} days old`} />
+                      </span>
+                    </div>
+                    <div className="ccl-admin-actions">
+                      <button
+                        type="button"
+                        className="ccl-btn ccl-btn-primary"
+                        disabled={busy === `review-${request.requestId}`}
+                        onClick={() => review(request.requestId, "Approved")}
+                      >
+                        Approve
+                      </button>
+                      <button
+                        type="button"
+                        className="ccl-btn"
+                        disabled={busy === `review-${request.requestId}`}
+                        onClick={() => review(request.requestId, "Rejected")}
+                      >
+                        Reject
+                      </button>
+                    </div>
+                  </li>
+                ))}
+              </ul>
+            )}
+
+            <h3 className="ccl-subhead">Approved players</h3>
+            {approved.length === 0 ? (
+              <p className="ccl-muted">Nobody approved yet.</p>
+            ) : (
+              <ul className="ccl-admin-list">
+                {approved.map((request) => (
+                  <li key={request.requestId}>
+                    <div className="ccl-admin-who">
+                      <strong>{request.name || request.chessComUsername}</strong>
+                      <span className="ccl-member-handle">@{request.chessComUsername}</span>
+                      <span className="ccl-admin-value">{request.blitz.value || "—"} <em>{request.blitz.source}</em></span>
+                    </div>
+                    <div className="ccl-admin-actions ccl-team-picker">
+                      {TEAM_LABELS.map((label) => (
+                        <button
+                          key={label}
+                          type="button"
+                          className={`ccl-chip ${request.team === label ? "is-on" : ""}`}
+                          disabled={busy === `assign-${request.requestId}`}
+                          onClick={() => assign(request.requestId, request.team === label ? "" : label)}
+                          aria-pressed={request.team === label}
+                        >
+                          {label}
+                        </button>
+                      ))}
+                    </div>
+                  </li>
+                ))}
+              </ul>
+            )}
+
+            <h3 className="ccl-subhead">Lock</h3>
+            <p className="ccl-hint">
+              Locking freezes the four players and the mean the division is set from. Unlock it if you need to change the roster.
+            </p>
+            <div className="ccl-lock-row">
+              {teams.map((team) => (
+                <div key={team.label} className="ccl-lock-item">
+                  <span>Team {team.label}</span>
+                  {team.locked ? (
+                    <button
+                      type="button"
+                      className="ccl-btn"
+                      disabled={busy === `unlock-${team.label}`}
+                      onClick={() => unlockTeam(team.label)}
+                    >
+                      Unlock
+                    </button>
+                  ) : (
+                    <button
+                      type="button"
+                      className="ccl-btn ccl-btn-primary"
+                      disabled={busy === `lock-${team.label}` || team.members.length < (board?.minRoster || 4)}
+                      onClick={() => lockTeam(team.label)}
+                    >
+                      Lock
+                    </button>
+                  )}
+                </div>
+              ))}
+            </div>
+          </section>
+        )}
+      </main>
+
+      <Footer />
+    </div>
+  );
+}

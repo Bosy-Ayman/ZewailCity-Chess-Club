@@ -50,6 +50,9 @@ const CAPABILITY_ROLES = {
   'chesshub.manage': [...GROUPS.exec, ...GROUPS.oc],
   'chesshub.delete': [...GROUPS.exec],
 
+  // Collegiate Chess League: the admin approves player requests and places them on a team.
+  'ccl.manage': [...GROUPS.exec, ...GROUPS.oc],
+
   // Puzzles: the OC runs the arena, Training writes the puzzles. Trainers build challenges
   // from scratch and add, edit and delete the puzzles in them. The club-wide and destructive
   // steps stay with the OC and the executive: deleting a challenge, removing a participant
@@ -125,7 +128,8 @@ const CAPABILITY_LABELS = {
   'exports.download': 'admin',
   'exports.sheets': 'tournament staff',
   'training.view': 'training staff',
-  'training.manage': 'training staff'
+  'training.manage': 'training staff',
+  'ccl.manage': 'CCL admin'
 };
 
 // The admin dashboard's sections, in the order they are listed, each behind one capability.
