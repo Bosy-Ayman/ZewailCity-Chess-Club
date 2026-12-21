@@ -13,7 +13,10 @@ const TEAM_LABELS = ["A", "B", "C", "D"];
 
 const formatDate = (value) => {
   if (!value) return "";
-  const date = new Date(value);
+  // A bare YYYY-MM-DD is a calendar date, not an instant: reading it as UTC midnight would show
+  // the day before for anyone west of Greenwich, which is how 5 Feb became 4 Feb.
+  const text = String(value);
+  const date = /^\d{4}-\d{2}-\d{2}$/.test(text) ? new Date(`${text}T12:00:00`) : new Date(text);
   if (Number.isNaN(date.getTime())) return "";
   return date.toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" });
 };
