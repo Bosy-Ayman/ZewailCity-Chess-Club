@@ -661,3 +661,30 @@
   font-weight: 800;
   font-size: 0.95rem;
 }
+
+.ccl-member-name {
+  text-decoration: none;
+}
+
+.ccl-member-name:hover,
+.ccl-admin-name:hover,
+.ccl-mine-name:hover {
+  color: #f3c144;
+  text-decoration: underline;
+}
+
+.ccl-admin-name {
+  font-size: 0.9rem;
+  font-weight: 800;
+  color: #fff;
+  text-decoration: none;
+}
+
+.ccl-mine-name {
+  display: block;
+  font-size: 1.05rem;
+  font-weight: 800;
+  color: #fff;
+  text-decoration: none;
+  margin-bottom: 2px;
+}

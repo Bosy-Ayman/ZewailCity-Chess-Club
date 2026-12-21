@@ -12,6 +12,15 @@ const API_BASE = process.env.REACT_APP_API_URL || (process.env.NODE_ENV === "pro
 
 const TEAM_LABELS = ["A", "B", "C", "D"];
 
+// The app's own member profile route, the one the community page links to.
+const profileHref = (name) => `/profile?name=${encodeURIComponent(name || "")}`;
+
+const MemberName = ({ name, handle }) => (
+  <Link className="ccl-member-name" to={profileHref(name || handle)} title={`Open ${name || handle}'s profile`}>
+    {name || handle}
+  </Link>
+);
+
 const formatDate = (value) => {
   if (!value) return "";
   // A bare YYYY-MM-DD is a calendar date, not an instant: reading it as UTC midnight would show
@@ -237,6 +246,13 @@ export default function CclTeams() {
             <div className="ccl-mine-body">
               <div className="ccl-mine-values">
                 <div>
+                  <span className="ccl-label">You</span>
+                  <Link className="ccl-mine-name" to={profileHref(mine.name || mine.chessComUsername)}>
+                    {mine.name || mine.chessComUsername}
+                  </Link>
+                  <span className="ccl-source">@{mine.chessComUsername}</span>
+                </div>
+                <div>
                   <span className="ccl-label">Blitz value</span>
                   <strong className="ccl-big">{mine.blitz?.value || "—"}</strong>
                   <span className="ccl-source">{sourceLabel(mine.blitz?.source)}</span>
@@ -297,7 +313,7 @@ export default function CclTeams() {
                 <ul className="ccl-members">
                   {team.members.map((member) => (
                     <li key={member.requestId}>
-                      <span className="ccl-member-name">{member.name || member.chessComUsername}</span>
+                      <MemberName name={member.name} handle={member.chessComUsername} />
                       <span className="ccl-member-handle">@{member.chessComUsername}</span>
                       <span className="ccl-member-value">{member.blitz.value || "—"}</span>
                       {member.problems?.length > 0 && <span className="ccl-member-flag">not eligible</span>}
@@ -315,7 +331,7 @@ export default function CclTeams() {
             <ul className="ccl-members ccl-pool">
               {board.pool.map((member) => (
                 <li key={member.requestId}>
-                  <span className="ccl-member-name">{member.name || member.chessComUsername}</span>
+                  <MemberName name={member.name} handle={member.chessComUsername} />
                   <span className="ccl-member-handle">@{member.chessComUsername}</span>
                   <span className="ccl-member-value">{member.blitz.value || "—"}</span>
                 </li>
@@ -335,7 +351,7 @@ export default function CclTeams() {
               {board.ineligible.map((member) => (
                 <li key={member.requestId}>
                   <div className="ccl-admin-who">
-                    <strong>{member.name || member.chessComUsername}</strong>
+                    <Link className="ccl-admin-name" to={profileHref(member.name || member.chessComUsername)}>{member.name || member.chessComUsername}</Link>
                     <span className="ccl-member-handle">@{member.chessComUsername}</span>
                     <span className="ccl-admin-value">{member.blitz.value || "—"}</span>
                   </div>
@@ -387,7 +403,7 @@ export default function CclTeams() {
                 {pending.map((request) => (
                   <li key={request.requestId}>
                     <div className="ccl-admin-who">
-                      <strong>{request.name || request.chessComUsername}</strong>
+                      <Link className="ccl-admin-name" to={profileHref(request.name || request.chessComUsername)}>{request.name || request.chessComUsername}</Link>
                       <span className="ccl-member-handle">@{request.chessComUsername}</span>
                       <span className="ccl-admin-value">{request.blitz.value || "—"} <em>{request.blitz.source}</em></span>
                       <span className="ccl-elig-row">
@@ -426,7 +442,7 @@ export default function CclTeams() {
                 {approved.map((request) => (
                   <li key={request.requestId}>
                     <div className="ccl-admin-who">
-                      <strong>{request.name || request.chessComUsername}</strong>
+                      <Link className="ccl-admin-name" to={profileHref(request.name || request.chessComUsername)}>{request.name || request.chessComUsername}</Link>
                       <span className="ccl-member-handle">@{request.chessComUsername}</span>
                       <span className="ccl-admin-value">{request.blitz.value || "—"} <em>{request.blitz.source}</em></span>
                     </div>
@@ -457,7 +473,7 @@ export default function CclTeams() {
                   {approvedIneligible.map((request) => (
                     <li key={request.requestId}>
                       <div className="ccl-admin-who">
-                        <strong>{request.name || request.chessComUsername}</strong>
+                        <Link className="ccl-admin-name" to={profileHref(request.name || request.chessComUsername)}>{request.name || request.chessComUsername}</Link>
                         <span className="ccl-member-handle">@{request.chessComUsername}</span>
                         <span className="ccl-admin-value">{request.blitz.value || "—"}</span>
                       </div>
