@@ -177,8 +177,8 @@ export default function CclTeams() {
           <h1>Collegiate League</h1>
           <p className="ccl-lede">
             A team's division is set by the mean of its top four players' 30-day peak Chess.com blitz
-            ratings, fixed when the team is locked. Send a request with your Chess.com username; the
-            admin approves it and places you on a team.
+            ratings, fixed when the team is locked. Send a request from the Chess.com account on your
+            profile; the admin approves it and places you on a team.
           </p>
           <div className="ccl-hero-facts">
             <span><strong>{board?.minRoster ?? 4}–{board?.maxRoster ?? 8}</strong> players per team</span>
