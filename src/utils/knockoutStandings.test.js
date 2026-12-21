@@ -59,13 +59,34 @@ const decide = (result) => {
 const byName = (rows) => Object.fromEntries(rows.map((row) => [row.name, row]));
 
 describe("knockout standings", () => {
-  const { rows, championName, runnerUpName } = computeKnockoutStandings(PLAYERS, MATCHES, decide);
+  const { rows, championName, runnerUpName, totalRounds, finalRound } = computeKnockoutStandings(PLAYERS, MATCHES, decide);
   const at = byName(rows);
 
-  test("the final is the deepest round played, not the highest round that exists", () => {
-    // Round 5 exists as "Winner of R4-M1 vs Farah Ahmed", pending, and must not suppress the crown.
-    expect(championName).toBe("Farah Ahmed");
-    expect(runnerUpName).toBe("Abdelrahman Mohamed");
+  test("the bracket size says how many rounds there are, so round four is a semi-final", () => {
+    // 32 players: 32-16, 16-8, 8-4, 4-2, 2-1. The final is round 5 even though only a pending
+    // placeholder sits in it today.
+    expect(totalRounds).toBe(5);
+    expect(finalRound).toBe(5);
+  });
+
+  test("a semi-final is not a final: nobody is crowned until the final has been played", () => {
+    // Round 4 held Abdelrahman Mohamed vs Farah Ahmed, which Farah won. That was a semi-final.
+    expect(championName).toBe(null);
+    expect(runnerUpName).toBe(null);
+  });
+
+  test("the semi-final winner reads as a finalist, not as champion", () => {
+    expect(at["Farah Ahmed"].isChampion).toBe(false);
+    expect(at["Farah Ahmed"].isFinalist).toBe(true);
+    expect(at["Farah Ahmed"].rankLabel).toBe("Finalist · In the final");
+    expect(at["Farah Ahmed"].rankString).toBe("Finalist • In the Final");
+    expect(at["Farah Ahmed"].rank).toBe(1);
+  });
+
+  test("the semi-final loser is third, not runner-up", () => {
+    expect(at["Abdelrahman Mohamed"].isRunnerUp).toBe(false);
+    expect(at["Abdelrahman Mohamed"].rank).toBe(3);
+    expect(at["Abdelrahman Mohamed"].rankString).toBe("#3 Rank Competitor");
   });
 
   test("every registered player appears exactly once", () => {
@@ -73,35 +94,60 @@ describe("knockout standings", () => {
     expect(new Set(rows.map((row) => row.name)).size).toBe(32);
   });
 
-  test("players still alive rank above everyone knocked out", () => {
-    const alive = rows.filter((row) => row.alive).map((row) => row.name).sort();
-    expect(alive).toEqual(["Ahmed Gamal", "Amr Mohamed Elhamsa", "Mohamed Emam", "Youssef Mohamed"]);
-    expect(at["Ahmed Gamal"].rank).toBe(3);
-    expect(at["Mohamed Emam"].rank).toBe(3);
+  test("players still in a round rank above the players who went out in it", () => {
+    // Round 3 is half played: four players are still to play it, two have already lost in it.
+    const aliveR3 = ["Ahmed Gamal", "Youssef Mohamed", "Amr Mohamed Elhamsa", "Mohamed Emam"];
+    aliveR3.forEach((name) => expect(at[name].rank).toBe(4));
+    expect(at["Mohamed Sherkawy"].rank).toBe(8);
+    expect(at["Nour-Eldin Mohamed Abdelrazek"].rank).toBe(8);
   });
 
-  test("everyone knocked out in the same round shares a rank, and the next group skips past them", () => {
-    expect(at["Mohamed Sherkawy"].rank).toBe(7);
-    expect(at["Nour-Eldin Mohamed Abdelrazek"].rank).toBe(7);
-    expect(at["Omar Ezz"].rank).toBe(9);
-    expect(at["John"].rank).toBe(9);
-    expect(at["Dr Ahmed El Deeb"].rank).toBe(17);
-    expect(at["Ziad abd al nasser"].rank).toBe(17);
+  test("everyone who reached the same round shares a rank, and the next group skips past them", () => {
+    expect(at["Omar Ezz"].rank).toBe(10);
+    expect(at["John"].rank).toBe(10);
+    expect(at["Dr Ahmed El Deeb"].rank).toBe(18);
+    expect(at["Ziad abd al nasser"].rank).toBe(18);
   });
 
   test("the registration order no longer decides anything", () => {
     // These are the first four names in the registration list, and none of them is the champion.
-    expect(at["Nour-Eldin Mohamed Abdelrazek"].rank).toBe(7);
-    expect(at["Mahmoud Mohmed Mostafa"].rank).toBe(17);
-    expect(at["Mohamed Ghrabawy"].rank).toBe(9);
-    expect(at["Abdelrahman Mohamed"].rank).toBe(2);
+    expect(at["Nour-Eldin Mohamed Abdelrazek"].rank).toBe(8);
+    expect(at["Mahmoud Mohmed Mostafa"].rank).toBe(18);
+    expect(at["Mohamed Ghrabawy"].rank).toBe(10);
+    expect(at["Abdelrahman Mohamed"].rank).toBe(3);
   });
 
   test("the rank string a certificate prints carries the same place", () => {
-    expect(at["Farah Ahmed"].rankString).toBe("Grand Champion • First Place");
-    expect(at["Abdelrahman Mohamed"].rankString).toBe("Runner-Up Finalist • Second Place");
-    expect(at["Ahmed Gamal"].rankString).toBe("#3 Rank Competitor");
-    expect(at["Dr Ahmed El Deeb"].rankString).toBe("#17 Rank Competitor");
+    expect(at["Farah Ahmed"].rankString).toBe("Finalist • In the Final");
+    expect(at["Abdelrahman Mohamed"].rankString).toBe("#3 Rank Competitor");
+    expect(at["Ahmed Gamal"].rankString).toBe("#4 Rank Competitor");
+    expect(at["Dr Ahmed El Deeb"].rankString).toBe("#18 Rank Competitor");
+  });
+
+  test("once the final is played the champion and runner-up appear", () => {
+    const finished = [
+      ...MATCHES.filter((match) => (match.round || 1) !== 5),
+      { round: 5, white: "Farah Ahmed", black: "Ahmed Gamal", result: "2-0" }
+    ];
+    const done = computeKnockoutStandings(PLAYERS, finished, decide);
+    const doneAt = byName(done.rows);
+    expect(done.championName).toBe("Farah Ahmed");
+    expect(done.runnerUpName).toBe("Ahmed Gamal");
+    expect(doneAt["Farah Ahmed"].rankLabel).toBe("🏆 Champion");
+    expect(doneAt["Farah Ahmed"].rankString).toBe("Grand Champion • First Place");
+    expect(doneAt["Ahmed Gamal"].rankLabel).toBe("Finalist");
+    expect(doneAt["Ahmed Gamal"].rank).toBe(2);
+    // The semi-final losers are still third.
+    expect(doneAt["Abdelrahman Mohamed"].rank).toBe(3);
+  });
+
+  test("a bracket whose final row has not been created still has a final", () => {
+    // Same bracket with the round 5 row removed: round 4 must still read as a semi-final.
+    const withoutFinal = MATCHES.filter((match) => (match.round || 1) !== 5);
+    const short = computeKnockoutStandings(PLAYERS, withoutFinal, decide);
+    expect(short.totalRounds).toBe(5);
+    expect(short.championName).toBe(null);
+    expect(byName(short.rows)["Farah Ahmed"].isFinalist).toBe(true);
   });
 
   test("an unplayed bracket ties everybody at one rather than inventing a podium", () => {

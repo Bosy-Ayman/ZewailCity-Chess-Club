@@ -3,14 +3,16 @@
 // A knockout is not a Swiss: there are no points to add up, only how far someone got. The rule
 // here is the one a real bracket implies:
 //
-//   champion first, runner-up second, then everyone else by the round they went out in, the
-//   later round higher. Players who went out in the same round share a rank, and players still
-//   alive share one too, above everyone who is already out.
+//   the champion first and the runner-up second, but only once the final itself has been played;
+//   everyone else by the round they reached, the later round higher. Players who reached the same
+//   round share a rank, and inside one round the player still in it is ahead of the one who is out.
 //
 // Two things this has to survive, because both happen in the club's own brackets:
 //   - a round exists before anyone has played it ("Winner of R3-M1 vs Winner of R3-M2"), which
-//     must never be mistaken for the final or allowed to suppress the crown;
-//   - a bracket where the deepest played round is not the highest round number.
+//     must never be mistaken for the final;
+//   - a bracket whose final row has not been created yet. The number of rounds comes from the size
+//     of the bracket, not from the highest round number present, so a semi-final is never read as
+//     the final and its winner is never crowned.
 
 const PLACEHOLDER = /^(?:winner|loser)\s+of\b|^bye\b|^tbd$|^—\s*bye\s*—$/i;
 
@@ -20,97 +22,124 @@ export const isPlaceholderPlayer = (name) => {
   return PLACEHOLDER.test(value);
 };
 
-// The deepest round anybody has actually played, ignoring placeholder matches.
-const deepestPlayedRound = (matches) => matches.reduce((deepest, match) => {
-  const round = Number(match && match.round) || 1;
-  if (isPlaceholderPlayer(match && match.white) || isPlaceholderPlayer(match && match.black)) return deepest;
-  return Math.max(deepest, round);
-}, 0);
+// How many rounds the bracket has, taken from its size. 32 players is five rounds - 32 to 16,
+// 16 to 8, 8 to 4, 4 to 2, 2 to 1 - so the semi-final is round four and the final is round five,
+// whatever rows the bracket happens to hold today.
+export const bracketRoundCount = (playerCount, matches) => {
+  const firstRound = (Array.isArray(matches) ? matches : [])
+    .filter((match) => match && (Number(match.round) || 1) === 1).length;
+  const size = Math.max(2, Number(playerCount) || 0, firstRound * 2);
+  return Math.max(1, Math.ceil(Math.log2(size)));
+};
 
 /**
  * @param {Array<{name: string}>} players every registered player, in any order
  * @param {Array<{white: string, black: string, round: number, result: string}>} matches
  * @param {(result: string) => ("white"|"black"|null)} decideResult who won, or null for a draw
- * @param {string} [recordedWinner] the tournament's stored winner, used only when no final was played
- * @returns {{rows: Array<{name: string, rank: number, isChampion: boolean, isRunnerUp: boolean, alive: boolean, eliminatedRound: number|null, rankLabel: string, rankString: string}>, championName: string|null, runnerUpName: string|null}}
+ * @param {string} [recordedWinner] the tournament's stored winner, used only when the bracket never
+ *   reached a final
+ * @returns {{rows: Array<{name: string, rank: number, isChampion: boolean, isRunnerUp: boolean, isFinalist: boolean, alive: boolean, reachedRound: number|null, eliminatedRound: number|null, rankLabel: string, rankString: string}>, championName: string|null, runnerUpName: string|null, totalRounds: number, finalRound: number}}
  */
 export const computeKnockoutStandings = (players, matches, decideResult, recordedWinner = null) => {
   const list = (Array.isArray(players) ? players : [])
     .map((player) => String((player && player.name) || "").trim())
     .filter((name) => name && !isPlaceholderPlayer(name));
   const unique = Array.from(new Set(list));
-  const played = (Array.isArray(matches) ? matches : []).filter((match) => (
+
+  const allMatches = (Array.isArray(matches) ? matches : []).filter(Boolean);
+  const played = allMatches.filter((match) => (
     match && !isPlaceholderPlayer(match.white) && !isPlaceholderPlayer(match.black)
   ));
+  const decidedSide = (match) => {
+    const side = decideResult ? decideResult(match && match.result) : null;
+    return side === "white" || side === "black" ? side : null;
+  };
 
   // Who beat whom, and in which round.
   const eliminationRound = new Map();
   const wins = new Map();
+  const appears = new Set();
   played.forEach((match) => {
-    const winnerSide = decideResult ? decideResult(match.result) : null;
-    if (winnerSide !== "white" && winnerSide !== "black") return;
+    const white = String(match.white || "").trim();
+    const black = String(match.black || "").trim();
+    if (!white || !black) return;
+    appears.add(white);
+    appears.add(black);
+    const side = decidedSide(match);
+    if (!side) return;
     const round = Number(match.round) || 1;
-    const winner = String(winnerSide === "white" ? match.white : match.black).trim();
-    const loser = String(winnerSide === "white" ? match.black : match.white).trim();
-    if (!winner || !loser) return;
+    const winner = side === "white" ? white : black;
+    const loser = side === "white" ? black : white;
     wins.set(winner, Math.max(wins.get(winner) || 0, round));
     // A player can lose more than once in a bracket that has a lower half; the later loss is the
     // one that ended their run.
     eliminationRound.set(loser, Math.max(eliminationRound.get(loser) || 0, round));
   });
 
-  // The final: the deepest round that was actually played, and within it the decided match whose
-  // winner went no further. A placeholder round above it changes nothing.
-  const deepest = deepestPlayedRound(played);
+  const totalRounds = bracketRoundCount(unique.length, allMatches);
+  const finalRound = totalRounds;
+  const finalRows = allMatches.filter((match) => (Number(match.round) || 1) === finalRound);
+
+  // The final is the last round the bracket size implies, and it decides the top two only once it
+  // has actually been played. Until then nobody is champion and nobody is runner-up: the player who
+  // won a semi-final is a finalist, and the player who lost one went out in the semi-final.
   let championName = null;
   let runnerUpName = null;
-  if (deepest > 0) {
-    const decided = played
-      .filter((match) => (Number(match.round) || 1) === deepest)
-      .map((match) => ({ match, winnerSide: decideResult ? decideResult(match.result) : null }))
-      .filter((entry) => entry.winnerSide === "white" || entry.winnerSide === "black");
-    const final = decided
-      .map((entry) => ({
-        ...entry,
-        winner: String(entry.winnerSide === "white" ? entry.match.white : entry.match.black).trim(),
-        loser: String(entry.winnerSide === "white" ? entry.match.black : entry.match.white).trim()
-      }))
-      // The winner of the final has no later win to collect.
-      .sort((a, b) => (wins.get(b.winner) || 0) - (wins.get(a.winner) || 0))[0];
-    if (final) {
-      championName = final.winner;
-      runnerUpName = final.loser;
-    }
-  }
-  if (!championName && recordedWinner && !isPlaceholderPlayer(recordedWinner)) {
+  const decidedFinal = played.find((match) => (Number(match.round) || 1) === finalRound && decidedSide(match));
+  if (decidedFinal) {
+    const side = decidedSide(decidedFinal);
+    championName = String(side === "white" ? decidedFinal.white : decidedFinal.black).trim();
+    runnerUpName = String(side === "white" ? decidedFinal.black : decidedFinal.white).trim();
+  } else if (finalRows.length === 0 && recordedWinner && !isPlaceholderPlayer(recordedWinner)) {
+    // A bracket that never reached a final, with the committee's own winner recorded.
     championName = String(recordedWinner).trim();
   }
 
-  const alive = unique.filter((name) => (
+  const alive = new Set(unique.filter((name) => (
     name !== championName && name !== runnerUpName && !eliminationRound.has(name)
-  ));
+  )));
+  const nextRoundFor = (name) => (wins.get(name) || 0) + 1;
+  // How deep each player got: the round they are due to play if they are still in, the round they
+  // went out in if they are not, and the champion one round past the final.
+  const reached = (name) => {
+    if (name === championName) return totalRounds + 1;
+    if (name === runnerUpName) return totalRounds;
+    if (eliminationRound.has(name)) return eliminationRound.get(name);
+    return nextRoundFor(name);
+  };
 
-  // Groups in finishing order. Everyone in a group shares the group's rank number, and the next
-  // group's number skips past them, the way a real tournament ties people.
+  const kinds = ["champion", "runnerUp", "alive", "out", "unplaced"];
+  const kindOf = (name) => {
+    if (name === championName) return "champion";
+    if (name === runnerUpName) return "runnerUp";
+    if (alive.has(name)) return "alive";
+    if (!appears.has(name)) return "unplaced";
+    return "out";
+  };
+
+  // Groups in finishing order: deeper round first, and inside one round the players still in it
+  // ahead of the players who went out in it.
   const groups = [];
-  if (championName) groups.push({ kind: "champion", members: [championName] });
-  if (runnerUpName && runnerUpName !== championName) groups.push({ kind: "runnerUp", members: [runnerUpName] });
-  if (alive.length) groups.push({ kind: "alive", members: alive });
-  // The final's loser is in this list too, and they are already placed second.
-  const alreadyPlaced = new Set([championName, runnerUpName].filter(Boolean));
-  const knockedOut = unique.filter((name) => !alreadyPlaced.has(name));
-  const outRounds = Array.from(new Set(knockedOut
-    .map((name) => eliminationRound.get(name))
-    .filter((round) => typeof round === "number" && round > 0)))
+  const depths = Array.from(new Set(unique.map((name) => (kindOf(name) === "unplaced" ? -1 : reached(name)))))
     .sort((a, b) => b - a);
-  outRounds.forEach((round) => {
-    const members = knockedOut.filter((name) => eliminationRound.get(name) === round);
-    if (members.length) groups.push({ kind: "out", round, members });
+  depths.forEach((depth) => {
+    kinds.forEach((kind) => {
+      const members = unique.filter((name) => (
+        kindOf(name) === kind && (kind === "unplaced" ? -1 : reached(name)) === depth
+      ));
+      if (members.length) groups.push({ kind, round: depth, members });
+    });
   });
-  // Anyone the matches never mention, so the table never silently drops a registered player.
-  const placed = new Set(groups.flatMap((group) => group.members));
-  const unplaced = unique.filter((name) => !placed.has(name));
-  if (unplaced.length) groups.push({ kind: "unplaced", members: unplaced });
+
+  // How many places a group fills. The final's two sides fill first and second even when only one
+  // finalist is known yet, so the semi-final losers start at third rather than second.
+  const placesFor = (group) => {
+    if (group.kind === "champion" || group.kind === "runnerUp") return 1;
+    if (group.kind === "alive" && group.round === finalRound) {
+      return Math.max(group.members.length, Math.max(1, finalRows.length) * 2);
+    }
+    return group.members.length;
+  };
 
   const rows = [];
   let rank = 1;
@@ -118,26 +147,37 @@ export const computeKnockoutStandings = (players, matches, decideResult, recorde
     group.members.forEach((name) => {
       const isChampion = group.kind === "champion";
       const isRunnerUp = group.kind === "runnerUp";
+      const isFinalist = group.kind === "alive" && group.round === finalRound;
       rows.push({
         name,
         rank,
         isChampion,
         isRunnerUp,
+        isFinalist,
         alive: group.kind === "alive",
+        reachedRound: group.kind === "unplaced" ? null : group.round,
         eliminatedRound: group.kind === "out" ? group.round : null,
         // The trophy renders everywhere the club looks at this; the medal emoji does not.
-        rankLabel: isChampion ? "🏆 Champion" : isRunnerUp ? "Finalist" : `#${rank}`,
+        rankLabel: isChampion
+          ? "🏆 Champion"
+          : isRunnerUp
+            ? "Finalist"
+            : isFinalist
+              ? "Finalist · In the final"
+              : `#${rank}`,
         rankString: isChampion
           ? "Grand Champion • First Place"
           : isRunnerUp
             ? "Runner-Up Finalist • Second Place"
-            : `#${rank} Rank Competitor`
+            : isFinalist
+              ? "Finalist • In the Final"
+              : `#${rank} Rank Competitor`
       });
     });
-    rank += group.members.length;
+    rank += placesFor(group);
   });
 
-  return { rows, championName, runnerUpName };
+  return { rows, championName, runnerUpName, totalRounds, finalRound };
 };
 
 export default computeKnockoutStandings;

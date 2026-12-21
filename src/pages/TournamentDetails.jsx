@@ -4965,7 +4965,8 @@ const isPredictionMatch = (match) => {
                             const canViewCert = certificatesAvailable && (isStaff || isMe);
                             const rStr = knockoutRankStr(p.name, idx);
                             const rankColor = p.name === champName ? "#f3c144" : p.name === runnerUpName ? "#d0d0d0" : "#e8e8e8";
-                            const rankLabel = p.isChampion || p.isRunnerUp ? p.rankLabel : `#${p.rank} Rank`;
+                            // The row already carries its label: champion, finalist, in the final, or a rank.
+                            const rankLabel = p.rankLabel;
                             return (
                               <div key={idx} className="mobile-tournament-card" style={{ borderColor: p.name === champName ? "rgba(243,193,68,0.5)" : "rgba(57,52,40,0.6)" }}>
                                 <div className="mobile-card-header">

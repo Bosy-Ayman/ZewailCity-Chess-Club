@@ -377,13 +377,18 @@ export async function generateWinnerCertificate({
   const rankStr = (rank || "").toString().toLowerCase();
   const isChamp = rankStr.includes("champ") || rankStr.includes("1st") || rankStr.includes("first") || rankStr === "1" || rankStr === "#1";
   const isRunnerUp = rankStr.includes("runner") || rankStr.includes("2nd") || rankStr.includes("second") || rankStr === "2" || rankStr === "#2";
-  const isThird = rankStr.includes("3rd") || rankStr.includes("third") || rankStr === "3" || rankStr === "#3";
+  // "#3 Rank Competitor" is third place: the old test only matched a bare "#3".
+  const isThird = rankStr.includes("3rd") || rankStr.includes("third") || rankStr === "3" || /#3(?!\d)/.test(rankStr);
+  // A knockout finalist whose final has not been played yet: a real distinction, but no place.
+  const isFinalist = !isChamp && !isRunnerUp && !isThird && rankStr.includes("finalist");
   const isPodium = isChamp || isRunnerUp || isThird;
   const isPuzzle = (tournamentType || "").toLowerCase().includes("puzzle") || (tournamentType || "").toLowerCase().includes("tactic");
 
   let certMainTitle = "";
   if (isPodium) {
     certMainTitle = isPuzzle ? "CERTIFICATE OF TACTICAL EXCELLENCE" : "CERTIFICATE OF EXCELLENCE & MERIT";
+  } else if (isFinalist) {
+    certMainTitle = isPuzzle ? "CERTIFICATE OF TACTICAL DISTINCTION" : "CERTIFICATE OF FINALIST HONOURS";
   } else {
     certMainTitle = isPuzzle ? "CERTIFICATE OF TACTICAL APPRECIATION" : "CERTIFICATE OF PARTICIPATION & APPRECIATION";
   }
@@ -442,6 +447,8 @@ export async function generateWinnerCertificate({
     honorDistinction = "RUNNER-UP FINALIST • SECOND PLACE";
   } else if (isThird) {
     honorDistinction = "THIRD PLACE PODIUM MASTER";
+  } else if (isFinalist) {
+    honorDistinction = "FINALIST • IN THE FINAL";
   } else if (rankStr.includes("#") || /\b\d+(?:st|nd|rd|th)?\b/i.test(rankStr)) {
     const cleanRank = rank.replace(/^[^\w#]+/, "").trim();
     honorDistinction = isPuzzle
