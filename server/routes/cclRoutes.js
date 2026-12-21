@@ -109,7 +109,10 @@ function registerCclRoutes(app, deps) {
       .lean();
     return member || null;
   };
-  const isChessComLinked = (member) => Boolean(member?.chessComProfileLinked && String(member.chessComUsername || '').trim());
+  // The site's own idea of a connected account: the linked flag, or a stored handle that the
+  // club put there. Either one means the member has an account to read, and refusing them the
+  // form when they can see the account on their own profile is the bug this replaces.
+  const isChessComLinked = (member) => Boolean(String(member?.chessComUsername || '').trim() || member?.chessComProfileLinked);
 
   // The page itself: public, because the roster is meant to be read by the club.
   app.get('/api/ccl/board', async (req, res) => {
