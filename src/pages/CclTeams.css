@@ -823,3 +823,28 @@
 .driver-popover.ccl-tour .driver-popover-close-btn:focus-visible {
   color: #fff;
 }
+
+/* "How it works": a small, quiet way back into the walkthrough. */
+.ccl-card-head-actions {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.ccl-tour-link {
+  background: none;
+  border: 0;
+  padding: 0;
+  color: #f3c144;
+  font-size: 0.78rem;
+  font-weight: 700;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+
+.ccl-tour-link:hover,
+.ccl-tour-link:focus-visible {
+  color: #ffd977;
+}

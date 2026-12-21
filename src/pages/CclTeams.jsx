@@ -149,6 +149,23 @@ export default function CclTeams() {
     return () => clearTimeout(timer);
   }, [signedIn, me, mine, isAdmin]);
 
+  // "How it works" starts the walkthrough again from the stage the member is actually at, even if
+  // they closed it earlier. It never re-enables the automatic cards for a member who dismissed them.
+  const replayWalkthrough = () => {
+    if (!signedIn) return;
+    cclTourRef.current?.destroy();
+    cclTourRef.current = null;
+    const email = String(me?.email || localStorage.getItem("userEmail") || "member").toLowerCase();
+    const close = cclTourCloseHandler(email, cclTourRef);
+    if (me && me.chessComLinked === false) {
+      cclTourRef.current = startCclConnectStep(close);
+    } else if (!mine) {
+      cclTourRef.current = startCclSendStep(close);
+    } else {
+      cclTourRef.current = startCclSentSteps(close);
+    }
+  };
+
   const act = async (key, work, successMessage) => {
     setBusy(key);
     setError("");
@@ -290,7 +307,14 @@ export default function CclTeams() {
         <section className="ccl-card ccl-mine" id="ccl-tour-next">
           <div className="ccl-card-head">
             <h2>Your request</h2>
-            {mine && <StatusPill status={mine.status} />}
+            <div className="ccl-card-head-actions">
+              {mine && <StatusPill status={mine.status} />}
+              {signedIn && (
+                <button type="button" className="ccl-tour-link" onClick={replayWalkthrough}>
+                  How it works
+                </button>
+              )}
+            </div>
           </div>
 
           {!signedIn && mine === null && (
