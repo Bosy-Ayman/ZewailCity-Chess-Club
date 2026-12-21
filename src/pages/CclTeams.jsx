@@ -5,7 +5,6 @@ import Footer from "../components/Footer";
 import { safeFetchJson } from "../utils/api";
 import { withAuthHeader } from "../utils/authHeaders";
 import { can } from "../utils/adminAccess";
-import { createKnockoutAvailabilityWalkthroughUrl } from "../utils/availabilityGuidance";
 import "./CclTeams.css";
 
 const API_BASE = process.env.REACT_APP_API_URL || (process.env.NODE_ENV === "production" ? "" : "http://localhost:5000");
@@ -25,6 +24,10 @@ const Avatar = ({ member }) => (
     onError={(event) => { event.currentTarget.onerror = null; event.currentTarget.src = "/Icons/unknown.png"; }}
   />
 );
+
+// Where a member actually links Chess.com: the Chess.com card in the profile's settings, the
+// same control the profile uses. Not the knockout walkthrough, which is a tournament-only page.
+const CCL_CONNECT_URL = "/profile?tab=settings#chesscom-account";
 
 const MemberName = ({ name, handle }) => (
   <Link className="ccl-member-name" to={profileHref(name || handle)} title={`Open ${name || handle}'s profile`}>
@@ -121,7 +124,7 @@ export default function CclTeams() {
     // Nothing to send without a linked account: go straight to the same profile walkthrough the
     // tournament registration uses, instead of asking the server and bouncing off its refusal.
     if (me && me.chessComLinked === false) {
-      window.location.href = createKnockoutAvailabilityWalkthroughUrl("/ccl");
+      window.location.href = CCL_CONNECT_URL;
       return;
     }
     act("submit", async () => {
@@ -133,7 +136,7 @@ export default function CclTeams() {
       // Exactly the tournament-registration flow: an unlinked account is sent to the profile
       // walkthrough that connects Chess.com, and comes back here afterwards.
       if (/Chess\.com account/i.test(err.message || "")) {
-        window.location.href = createKnockoutAvailabilityWalkthroughUrl(window.location.pathname);
+        window.location.href = CCL_CONNECT_URL;
         return null;
       }
       throw err;
@@ -250,11 +253,8 @@ export default function CclTeams() {
 
           {signedIn && me?.chessComLinked === false && (
             <div className="ccl-connect">
-              <p className="ccl-muted">
-                Connect your Chess.com account to your profile first. The team number is read from that
-                account, so a typed handle cannot stand in for it.
-              </p>
-              <a className="ccl-btn ccl-btn-primary" href={createKnockoutAvailabilityWalkthroughUrl("/ccl")}>
+              <p className="ccl-muted">Connect your Chess.com account on your profile.</p>
+              <a className="ccl-btn ccl-btn-primary" href={CCL_CONNECT_URL}>
                 Connect Chess.com
               </a>
             </div>

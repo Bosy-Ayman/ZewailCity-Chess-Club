@@ -1740,6 +1740,16 @@ const deriveAuthorityRoleFromClubRoles = (roles) => {
 
   const ownProfileId = profile?._id || profile?.id;
   // A shareable link must uniquely identify the profile regardless of how it was
+  // A link from another page (the Collegiate League prompt) can land straight on the Chess.com card.
+  useEffect(() => {
+    if (activeTab !== 'settings' || window.location.hash !== '#chesscom-account') return undefined;
+    const timer = setTimeout(() => {
+      const card = document.getElementById('chesscom-account');
+      if (card) card.scrollIntoView({ block: 'start', behavior: 'smooth' });
+    }, 300);
+    return () => clearTimeout(timer);
+  }, [activeTab, profileLoaded]);
+
   // reached: the raw location.href can carry transient view state (tabs, walkthrough
   // params) or, on one's own profile, no identity at all. '?id=' is resolved on load
   // for any viewer.
@@ -3749,7 +3759,7 @@ const deriveAuthorityRoleFromClubRoles = (roles) => {
                 </div>
 
                 {/* SECTION 2: CHESS RATINGS & PLATFORMS */}
-                <div className="form-section-card">
+                <div className="form-section-card" id="chesscom-account">
                   <div className="form-section-head">
                     <Trophy size={18} className="head-icon amber" />
                     <div>
@@ -3784,8 +3794,9 @@ const deriveAuthorityRoleFromClubRoles = (roles) => {
                     </div>
 
                     <div className="form-group">
-                      <label><Target size={13} /> Chess.com Username</label>
+                      <label htmlFor="profile-chesscom-username"><Target size={13} /> Chess.com Username</label>
                       <input 
+                        id="profile-chesscom-username"
                         type="text" 
                         name="chessComUsername"
                         value={settingsForm.chessComUsername} 
