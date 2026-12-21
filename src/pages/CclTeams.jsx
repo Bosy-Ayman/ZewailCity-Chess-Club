@@ -5,6 +5,7 @@ import Footer from "../components/Footer";
 import { safeFetchJson } from "../utils/api";
 import { withAuthHeader } from "../utils/authHeaders";
 import { can } from "../utils/adminAccess";
+import { createKnockoutAvailabilityWalkthroughUrl } from "../utils/availabilityGuidance";
 import "./CclTeams.css";
 
 const API_BASE = process.env.REACT_APP_API_URL || (process.env.NODE_ENV === "production" ? "" : "http://localhost:5000");
@@ -41,8 +42,8 @@ export default function CclTeams() {
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [board, setBoard] = useState(null);
   const [mine, setMine] = useState(undefined);
+  const [me, setMe] = useState(null);
   const [queue, setQueue] = useState(null);
-  const [username, setUsername] = useState("");
   const [rosterSize, setRosterSize] = useState(4);
   const [busy, setBusy] = useState("");
   const [error, setError] = useState("");
@@ -62,9 +63,11 @@ export default function CclTeams() {
 
     try {
       const me = await safeFetchJson(`${API_BASE}/api/ccl/me`, { headers: withAuthHeader() });
+      setMe(me || null);
       setMine(me?.request || null);
     } catch (err) {
       setMine(null);
+      setMe(null);
     }
 
     if (can("ccl.manage")) {
@@ -94,19 +97,28 @@ export default function CclTeams() {
     }
   };
 
-  const submitRequest = (event) => {
-    event.preventDefault();
-    if (!username.trim()) {
-      setError("Enter your Chess.com username.");
+  const submitRequest = () => {
+    // Nothing to send without a linked account: go straight to the same profile walkthrough the
+    // tournament registration uses, instead of asking the server and bouncing off its refusal.
+    if (me && me.chessComLinked === false) {
+      window.location.href = createKnockoutAvailabilityWalkthroughUrl("/ccl");
       return;
     }
     act("submit", async () => {
-      const result = await safeFetchJson(`${API_BASE}/api/ccl/requests`, {
-        method: "POST",
-        headers: withAuthHeader({ "Content-Type": "application/json" }),
-        body: JSON.stringify({ chessComUsername: username.trim() })
-      }, { retries: 0, timeoutMs: 30000 });
-      setMine(result?.request || null);
+    const result = await safeFetchJson(`${API_BASE}/api/ccl/requests`, {
+      method: "POST",
+      headers: withAuthHeader({ "Content-Type": "application/json" }),
+      body: JSON.stringify({})
+    }, { retries: 0, timeoutMs: 30000 }).catch((err) => {
+      // Exactly the tournament-registration flow: an unlinked account is sent to the profile
+      // walkthrough that connects Chess.com, and comes back here afterwards.
+      if (/Chess\.com account/i.test(err.message || "")) {
+        window.location.href = createKnockoutAvailabilityWalkthroughUrl(window.location.pathname);
+        return null;
+      }
+      throw err;
+    });
+    if (result) setMine(result?.request || null);
     }, "Request submitted. It stays pending until the admin reviews it.");
   };
 
@@ -152,7 +164,8 @@ export default function CclTeams() {
 
   const teams = board?.teams || [];
   const pending = useMemo(() => (queue || []).filter((request) => request.status === "Pending"), [queue]);
-  const approved = useMemo(() => (queue || []).filter((request) => request.status === "Approved"), [queue]);
+  const approved = useMemo(() => (queue || []).filter((request) => request.status === "Approved" && !(request.problems || []).length), [queue]);
+  const approvedIneligible = useMemo(() => (queue || []).filter((request) => request.status === "Approved" && (request.problems || []).length > 0), [queue]);
 
   return (
     <div className="ccl-page">
@@ -171,6 +184,7 @@ export default function CclTeams() {
             <span><strong>{board?.minRoster ?? 4}–{board?.maxRoster ?? 8}</strong> players per team</span>
             <span><strong>{board?.minBlitzGames ?? 25}</strong> rated blitz games needed</span>
             <span><strong>{board?.minAccountDays ?? 90}</strong> day old Chess.com account</span>
+            <span>One team per player, per season</span>
             <span>Registration closes <strong>{formatDate(board?.deadline)}</strong></span>
           </div>
         </header>
@@ -191,19 +205,24 @@ export default function CclTeams() {
             </p>
           )}
 
-          {signedIn && (
-            <form className="ccl-form" onSubmit={submitRequest}>
-              <label htmlFor="ccl-username">Chess.com username</label>
+          {signedIn && me?.chessComLinked === false && (
+            <div className="ccl-connect">
+              <p className="ccl-muted">
+                Connect your Chess.com account to your profile first. The team number is read from that
+                account, so a typed handle cannot stand in for it.
+              </p>
+              <a className="ccl-btn ccl-btn-primary" href={createKnockoutAvailabilityWalkthroughUrl("/ccl")}>
+                Connect Chess.com
+              </a>
+            </div>
+          )}
+
+          {signedIn && me?.chessComLinked !== false && (
+            <div className="ccl-form">
+              <label>Chess.com account on your profile</label>
               <div className="ccl-form-row">
-                <input
-                  id="ccl-username"
-                  value={username}
-                  onChange={(event) => setUsername(event.target.value)}
-                  placeholder="e.g. ahmedgamal"
-                  autoComplete="off"
-                  spellCheck="false"
-                />
-                <button type="submit" className="ccl-btn ccl-btn-primary" disabled={busy === "submit"}>
+                <span className="ccl-linked-handle">@{me?.chessComUsername || "…"}</span>
+                <button type="button" className="ccl-btn ccl-btn-primary" disabled={busy === "submit"} onClick={submitRequest}>
                   {busy === "submit" ? "Reading Chess.com…" : mine ? "Send again" : "Send request"}
                 </button>
               </div>
@@ -211,7 +230,7 @@ export default function CclTeams() {
                 We read your blitz games from the last 30 days and your account age straight from Chess.com.
                 Nothing is posted to your account.
               </p>
-            </form>
+            </div>
           )}
 
           {mine && (
@@ -299,6 +318,28 @@ export default function CclTeams() {
                   <span className="ccl-member-name">{member.name || member.chessComUsername}</span>
                   <span className="ccl-member-handle">@{member.chessComUsername}</span>
                   <span className="ccl-member-value">{member.blitz.value || "—"}</span>
+                </li>
+              ))}
+            </ul>
+          </section>
+        )}
+
+        {board?.ineligible?.length > 0 && (
+          <section className="ccl-card">
+            <div className="ccl-card-head"><h2>Approved, not eligible yet</h2></div>
+            <p className="ccl-hint">
+              These players are kept out of the split and out of every team until they meet the rulebook's
+              two conditions: 25 rated blitz games and a Chess.com account at least 90 days old.
+            </p>
+            <ul className="ccl-admin-list">
+              {board.ineligible.map((member) => (
+                <li key={member.requestId}>
+                  <div className="ccl-admin-who">
+                    <strong>{member.name || member.chessComUsername}</strong>
+                    <span className="ccl-member-handle">@{member.chessComUsername}</span>
+                    <span className="ccl-admin-value">{member.blitz.value || "—"}</span>
+                  </div>
+                  <span className="ccl-ineligible-why">{member.problems.join(" · ")}</span>
                 </li>
               ))}
             </ul>
@@ -406,6 +447,25 @@ export default function CclTeams() {
                   </li>
                 ))}
               </ul>
+            )}
+
+            {approvedIneligible.length > 0 && (
+              <>
+                <h3 className="ccl-subhead">Approved but not eligible</h3>
+                <p className="ccl-hint">Out of the split and off every team until they qualify.</p>
+                <ul className="ccl-admin-list">
+                  {approvedIneligible.map((request) => (
+                    <li key={request.requestId}>
+                      <div className="ccl-admin-who">
+                        <strong>{request.name || request.chessComUsername}</strong>
+                        <span className="ccl-member-handle">@{request.chessComUsername}</span>
+                        <span className="ccl-admin-value">{request.blitz.value || "—"}</span>
+                      </div>
+                      <span className="ccl-ineligible-why">{(request.problems || []).join(" · ")}</span>
+                    </li>
+                  ))}
+                </ul>
+              </>
             )}
 
             <h3 className="ccl-subhead">Lock</h3>

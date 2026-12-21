@@ -20,7 +20,10 @@ const {
   topFourOf,
   teamAverage,
   buildTeamWarnings,
-  eligibilityProblems
+  eligibilityProblems,
+  isEligible,
+  rankMembers,
+  findDoubleMemberships
 } = require('../cclTeams');
 
 const seasonRules = () => ({
@@ -60,9 +63,13 @@ const buildBoard = async () => {
   const locks = await CclTeam.find({ season: CCL_SEASON }).lean();
   const lockByLabel = new Map(locks.map((lock) => [lock.label, lock]));
 
-  const approved = requests.filter((request) => request.status === 'Approved').map(publicMember);
+  const approvedAll = requests.filter((request) => request.status === 'Approved').map(publicMember);
+  // An ineligible player is never placed on a team: they sit in their own list with the reason,
+  // so the split and the averages only ever see players who can actually play.
+  const approved = rankMembers(approvedAll.filter(isEligible));
+  const ineligible = rankMembers(approvedAll.filter((member) => !isEligible(member)));
   const teams = CCL_TEAM_LABELS.map((label) => {
-    const members = approved.filter((member) => member.team === label);
+    const members = rankMembers(approved.filter((member) => member.team === label));
     const lock = lockByLabel.get(label);
     return {
       label,
@@ -83,6 +90,7 @@ const buildBoard = async () => {
     rosterSize: Number(setting?.rosterSize) || MIN_ROSTER,
     teams: teams.map((team) => ({ ...team, warnings: warnings[team.label] || [] })),
     pool: approved.filter((member) => !member.team),
+    ineligible: ineligible.map((member) => ({ ...member, problems: eligibilityProblems(member) })),
     pendingCount: requests.filter((request) => request.status === 'Pending').length
   };
 };
@@ -105,7 +113,14 @@ function registerCclRoutes(app, deps) {
       const requestUser = await getVerifiedRequestUser(req);
       if (!requestUser) return res.status(401).json({ error: 'Sign in to see your CCL request.' });
       const mine = await CclRequest.findOne({ season: CCL_SEASON, userId: requestUser._id }).lean();
-      return res.json({ request: mine ? publicMember(mine) : null, ...seasonRules() });
+      return res.json({
+        request: mine ? publicMember(mine) : null,
+        // The request is made against the account on the member's profile, so the page has to
+        // know whether there is one before it offers the button.
+        chessComLinked: Boolean(requestUser.chessComProfileLinked && String(requestUser.chessComUsername || '').trim()),
+        chessComUsername: requestUser.chessComProfileLinked ? String(requestUser.chessComUsername || '') : '',
+        ...seasonRules()
+      });
     } catch (error) {
       return res.status(500).json({ error: 'Could not load your CCL request.' });
     }
@@ -117,8 +132,17 @@ function registerCclRoutes(app, deps) {
       const requestUser = await getVerifiedRequestUser(req);
       if (!requestUser) return res.status(401).json({ error: 'Sign in to request a place on a CCL team.' });
 
-      const username = String(req.body?.chessComUsername || '').trim().replace(/^@/, '');
-      if (!username) return res.status(400).json({ error: 'Enter your Chess.com username.' });
+      // Same rule as tournament registration: the Chess.com account has to be on the profile
+      // already. A typed handle is not accepted, because the number the division is set from has
+      // to belong to the person who owns the account.
+      const linkedUsername = String(requestUser.chessComUsername || '').trim();
+      if (!requestUser.chessComProfileLinked || !linkedUsername) {
+        return res.status(400).json({
+          error: 'Connect a Chess.com account to your profile before requesting a CCL place.',
+          requiresChessIdentity: true
+        });
+      }
+      const username = linkedUsername;
 
       const existing = await CclRequest.findOne({ season: CCL_SEASON, userId: requestUser._id });
       if (existing && existing.status === 'Approved') {
@@ -179,13 +203,15 @@ function registerCclRoutes(app, deps) {
       const requests = await CclRequest.find({ season: CCL_SEASON }).sort({ submittedAt: 1 }).lean();
       return res.json({
         ...seasonRules(),
-        requests: requests.map((request) => ({
+        // Highest value first, the same number printed beside the name: the queue and the
+        // ranking then read the same way, and a player cannot appear below a weaker one.
+        requests: rankMembers(requests.map((request) => ({
           ...publicMember(request),
           email: request.email || '',
           submittedAt: request.submittedAt || null,
           reviewedAt: request.reviewedAt || null,
           reviewedBy: request.reviewedBy || ''
-        }))
+        })))
       });
     } catch (error) {
       return res.status(500).json({ error: 'Could not load CCL requests.' });
@@ -245,6 +271,23 @@ function registerCclRoutes(app, deps) {
       if (request.status !== 'Approved') {
         return res.status(409).json({ error: 'Approve the player before assigning a team.' });
       }
+      if (label && !isEligible(publicMember(request.toObject ? request.toObject() : request))) {
+        return res.status(409).json({ error: 'This player is not eligible yet, so they cannot go on a team.' });
+      }
+
+      // One player, one team, per season, enforced here and not only by the chips: a direct call
+      // that would give this player a second team is refused.
+      if (label) {
+        const seasonRequests = await CclRequest.find({ season: CCL_SEASON }).lean();
+        const clashes = findDoubleMemberships([
+          ...seasonRequests.filter((row) => String(row._id) !== String(request._id)),
+          { ...request.toObject(), team: label }
+        ]);
+        if (clashes.length) {
+          const held = clashes[0].first;
+          return res.status(409).json({ error: `That player is already on Team ${held}. A player belongs to one team per season.` });
+        }
+      }
 
       request.team = label;
       await request.save();
@@ -264,9 +307,10 @@ function registerCclRoutes(app, deps) {
         return res.status(400).json({ error: `Roster size must be between ${MIN_ROSTER} and ${MAX_ROSTER}.` });
       }
 
-      const approved = await CclRequest.find({ season: CCL_SEASON, status: 'Approved' }).lean();
-      if (!approved.length) {
-        return res.status(409).json({ error: 'Approve some players first.' });
+      const approvedAll = await CclRequest.find({ season: CCL_SEASON, status: 'Approved' }).lean();
+      const eligible = approvedAll.map((request) => publicMember(request)).filter(isEligible);
+      if (!eligible.length) {
+        return res.status(409).json({ error: 'No approved player is eligible yet, so there is nobody to place.' });
       }
 
       await CclSetting.findOneAndUpdate(
@@ -275,14 +319,25 @@ function registerCclRoutes(app, deps) {
         { upsert: true }
       );
 
-      const ranked = approved.map((request) => publicMember(request));
+      const ranked = rankMembers(eligible);
       const assignment = sliceIntoTeams(ranked, rosterSize);
-      await Promise.all(ranked.map((member) => CclRequest.updateOne(
-        { _id: member.requestId, season: CCL_SEASON },
-        { $set: { team: assignment.get(member.requestId) || '' } }
-      )));
+      // Ineligible players are cleared out of any team they were put in by hand: they cannot play,
+      // so they must not sit in a roster or count toward a division.
+      const ineligible = approvedAll
+        .map((request) => publicMember(request))
+        .filter((member) => !isEligible(member));
+      await Promise.all([
+        ...ranked.map((member) => CclRequest.updateOne(
+          { _id: member.requestId, season: CCL_SEASON },
+          { $set: { team: assignment.get(member.requestId) || '' } }
+        )),
+        ...ineligible.map((member) => CclRequest.updateOne(
+          { _id: member.requestId, season: CCL_SEASON },
+          { $set: { team: '' } }
+        ))
+      ]);
 
-      return res.json({ rosterSize, assigned: ranked.length, board: await buildBoard() });
+      return res.json({ rosterSize, assigned: ranked.length, ineligible: ineligible.length, board: await buildBoard() });
     } catch (error) {
       return res.status(500).json({ error: 'Could not distribute the players.' });
     }

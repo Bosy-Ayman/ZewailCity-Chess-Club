@@ -209,18 +209,58 @@ const eligibilityProblems = (member) => {
   return problems;
 };
 
-// The strength split: rank every approved player by the same number the division is set from,
-// then cut the list top-down into Team A, B, C, D at the roster size the admin picks. Done this
-// way the cross-team rule holds by construction: nobody on a lower team can outrank a player on
-// a higher one, let alone that team's top four.
-const sliceIntoTeams = (members = [], rosterSize = MIN_ROSTER, labels = CCL_TEAM_LABELS) => {
-  const size = Math.max(MIN_ROSTER, Math.min(MAX_ROSTER, Number(rosterSize) || MIN_ROSTER));
-  const ranked = rankMembers(members);
-  const assignment = new Map();
-  ranked.forEach((member, index) => {
-    const teamIndex = Math.floor(index / size);
-    assignment.set(member.requestId, labels[teamIndex] || '');
+// One player, one team, per season. The stored shape already allows a single team field, and
+// this reads a season's requests to prove it: anything that would put one person on two teams is
+// reported rather than silently rendered twice.
+const findDoubleMemberships = (requests = []) => {
+  const seen = new Map();
+  const clashes = [];
+  (requests || []).forEach((request) => {
+    const label = String(request?.team || '').trim().toUpperCase();
+    if (!label) return;
+    const key = String(request.userId || request.chessComUsername || request._id || '').toLowerCase();
+    if (!key) return;
+    if (seen.has(key)) {
+      clashes.push({ key, first: seen.get(key), second: label });
+    } else {
+      seen.set(key, label);
+    }
   });
+  return clashes;
+};
+
+// The strength split: rank every eligible approved player by the same number the division is
+// set from, then fill Team A, B, C, D in that order. Team sizes are balanced rather than filled
+// one team at a time, so nobody is left unplaced while another team is short: fifteen players at
+// four per team come out 4/4/4/3, ten come out 3/3/2/2. Done in rank order the cross-team rule
+// holds by construction - nobody on a lower team can outrank a player on a higher one, let alone
+// that team's top four.
+const isEligible = (member) => Boolean(member?.eligibility?.blitzGames) && Boolean(member?.eligibility?.accountAge);
+
+const evenTeamSizes = (playerCount, teamCount, rosterSize) => {
+  const teams = Math.max(1, teamCount);
+  const size = Math.max(MIN_ROSTER, Math.min(MAX_ROSTER, Number(rosterSize) || MIN_ROSTER));
+  const placed = Math.max(0, Math.min(playerCount, teams * size));
+  const base = Math.floor(placed / teams);
+  const extra = placed % teams;
+  return Array.from({ length: teams }, (_, index) => Math.min(size, base + (index < extra ? 1 : 0)));
+};
+
+const sliceIntoTeams = (members = [], rosterSize = MIN_ROSTER, labels = CCL_TEAM_LABELS) => {
+  const ranked = rankMembers((members || []).filter(isEligible));
+  const sizes = evenTeamSizes(ranked.length, labels.length, rosterSize);
+  const assignment = new Map();
+  let cursor = 0;
+  labels.forEach((label, index) => {
+    for (let taken = 0; taken < sizes[index]; taken += 1) {
+      const member = ranked[cursor];
+      if (!member) return;
+      assignment.set(member.requestId, label);
+      cursor += 1;
+    }
+  });
+  // Anyone past the last team's capacity stays unplaced rather than overflowing a roster.
+  ranked.slice(cursor).forEach((member) => assignment.set(member.requestId, ''));
   return assignment;
 };
 
@@ -277,5 +317,8 @@ module.exports = {
   teamAverage,
   eligibilityProblems,
   buildTeamWarnings,
-  memberValue
+  memberValue,
+  isEligible,
+  evenTeamSizes,
+  findDoubleMemberships
 };

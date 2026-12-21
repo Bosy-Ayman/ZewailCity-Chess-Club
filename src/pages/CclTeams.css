@@ -631,3 +631,32 @@
     width: 100%;
   }
 }
+
+.ccl-ineligible-why {
+  font-size: 0.75rem;
+  font-weight: 700;
+  color: #ff9b90;
+}
+
+.ccl-connect {
+  display: grid;
+  gap: 12px;
+  justify-items: start;
+}
+
+.ccl-connect .ccl-btn {
+  text-decoration: none;
+}
+
+.ccl-linked-handle {
+  flex: 1 1 240px;
+  display: flex;
+  align-items: center;
+  padding: 11px 14px;
+  border-radius: 10px;
+  background: rgba(243, 193, 68, 0.08);
+  border: 1px solid rgba(243, 193, 68, 0.3);
+  color: #f3c144;
+  font-weight: 800;
+  font-size: 0.95rem;
+}

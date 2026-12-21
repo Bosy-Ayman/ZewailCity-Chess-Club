@@ -13,7 +13,8 @@ const {
   buildTeamWarnings,
   eligibilityProblems,
   MIN_ROSTER,
-  MAX_ROSTER
+  MAX_ROSTER,
+  findDoubleMemberships
 } = require('./cclTeams');
 
 const DAY = 24 * 60 * 60 * 1000;
@@ -75,22 +76,54 @@ const member = (name, value, requestId = name) => ({
   eligibility: { blitzGames: true, accountAge: true }
 });
 
-test('the strength split fills A, then B, then C, at the chosen roster size', () => {
+const sizesOf = (assignment, pool) => {
+  const counts = { A: 0, B: 0, C: 0, D: 0, '': 0 };
+  pool.forEach((player) => {
+    const label = assignment.get(player.requestId);
+    counts[label === undefined ? '' : label] += 1;
+  });
+  return counts;
+};
+
+test('fifteen players at four per team come out 4/4/4/3, nobody left over', () => {
+  const pool = Array.from({ length: 15 }, (_, index) => member(`p${index}`, 2200 - index * 20));
+  const assignment = sliceIntoTeams(pool, 4);
+  assert.deepStrictEqual(sizesOf(assignment, pool), { A: 4, B: 4, C: 4, D: 3, '': 0 });
+  assert.strictEqual(assignment.get('p0'), 'A');
+  assert.strictEqual(assignment.get('p4'), 'B');
+  assert.strictEqual(assignment.get('p8'), 'C');
+  assert.strictEqual(assignment.get('p14'), 'D');
+});
+
+test('a short pool is spread evenly instead of leaving a team empty', () => {
+  const pool = Array.from({ length: 10 }, (_, index) => member(`p${index}`, 2000 - index * 10));
+  const assignment = sliceIntoTeams(pool, 4);
+  assert.deepStrictEqual(sizesOf(assignment, pool), { A: 3, B: 3, C: 2, D: 2, '': 0 });
+});
+
+test('a full pool fills every team to the roster size', () => {
+  const pool = Array.from({ length: 16 }, (_, index) => member(`p${index}`, 2000 - index * 10));
+  const assignment = sliceIntoTeams(pool, 4);
+  assert.deepStrictEqual(sizesOf(assignment, pool), { A: 4, B: 4, C: 4, D: 4, '': 0 });
+});
+
+test('players past the last team capacity stay unplaced', () => {
+  const pool = Array.from({ length: 20 }, (_, index) => member(`p${index}`, 2000 - index * 10));
+  const assignment = sliceIntoTeams(pool, 4);
+  assert.deepStrictEqual(sizesOf(assignment, pool), { A: 4, B: 4, C: 4, D: 4, '': 4 });
+});
+
+test('an ineligible player is never placed on a team', () => {
   const pool = [
-    member('low', 1200), member('top', 2100), member('third', 1800), member('second', 1950),
-    member('fifth', 1700), member('sixth', 1650), member('seventh', 1500), member('eighth', 1400),
-    member('ninth', 1300)
+    member('strong', 2100),
+    { ...member('ineligible', 2050), eligibility: { blitzGames: false, accountAge: true } },
+    member('third', 1900),
+    member('fourth', 1800)
   ];
   const assignment = sliceIntoTeams(pool, 4);
-  assert.strictEqual(assignment.get('top'), 'A');
-  assert.strictEqual(assignment.get('second'), 'A');
-  assert.strictEqual(assignment.get('third'), 'A');
-  assert.strictEqual(assignment.get('fifth'), 'A');
-  assert.strictEqual(assignment.get('sixth'), 'B');
-  assert.strictEqual(assignment.get('eighth'), 'B');
-  assert.strictEqual(assignment.get('ninth'), 'B');
-  // the ninth-ranked player is the last of B's four; the weakest player falls to C
-  assert.strictEqual(assignment.get('low'), 'C');
+  assert.strictEqual(assignment.get('ineligible'), undefined);
+  assert.strictEqual(assignment.get('strong'), 'A');
+  assert.strictEqual(assignment.get('third'), 'B');
 });
 
 test('the split never puts a stronger player on a lower team', () => {
@@ -162,4 +195,27 @@ test('eligibility names exactly what is missing', () => {
   });
   assert.strictEqual(problems.length, 2);
   assert.deepStrictEqual(eligibilityProblems({ eligibility: { blitzGames: true, accountAge: true } }), []);
+});
+
+test('a player cannot hold two teams in one season', () => {
+  const clean = [
+    { _id: '1', userId: 'u1', team: 'A' },
+    { _id: '2', userId: 'u2', team: 'A' },
+    { _id: '3', userId: 'u3', team: '' }
+  ];
+  assert.deepStrictEqual(findDoubleMemberships(clean), []);
+
+  const duplicated = [...clean, { _id: '4', userId: 'u1', team: 'B' }];
+  const clashes = findDoubleMemberships(duplicated);
+  assert.strictEqual(clashes.length, 1);
+  assert.strictEqual(clashes[0].first, 'A');
+  assert.strictEqual(clashes[0].second, 'B');
+});
+
+test('the same chess.com account cannot hold two teams either', () => {
+  const clashes = findDoubleMemberships([
+    { _id: '1', chessComUsername: 'ahmedgamal', team: 'A' },
+    { _id: '2', chessComUsername: 'ahmedgamal', team: 'C' }
+  ]);
+  assert.strictEqual(clashes.length, 1);
 });
