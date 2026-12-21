@@ -172,19 +172,23 @@ export default function CclTeams() {
       return;
     }
     act("submit", async () => {
-    const result = await safeFetchJson(`${API_BASE}/api/ccl/requests`, {
+    // Read the answer here rather than through safeFetchJson, so the one refusal that means
+    // "connect your account first" can be told apart from every other refusal. Anything else is
+    // shown to the member as it is; bouncing them to settings on any message mentioning Chess.com
+    // is what sent people in a circle.
+    const response = await fetch(`${API_BASE}/api/ccl/requests`, {
       method: "POST",
       headers: withAuthHeader({ "Content-Type": "application/json" }),
       body: JSON.stringify({})
-    }, { retries: 0, timeoutMs: 30000 }).catch((err) => {
-      // Exactly the tournament-registration flow: an unlinked account is sent to the profile
-      // walkthrough that connects Chess.com, and comes back here afterwards.
-      if (/Chess\.com account/i.test(err.message || "")) {
-        window.location.href = CCL_CONNECT_URL;
-        return null;
-      }
-      throw err;
     });
+    const result = await response.json().catch(() => null);
+    if (!response.ok) {
+      if (result?.requiresChessIdentity) {
+        window.location.href = CCL_CONNECT_URL;
+        return;
+      }
+      throw new Error(result?.error || "Could not send the request.");
+    }
     if (result) setMine(result?.request || null);
     }, "Request submitted. It stays pending until the admin reviews it.");
   };

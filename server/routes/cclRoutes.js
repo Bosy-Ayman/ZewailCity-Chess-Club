@@ -185,7 +185,22 @@ function registerCclRoutes(app, deps) {
         userId: { $ne: requestUser._id }
       }).lean();
       if (clash) {
-        return res.status(409).json({ error: `That Chess.com account is already on ${clash.name || 'another'} request.` });
+        // The same person can end up with two accounts (email one day, Google the next). When the
+        // request is theirs - same email - hand it back to the account they are using now instead
+        // of dead-ending them on a refusal they cannot act on.
+        const samePerson = String(clash.email || '').toLowerCase() === String(requestUser.email || '').toLowerCase();
+        if (!samePerson) {
+          return res.status(409).json({
+            error: `That Chess.com account is already on ${clash.name || 'another member'}'s request.`,
+            code: 'chessAccountTaken'
+          });
+        }
+        await CclRequest.updateOne(
+          { _id: clash._id },
+          { $set: { userId: requestUser._id, name: requestUser.name || clash.name || '' } }
+        );
+        const adopted = await CclRequest.findById(clash._id).lean();
+        return res.json({ request: publicMember(adopted, requestUser), ...seasonRules() });
       }
 
       const payload = {
