@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useRef, useCallback } from "react";
 import { driver } from "driver.js";
+import { cclTourCloseHandler, getCclTourStage, setCclTourStage, startCclSettingsStep } from "../utils/cclTour";
 import "driver.js/dist/driver.css";
 import ProfileChessSection from "../components/ProfileChessSection";
 import Header from "../components/Header";
@@ -121,6 +122,9 @@ export default function Profile() {
   const queryParams = new URLSearchParams(window.location.search);
   // A page can ask to get the member back after they connect (the Collegiate League prompt does).
   // Only an in-app path is honoured, so the parameter can never send anyone off the site.
+  // The Collegiate League walkthrough continues here when a member arrives from the league prompt.
+  const cclTourRef = useRef(null);
+  const isCclTourEntry = new URLSearchParams(window.location.search).get("cclTour") === "1";
   const settingsReturnTo = (() => {
     const raw = new URLSearchParams(window.location.search).get("returnTo") || "";
     return /^\/(?!\/)/.test(raw) ? raw : "";
@@ -1760,6 +1764,19 @@ const deriveAuthorityRoleFromClubRoles = (roles) => {
     }, 300);
     return () => clearTimeout(timer);
   }, [activeTab, profileLoaded]);
+
+  // Arriving from the league prompt with no Chess.com account: point at the Connect button.
+  useEffect(() => {
+    if (!isOwnProfile || !isCclTourEntry || !profileLoaded || activeTab !== "settings") return undefined;
+    if (profile?.chessComProfileLinked) return undefined;
+    const email = String(profile?.email || localStorage.getItem("userEmail") || "member").toLowerCase();
+    if (getCclTourStage(email) === "done") return undefined;
+    setCclTourStage(email, "settings");
+    const timer = setTimeout(() => {
+      cclTourRef.current = startCclSettingsStep(cclTourCloseHandler(email, cclTourRef));
+    }, 600);
+    return () => clearTimeout(timer);
+  }, [isOwnProfile, isCclTourEntry, profileLoaded, activeTab, profile?.chessComProfileLinked, profile?.email]);
 
   // reached: the raw location.href can carry transient view state (tabs, walkthrough
   // params) or, on one's own profile, no identity at all. '?id=' is resolved on load

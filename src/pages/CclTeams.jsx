@@ -5,8 +5,14 @@ import Footer from "../components/Footer";
 import { safeFetchJson } from "../utils/api";
 import { withAuthHeader } from "../utils/authHeaders";
 import { can } from "../utils/adminAccess";
-import { driver } from "driver.js";
-import "driver.js/dist/driver.css";
+import {
+  cclTourCloseHandler,
+  getCclTourStage,
+  setCclTourStage,
+  startCclConnectStep,
+  startCclSendStep,
+  startCclSentSteps
+} from "../utils/cclTour";
 import "./CclTeams.css";
 
 const API_BASE = process.env.REACT_APP_API_URL || (process.env.NODE_ENV === "production" ? "" : "http://localhost:5000");
@@ -29,7 +35,7 @@ const Avatar = ({ member }) => (
 
 // Where a member actually links Chess.com: the Chess.com card in the profile's settings, the
 // same control the profile uses. Not the knockout walkthrough, which is a tournament-only page.
-const CCL_CONNECT_URL = "/profile?tab=settings&returnTo=%2Fccl#chesscom-account";
+const CCL_CONNECT_URL = "/profile?tab=settings&returnTo=%2Fccl&cclTour=1#chesscom-account";
 
 const MemberName = ({ name, handle }) => (
   <Link className="ccl-member-name" to={profileHref(name || handle)} title={`Open ${name || handle}'s profile`}>
@@ -110,78 +116,34 @@ export default function CclTeams() {
 
   useEffect(() => { load(); }, [load]);
 
-  // Four steps, in the order a player goes through them. Same component and look as the knockout
-  // walkthrough, and only ever on this page: a player with no request in, who has not dismissed it.
+  // The walkthrough is staged: one card at a time, each earned by what the member has done.
+  // Nothing later than their current step is ever shown, and dismissing it ends it for good.
   useEffect(() => {
-    if (!signedIn || !me || mine || isAdmin) return undefined;
-    const key = `ccl-walkthrough-dismissed:${me.email || localStorage.getItem("userEmail") || "member"}`;
-    if (localStorage.getItem(key) === "1") return undefined;
-
-    const stop = () => {
-      localStorage.setItem(key, "1");
-      cclTourRef.current?.destroy();
-      cclTourRef.current = null;
-    };
+    if (!signedIn || !me || isAdmin) return undefined;
+    const email = String(me.email || localStorage.getItem("userEmail") || "member").toLowerCase();
+    const stage = getCclTourStage(email);
+    if (stage === "done") return undefined;
+    const close = cclTourCloseHandler(email, cclTourRef);
 
     const timer = setTimeout(() => {
-      const tour = driver({
-        animate: true,
-        smoothScroll: true,
-        allowScroll: true,
-        overlayOpacity: 0.72,
-        overlayClickBehavior: "none",
-        stagePadding: 8,
-        stageRadius: 12,
-        showProgress: true,
-        progressText: "Step {{current}} of {{total}}",
-        nextBtnText: "Next",
-        prevBtnText: "Back",
-        doneBtnText: "Got it",
-        closeBtnLabel: "Close the walkthrough",
-        popoverClass: "ccl-tour",
-        onCloseClick: stop,
-        onDestroyed: stop,
-        steps: [
-          {
-            element: "#ccl-tour-chesscom",
-            popover: {
-              title: "Your Chess.com account",
-              description: "Your team number comes from this account, so it has to be the Chess.com account on your profile. If it is not connected, this is where you connect it.",
-              side: "bottom",
-              showButtons: ["next", "close"]
-            }
-          },
-          {
-            element: "#ccl-tour-send",
-            popover: {
-              title: "Send your request",
-              description: "One request, from that account. We read your blitz games and account age straight from Chess.com.",
-              side: "bottom",
-              showButtons: ["next", "previous", "close"]
-            }
-          },
-          {
-            element: "#ccl-tour-next",
-            popover: {
-              title: "What happens next",
-              description: "The admin reviews the request. Once it is approved you join the approved pool, and the admin places you on a team.",
-              side: "bottom",
-              showButtons: ["next", "previous", "close"]
-            }
-          },
-          {
-            element: "#ccl-tour-number",
-            popover: {
-              title: "The number",
-              description: "Your team's division comes from the mean of its top four players' 30-day peak blitz ratings, fixed when the team is locked.",
-              side: "top",
-              showButtons: ["previous", "close"]
-            }
-          }
-        ]
-      });
-      cclTourRef.current = tour;
-      tour.drive(0);
+      if (me.chessComLinked === false) {
+        if (stage !== "connect" && stage !== "settings") {
+          setCclTourStage(email, "connect");
+          cclTourRef.current = startCclConnectStep(close);
+        }
+        return;
+      }
+      if (!mine) {
+        if (stage !== "send" && stage !== "sent") {
+          setCclTourStage(email, "send");
+          cclTourRef.current = startCclSendStep(close);
+        }
+        return;
+      }
+      if (stage !== "sent") {
+        setCclTourStage(email, "sent");
+        cclTourRef.current = startCclSentSteps(close);
+      }
     }, 900);
 
     return () => clearTimeout(timer);
