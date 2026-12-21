@@ -5043,7 +5043,7 @@ app.put('/api/challenges/respond', express.json(), async (req, res) => {
 // GET: Community Stats (Real Active Online Tacticians & Emails)
 registerCommunityReads(app, { User, CommunityPost, getCached, setCached, getVerifiedRequestUser });
 // Collegiate Chess League team registration. On demand only: no timer, no scheduled pass.
-registerCclRoutes(app, { requireCapability, getVerifiedRequestUser });
+registerCclRoutes(app, { requireCapability, getVerifiedRequestUser, User });
 
 // Handlers live in routes/memberRoutes.js; registered here to keep the original order.
 registerCommunityWriteRoutes(app, { User, CommunityPost, getVerifiedRequestUser });

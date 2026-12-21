@@ -201,7 +201,7 @@ export default function CclTeams() {
 
           {!signedIn && mine === null && (
             <p className="ccl-muted">
-              <Link to="/login">Sign in</Link> to send a request with your Chess.com username.
+              <Link to="/login">Sign in</Link> to send a request from the Chess.com account on your profile.
             </p>
           )}
 

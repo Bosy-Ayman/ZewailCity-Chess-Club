@@ -96,7 +96,20 @@ const buildBoard = async () => {
 };
 
 function registerCclRoutes(app, deps) {
-  const { requireCapability, getVerifiedRequestUser } = deps;
+  const { requireCapability, getVerifiedRequestUser, User } = deps;
+
+  // getVerifiedRequestUser returns a thin identity (email, role, clubRoles) by design, so the
+  // link has to be read from the member record itself - the same chessComProfileLinked flag the
+  // profile card and tournament registration read.
+  const loadMember = async (req) => {
+    const identity = await getVerifiedRequestUser(req);
+    if (!identity?._id) return null;
+    const member = await User.findById(identity._id)
+      .select('name email role clubRoles chessComProfileLinked chessComUsername')
+      .lean();
+    return member || null;
+  };
+  const isChessComLinked = (member) => Boolean(member?.chessComProfileLinked && String(member.chessComUsername || '').trim());
 
   // The page itself: public, because the roster is meant to be read by the club.
   app.get('/api/ccl/board', async (req, res) => {
@@ -110,15 +123,15 @@ function registerCclRoutes(app, deps) {
   // My own request, so the player can see where it stands without seeing anyone else's.
   app.get('/api/ccl/me', async (req, res) => {
     try {
-      const requestUser = await getVerifiedRequestUser(req);
+      const requestUser = await loadMember(req);
       if (!requestUser) return res.status(401).json({ error: 'Sign in to see your CCL request.' });
       const mine = await CclRequest.findOne({ season: CCL_SEASON, userId: requestUser._id }).lean();
       return res.json({
         request: mine ? publicMember(mine) : null,
         // The request is made against the account on the member's profile, so the page has to
         // know whether there is one before it offers the button.
-        chessComLinked: Boolean(requestUser.chessComProfileLinked && String(requestUser.chessComUsername || '').trim()),
-        chessComUsername: requestUser.chessComProfileLinked ? String(requestUser.chessComUsername || '') : '',
+        chessComLinked: isChessComLinked(requestUser),
+        chessComUsername: isChessComLinked(requestUser) ? String(requestUser.chessComUsername || '').trim() : '',
         ...seasonRules()
       });
     } catch (error) {
@@ -129,14 +142,14 @@ function registerCclRoutes(app, deps) {
   // A request, not a join: it sits Pending until the admin acts on it.
   app.post('/api/ccl/requests', async (req, res) => {
     try {
-      const requestUser = await getVerifiedRequestUser(req);
+      const requestUser = await loadMember(req);
       if (!requestUser) return res.status(401).json({ error: 'Sign in to request a place on a CCL team.' });
 
       // Same rule as tournament registration: the Chess.com account has to be on the profile
       // already. A typed handle is not accepted, because the number the division is set from has
       // to belong to the person who owns the account.
       const linkedUsername = String(requestUser.chessComUsername || '').trim();
-      if (!requestUser.chessComProfileLinked || !linkedUsername) {
+      if (!isChessComLinked(requestUser)) {
         return res.status(400).json({
           error: 'Connect a Chess.com account to your profile before requesting a CCL place.',
           requiresChessIdentity: true

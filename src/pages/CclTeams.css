@@ -577,7 +577,8 @@
 
   /* In a column the flex-basis would become the input's height, so it is released here. */
   .ccl-form-row input,
-  .ccl-form-row .ccl-btn {
+  .ccl-form-row .ccl-btn,
+  .ccl-form-row .ccl-linked-handle {
     width: 100%;
     flex: none;
   }
