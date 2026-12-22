@@ -253,7 +253,18 @@ const buildBoard = async (User, season) => {
             placement: record.result?.placement || '',
             won: Boolean(record.result?.won),
             summary: record.result?.summary || ''
-          }
+          },
+          // The teams the season played, so a card can name the team it is about - Team A for a
+          // season the club entered one team in - beside that team's placement and division.
+          // The match record stays in the record and out of the payload the page reads.
+          teams: (record.teams || []).map((team) => ({
+            key: team.key || '',
+            name: team.name || '',
+            placement: team.placement || '',
+            division: team.division ?? null,
+            captain: team.captain || '',
+            archiveUrl: team.archiveUrl || ''
+          }))
         };
       }),
     divisionEstimate: {

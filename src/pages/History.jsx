@@ -966,7 +966,12 @@ export default function EventHistory() {
   // with no extra work. It carries the whole record, which is what the card opens to.
   const seasonEvents = useMemo(() => (cclSeasons || []).map((season) => {
     const record = season.result || {};
-    const line = [record.placement, record.division ? `Division ${record.division}` : "", record.summary]
+    // The team the season is about, where it placed and the division it played in - the same three
+    // things the season's card prints. A match result is not one of them, so it stays unsaid here.
+    const onlyTeam = (season.teams || []).length === 1 ? season.teams[0] : null;
+    const placement = onlyTeam?.placement || record.placement;
+    const division = onlyTeam?.division ?? record.division ?? null;
+    const line = [onlyTeam?.name, placement, division ? `Division ${division}` : ""]
       .filter(Boolean)
       .join(" · ");
     // A season without dates still belongs in its year: Fall 2026 ran from September.

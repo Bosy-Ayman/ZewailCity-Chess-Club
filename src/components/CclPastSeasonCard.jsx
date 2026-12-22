@@ -93,8 +93,8 @@ const PastSquad = ({ entry }) => {
   );
 };
 
-// One past season: the winning squad's picture, where the club finished, the squad, the archive
-// link, and the match record on a wide screen.
+// One past season: the squad's picture, where the club finished, the division, the squad names and
+// the archive link. Every season's card has this same shape.
 const PastSeasonCard = ({ entry }) => (
         <li key={entry.name} className="ccl-past-item">
           {entry.resultPicture?.url && (
@@ -125,7 +125,6 @@ const PastSeasonCard = ({ entry }) => (
                 </p>
               );
             })()}
-            {entry.result?.summary && <p className="ccl-past-summary">{entry.result.summary}</p>}
             <PastSquad entry={entry} />
             {entry.archiveUrl && (
               <p className="ccl-past-archive-line">
