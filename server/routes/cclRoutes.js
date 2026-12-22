@@ -102,16 +102,17 @@ const nameKey = (value) => String(value || '').trim().replace(/\s+/g, ' ').toLow
 // surname, a spelling that matches nobody. A name is never guessed at, so a player only appears
 // here after the club has confirmed, by hand, which member the league's name belongs to. The
 // league's name and rating stay on the row: this says who to link and whose face to show.
+// Keys are read the way a roster name is read: case and stray spaces do not matter.
 const CONFIRMED_ROSTER_MEMBERS = {
-  'Fall 2026': {
+  'fall 2026': {
     // The league's RAPHAEL SAMY is the member the app calls Raphael Robeir.
-    'RAPHAEL SAMY': '6aa948f2b015ccf82da1b682'
+    'raphael samy': '6aa948f2b015ccf82da1b682'
   }
 };
 
 // The member id the club confirmed for one roster name, or '' when nobody has said.
 const confirmedMemberId = (seasonName, rosterName) => {
-  const season = CONFIRMED_ROSTER_MEMBERS[String(seasonName || '')];
+  const season = CONFIRMED_ROSTER_MEMBERS[nameKey(seasonName)];
   if (!season) return '';
   return season[nameKey(rosterName)] || '';
 };
