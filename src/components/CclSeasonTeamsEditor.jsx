@@ -16,6 +16,19 @@ const IMAGE_LABELS = {
   result: "Winning squad"
 };
 
+// The payload names the two pictures differently from the upload kinds.
+const IMAGE_FIELDS = { banner: "banner", result: "resultPicture" };
+
+// A picture that ships with the site is served from /Images; one the club uploaded comes back
+// through the season's own picture route. Saying which is which stops "No file chosen" from
+// reading as "there is no picture".
+const pictureNote = (picture) => {
+  if (!picture?.url) return "No picture on this season yet.";
+  return /\/api\/ccl\/seasons\//.test(picture.url)
+    ? "Uploaded for this season."
+    : "Built-in picture that ships with the site.";
+};
+
 const emptyTeam = { name: "", boardLabel: "", placement: "", division: "", captain: "", archiveUrl: "", won: false, summary: "", squad: [], matches: [] };
 
 const teamToDraft = (team) => ({
@@ -317,6 +330,15 @@ export default function CclSeasonTeamsEditor({ seasons, onChanged, requests = []
                 onChange={(event) => uploadImage(season.name, kind, event.target.files?.[0])}
               />
               <em>PNG, JPEG or WebP. Resized to 1600px and compressed; anything still over 400 KB is refused.</em>
+              {season[IMAGE_FIELDS[kind]]?.url && (
+                <img
+                  className="ccl-season-preview"
+                  src={season[IMAGE_FIELDS[kind]].url}
+                  alt={`${label} on ${season.name}`}
+                  loading="lazy"
+                />
+              )}
+              <em className="ccl-season-preview-note">{pictureNote(season[IMAGE_FIELDS[kind]])}</em>
             </label>
           ))}
         </div>

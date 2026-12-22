@@ -95,7 +95,7 @@ const PastSquad = ({ entry }) => {
 
 // One past season: the winning squad's picture, where the club finished, the squad, the archive
 // link, and the match record on a wide screen.
-const PastSeasonCard = ({ entry }) => (
+const PastSeasonCard = ({ entry, showMatches = true }) => (
         <li key={entry.name} className="ccl-past-item">
           {entry.resultPicture?.url && (
             <img
@@ -128,7 +128,7 @@ const PastSeasonCard = ({ entry }) => (
           </div>
           {/* The season's matches, as a plain record. Wide screens only: the phone keeps the
               card short. Group stage first, then the playoffs, in the order they were played. */}
-          {(entry.matches || []).length > 0 && (
+          {showMatches && (entry.matches || []).length > 0 && (
             <div className="ccl-past-matches">
               <h4>Matches</h4>
               <ul>

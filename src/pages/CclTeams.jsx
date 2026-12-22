@@ -93,6 +93,16 @@ export default function CclTeams() {
   const [seasons, setSeasons] = useState([]);
   // The picture opened full size: the prize table or the calendar, dismissed by tapping anywhere.
   const [nextSeasonName, setNextSeasonName] = useState("");
+  // Spring 2027 is followed by Fall 2027, Fall 2027 by Spring 2028. The name is worked out, and
+  // still editable for the odd case; nobody should have to calculate it.
+  const nextSeasonAfter = (name) => {
+    const text = String(name || "").trim();
+    const year = Number((/(\d{4})/.exec(text) || [])[1]);
+    if (!year) return "";
+    if (/spring/i.test(text)) return `Fall ${year}`;
+    if (/fall/i.test(text)) return `Spring ${year + 1}`;
+    return "";
+  };
 
   const isAdmin = can("ccl.manage");
   const signedIn = Boolean(typeof localStorage !== "undefined" && localStorage.getItem("adminToken"));
@@ -133,6 +143,13 @@ export default function CclTeams() {
   }, []);
 
   useEffect(() => { load(); }, [load]);
+
+  // The finish step is prefilled with the season that follows the one in progress.
+  useEffect(() => {
+    const name = board?.seasonInfo?.name || board?.season;
+    const computed = nextSeasonAfter(name);
+    if (computed) setNextSeasonName(computed);
+  }, [board?.seasonInfo?.name, board?.season]);
 
   // The walkthrough is staged: one card at a time, each earned by what the member has done.
   // Nothing later than their current step is ever shown, and dismissing it ends it for good.
@@ -320,11 +337,9 @@ export default function CclTeams() {
   // The season the page is showing comes from the server now: its dates and its pictures. The
   // fallbacks keep an old cached board from breaking the page.
   const season = board?.seasonInfo || null;
-  // Only a board from before the season records existed has no seasonInfo; that one still gets
-  // the artwork that shipped with the page.
-  const banner = season
-    ? season.banner
-    : { url: "/Images/ccl-spring-2027.jpg", alt: "Chess.com Collegiate Chess League artwork" };
+  // The banner is the season's own picture and nothing else. A season without one shows none; no
+  // file that ships with the site stands in for it.
+  const banner = season?.banner || null;
   const pastSeasons = board?.pastSeasons || [];
   const span = seasonSpan(season?.startsOn, season?.endsOn);
   const pending = useMemo(() => (queue || []).filter((request) => request.status === "Pending"), [queue]);
@@ -356,44 +371,28 @@ export default function CclTeams() {
             ratings, fixed when the team is locked. Send a request from the Chess.com account on your
             profile; the admin approves it and places you on a team.
           </p>
+          {/* The two dates a player came for, on their own, before anything else on the page. */}
+          <div className="ccl-key-dates">
+            {season?.deadline && (
+              <div className="ccl-key-date">
+                <span className="ccl-key-date-label">Registration closes</span>
+                <strong className="ccl-key-date-value">{formatDate(season.deadline)}</strong>
+              </div>
+            )}
+            {span && (
+              <div className="ccl-key-date">
+                <span className="ccl-key-date-label">Season</span>
+                <strong className="ccl-key-date-value">{span}</strong>
+              </div>
+            )}
+          </div>
           <div className="ccl-hero-facts">
             <span><strong>{board?.minRoster ?? 4}–{board?.maxRoster ?? 8}</strong> players per team</span>
             <span><strong>{board?.minBlitzGames ?? 25}</strong> rated blitz games needed</span>
             <span><strong>{board?.minAccountDays ?? 90}</strong> day old Chess.com account</span>
             <span>One team per player, per season</span>
-            {season?.deadline && (
-              <span>Registration closes <strong>{formatDate(season.deadline)}</strong></span>
-            )}
-            {span && <span>Season <strong>{span}</strong></span>}
           </div>
-          {/* The season's official page on Chess.com: registration, prizes and schedule all live
-              there, kept current by the league. The club does not copy them onto this page. */}
-          {season?.announcementUrl && (
-            <p className="ccl-announcement">
-              <a href={season.announcementUrl} target="_blank" rel="noreferrer">
-                Official {board?.season || season.name} page on Chess.com: registration, prizes and schedule
-              </a>
-            </p>
-          )}
         </header>
-
-        {/* ── WHAT IT IS ── */}
-        <section className="ccl-card ccl-about" aria-labelledby="ccl-about-heading">
-          <div className="ccl-card-head">
-            <h2 id="ccl-about-heading">About the league</h2>
-          </div>
-          <ul className="ccl-about-list">
-            <li>Games are 5+2 blitz, played online on Chess.com.</li>
-            <li>Most matches are on Saturdays, and the two teams can agree to move a match.</li>
-            <li>It is free for students, and there is no travel.</li>
-          </ul>
-          <p className="ccl-about-more">
-            The rest of the rules are on{" "}
-            <a href="https://www.chess.com/join/collegiate-chess-league" target="_blank" rel="noreferrer">
-              Chess.com's Collegiate League page
-            </a>.
-          </p>
-        </section>
 
         {error && <p className="ccl-banner ccl-banner-error" role="alert">{error}</p>}
         {notice && <p className="ccl-banner ccl-banner-ok" role="status">{notice}</p>}
@@ -598,6 +597,35 @@ export default function CclTeams() {
             </ul>
           </section>
         )}
+
+        {/* ── THE RULES AND THE OFFICIAL PAGE, FOLDED AWAY ── */}
+        <details className="ccl-card ccl-about">
+          <summary className="ccl-about-summary">About the league and the official Chess.com page</summary>
+          {season?.announcementUrl && (
+            <p className="ccl-announcement ccl-announcement-inline">
+              <a href={season.announcementUrl} target="_blank" rel="noreferrer">
+                Official {board?.season || season.name} page on Chess.com: registration, prizes and schedule
+              </a>
+            </p>
+          )}
+          <p className="ccl-about-steps">
+            There are two steps, in this order. The request on this page is the club's own local signup,
+            and it is what the button above does. Once the squads are formed, each team's captain does
+            the official league registration on the Chess.com side, and the players give the captain
+            their enrollment proof. Nobody registers with the league before the squads are set.
+          </p>
+          <ul className="ccl-about-list">
+            <li>Games are 5+2 blitz, played online on Chess.com.</li>
+            <li>Most matches are on Saturdays, and the two teams can agree to move a match.</li>
+            <li>It is free for students, and there is no travel.</li>
+          </ul>
+          <p className="ccl-about-more">
+            The rest of the rules are on{" "}
+            <a href="https://www.chess.com/join/collegiate-chess-league" target="_blank" rel="noreferrer">
+              Chess.com's Collegiate League page
+            </a>.
+          </p>
+        </details>
 
         {/* ── PAST SEASONS ── */}
         {pastSeasons.length > 0 && (

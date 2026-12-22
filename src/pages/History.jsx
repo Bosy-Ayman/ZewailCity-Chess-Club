@@ -1902,7 +1902,7 @@ export default function EventHistory() {
                     The same card the CCL page shows, so the two cannot drift apart. */}
                 {selectedEventModal.season ? (
                   <ul className="ccl-past-list">
-                    <PastSeasonCard entry={selectedEventModal.season} />
+                    <PastSeasonCard entry={selectedEventModal.season} showMatches={false} />
                   </ul>
                 ) : null}
 

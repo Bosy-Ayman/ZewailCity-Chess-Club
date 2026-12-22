@@ -85,6 +85,64 @@
   font: inherit;
 }
 
+/* The two dates a player came for: on their own, above everything else on the page. */
+.ccl-key-dates {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  justify-content: center;
+  margin: 18px 0 4px;
+}
+
+.ccl-key-date {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 190px;
+  padding: 12px 18px;
+  border-radius: 14px;
+  border: 1px solid rgba(243, 193, 68, 0.4);
+  background: rgba(243, 193, 68, 0.08);
+  text-align: center;
+}
+
+.ccl-key-date-label {
+  font-size: 0.78rem;
+  letter-spacing: 0.6px;
+  text-transform: uppercase;
+  color: rgba(255, 255, 255, 0.7);
+}
+
+.ccl-key-date-value {
+  font-size: 1.05rem;
+  color: #f3c144;
+}
+
+/* The rules and the official page, folded away: a line each, opened only when wanted. */
+.ccl-about-summary {
+  cursor: pointer;
+  font-weight: 800;
+  color: #f3c144;
+  list-style: none;
+}
+
+.ccl-about-summary::-webkit-details-marker {
+  display: none;
+}
+
+.ccl-about-summary::after {
+  content: " +";
+}
+
+.ccl-card.ccl-about[open] > .ccl-about-summary::after {
+  content: "";
+}
+
+.ccl-announcement-inline {
+  margin: 14px 0 10px;
+  text-align: left;
+}
+
 .ccl-hero-facts {
   display: flex;
   flex-wrap: wrap;
@@ -952,7 +1010,10 @@
 img.ccl-banner {
   display: block;
   width: 100%;
-  max-width: 620px;
+  /* A banner, not a hero: capped so the two dates and the player's own status stay above the
+     fold. The whole picture is still shown, never cropped. */
+  max-width: 560px;
+  max-height: 240px;
   height: auto;
   /* The picture's own shape, stated: the box and the picture agree, so nothing is stretched. */
   aspect-ratio: 1280 / 718;
@@ -1275,6 +1336,22 @@ img.ccl-banner {
   gap: 6px;
   font-size: 0.86rem;
   color: rgba(255, 255, 255, 0.72);
+}
+
+.ccl-season-preview {
+  display: block;
+  max-width: 180px;
+  max-height: 110px;
+  width: auto;
+  height: auto;
+  object-fit: contain;
+  margin-top: 8px;
+  border-radius: 8px;
+  border: 1px solid rgba(243, 193, 68, 0.25);
+}
+
+.ccl-season-preview-note {
+  color: rgba(255, 255, 255, 0.55);
 }
 
 .ccl-season-image em {

@@ -164,10 +164,12 @@ const seasonPayload = (season) => {
   if (!season) {
     return { name: CCL_SEASON, deadline: CCL_DEADLINE, startsOn: '', playoffsOn: '', endsOn: '', banner: null, prizes: null, schedule: null, resultPicture: null };
   }
+  // A picture the season holds, served through the season's own immutable route. A season with no
+  // picture answers null, and the page shows none - nothing falls back to a file that ships with
+  // the site.
   const url = (image, kind) => {
-    if (!image) return null;
-    if (image.data) return `/api/ccl/seasons/${encodeURIComponent(season.name)}/${kind}?v=${image.version || '1'}`;
-    return image.path || null;
+    if (!image?.data) return null;
+    return `/api/ccl/seasons/${encodeURIComponent(season.name)}/${kind}?v=${image.version || '1'}`;
   };
   return {
     name: season.name,
@@ -176,10 +178,10 @@ const seasonPayload = (season) => {
     startsOn: season.startsOn || '',
     playoffsOn: season.playoffsOn || '',
     endsOn: season.endsOn || '',
-    banner: season.banner?.path || season.banner?.data ? { url: url(season.banner, 'banner'), alt: season.banner.alt || '' } : null,
-    prizes: season.prizes?.path || season.prizes?.data ? { url: url(season.prizes, 'prizes'), alt: season.prizes.alt || '' } : null,
-    schedule: season.schedule?.path || season.schedule?.data ? { url: url(season.schedule, 'schedule'), alt: season.schedule.alt || '' } : null,
-    resultPicture: season.resultPicture?.path || season.resultPicture?.data
+    banner: url(season.banner, 'banner') ? { url: url(season.banner, 'banner'), alt: season.banner.alt || '' } : null,
+    prizes: url(season.prizes, 'prizes') ? { url: url(season.prizes, 'prizes'), alt: season.prizes.alt || '' } : null,
+    schedule: url(season.schedule, 'schedule') ? { url: url(season.schedule, 'schedule'), alt: season.schedule.alt || '' } : null,
+    resultPicture: url(season.resultPicture, 'result')
       ? { url: url(season.resultPicture, 'result'), alt: season.resultPicture.alt || '' }
       : null,
     teamName: season.teamName || '',
@@ -318,6 +320,64 @@ const migrateSeasonAnnouncements = async () => {
   return changed;
 };
 
+// Pictures that ship with the site become pictures the season owns. Run once, at start: a season
+// whose picture already has bytes is left alone, so running it twice changes nothing. The file is
+// read from the deployed site (the public folder is not always next to the function), and only
+// when that fails is the local copy tried.
+const PICTURE_FIELDS = ['banner', 'prizes', 'schedule', 'resultPicture'];
+
+const loadShippedPicture = async (path) => {
+  const clean = String(path || '').replace(/^\/+/, '');
+  if (!clean) return null;
+  try {
+    const res = await fetch(`https://zc-chess-club.vercel.app/${clean}`);
+    if (res.ok) {
+      const type = res.headers.get('content-type') || 'image/jpeg';
+      const buffer = Buffer.from(await res.arrayBuffer());
+      if (buffer.length) return { buffer, contentType: type.split(';')[0] };
+    }
+  } catch (error) {
+    // fall through to the local copy
+  }
+  try {
+    const fs = require('fs');
+    const path_ = require('path');
+    for (const root of [path_.join(process.cwd(), 'public'), path_.join(process.cwd(), 'build')]) {
+      const file = path_.join(root, clean);
+      if (fs.existsSync(file)) {
+        return { buffer: fs.readFileSync(file), contentType: clean.endsWith('.png') ? 'image/png' : 'image/jpeg' };
+      }
+    }
+  } catch (error) {
+    // nothing more to try
+  }
+  return null;
+};
+
+const migrateShippedPictures = async () => {
+  const records = await CclSeason.find().lean();
+  let moved = 0;
+  for (const record of records) {
+    const updates = {};
+    for (const field of PICTURE_FIELDS) {
+      const picture = record[field];
+      if (!picture?.path || picture.data) continue;
+      const loaded = await loadShippedPicture(picture.path);
+      if (!loaded) continue;
+      const version = require('crypto').createHash('sha1').update(loaded.buffer).digest('hex').slice(0, 12);
+      updates[`${field}.data`] = loaded.buffer;
+      updates[`${field}.contentType`] = loaded.contentType;
+      updates[`${field}.version`] = version;
+      updates[`${field}.path`] = '';
+    }
+    if (Object.keys(updates).length) {
+      await CclSeason.updateOne({ _id: record._id }, { $set: updates });
+      moved += 1;
+    }
+  }
+  return moved;
+};
+
 // Gives every season the teams it already played. Run at start, after the seed: a season that is
 // already migrated costs one read and no write.
 const migrateSeasonTeams = async () => {
@@ -419,7 +479,8 @@ const ensureCclSeasons = (divisionReference) => {
       .then((created) => migrateSeasonTeams()
         .then((migrated) => migrateSeasonDivisionReference(divisionReference)
           .then((tables) => migrateSeasonAnnouncements()
-            .then((announcements) => ({ created, migrated, tables, announcements })))))
+            .then((announcements) => migrateShippedPictures()
+              .then((pictures) => ({ created, migrated, tables, announcements, pictures }))))))
       .catch((error) => {
         seedPromise = null;
         console.warn('[CCL seasons] Seed skipped:', error.message);
@@ -445,5 +506,6 @@ module.exports = {
   migrateSeasonTeams,
   migrateSeasonDivisionReference,
   migrateSeasonAnnouncements,
+  migrateShippedPictures,
   teamsFromLegacyFields
 };
