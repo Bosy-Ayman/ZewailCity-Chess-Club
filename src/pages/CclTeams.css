@@ -1767,3 +1767,28 @@ a.ccl-squad-name {
   color: #f3c144;
   font-weight: 700;
 }
+
+/* A team's roster on its card: the names in a fold, so the grid stays a grid. */
+.ccl-team-roster {
+  margin-top: 8px;
+}
+
+.ccl-team-roster > summary {
+  cursor: pointer;
+  font-weight: 700;
+  color: rgba(255, 255, 255, 0.72);
+  list-style: none;
+}
+
+.ccl-team-roster > summary::-webkit-details-marker {
+  display: none;
+}
+
+.ccl-team-roster > summary::after {
+  content: " +";
+  color: #f3c144;
+}
+
+.ccl-team-roster[open] > summary::after {
+  content: " −";
+}

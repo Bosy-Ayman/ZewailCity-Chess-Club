@@ -13,7 +13,7 @@ import {
   startCclSendStep,
   startCclSentSteps
 } from "../utils/cclTour";
-import PastSeasonCard, { Avatar } from "../components/CclPastSeasonCard";
+import PastSeasonCard, { Avatar, useWideViewport } from "../components/CclPastSeasonCard";
 import CclAdminPanel from "./CclAdminPanel";
 import "./CclTeams.css";
 
@@ -42,6 +42,38 @@ const profileHref = (name) => `/profile?name=${encodeURIComponent(name || "")}`;
 // Where a member actually links Chess.com: the Chess.com card in the profile's settings, the
 // same control the profile uses. Not the knockout walkthrough, which is a tournament-only page.
 const CCL_CONNECT_URL = "/profile?tab=settings&returnTo=%2Fccl&cclTour=1#chesscom-account";
+
+// A team's roster: open on a wide screen, folded on a phone so four teams' names do not bury the
+// page. The captain is named on the card itself, above this.
+const TeamRoster = ({ team }) => {
+  const wide = useWideViewport();
+  const [open, setOpen] = useState(wide);
+  useEffect(() => { setOpen(wide); }, [wide]);
+  if (!team.members.length) return <p className="ccl-muted">Nobody assigned yet.</p>;
+  return (
+    <details
+      className="ccl-team-roster"
+      open={open}
+      onToggle={(event) => {
+        const next = event.currentTarget.open;
+        if (next !== open) setOpen(next);
+      }}
+    >
+      <summary>Squad ({team.members.length})</summary>
+      <ul className="ccl-members">
+        {team.members.map((member) => (
+          <li key={member.requestId}>
+            <Avatar member={member} />
+            <MemberName name={member.name} handle={member.chessComUsername} />
+            <span className="ccl-member-handle">@{member.chessComUsername}</span>
+            <span className="ccl-member-value">{member.blitz.value || "—"}</span>
+            {member.problems?.length > 0 && <span className="ccl-member-flag">not eligible</span>}
+          </li>
+        ))}
+      </ul>
+    </details>
+  );
+};
 
 const MemberName = ({ name, handle }) => (
   <Link className="ccl-member-name" to={profileHref(name || handle)} title={`Open ${name || handle}'s profile`}>
@@ -451,22 +483,7 @@ export default function CclTeams() {
                 </ul>
               )}
 
-              {team.members.length === 0 ? (
-                <p className="ccl-muted">Nobody assigned yet.</p>
-              ) : (
-                <ul className="ccl-members">
-                  {team.members.map((member) => (
-                    <li key={member.requestId}>
-                      <Avatar member={member} />
-                      <MemberName name={member.name} handle={member.chessComUsername} />
-                      <span className="ccl-member-handle">@{member.chessComUsername}</span>
-                      <span className="ccl-member-value">{member.blitz.value || "—"}</span>
-
-                      {member.problems?.length > 0 && <span className="ccl-member-flag">not eligible</span>}
-                    </li>
-                  ))}
-                </ul>
-              )}
+              <TeamRoster team={team} />
             </article>
           ))}
         </section>
