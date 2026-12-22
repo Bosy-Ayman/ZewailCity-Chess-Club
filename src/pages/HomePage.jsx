@@ -1500,7 +1500,7 @@ const HomePage = () => {
             </button>
 
             <div className="lightbox-image-wrapper">
-              <img
+              <img loading="lazy" decoding="async"
                 src={galleryImages[activeLightboxIndex].src}
                 alt={`${galleryImages[activeLightboxIndex].title} · ${galleryImages[activeLightboxIndex].detail}`}
                 className="lightbox-img"

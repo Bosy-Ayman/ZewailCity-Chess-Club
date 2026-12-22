@@ -623,7 +623,7 @@ const Community = () => {
                         title={`View ${member.name}'s profile`}
                       >
                         <span className="spotlight-rank rank-rose">#{idx + 1}</span>
-                        <img
+                        <img loading="lazy" decoding="async"
                           src={avatar}
                           alt={member.name}
                           className="spotlight-avatar"
@@ -1075,7 +1075,7 @@ const Community = () => {
 
                 <div className="tactician-modal-header">
                   <div className="tactician-modal-avatar-frame">
-                    <img 
+                    <img loading="lazy" decoding="async" 
                       src={avatar} 
                       alt={m.name} 
                       className="tactician-modal-avatar"

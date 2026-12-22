@@ -1265,7 +1265,7 @@ export default function ChallongeBracket({
                         >
                           <div className="player-meta">
                             {match.p1.name !== "BYE" && !isFeederP1 ? (
-                              <img 
+                              <img loading="lazy" decoding="async" 
                                 src={getPlayerAvatarUrl(match.p1.name, playerAvatars)} 
                                 alt={match.p1.name} 
                                 className="bracket-player-avatar"
@@ -1299,7 +1299,7 @@ export default function ChallongeBracket({
                         >
                           <div className="player-meta">
                             {match.p2.name !== "BYE" && !isFeederP2 ? (
-                              <img 
+                              <img loading="lazy" decoding="async" 
                                 src={getPlayerAvatarUrl(match.p2.name, playerAvatars)} 
                                 alt={match.p2.name} 
                                 className="bracket-player-avatar"
@@ -1351,7 +1351,7 @@ export default function ChallongeBracket({
                   onMouseLeave={() => setHoveredPlayer(null)}
                 >
                   <div className="champion-trophy-icon">🏆</div>
-                  <img 
+                  <img loading="lazy" decoding="async" 
                     src={getPlayerAvatarUrl(bracketData.champion.name, playerAvatars)} 
                     alt={bracketData.champion.name} 
                     className="bracket-champion-avatar"
@@ -1418,7 +1418,7 @@ export default function ChallongeBracket({
                       {sideIndex === 1 && <div className="match-vs-divider" />}
                       <div className={`match-player-row ${side.isWinner ? "winner" : "loser"}`}>
                         <div className="player-meta">
-                          <img
+                          <img loading="lazy" decoding="async"
                             src={side.isOpen ? "/Icons/unknown.png" : getPlayerAvatarUrl(side.name, playerAvatars)}
                             alt={side.name}
                             className="bracket-player-avatar"
@@ -1458,7 +1458,7 @@ export default function ChallongeBracket({
             <div className="match-modal-vs-box">
               {/* Player 1 Details */}
               <div className={`modal-player-card ${selectedMatchModal.p1.isWinner ? "winner" : ""}`}>
-                <img 
+                <img loading="lazy" decoding="async" 
                   src={getPlayerAvatarUrl(selectedMatchModal.p1.name, playerAvatars)} 
                   alt={selectedMatchModal.p1.name} 
                   className="modal-player-avatar"
@@ -1509,7 +1509,7 @@ export default function ChallongeBracket({
 
               {/* Player 2 Details */}
               <div className={`modal-player-card ${selectedMatchModal.p2.isWinner ? "winner" : ""}`}>
-                <img 
+                <img loading="lazy" decoding="async" 
                   src={getPlayerAvatarUrl(selectedMatchModal.p2.name, playerAvatars)} 
                   alt={selectedMatchModal.p2.name} 
                   className="modal-player-avatar"

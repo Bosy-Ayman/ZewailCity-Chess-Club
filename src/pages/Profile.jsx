@@ -3847,7 +3847,7 @@ const deriveAuthorityRoleFromClubRoles = (roles) => {
                         ) : (
                           <>
                             <button type="button" className="rating-provider-button rating-provider-brand chesscom-connect-button" onClick={() => handleChessComConnect()} disabled={isChessComLoading}>
-                              <img src="/Icons/chess_com.png" alt="" className="rating-provider-logo chesscom-logo" />
+                              <img loading="lazy" decoding="async" src="/Icons/chess_com.png" alt="" className="rating-provider-logo chesscom-logo" />
                               <span>{isChessComLoading ? "Connecting…" : "Connect Chess.com"}</span>
                             </button>
                             <span className="rating-provider-status">
@@ -3879,7 +3879,7 @@ const deriveAuthorityRoleFromClubRoles = (roles) => {
                           </>
                         ) : (
                           <button type="button" className="rating-provider-button rating-provider-brand lichess-connect-button" onClick={() => handleLichessConnect()} disabled={isLichessLoading}>
-                            <img src="/Icons/Lichess.png" alt="" className="rating-provider-logo lichess-logo" />
+                            <img loading="lazy" decoding="async" src="/Icons/Lichess.png" alt="" className="rating-provider-logo lichess-logo" />
                             <span>{isLichessLoading ? "Connecting…" : "Connect with Lichess"}</span>
                           </button>
                         )}
@@ -5051,7 +5051,7 @@ const deriveAuthorityRoleFromClubRoles = (roles) => {
                     return (
                       <div key={member._id || i} className="network-member-row">
                         <div className="net-member-info">
-                          <img 
+                          <img loading="lazy" decoding="async" 
                             src={resolveMemberAvatar(member)} 
                             alt={member.name}
                             className="net-member-avatar"

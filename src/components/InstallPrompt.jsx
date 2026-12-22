@@ -66,7 +66,7 @@ const InstallPrompt = () => {
         color: '#f0f0f0'
       }}
     >
-      <img src="/Icons/pwa-192.png" alt="" width="40" height="40" style={{ borderRadius: '10px' }} />
+      <img loading="lazy" decoding="async" src="/Icons/pwa-192.png" alt="" width="40" height="40" style={{ borderRadius: '10px' }} />
       <div style={{ flex: 1, minWidth: 0 }}>
         <div style={{ fontWeight: 700, fontSize: '0.9rem' }}>Put the club on your home screen</div>
         <div style={{ fontSize: '0.78rem', color: '#bab19c', marginTop: '2px' }}>Opens full screen, no browser bar.</div>

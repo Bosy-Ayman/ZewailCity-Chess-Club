@@ -2021,7 +2021,7 @@ const PrettyRoleData = ({ data }) => {
                   <div style={{ background: "rgba(255, 255, 255, 0.03)", border: "1.5px dashed rgba(243, 193, 68, 0.35)", borderRadius: "10px", padding: "16px", textAlign: "center" }}>
                     {form.image ? (
                       <div>
-                        <img 
+                        <img loading="lazy" decoding="async" 
                           src={form.image} 
                           alt="Tournament Preview" 
                           style={{ maxWidth: "100%", maxHeight: "160px", borderRadius: "8px", objectFit: "cover", marginBottom: "10px", border: "1px solid #f3c144" }} 
@@ -2237,7 +2237,7 @@ const PrettyRoleData = ({ data }) => {
 
                         {photoModal.previewUrl ? (
                           <div style={{ textAlign: "center", marginBottom: "16px" }}>
-                            <img
+                            <img loading="lazy" decoding="async"
                               src={photoModal.previewUrl}
                               alt="Tournament Preview"
                               style={{ width: "100%", maxHeight: "200px", objectFit: "cover", borderRadius: "10px", border: "1.5px solid #f3c144", marginBottom: "10px" }}
@@ -2942,7 +2942,7 @@ const PrettyRoleData = ({ data }) => {
                                 <div className="admin-user-cell">
                                   {resolveMemberAvatar(applicantUser) !== "/Icons/unknown.png" ? (
                                     <div className="admin-user-avatar-wrap">
-                                      <img
+                                      <img loading="lazy" decoding="async"
                                         src={resolveMemberAvatar(applicantUser)}
                                         alt={app.name}
                                         className="admin-user-avatar-img"
@@ -3014,7 +3014,7 @@ const PrettyRoleData = ({ data }) => {
                             <div className="admin-user-cell" style={{ flex: 1 }}>
                               {resolveMemberAvatar(applicantUser) !== "/Icons/unknown.png" ? (
                                 <div className="admin-user-avatar-wrap mobile">
-                                  <img
+                                  <img loading="lazy" decoding="async"
                                     src={resolveMemberAvatar(applicantUser)}
                                     alt={app.name}
                                     className="admin-user-avatar-img"
@@ -3205,7 +3205,7 @@ const PrettyRoleData = ({ data }) => {
                             <article key={u._id} className="admin-user-profile-card">
                               <div className="admin-user-card-head">
                                 <div className="admin-user-avatar-wrap" onClick={() => navigate(`/profile?email=${encodeURIComponent(u.email)}`)}>
-                                  {resolveMemberAvatar(u) !== "/Icons/unknown.png" ? <img src={resolveMemberAvatar(u)} alt={u.name} className="admin-user-avatar-img" /> : <span className="admin-user-avatar-initials">{initials}</span>}
+                                  {resolveMemberAvatar(u) !== "/Icons/unknown.png" ? <img loading="lazy" decoding="async" src={resolveMemberAvatar(u)} alt={u.name} className="admin-user-avatar-img" /> : <span className="admin-user-avatar-initials">{initials}</span>}
                                 </div>
                                 <div className="admin-user-info-col">
                                   <button type="button" className="admin-user-name-link" onClick={() => navigate(`/profile?email=${encodeURIComponent(u.email)}`)}>{u.name}</button>
@@ -3304,7 +3304,7 @@ const PrettyRoleData = ({ data }) => {
                               >
                                 <div className="admin-user-avatar-wrap mobile">
                                   {resolveMemberAvatar(u) !== "/Icons/unknown.png" ? (
-                                    <img src={resolveMemberAvatar(u)} alt={u.name} className="admin-user-avatar-img" />
+                                    <img loading="lazy" decoding="async" src={resolveMemberAvatar(u)} alt={u.name} className="admin-user-avatar-img" />
                                   ) : (
                                     <span className="admin-user-avatar-initials">{initials}</span>
                                   )}
@@ -4582,7 +4582,7 @@ const PrettyRoleData = ({ data }) => {
 
                       <div className="mockup-email-content">
                         <div className="mockup-email-header">
-                          <img src="/Icons/chess-clublogo.png" alt="ZC Chess Club Logo" className="mockup-logo-img" />
+                          <img loading="lazy" decoding="async" src="/Icons/chess-clublogo.png" alt="ZC Chess Club Logo" className="mockup-logo-img" />
                           <div className="mockup-logo-title">ZEWAIL CITY CHESS CLUB</div>
                         </div>
 

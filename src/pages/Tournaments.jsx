@@ -385,7 +385,7 @@ export default function Tournaments() {
                                     const ini = reg.name ? reg.name.split(' ').map(w => w[0]).join('').slice(0, 2).toUpperCase() : '?';
                                     return (
                                       <div key={i} className="t-avatar-chip" style={{ zIndex: 10 - i }}>
-                                        {av ? <img src={av} alt={reg.name} /> : <span>{ini}</span>}
+                                        {av ? <img loading="lazy" decoding="async" src={av} alt={reg.name} /> : <span>{ini}</span>}
                                       </div>
                                     );
                                   })}

@@ -45,7 +45,7 @@ const renderTiedOrSingleSlot = (slot, kind, openPlayerModal, handleImageError) =
               onClick={() => openPlayerModal(tp.name, { avatar: tp.avatar, role: tp.badge })}
               title={tp.name}
             >
-              <img src={tp.avatar} alt={tp.name} className="podium-avatar podium-tied-img" onError={handleImageError} />
+              <img loading="lazy" decoding="async" src={tp.avatar} alt={tp.name} className="podium-avatar podium-tied-img" onError={handleImageError} />
             </div>
           ))}
           <span className="podium-medal">{medal}</span>
@@ -67,7 +67,7 @@ const renderTiedOrSingleSlot = (slot, kind, openPlayerModal, handleImageError) =
       <div className="podium-rank-ribbon">{place} Place</div>
       <div className={`podium-avatar-wrapper ${kind}-border`}>
         <div className="podium-avatar-inner">
-          <img src={slot.avatar} alt={slot.name} className="podium-avatar" onError={handleImageError} />
+          <img loading="lazy" decoding="async" src={slot.avatar} alt={slot.name} className="podium-avatar" onError={handleImageError} />
         </div>
         <span className="podium-medal">{medal}</span>
       </div>
@@ -1436,16 +1436,16 @@ export default function EventHistory() {
                                               <span className="tag-emoji">{h.emoji}</span>
                                               
                                               {teamLogo && (
-                                                <img src={teamLogo} alt={teamName} className="timeline-highlight-avatar team-logo-avatar" onError={handleImageError} title={teamName} style={{borderRadius: '4px', marginRight: '4px'}} />
+                                                <img loading="lazy" decoding="async" src={teamLogo} alt={teamName} className="timeline-highlight-avatar team-logo-avatar" onError={handleImageError} title={teamName} style={{borderRadius: '4px', marginRight: '4px'}} />
                                               )}
                                               
                                               {isTeam && names.length > 1 ? names.map((n, idx) => {
                                                 const uAvatar = getHistoricalPlayerAvatar(n);
                                                 return uAvatar ? (
-                                                  <img key={idx} src={uAvatar} alt={n} className="timeline-highlight-avatar" onError={handleImageError} title={n} />
+                                                  <img loading="lazy" decoding="async" key={idx} src={uAvatar} alt={n} className="timeline-highlight-avatar" onError={handleImageError} title={n} />
                                                 ) : null;
                                               }) : (singleAvatar && (
-                                                <img src={singleAvatar} alt={h.name} className="timeline-highlight-avatar" onError={handleImageError} />
+                                                <img loading="lazy" decoding="async" src={singleAvatar} alt={h.name} className="timeline-highlight-avatar" onError={handleImageError} />
                                               ))}
 
                                               <span className="highlight-text">
@@ -1555,7 +1555,7 @@ export default function EventHistory() {
                       <div className="podium-rank-ribbon">2nd Place</div>
                       <div className="podium-avatar-wrapper silver-border">
                         <div className="podium-avatar-inner">
-                          <img
+                          <img loading="lazy" decoding="async"
                             src={girlsPodium.silver.avatar}
                             alt={girlsPodium.silver.name}
                             className="podium-avatar"
@@ -1577,7 +1577,7 @@ export default function EventHistory() {
                       <div className="podium-rank-ribbon gold-ribbon">Grand Champion</div>
                       <div className="podium-avatar-wrapper gold-border">
                         <div className="podium-avatar-inner">
-                          <img
+                          <img loading="lazy" decoding="async"
                             src={girlsPodium.gold.avatar}
                             alt={girlsPodium.gold.name}
                             className="podium-avatar"
@@ -1596,7 +1596,7 @@ export default function EventHistory() {
                       <div className="podium-rank-ribbon">3rd Place</div>
                       <div className="podium-avatar-wrapper bronze-border">
                         <div className="podium-avatar-inner">
-                          <img
+                          <img loading="lazy" decoding="async"
                             src={girlsPodium.bronze.avatar}
                             alt={girlsPodium.bronze.name}
                             className="podium-avatar"
@@ -1638,7 +1638,7 @@ export default function EventHistory() {
                       <div className="podium-rank-ribbon gold-ribbon">Grand Champion</div>
                       <div className="podium-avatar-wrapper gold-border">
                         <div className="podium-avatar-inner">
-                          <img
+                          <img loading="lazy" decoding="async"
                             src={boysPodium.gold.avatar}
                             alt={boysPodium.gold.name}
                             className="podium-avatar"
@@ -1690,7 +1690,7 @@ export default function EventHistory() {
                         >
                           <div className="champion-card-top">
                             <div className="champion-avatar-box">
-                              <img
+                              <img loading="lazy" decoding="async"
                                 src={champ.image}
                                 alt={champ.name}
                                 className="champion-photo"
@@ -1816,7 +1816,7 @@ export default function EventHistory() {
                             style={{ "--delay": `${idx * 0.06}s`, cursor: isUnknown ? "default" : "pointer" }}
                           >
                             <div className={`member-avatar-container ${isPresident ? "president-ring" : isVP ? "vp-ring" : ""}`}>
-                              <img
+                              <img loading="lazy" decoding="async"
                                 src={avatarSrc}
                                 alt={isUnknown ? "Unidentified position" : member.name}
                                 className="board-member-avatar"
@@ -1882,7 +1882,7 @@ export default function EventHistory() {
 
               {selectedEventModal.image && (
                 <div className="modal-banner">
-                  <img
+                  <img loading="lazy" decoding="async"
                     src={getImageUrl(selectedEventModal.image)}
                     alt={selectedEventModal.title}
                     onError={(e) => {
@@ -1996,7 +1996,7 @@ export default function EventHistory() {
                               return (
                                 <div key={pIdx} className={`modal-winner-card ${medalClass} ${isTeam ? "modal-winner-team-card" : ""}`}>
                                   <div className="modal-winner-avatar-wrapper">
-                                    <img
+                                    <img loading="lazy" decoding="async"
                                       src={isTeam && teamLogo ? teamLogo : singleAvatar || "/Icons/unknown.png"}
                                       alt={teamName || h.name}
                                       className={`modal-winner-avatar ${isTeam ? "modal-team-avatar" : ""}`}
@@ -2036,7 +2036,7 @@ export default function EventHistory() {
                                                 fontSize: "0.76rem"
                                               }}
                                             >
-                                              <img
+                                              <img loading="lazy" decoding="async"
                                                 src={memberAvatar}
                                                 alt={memberName}
                                                 onError={handleImageError}
@@ -2166,7 +2166,7 @@ export default function EventHistory() {
 
               <div className="trading-card-inner">
                 <div className="tc-image-section">
-                  <img
+                  <img loading="lazy" decoding="async"
                     src={getImageUrl(selectedPlayerModal.avatar)}
                     alt={selectedPlayerModal.name}
                     className="tc-avatar"

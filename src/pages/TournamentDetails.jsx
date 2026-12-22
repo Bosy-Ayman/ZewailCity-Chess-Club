@@ -3603,7 +3603,7 @@ const isPredictionMatch = (match) => {
                                         onClick={() => handleCastMatchPrediction(String(match._id), match.white)}
                                       >
                                         <span className="prediction-choice-name">
-                                          <img
+                                          <img loading="lazy" decoding="async"
                                             src={getPlayerAvatarUrl(match.white, tournament?.playerAvatars)}
                                             alt=""
                                             aria-hidden="true"
@@ -3626,7 +3626,7 @@ const isPredictionMatch = (match) => {
                                         onClick={() => handleCastMatchPrediction(String(match._id), match.black)}
                                       >
                                         <span className="prediction-choice-name">
-                                          <img
+                                          <img loading="lazy" decoding="async"
                                             src={getPlayerAvatarUrl(match.black, tournament?.playerAvatars)}
                                             alt=""
                                             aria-hidden="true"
@@ -3811,7 +3811,7 @@ const isPredictionMatch = (match) => {
                                     style={{ cursor: "pointer" }}
                                   >
                                     <div className="player-avatar-ring">
-                                      <img
+                                      <img loading="lazy" decoding="async"
                                         src={getPlayerAvatarUrl(p.name, tournament?.playerAvatars)}
                                         alt={p.name}
                                         className="player-avatar-mini"
@@ -3860,7 +3860,7 @@ const isPredictionMatch = (match) => {
                               onClick={() => openPlayerPreview(p.name, p)}
                               title={`Click to view ${p.name}'s profile`}
                             >
-                              <img
+                              <img loading="lazy" decoding="async"
                                 src={getPlayerAvatarUrl(p.name, tournament?.playerAvatars)}
                                 alt={p.name}
                                 className="player-avatar-mini"
@@ -3993,7 +3993,7 @@ const isPredictionMatch = (match) => {
                                 <td style={{ fontWeight: "600", color: "#fff" }}>
                                   <div className="tournament-player-cell" onClick={() => openPlayerPreview(p.name, p)} title={`Click to view ${p.name}'s Profile Card`}>
                                     <div className="player-avatar-ring">
-                                      <img src={getPlayerAvatarUrl(p.name, tournament?.playerAvatars)} alt={p.name} className="player-avatar-mini" onError={(e) => { e.target.onerror = null; e.target.src = "/Icons/unknown.png"; }} />
+                                      <img loading="lazy" decoding="async" src={getPlayerAvatarUrl(p.name, tournament?.playerAvatars)} alt={p.name} className="player-avatar-mini" onError={(e) => { e.target.onerror = null; e.target.src = "/Icons/unknown.png"; }} />
                                     </div>
                                     <span className="player-name-text">{p.name}</span>
                                     {isMe && <span style={{ marginLeft: "6px", fontSize: "0.7rem", padding: "1px 6px", borderRadius: "4px", background: "linear-gradient(135deg,#f7ce68,#f3c144)", color: "#12100d", fontWeight: "900" }}>YOU</span>}
@@ -4071,7 +4071,7 @@ const isPredictionMatch = (match) => {
                               <span style={{ color: "#f3c144", fontWeight: "800", fontSize: "1.1rem" }}>{p.points} pts</span>
                             </div>
                             <div className="mobile-player-cell" onClick={() => openPlayerPreview(p.name, p)} title={`Click to view ${p.name}'s Profile Card`}>
-                              <img src={getPlayerAvatarUrl(p.name, tournament?.playerAvatars)} alt={p.name} className="player-avatar-mini" onError={(e) => { e.target.onerror = null; e.target.src = "/Icons/unknown.png"; }} />
+                              <img loading="lazy" decoding="async" src={getPlayerAvatarUrl(p.name, tournament?.playerAvatars)} alt={p.name} className="player-avatar-mini" onError={(e) => { e.target.onerror = null; e.target.src = "/Icons/unknown.png"; }} />
                               <h3 className="mobile-card-title" style={{ margin: 0 }}>{p.name}</h3>
                               {isMe && <span style={{ marginLeft: "6px", fontSize: "0.7rem", padding: "1px 6px", borderRadius: "4px", background: "linear-gradient(135deg,#f7ce68,#f3c144)", color: "#12100d", fontWeight: "900" }}>YOU</span>}
                             </div>
@@ -4267,7 +4267,7 @@ const isPredictionMatch = (match) => {
                                         onClick={() => openPlayerPreview(m.white)}
                                         title={`Click to view ${m.white}'s Profile Card`}
                                       >
-                                        <img
+                                        <img loading="lazy" decoding="async"
                                           src={getPlayerAvatarUrl(m.white, tournament?.playerAvatars)}
                                           alt={m.white}
                                           className="player-avatar-tiny"
@@ -4319,7 +4319,7 @@ const isPredictionMatch = (match) => {
                                           onClick={() => openPlayerPreview(m.black)}
                                           title={`Click to view ${m.black}'s Profile Card`}
                                         >
-                                          <img
+                                          <img loading="lazy" decoding="async"
                                             src={getPlayerAvatarUrl(m.black, tournament?.playerAvatars)}
                                             alt={m.black}
                                             className="player-avatar-tiny"
@@ -4362,7 +4362,7 @@ const isPredictionMatch = (match) => {
                                     onClick={() => openPlayerPreview(m.white)}
                                     title={`Click to view ${m.white}'s Profile Card`}
                                   >
-                                    <img
+                                    <img loading="lazy" decoding="async"
                                       src={getPlayerAvatarUrl(m.white, tournament?.playerAvatars)}
                                       alt={m.white}
                                       className="player-avatar-tiny"
@@ -4379,7 +4379,7 @@ const isPredictionMatch = (match) => {
                                     title={!isByeRow ? `Click to view ${m.black}'s Profile Card` : ""}
                                   >
                                     {!isByeRow && (
-                                      <img
+                                      <img loading="lazy" decoding="async"
                                         src={getPlayerAvatarUrl(m.black, tournament?.playerAvatars)}
                                         alt={m.black}
                                         className="player-avatar-tiny"
@@ -4874,7 +4874,7 @@ const isPredictionMatch = (match) => {
                                     <td style={{ fontWeight: "600", color: "#fff" }}>
                                       <div className="tournament-player-cell" onClick={() => openPlayerPreview(p.name, p)} title={`Click to view ${p.name}'s Profile Card`}>
                                         <div className="player-avatar-ring">
-                                          <img
+                                          <img loading="lazy" decoding="async"
                                             src={getPlayerAvatarUrl(p.name, tournament?.playerAvatars)}
                                             alt={p.name}
                                             className="player-avatar-mini"
@@ -4974,7 +4974,7 @@ const isPredictionMatch = (match) => {
                                   <span style={{ color: "#f3c144", fontWeight: "800", fontSize: "0.9rem" }}>{p.rating ? `${p.rating} elo` : "—"}</span>
                                 </div>
                                 <div className="mobile-player-cell" onClick={() => openPlayerPreview(p.name, p)}>
-                                  <img
+                                  <img loading="lazy" decoding="async"
                                     src={getPlayerAvatarUrl(p.name, tournament?.playerAvatars)}
                                     alt={p.name}
                                     className="player-avatar-mini"
@@ -5101,7 +5101,7 @@ const isPredictionMatch = (match) => {
                                     style={{ cursor: "pointer" }}
                                   >
                                     <div className="player-avatar-ring">
-                                      <img
+                                      <img loading="lazy" decoding="async"
                                         src={getPlayerAvatarUrl(p.name, tournament?.playerAvatars)}
                                         alt={p.name}
                                         className="player-avatar-mini"
@@ -5148,7 +5148,7 @@ const isPredictionMatch = (match) => {
                               onClick={() => openPlayerPreview(p.name, p)}
                               title={`Click to view ${p.name}'s profile`}
                             >
-                              <img
+                              <img loading="lazy" decoding="async"
                                 src={getPlayerAvatarUrl(p.name, tournament?.playerAvatars)}
                                 alt={p.name}
                                 className="player-avatar-mini"
@@ -5468,7 +5468,7 @@ const isPredictionMatch = (match) => {
                             {/* Avatar */}
                             <div style={{ width: "34px", height: "34px", borderRadius: "50%", overflow: "hidden", background: "#2a2418", border: "1px solid rgba(244, 198, 83, 0.3)", display: "flex", alignItems: "center", justifyContent: "center", flexShrink: 0 }}>
                               {avatarUrl && avatarUrl !== "/Icons/unknown.png" ? (
-                                <img src={avatarUrl} alt={u.name} style={{ width: "100%", height: "100%", objectFit: "cover" }} />
+                                <img loading="lazy" decoding="async" src={avatarUrl} alt={u.name} style={{ width: "100%", height: "100%", objectFit: "cover" }} />
                               ) : (
                                 <span style={{ color: "#f4c653", fontWeight: "700", fontSize: "0.8rem" }}>
                                   {(u.name || "P").charAt(0).toUpperCase()}
@@ -5535,7 +5535,7 @@ const isPredictionMatch = (match) => {
                 <div style={{ display: "flex", alignItems: "center", gap: "10px" }}>
                   <div style={{ width: "32px", height: "32px", borderRadius: "50%", background: "#2a2418", border: "1px solid #f4c653", display: "flex", alignItems: "center", justifyContent: "center", overflow: "hidden" }}>
                     {resolveMemberAvatar(selectedDbUser, getPlayerAvatarUrl(selectedDbUser.name, tournament?.playerAvatars)) && resolveMemberAvatar(selectedDbUser, getPlayerAvatarUrl(selectedDbUser.name, tournament?.playerAvatars)) !== "/Icons/unknown.png" ? (
-                      <img src={resolveMemberAvatar(selectedDbUser, getPlayerAvatarUrl(selectedDbUser.name, tournament?.playerAvatars))} alt={selectedDbUser.name} style={{ width: "100%", height: "100%", objectFit: "cover" }} />
+                      <img loading="lazy" decoding="async" src={resolveMemberAvatar(selectedDbUser, getPlayerAvatarUrl(selectedDbUser.name, tournament?.playerAvatars))} alt={selectedDbUser.name} style={{ width: "100%", height: "100%", objectFit: "cover" }} />
                     ) : (
                       <span style={{ color: "#f4c653", fontWeight: "700", fontSize: "0.8rem" }}>
                         {(selectedDbUser.name || "P").charAt(0).toUpperCase()}
@@ -5952,7 +5952,7 @@ const isPredictionMatch = (match) => {
                 </label>
                 {editForm.image || editForm.imageUrl ? (
                   <div style={{ position: "relative", marginBottom: "10px" }}>
-                    <img
+                    <img loading="lazy" decoding="async"
                       src={editForm.image || editForm.imageUrl}
                       alt="Tournament Cover"
                       style={{ width: "100%", maxHeight: "180px", objectFit: "cover", borderRadius: "10px", border: "1.5px solid #f3c144" }}
@@ -6462,7 +6462,7 @@ const isPredictionMatch = (match) => {
             <div className="player-modal-header">
               <h2 id="player-profile-title" className="sr-only">Player profile</h2>
               <div className="player-modal-avatar-box">
-                <img
+                <img loading="lazy" decoding="async"
                   src={selectedPlayerModal.avatar}
                   alt={selectedPlayerModal.name}
                   className="player-modal-avatar"

@@ -1371,7 +1371,7 @@ export default function PuzzleChallenge() {
               <div className="profile-stats-panel">
                 <div className="profile-header-card">
                   {customAvatars[userName] || customAvatars[userEmail] || getPlayerAvatarUrl(userName, customAvatars) !== "/Icons/unknown.png" ? (
-                    <img 
+                    <img loading="lazy" decoding="async" 
                       src={customAvatars[userName] || customAvatars[userEmail] || getPlayerAvatarUrl(userName, customAvatars)} 
                       alt={userName} 
                       className="user-avatar-badge-img"
@@ -1495,7 +1495,7 @@ export default function PuzzleChallenge() {
                                           <div className="preview-row-main">
                                             <div className="preview-player-info">
                                               <span className="preview-rank">{idx === 0 ? "🥇" : idx === 1 ? "🥈" : idx === 2 ? "🥉" : `${idx + 1}.`}</span>
-                                              <img
+                                              <img loading="lazy" decoding="async"
                                                 src={avatarUrl}
                                                 alt={entry.name}
                                                 className="preview-avatar"
@@ -1713,7 +1713,7 @@ export default function PuzzleChallenge() {
                         return (
                           <div key={winner.email || idx} className={`solution-winner-card ${rankClass}`}>
                             <div className="winner-medal">{medal}</div>
-                            <img 
+                            <img loading="lazy" decoding="async" 
                               src={avatar} 
                               alt={winner.name} 
                               className="winner-avatar"
@@ -1772,7 +1772,7 @@ export default function PuzzleChallenge() {
                               </td>
                               <td className="col-player">
                                 <div className="table-player-cell">
-                                  <img 
+                                  <img loading="lazy" decoding="async" 
                                     src={avatarUrl} 
                                     alt={entry.name} 
                                     className="table-player-avatar"
@@ -2016,7 +2016,7 @@ export default function PuzzleChallenge() {
                             <div className="mini-leaderboard-row-top">
                               <div className="mini-player-info">
                                 <span className="mini-rank">{idx + 1}.</span>
-                                <img
+                                <img loading="lazy" decoding="async"
                                   src={avatarUrl}
                                   alt={entry.name}
                                   className="mini-avatar"
@@ -2123,7 +2123,7 @@ export default function PuzzleChallenge() {
                       return (
                         <div key={winner.email || idx} className={`solution-winner-card ${rankClass}`}>
                           <div className="winner-medal">{medal}</div>
-                          <img 
+                          <img loading="lazy" decoding="async" 
                             src={avatar} 
                             alt={winner.name} 
                             className="winner-avatar"
@@ -2647,7 +2647,7 @@ export default function PuzzleChallenge() {
                                 </td>
                                 <td className="col-player">
                                   <div className="table-player-cell">
-                                    <img
+                                    <img loading="lazy" decoding="async"
                                       src={avatarUrl}
                                       alt={entry.name}
                                       className="table-player-avatar"
@@ -2780,7 +2780,7 @@ export default function PuzzleChallenge() {
                     {liveTournament.participants.map((p, idx) => (
                       <div className="roster-card" key={p.email || idx}>
                         <span className="roster-rank-badge">#{idx + 1}</span>
-                        <img
+                        <img loading="lazy" decoding="async"
                           src={getRosterAvatar(p)}
                           alt={p.name}
                           className="roster-avatar"

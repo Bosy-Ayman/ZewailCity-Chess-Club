@@ -230,7 +230,7 @@ export default function OnlinePresenceWidget() {
         {!isCompactOnScroll && (
           <div className="dock-avatar-stack">
             {onlineData.users.slice(0, 3).map((u, i) => (
-              <img
+              <img loading="lazy" decoding="async"
                 key={u.id || i}
                 src={u.avatar || "/Icons/unknown.png"}
                 alt={u.name}
@@ -354,7 +354,7 @@ export default function OnlinePresenceWidget() {
                           onClick={() => setIsOpen(false)}
                         >
                           <div className="user-avatar-wrap">
-                            <img
+                            <img loading="lazy" decoding="async"
                               src={u.avatar || "/Icons/unknown.png"}
                               alt={u.name}
                               className="online-user-avatar"
@@ -388,7 +388,7 @@ export default function OnlinePresenceWidget() {
                       ) : (
                         <>
                           <div className="user-avatar-wrap">
-                            <img
+                            <img loading="lazy" decoding="async"
                               src={u.avatar || "/Icons/unknown.png"}
                               alt={u.name}
                               className="online-user-avatar"

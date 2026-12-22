@@ -195,11 +195,11 @@ export default function ContactUs() {
               </div>
               <div className="social-links-grid">
                 <a href="https://lichess.org/team/zewail-city-ust" target="_blank" rel="noopener noreferrer" className="social-pill">
-                  <img src="/Icons/Lichess.png" alt="Lichess" width="16" height="16" />
+                  <img loading="lazy" decoding="async" src="/Icons/Lichess.png" alt="Lichess" width="16" height="16" />
                   <span>Lichess Team</span>
                 </a>
                 <a href="https://www.chess.com/club/zewail-city-ust" target="_blank" rel="noopener noreferrer" className="social-pill">
-                  <img src="/Icons/chess_com.png" alt="Chess.com" width="16" height="16" />
+                  <img loading="lazy" decoding="async" src="/Icons/chess_com.png" alt="Chess.com" width="16" height="16" />
                   <span>Chess.com</span>
                 </a>
                 <a href="https://www.instagram.com/zc.chessclub/" target="_blank" rel="noopener noreferrer" className="social-pill">

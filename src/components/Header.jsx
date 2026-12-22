@@ -506,7 +506,7 @@ const Header = ({ sidebarOpen: externalSidebarOpen, toggleSidebar: externalToggl
       <header className="header">
         <div className="logo-title">
           <div className="logo-icon">
-            <img src="/Icons/chess-clublogo.png" alt="ZC Chess Club Logo" />
+            <img loading="eager" decoding="async" src="/Icons/chess-clublogo.png" alt="ZC Chess Club Logo" />
           </div>
           <Link to="/">
             <span className="logo-text">ZC Chess Club</span>
@@ -590,7 +590,7 @@ const Header = ({ sidebarOpen: externalSidebarOpen, toggleSidebar: externalToggl
                             {/* Actor avatar or type icon */}
                             <div className="notification-icon" style={{ position: 'relative', flexShrink: 0 }}>
                               {n.actorAvatar ? (
-                                <img
+                                <img loading="lazy" decoding="async"
                                   src={n.actorAvatar}
                                   alt={n.actorName}
                                   style={{
@@ -642,7 +642,7 @@ const Header = ({ sidebarOpen: externalSidebarOpen, toggleSidebar: externalToggl
             {/* User menu button */}
             <button className="user-menu-btn" onClick={() => setUserDrawerOpen(true)}>
               {userAvatar && userAvatar !== "null" && userAvatar !== "undefined" ? (
-                <img 
+                <img loading="lazy" decoding="async" 
                   src={userAvatar} 
                   alt="Avatar" 
                   className="user-menu-avatar-img" 
@@ -755,7 +755,7 @@ const Header = ({ sidebarOpen: externalSidebarOpen, toggleSidebar: externalToggl
             {/* Sidebar Header */}
             <div className="mobile-sidebar-head">
               <div className="mobile-sidebar-brand">
-                <img src="/Icons/chess-clublogo.png" alt="logo" className="mobile-sidebar-logo" />
+                <img loading="lazy" decoding="async" src="/Icons/chess-clublogo.png" alt="logo" className="mobile-sidebar-logo" />
                 <span>ZC Chess Club</span>
               </div>
               <button className="mobile-sidebar-close" onClick={toggleSidebar} aria-label="Close menu">
@@ -824,7 +824,7 @@ const Header = ({ sidebarOpen: externalSidebarOpen, toggleSidebar: externalToggl
             <div className="drawer-header">
               <div className="drawer-avatar-initials" style={userAvatar && userAvatar !== "null" && userAvatar !== "undefined" ? { padding: 0, overflow: 'hidden' } : {}}>
                 {userAvatar && userAvatar !== "null" && userAvatar !== "undefined" ? (
-                  <img 
+                  <img loading="lazy" decoding="async" 
                     src={userAvatar} 
                     alt="Profile" 
                     referrerPolicy="no-referrer" 
@@ -1032,7 +1032,7 @@ const Header = ({ sidebarOpen: externalSidebarOpen, toggleSidebar: externalToggl
               {/* Sender Info */}
               <div className="notif-modal-sender-bar">
                 {selectedNotif.actorAvatar ? (
-                  <img
+                  <img loading="lazy" decoding="async"
                     src={selectedNotif.actorAvatar}
                     alt={selectedNotif.actorName || 'Sender'}
                     className="notif-modal-sender-avatar"

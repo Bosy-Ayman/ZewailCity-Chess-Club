@@ -99,7 +99,7 @@ export default function About() {
               {teamMembers.map((member, idx) => (
                 <div key={idx} className="team-member glass-panel">
                   <div className="member-avatar-wrapper">
-                    <img
+                    <img loading="lazy" decoding="async"
                       src={member.image}
                       alt={member.name}
                       className="avatar"

@@ -205,7 +205,7 @@ export default function GlobalWinnerAlert({ notifications = [], customAvatars = 
         <div className="global-winner-content">
           <div className="global-winner-trophy">🏆</div>
           <div className="global-winner-avatar-wrap">
-            <img
+            <img loading="lazy" decoding="async"
               src={avatarUrl}
               alt={winnerName}
               className="global-winner-avatar"

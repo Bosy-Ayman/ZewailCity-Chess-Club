@@ -140,7 +140,7 @@ export default function WinnerCelebrationModal({
           {runnerUp && runnerUp.name && runnerUp.name !== "BYE" && (
             <div className="podium-col podium-silver">
               <div className="podium-avatar-box">
-                <img
+                <img loading="lazy" decoding="async"
                   src={getAvatar(runnerUp)}
                   alt={runnerUp.name}
                   className="podium-avatar avatar-silver"
@@ -218,7 +218,7 @@ export default function WinnerCelebrationModal({
                   </svg>
                 </div>
                 <div className="gold-ring-glow"></div>
-                <img
+                <img loading="lazy" decoding="async"
                   src={getAvatar(winner)}
                   alt={winner.name}
                   className="podium-avatar avatar-gold"
@@ -252,7 +252,7 @@ export default function WinnerCelebrationModal({
           {thirdPlace && thirdPlace.name && thirdPlace.name !== "BYE" && (
             <div className="podium-col podium-bronze">
               <div className="podium-avatar-box">
-                <img
+                <img loading="lazy" decoding="async"
                   src={getAvatar(thirdPlace)}
                   alt={thirdPlace.name}
                   className="podium-avatar avatar-bronze"

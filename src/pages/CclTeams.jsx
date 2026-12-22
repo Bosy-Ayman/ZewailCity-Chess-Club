@@ -142,6 +142,28 @@ export default function CclTeams() {
   useEffect(() => { load(); }, [load]);
 
 
+  // The admin block is the heaviest thing on the page and it sits at the bottom, so it is not
+  // built until it is nearly on screen. A visitor never gets it; an admin gets it as they scroll.
+  const [adminNear, setAdminNear] = useState(false);
+  const adminZoneRef = useRef(null);
+
+  useEffect(() => {
+    if (!isAdmin || adminNear) return undefined;
+    const node = adminZoneRef.current;
+    if (!node || typeof IntersectionObserver === "undefined") {
+      setAdminNear(true);
+      return undefined;
+    }
+    const observer = new IntersectionObserver((entries) => {
+      if (entries.some((entry) => entry.isIntersecting)) {
+        setAdminNear(true);
+        observer.disconnect();
+      }
+    }, { rootMargin: "600px" });
+    observer.observe(node);
+    return () => observer.disconnect();
+  }, [isAdmin, adminNear]);
+
   // The link she already has, /ccl/admin, lands on the admin block at the bottom of this page.
   useEffect(() => {
     if (!isAdmin || typeof window === "undefined" || window.location.hash !== "#ccl-admin") return undefined;
@@ -278,7 +300,7 @@ export default function CclTeams() {
           {/* The season's own artwork: shown whole, never cropped or recoloured. A season with no
               banner shows none - the old season's picture never carries over. */}
           {banner?.url && (
-            <img
+            <img loading="eager" decoding="async"
               className="ccl-season-banner"
               src={banner.url}
               alt={banner.alt || "Chess.com Collegiate Chess League artwork"}
@@ -351,6 +373,11 @@ export default function CclTeams() {
           <p className="ccl-overview-link">
             <a href="https://www.chess.com/join/collegiate-chess-league" target="_blank" rel="noreferrer">
               Chess.com's Collegiate League page
+            </a>
+          </p>
+          <p className="ccl-overview-link">
+            <a href="https://www.chess.com/article/view/chesscom-event-rulebook" target="_blank" rel="noreferrer">
+              The official Chess.com event rulebook
             </a>
           </p>
         </section>
@@ -545,7 +572,7 @@ export default function CclTeams() {
             account with the capability. A visitor sees nothing here; the server refuses the same
             requests behind it, so hiding it is not what protects it. */}
         {isAdmin && (
-          <section className="ccl-admin-zone" id="ccl-admin" aria-labelledby="ccl-admin-heading">
+          <section className="ccl-admin-zone" id="ccl-admin" ref={adminZoneRef} aria-labelledby="ccl-admin-heading">
             <div className="ccl-admin-zone-head">
               <h2 id="ccl-admin-heading">League admin</h2>
               <span className="ccl-admin-zone-tag">Admin only</span>
@@ -554,7 +581,7 @@ export default function CclTeams() {
               Everything below this line is the league's admin: the requests, the players, the teams and
               the season itself. Nothing above it is part of the admin, and none of this is public.
             </p>
-            <CclAdminPanel />
+            {adminNear ? <CclAdminPanel /> : <p className="ccl-hint">The admin loads as you reach it.</p>}
           </section>
         )}
 

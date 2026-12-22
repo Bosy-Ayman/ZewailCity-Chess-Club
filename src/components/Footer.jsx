@@ -9,7 +9,7 @@ export default function Footer() {
         {/* Brand Column */}
         <div className="footer-brand">
           <div className="footer-logo-wrap">
-            <img src="/Icons/chess-clublogo.png" alt="ZC Chess Club Logo" className="footer-logo-img" />
+            <img loading="lazy" decoding="async" src="/Icons/chess-clublogo.png" alt="ZC Chess Club Logo" className="footer-logo-img" />
             <span className="footer-logo-text">Zewail City Chess Club</span>
           </div>
           <p className="footer-tagline">
@@ -61,10 +61,10 @@ export default function Footer() {
               </svg>
             </a>
             <a href="https://lichess.org/team/zewail-city-ust" target="_blank" rel="noopener noreferrer" aria-label="Lichess" title="Lichess Team">
-              <img src="/Icons/Lichess.png" alt="Lichess" width="18" height="18" />
+              <img loading="lazy" decoding="async" src="/Icons/Lichess.png" alt="Lichess" width="18" height="18" />
             </a>
             <a href="https://www.chess.com/club/zewail-city-ust" target="_blank" rel="noopener noreferrer" aria-label="Chess.com" title="Chess.com Club">
-              <img src="/Icons/chess_com.png" alt="Chess.com" width="20" height="20" />
+              <img loading="lazy" decoding="async" src="/Icons/chess_com.png" alt="Chess.com" width="20" height="20" />
             </a>
           </div>
         </div>
