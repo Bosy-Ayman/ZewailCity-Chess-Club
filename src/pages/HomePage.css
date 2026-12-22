@@ -966,17 +966,18 @@ button.news-mini-link {
 
 .gm-legacy-showcase {
   display: grid;
-  grid-template-columns: minmax(0, 1.12fr) minmax(300px, 0.88fr);
-  gap: 22px;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 18px;
   align-items: stretch;
 }
 
 .gm-legacy-feature-image {
   position: relative;
-  min-height: 390px;
+  min-height: 280px;
+  max-height: 320px;
   overflow: hidden;
   border: 1px solid rgba(243, 193, 68, 0.28);
-  border-radius: 22px;
+  border-radius: 18px;
   background: #211d16;
   box-shadow: 0 16px 40px rgba(0, 0, 0, 0.38);
 }
@@ -984,14 +985,14 @@ button.news-mini-link {
 .gm-legacy-feature-image::after {
   position: absolute;
   inset: 0;
-  background: linear-gradient(to top, rgba(17, 14, 9, 0.9), transparent 62%);
+  background: linear-gradient(to top, rgba(17, 14, 9, 0.94) 0%, rgba(17, 14, 9, 0.72) 22%, rgba(17, 14, 9, 0) 58%);
   content: "";
 }
 
 .gm-legacy-feature-image img {
   width: 100%;
   height: 100%;
-  min-height: 390px;
+  min-height: 280px;
   display: block;
   object-fit: cover;
   object-position: center;
@@ -1028,18 +1029,20 @@ button.news-mini-link {
 }
 
 .gm-legacy-guests {
-  display: flex;
-  flex-direction: column;
-  gap: 14px;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 18px;
+  align-items: stretch;
 }
 
 .gm-guest-card {
   display: grid;
-  grid-template-columns: 92px minmax(0, 1fr);
+  grid-template-columns: 76px minmax(0, 1fr);
   gap: 16px;
-  align-items: center;
-  min-height: 142px;
-  padding: 16px;
+  align-items: start;
+  height: 100%;
+  min-height: 172px;
+  padding: 18px;
   box-sizing: border-box;
   border: 1px solid rgba(255, 255, 255, 0.1);
   border-radius: 18px;
@@ -1047,18 +1050,26 @@ button.news-mini-link {
   transition: transform 0.25s ease, border-color 0.25s ease;
 }
 
+/* The name, the role and the link line up on both cards, whatever the description's length. */
+.gm-guest-card > div {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+}
+
 .gm-guest-card:hover {
   transform: translateY(-3px);
   border-color: rgba(243, 193, 68, 0.45);
 }
 
-.gm-guest-card--adham { border-left: 3px solid #f3c144; }
-.gm-guest-card--shahenda { border-left: 3px solid #f08aa4; }
+/* One accent for the pair: the same gold hairline on both cards. */
+.gm-guest-card--adham,
+.gm-guest-card--shahenda { border-left: 3px solid #f3c144; }
 
 .gm-guest-card img {
-  width: 92px;
-  height: 110px;
-  border-radius: 14px;
+  width: 76px;
+  height: 76px;
+  border-radius: 50%;
   object-fit: cover;
   object-position: center;
   background: #28241c;
@@ -1072,7 +1083,27 @@ button.news-mini-link {
   text-transform: uppercase;
 }
 
-.gm-guest-card--shahenda .gm-guest-role { color: #f3a2b8; }
+/* The link to a guest's FIDE record: the site's gold link, with the arrow, and no browser
+   default underline or colour. */
+.gm-fide-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: auto;
+  padding-top: 8px;
+  align-self: flex-start;
+  color: #f3c144;
+  font-size: 0.82rem;
+  font-weight: 700;
+  text-decoration: none;
+  border-bottom: 1px solid rgba(243, 193, 68, 0.35);
+  transition: color 0.2s ease, border-color 0.2s ease;
+}
+
+.gm-fide-link:hover {
+  color: #ffd873;
+  border-color: #ffd873;
+}
 
 .gm-guest-card h3 {
   margin: 5px 0 6px;
@@ -1093,8 +1124,10 @@ button.news-mini-link {
   align-items: center;
   justify-content: center;
   gap: 7px;
+  grid-column: 1 / -1;
+  width: 100%;
   min-height: 44px;
-  margin-top: auto;
+  margin-top: 0;
   border: 1px solid rgba(243, 193, 68, 0.35);
   border-radius: 12px;
   color: #f3c144;
@@ -1151,15 +1184,27 @@ button.news-mini-link {
     padding: 14px;
   }
 
-  .gm-guest-card {
-    grid-template-columns: 64px minmax(0, 1fr);
+  .gm-legacy-guests {
+    grid-template-columns: 1fr;
     gap: 12px;
-    padding: 12px;
+  }
+
+  .gm-guest-card {
+    grid-template-columns: 60px minmax(0, 1fr);
+    gap: 12px;
+    padding: 14px;
+    min-height: 0;
   }
 
   .gm-guest-card img {
-    width: 64px;
-    height: 64px;
+    width: 60px;
+    height: 60px;
+  }
+
+  .gm-legacy-feature-image,
+  .gm-legacy-feature-image img {
+    min-height: 200px;
+    max-height: 230px;
   }
 }
 
