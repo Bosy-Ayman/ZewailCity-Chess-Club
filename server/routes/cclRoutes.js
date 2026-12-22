@@ -763,7 +763,13 @@ function registerCclRoutes(app, deps) {
       roster: (record.roster || []).map((entry) => ({ name: entry.name || '', rating: entry.rating ?? null })),
       // The teams this season played. A season that predates teams is migrated to one team, so
       // this is always the record of what was played.
-      teams: (record.teams || []).map((team) => ({
+      teams: (record.teams || []).map((team) => {
+        // A team written before the squad could carry the flag keeps its captain as a name beside
+        // the squad. That name flags its entry here, so the editor shows the captain already
+        // picked and the next save writes the flag to the record.
+        const captainName = String(team.captain || '').trim().toLowerCase();
+        const alreadyFlagged = (team.squad || []).some((entry) => entry.captain);
+        return {
         key: team.key || '',
         name: team.name || '',
         boardLabel: team.boardLabel || '',
@@ -777,6 +783,8 @@ function registerCclRoutes(app, deps) {
           name: entry.name || '',
           rating: entry.rating ?? null,
           captain: Boolean(entry.captain)
+            || (!alreadyFlagged && Boolean(captainName)
+              && String(entry.name || '').trim().toLowerCase() === captainName)
         })),
         matches: (team.matches || []).map((match) => ({
           stage: match.stage || '',
@@ -792,7 +800,8 @@ function registerCclRoutes(app, deps) {
           won: Boolean(team.result?.won),
           summary: team.result?.summary || ''
         }
-      }))
+        };
+      })
     };
   };
 
