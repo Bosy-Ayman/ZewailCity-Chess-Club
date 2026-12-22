@@ -48,20 +48,6 @@ const CclSeasonTeamSchema = new mongoose.Schema({
   division: { type: Number, default: null },
   captain: { type: String, default: '' },
   archiveUrl: { type: String, default: '' },
-  // The season's division table: Chess.com's own cap list for that season, strongest first. The
-  // first row is the Open division, which has no cap. The count is not fixed from season to season
-  // (24, 25, 27 in recent ones), so nothing may assume a length.
-  divisionCaps: {
-    type: [{
-      label: { type: String, default: '' },
-      cap: { type: Number, default: null }
-    }],
-    default: []
-  },
-  // The season the table was copied from when this season was created, and whether it has been
-  // changed since. A copy is an estimate for the coming season, never a published list.
-  divisionCapsFrom: { type: String, default: '' },
-  divisionCapsEdited: { type: Boolean, default: false },
   squad: {
     type: [{
       name: { type: String, default: '' },
@@ -112,6 +98,20 @@ const CclSeasonSchema = new mongoose.Schema({
   // Only for a finished season: the picture that goes with its result on the past-seasons card.
   // Empty on a current season, and the card shows nothing when it is empty.
   resultPicture: { type: CclImageSchema, default: () => ({}) },
+  // The season's division table: Chess.com's own cap list for that season, strongest first. The
+  // first row is the Open division, which has no cap. The count is not fixed from season to season
+  // (24, 25, 27 in recent ones), so nothing may assume a length.
+  divisionCaps: {
+    type: [{
+      label: { type: String, default: '' },
+      cap: { type: Number, default: null }
+    }],
+    default: []
+  },
+  // The season the table was copied from when this season was created, and whether it has been
+  // changed since. A copy is an estimate for the coming season, never a published list.
+  divisionCapsFrom: { type: String, default: '' },
+  divisionCapsEdited: { type: Boolean, default: false },
   // The ordered division list this season's teams are estimated against - the season before it.
   divisionReference: {
     season: { type: String, default: '' },
