@@ -84,6 +84,7 @@ export default function CclSeasonTeamsEditor({ seasons, onChanged, requests = []
     if (!picked) return;
     setSeasonForm({
       announcementUrl: picked.announcementUrl || "",
+      archiveUrl: picked.archiveUrl || "",
       deadline: picked.dates?.deadline || "",
       startsOn: picked.dates?.startsOn || "",
       playoffsOn: picked.dates?.playoffsOn || "",
@@ -291,6 +292,15 @@ export default function CclSeasonTeamsEditor({ seasons, onChanged, requests = []
               placeholder="https://www.chess.com/news/view/..."
               value={seasonForm.announcementUrl}
               onChange={(event) => setSeasonForm({ ...seasonForm, announcementUrl: event.target.value })}
+            />
+          </label>
+          <label className="ccl-team-field">
+            <span>Season archive link (what the season card's "Season archive" opens)</span>
+            <input
+              type="url"
+              placeholder="https://chess.college/archive/..."
+              value={seasonForm.archiveUrl || ""}
+              onChange={(event) => setSeasonForm({ ...seasonForm, archiveUrl: event.target.value })}
             />
           </label>
           <div className="ccl-season-dates">

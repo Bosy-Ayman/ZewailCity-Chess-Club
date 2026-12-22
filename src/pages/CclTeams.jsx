@@ -14,6 +14,7 @@ import {
   startCclSentSteps
 } from "../utils/cclTour";
 import PastSeasonCard, { Avatar } from "../components/CclPastSeasonCard";
+import CclAdminPanel from "./CclAdminPanel";
 import "./CclTeams.css";
 
 const API_BASE = process.env.REACT_APP_API_URL || (process.env.NODE_ENV === "production" ? "" : "http://localhost:5000");
@@ -108,6 +109,14 @@ export default function CclTeams() {
 
   useEffect(() => { load(); }, [load]);
 
+
+  // The link she already has, /ccl/admin, lands on the admin block at the bottom of this page.
+  useEffect(() => {
+    if (!isAdmin || typeof window === "undefined" || window.location.hash !== "#ccl-admin") return undefined;
+    const node = document.getElementById("ccl-admin");
+    if (node) node.scrollIntoView({ block: "start" });
+    return undefined;
+  }, [isAdmin]);
 
   // The walkthrough is staged: one card at a time, each earned by what the member has done.
   // Nothing later than their current step is ever shown, and dismissing it ends it for good.
@@ -483,6 +492,23 @@ export default function CclTeams() {
                 <PastSeasonCard key={entry.name} entry={entry} />
               ))}
             </ul>
+          </section>
+        )}
+
+        {/* ── ADMIN ── The league's own controls, at the bottom of the page and only for an
+            account with the capability. A visitor sees nothing here; the server refuses the same
+            requests behind it, so hiding it is not what protects it. */}
+        {isAdmin && (
+          <section className="ccl-admin-zone" id="ccl-admin" aria-labelledby="ccl-admin-heading">
+            <div className="ccl-admin-zone-head">
+              <h2 id="ccl-admin-heading">League admin</h2>
+              <span className="ccl-admin-zone-tag">Admin only</span>
+            </div>
+            <p className="ccl-hint">
+              Everything below this line is the league's admin: the requests, the players, the teams and
+              the season itself. Nothing above it is part of the admin, and none of this is public.
+            </p>
+            <CclAdminPanel />
           </section>
         )}
 

@@ -1006,6 +1006,15 @@ function registerCclRoutes(app, deps) {
         }
         record.announcementUrl = link.slice(0, 300);
       }
+      // The season's archive: the league's own page for it, filled in when the season ends. The
+      // card's "Season archive" link is this field and nothing else.
+      if (req.body?.archiveUrl !== undefined) {
+        const link = String(req.body.archiveUrl || '').trim();
+        if (link && !/^https?:\/\/[^\s]+$/i.test(link)) {
+          return res.status(400).json({ error: 'The archive link has to be a web address, starting with https://' });
+        }
+        record.archiveUrl = link.slice(0, 300);
+      }
       for (const key of ['deadline', 'startsOn', 'playoffsOn', 'endsOn']) {
         if (req.body?.[key] === undefined) continue;
         const text = String(req.body[key] || '').trim();

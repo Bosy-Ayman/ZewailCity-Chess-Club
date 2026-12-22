@@ -1604,3 +1604,34 @@ a.ccl-squad-name {
     min-width: 22px;
   }
 }
+
+/* The admin's own block, at the bottom of the public page and behind the capability. The rule
+   across the top is the line between what a visitor reads and what an admin works on. */
+.ccl-admin-zone {
+  margin: 26px 0 0;
+  padding: 22px 0 0;
+  border-top: 2px solid rgba(243, 193, 68, 0.4);
+}
+
+.ccl-admin-zone-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 4px;
+}
+
+.ccl-admin-zone-head h2 {
+  margin: 0;
+  color: #f3c144;
+}
+
+.ccl-admin-zone-tag {
+  font-size: 0.7rem;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: #10131a;
+  background: #f3c144;
+  border-radius: 999px;
+  padding: 2px 9px;
+}

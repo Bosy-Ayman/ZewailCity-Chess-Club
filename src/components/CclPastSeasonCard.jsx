@@ -95,7 +95,12 @@ const PastSquad = ({ entry }) => {
 
 // One past season: the squad's picture, where the club finished, the division, the squad names and
 // the archive link. Every season's card has this same shape.
-const PastSeasonCard = ({ entry }) => (
+const PastSeasonCard = ({ entry }) => {
+  // A season with one team reads as that team, so its archive link can be the team's. A season with
+  // no link anywhere shows no link: a card never offers a dead one.
+  const onlyTeam = (entry.teams || []).length === 1 ? entry.teams[0] : null;
+  const archiveUrl = entry.archiveUrl || onlyTeam?.archiveUrl || "";
+  return (
         <li key={entry.name} className="ccl-past-item">
           {entry.resultPicture?.url && (
             <img
@@ -113,7 +118,6 @@ const PastSeasonCard = ({ entry }) => (
             {/* A season with one team reads as that team: its name, where it placed and the division
                 it played in - the whole of what she records at the end of a tournament. */}
             {(() => {
-              const onlyTeam = (entry.teams || []).length === 1 ? entry.teams[0] : null;
               const placement = onlyTeam?.placement || entry.result?.placement || "";
               const division = onlyTeam?.division ?? entry.result?.division ?? null;
               if (!onlyTeam && !placement && !division) return null;
@@ -126,15 +130,16 @@ const PastSeasonCard = ({ entry }) => (
               );
             })()}
             <PastSquad entry={entry} />
-            {entry.archiveUrl && (
+            {archiveUrl && (
               <p className="ccl-past-archive-line">
-                <a className="ccl-past-archive" href={entry.archiveUrl} target="_blank" rel="noreferrer">
+                <a className="ccl-past-archive" href={archiveUrl} target="_blank" rel="noreferrer">
                   Season archive
                 </a>
               </p>
             )}
           </div>
         </li>
-);
+  );
+};
 
 export default PastSeasonCard;
