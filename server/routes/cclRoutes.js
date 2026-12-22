@@ -1030,10 +1030,16 @@ function registerCclRoutes(app, deps) {
         .lean();
       const image = record?.[field];
       if (!image?.data) return res.status(404).json({ error: 'No picture for that season.' });
+      // The bytes come back from Mongo as a Binary, not always as a Node Buffer. Reading it the
+      // wrong way sends an empty body with the right content type, which is worse than an error.
+      const bytes = Buffer.isBuffer(image.data)
+        ? image.data
+        : Buffer.from(image.data?.buffer || image.data?.value?.() || image.data);
+      if (!bytes.length) return res.status(404).json({ error: 'No picture for that season.' });
       res.type(String(image.contentType || 'image/jpeg').split(';')[0] || 'image/jpeg');
       // The url carries the picture's version, so a new picture is a new url.
       res.set('Cache-Control', 'public, max-age=31536000, immutable');
-      return res.send(Buffer.from(image.data));
+      return res.send(bytes);
     } catch (error) {
       return res.status(500).json({ error: 'Could not load the picture.' });
     }
