@@ -1490,6 +1490,18 @@ a.ccl-squad-name {
     max-height: 360px;
   }
 
+  /* Two names to a row, not three: a squad name is one line here, and every row is the same
+     height, so the card reads as a record rather than a ragged list. The picture keeps its size;
+     the room comes out of the name column and the gap. */
+  .ccl-squad-list {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 4px 14px;
+  }
+
+  .ccl-squad-name {
+    white-space: nowrap;
+  }
+
   .ccl-past-matches {
     display: block;
     border-left: 1px solid rgba(255, 255, 255, 0.08);
