@@ -47,6 +47,60 @@
 }
 
 /* The season's official registration announcement: the first thing a player is sent to. */
+/* The picture itself is the button: tapping it opens the full-size view. */
+.ccl-figure-zoom {
+  display: block;
+  padding: 0;
+  margin: 12px auto 0;
+  border: 0;
+  background: none;
+  cursor: zoom-in;
+  width: 100%;
+}
+
+.ccl-figure-zoom img {
+  width: 100%;
+  height: auto;
+}
+
+/* Full-size view of a season picture: the whole picture, nothing cropped, dismissed by tapping
+   anywhere or pressing Escape. */
+.ccl-lightbox {
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+  background: rgba(5, 5, 6, 0.92);
+  cursor: zoom-out;
+}
+
+.ccl-lightbox img {
+  max-width: 96vw;
+  max-height: 92vh;
+  width: auto;
+  height: auto;
+  object-fit: contain;
+  border-radius: 8px;
+  cursor: default;
+}
+
+.ccl-lightbox-close {
+  position: absolute;
+  top: 14px;
+  right: 16px;
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+  border: 1px solid rgba(255, 255, 255, 0.25);
+  background: rgba(0, 0, 0, 0.6);
+  color: #fff;
+  font-size: 1rem;
+  cursor: pointer;
+}
+
 .ccl-announcement {
   margin: 16px 0 0;
   text-align: center;

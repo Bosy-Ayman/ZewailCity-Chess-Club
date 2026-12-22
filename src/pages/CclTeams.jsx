@@ -50,7 +50,7 @@ const profileHref = (name) => `/profile?name=${encodeURIComponent(name || "")}`;
 // A Chess.com graphic on the CCL page: the prize table and the season calendar. They are the
 // club's own copies in the repo, shown whole. A wide screen shows both open; a phone starts them
 // folded, so three pictures do not push the request form a long way down.
-const CclFigure = ({ id, heading, src, alt, width, height }) => {
+const CclFigure = ({ id, heading, src, alt, width, height, onOpen }) => {
   const wide = useWideViewport();
   const [open, setOpen] = useState(wide);
   useEffect(() => { setOpen(wide); }, [wide]);
@@ -66,7 +66,16 @@ const CclFigure = ({ id, heading, src, alt, width, height }) => {
       <summary>
         <h2 id={id}>{heading}</h2>
       </summary>
-      <img src={src} alt={alt} width={width} height={height} decoding="async" />
+      {/* Tapping the picture opens it full size: the numbers on the prize table and the calendar
+          are what people come for, and a phone cannot read them in a thumbnail. */}
+      <button
+        type="button"
+        className="ccl-figure-zoom"
+        onClick={() => onOpen && onOpen({ src, alt, heading })}
+        aria-label={`Open ${heading} full size`}
+      >
+        <img src={src} alt={alt} width={width} height={height} decoding="async" />
+      </button>
     </details>
   );
 };
@@ -124,6 +133,8 @@ export default function CclTeams() {
   const [seasonDates, setSeasonDates] = useState(null);
   // Every season the club has, with its teams: what the seasons editor in the admin panel edits.
   const [seasons, setSeasons] = useState([]);
+  // The picture opened full size: the prize table or the calendar, dismissed by tapping anywhere.
+  const [zoomed, setZoomed] = useState(null);
   const [nextSeasonName, setNextSeasonName] = useState("");
   const [finishResult, setFinishResult] = useState({ division: "", placement: "", summary: "", won: false });
 
@@ -166,6 +177,13 @@ export default function CclTeams() {
   }, []);
 
   useEffect(() => { load(); }, [load]);
+
+  useEffect(() => {
+    if (!zoomed) return undefined;
+    const onKey = (event) => { if (event.key === "Escape") setZoomed(null); };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [zoomed]);
 
   // The dates form follows the season the server reports, including after a season is finished.
   useEffect(() => {
@@ -491,6 +509,7 @@ export default function CclTeams() {
                 alt={season.prizes.alt || "The prize table for this season"}
                 width="1280"
                 height="720"
+                onOpen={setZoomed}
               />
             )}
             {season?.schedule?.url && (
@@ -501,6 +520,7 @@ export default function CclTeams() {
                 alt={season.schedule.alt || "The schedule for this season"}
                 width="1280"
                 height="720"
+                onOpen={setZoomed}
               />
             )}
           </section>
@@ -1000,6 +1020,25 @@ export default function CclTeams() {
           </section>
         )}
       </main>
+
+      {zoomed && (
+        <div
+          className="ccl-lightbox"
+          role="dialog"
+          aria-modal="true"
+          aria-label={zoomed.heading || "Picture"}
+          onClick={() => setZoomed(null)}
+        >
+          <button type="button" className="ccl-lightbox-close" onClick={() => setZoomed(null)} aria-label="Close">
+            ✕
+          </button>
+          <img
+            src={zoomed.src}
+            alt={zoomed.alt || zoomed.heading || ""}
+            onClick={(event) => event.stopPropagation()}
+          />
+        </div>
+      )}
 
       <Footer />
     </div>
