@@ -55,6 +55,30 @@ const CclSeasonSchema = new mongoose.Schema({
     source: { type: String, default: '' },
     teams: { type: [{ division: Number, rating: Number, team: String }], default: [] }
   },
+  // The club's own record of the season, as the league archive lists it. The roster keeps the
+  // name the league published; the page links it to a member only when the app has one.
+  teamName: { type: String, default: '' },
+  captain: { type: String, default: '' },
+  archiveUrl: { type: String, default: '' },
+  roster: {
+    type: [{
+      name: { type: String, default: '' },
+      rating: { type: Number, default: null }
+    }],
+    default: []
+  },
+  // Kept for the record. The page does not replay the season match by match.
+  matches: {
+    type: [{
+      stage: { type: String, default: '' },
+      round: { type: String, default: '' },
+      date: { type: String, default: '' },
+      opponent: { type: String, default: '' },
+      score: { type: String, default: '' },
+      result: { type: String, default: '' }
+    }],
+    default: []
+  },
   // Filled in when the season is over: where the club finished, and in one line what happened.
   result: {
     division: { type: Number, default: null },
@@ -100,7 +124,11 @@ const seasonPayload = (season) => {
     schedule: season.schedule?.path || season.schedule?.data ? { url: url(season.schedule, 'schedule'), alt: season.schedule.alt || '' } : null,
     resultPicture: season.resultPicture?.path || season.resultPicture?.data
       ? { url: url(season.resultPicture, 'result'), alt: season.resultPicture.alt || '' }
-      : null
+      : null,
+    teamName: season.teamName || '',
+    captain: season.captain || '',
+    archiveUrl: season.archiveUrl || '',
+    roster: (season.roster || []).map((entry) => ({ name: entry.name || '', rating: entry.rating ?? null }))
   };
 };
 
@@ -142,11 +170,36 @@ const SEASON_SEED = [
       path: '/Images/ccl-fall-2026-winners.jpg',
       alt: "The club's Fall 2026 squad: Mohamed, M. Sherkawy, M. Ehab Raphael, M. Ghrabawy, A. Mohamed, Abdel Wahab and O. Hafez holding the trophy."
     },
+    teamName: 'ZCST',
+    captain: 'OSAMA MOHAMED',
+    archiveUrl: 'https://chess.college/archive/2026-fall/team/zcst/',
+    roster: [
+      { name: 'RAPHAEL SAMY', rating: 1742 },
+      { name: 'OSAMA MOHAMED', rating: 1705 },
+      { name: 'OMAR HAFEZ', rating: 1674 },
+      { name: 'ABDELWAHAB HAMDI', rating: 1603 },
+      { name: 'ABDELRAHMAN MOHAMED', rating: 1575 },
+      { name: 'MOHAMED SHERKAWY', rating: 1143 },
+      { name: 'MOHAMED GHRABAWY', rating: 1136 },
+      { name: 'EBRAHIM EHAB', rating: 925 }
+    ],
+    matches: [
+      { stage: 'Division 16 Group B', round: '1', date: 'Sat 26 Sep, 6:00 PM', opponent: 'VITG_F', score: '1-11', result: 'Lost' },
+      { stage: 'Division 16 Group B', round: '2', date: 'Sat 3 Oct, 6:00 PM', opponent: 'WESTERN_C', score: '13-3', result: 'Won' },
+      { stage: 'Division 16 Group B', round: '3', date: 'Sat 10 Oct, 6:00 PM', opponent: 'RUTGERSB', score: '10-6', result: 'Won' },
+      { stage: 'Division 16 Group B', round: '4', date: 'Sat 17 Oct, 6:00 PM', opponent: 'IITDMKA', score: '10-6', result: 'Won' },
+      { stage: 'Division 16 Group B', round: '5', date: 'Sat 24 Oct, 6:00 PM', opponent: 'PARULU', score: '6-10', result: 'Lost' },
+      { stage: 'Division 16 Group B', round: '6', date: 'Sat 31 Oct, 5:00 PM', opponent: 'ENSAT', score: '15-0', result: 'Won' },
+      { stage: 'Division 16 Group B', round: '7', date: 'Sat 7 Nov, 6:00 PM', opponent: 'BUET_B', score: '16-0', result: 'Won' },
+      { stage: 'Playoffs Division 16', round: 'Quarterfinal', date: 'Sun 15 Nov, 9:00 PM', opponent: 'WESTERN_C', score: '8.5-7.5', result: 'Won' },
+      { stage: 'Playoffs Division 16', round: 'Semifinal', date: 'Sat 21 Nov, 9:00 PM', opponent: 'TULANE', score: '9.5-6.5', result: 'Won' },
+      { stage: 'Playoffs Division 16', round: 'Final', date: 'Sun 22 Nov, 9:00 PM', opponent: 'TAMUG', score: '9-7', result: 'Won' }
+    ],
     result: {
       division: 16,
       placement: 'Champions',
       won: true,
-      summary: 'Won the Fall 2026 Division 16 championship.'
+      summary: 'Beat TAMUG 9-7 in the final on 22 November.'
     }
   }
 ];

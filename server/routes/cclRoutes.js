@@ -91,6 +91,27 @@ const publicMember = (request, member = null) => ({
   problems: eligibilityProblems(request)
 });
 
+// A past season's roster names real people. A name is linked to a member only when exactly one
+// member record matches it outright: the same letters, ignoring case and extra spaces. No match,
+// or two members who could be the same person, stays plain text, because a wrong link on a public
+// page is worse than no link at all.
+const escapeForRegex = (value) => String(value).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+const nameKey = (value) => String(value || '').trim().replace(/\s+/g, ' ').toLowerCase();
+
+const rosterIndex = async (User, names) => {
+  const keys = [...new Set(names.map(nameKey).filter(Boolean))];
+  if (!keys.length || !User) return new Map();
+  const members = await User.find({
+    $or: keys.map((key) => ({ name: new RegExp(`^${escapeForRegex(key).replace(/ /g, '\\s+')}$`, 'i') }))
+  }).select('name').lean();
+  const index = new Map();
+  for (const member of members) {
+    const key = nameKey(member.name);
+    index.set(key, [...(index.get(key) || []), member]);
+  }
+  return index;
+};
+
 const buildBoard = async (User, season) => {
   const current = season || (await seasonContext());
   const requests = await CclRequest.find({ season: current.name }).sort({ submittedAt: 1 }).lean();
@@ -130,6 +151,7 @@ const buildBoard = async (User, season) => {
   const warnings = buildTeamWarnings(teams);
   const setting = await CclSetting.findOne({ season: current.name }).lean();
   const pastSeasons = await CclSeason.find({ status: 'past' }).lean();
+  const linkedNames = await rosterIndex(User, pastSeasons.flatMap((record) => (record.roster || []).map((entry) => entry.name)));
   return {
     ...seasonRules(current),
     // What the page prints about the season it is showing, and the seasons already played.
@@ -142,6 +164,19 @@ const buildBoard = async (User, season) => {
           name: record.name,
           banner: payload.banner,
           resultPicture: payload.resultPicture,
+          teamName: record.teamName || '',
+          captain: record.captain || '',
+          archiveUrl: record.archiveUrl || '',
+          roster: (record.roster || []).map((entry) => {
+            const hits = linkedNames.get(nameKey(entry.name)) || [];
+            const member = hits.length === 1 ? hits[0] : null;
+            return {
+              name: entry.name,
+              rating: entry.rating ?? null,
+              memberName: member ? member.name : '',
+              memberHref: member ? `/profile?name=${encodeURIComponent(member.name)}` : ''
+            };
+          }),
           result: {
             division: record.result?.division ?? null,
             placement: record.result?.placement || '',
@@ -557,7 +592,11 @@ function registerCclRoutes(app, deps) {
         placement: record.result?.placement || '',
         won: Boolean(record.result?.won),
         summary: record.result?.summary || ''
-      }
+      },
+      teamName: record.teamName || '',
+      captain: record.captain || '',
+      archiveUrl: record.archiveUrl || '',
+      roster: (record.roster || []).map((entry) => ({ name: entry.name || '', rating: entry.rating ?? null }))
     };
   };
 

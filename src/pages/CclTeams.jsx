@@ -45,17 +45,26 @@ const seasonSpan = (start, end) => {
 // The app's own member profile route, the one the community page links to.
 const profileHref = (name) => `/profile?name=${encodeURIComponent(name || "")}`;
 
+// True on a screen wide enough to hold two columns. A phone is the only place the page folds
+// anything: on a wide screen everything is open.
+const useWideViewport = () => {
+  const [wide, setWide] = useState(() => (typeof window === "undefined" ? true : window.matchMedia("(min-width: 641px)").matches));
+  useEffect(() => {
+    const query = window.matchMedia("(min-width: 641px)");
+    const onChange = (event) => setWide(event.matches);
+    query.addEventListener("change", onChange);
+    return () => query.removeEventListener("change", onChange);
+  }, []);
+  return wide;
+};
+
 // A Chess.com graphic on the CCL page: the prize table and the season calendar. They are the
 // club's own copies in the repo, shown whole. A wide screen shows both open; a phone starts them
 // folded, so three pictures do not push the request form a long way down.
 const CclFigure = ({ id, heading, src, alt, width, height }) => {
-  const [open, setOpen] = useState(() => (typeof window === "undefined" ? true : window.matchMedia("(min-width: 641px)").matches));
-  useEffect(() => {
-    const query = window.matchMedia("(min-width: 641px)");
-    const onChange = (event) => setOpen(event.matches);
-    query.addEventListener("change", onChange);
-    return () => query.removeEventListener("change", onChange);
-  }, []);
+  const wide = useWideViewport();
+  const [open, setOpen] = useState(wide);
+  useEffect(() => { setOpen(wide); }, [wide]);
   return (
     <details
       className="ccl-figure"
@@ -119,6 +128,43 @@ const EligibilityMark = ({ ok, label }) => (
     <span aria-hidden="true">{ok ? "✓" : "✕"}</span> {label}
   </span>
 );
+
+// The squad a past season played with, and the captain. Open on a wide screen; on a phone it
+// starts folded, so eight names do not bury the next season's card.
+const PastSquad = ({ entry }) => {
+  const wide = useWideViewport();
+  const [open, setOpen] = useState(wide);
+  useEffect(() => { setOpen(wide); }, [wide]);
+  const roster = entry.roster || [];
+  if (!roster.length) return null;
+  return (
+    <details
+      className="ccl-squad"
+      open={open}
+      onToggle={(event) => {
+        const next = event.currentTarget.open;
+        if (next !== open) setOpen(next);
+      }}
+    >
+      <summary>Squad ({roster.length})</summary>
+      {entry.captain && <p className="ccl-squad-captain">Captain {entry.captain}</p>}
+      <ul className="ccl-squad-list">
+        {roster.map((player) => (
+          <li key={`${player.name}-${player.rating ?? "nr"}`}>
+            {/* The member's own name and profile when the app knows them; the league's name when
+                it does not. Never a guess at who is who. */}
+            {player.memberHref ? (
+              <Link className="ccl-squad-name" to={player.memberHref}>{player.memberName || player.name}</Link>
+            ) : (
+              <span className="ccl-squad-name">{player.name}</span>
+            )}
+            {player.rating ? <span className="ccl-squad-rating">{player.rating}</span> : null}
+          </li>
+        ))}
+      </ul>
+    </details>
+  );
+};
 
 export default function CclTeams() {
   const [sidebarOpen, setSidebarOpen] = useState(false);
@@ -734,6 +780,14 @@ export default function CclTeams() {
                       </p>
                     )}
                     {entry.result?.summary && <p className="ccl-past-summary">{entry.result.summary}</p>}
+                    <PastSquad entry={entry} />
+                    {entry.archiveUrl && (
+                      <p className="ccl-past-archive-line">
+                        <a className="ccl-past-archive" href={entry.archiveUrl} target="_blank" rel="noreferrer">
+                          Season archive
+                        </a>
+                      </p>
+                    )}
                   </div>
                 </li>
               ))}
