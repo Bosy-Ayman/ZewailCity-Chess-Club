@@ -8,6 +8,7 @@ import { resolveMemberAvatar } from "../utils/memberAvatar";
 import { defaultHistoricalEvents } from "../utils/historyArchive";
 import { mergeCompletedTournamentHistory } from "../utils/completedTournamentHistory";
 import { HistoryArchiveSkeleton } from "../components/Skeleton";
+import PastSeasonCard from "../components/CclPastSeasonCard";
 import "./History.css";
 
 const API_BASE = process.env.REACT_APP_API_URL || (process.env.NODE_ENV === "production" ? "" : "http://localhost:5000");
@@ -402,6 +403,8 @@ export default function EventHistory() {
   const [selectedPlayerModal, setSelectedPlayerModal] = useState(null);
   const [highboardYearFilter, setHighboardYearFilter] = useState("all");
   const [registeredUsers, setRegisteredUsers] = useState([]);
+  // The club's CCL seasons: the same records, and the same card, as the CCL page.
+  const [cclSeasons, setCclSeasons] = useState([]);
 
   // Club history (Hall of Fame & Winners + High Board History) comes only from
   // the database through /api/club-history. There is no static fallback
@@ -781,6 +784,24 @@ export default function EventHistory() {
   // Tournament champions and puzzle challenge winners are two different
   // competitions, so the gallery renders one group per kind of winner.
   const championGroups = championGroupsFrom(championsGallery);
+
+  // A finished CCL season is part of the club's history, so it is shown here too. The records
+  // come from the same endpoint the CCL page reads, and the card is the same component, so the
+  // two pages cannot drift apart. A failure here leaves the section out and nothing else changes.
+  useEffect(() => {
+    let live = true;
+    (async () => {
+      try {
+        const res = await fetch(`${API_BASE}/api/ccl/board`);
+        if (!res.ok) return;
+        const data = await res.json();
+        if (live && Array.isArray(data?.pastSeasons)) setCclSeasons(data.pastSeasons);
+      } catch (err) {
+        console.warn("Could not load the CCL seasons for history:", err);
+      }
+    })();
+    return () => { live = false; };
+  }, []);
 
   useEffect(() => {
     fetchEvents();
@@ -1797,6 +1818,20 @@ export default function EventHistory() {
                 </ScrollReveal>
               ))}
           </div>
+        )}
+
+        {/* ── COLLEGIATE LEAGUE SEASONS ── */}
+        {cclSeasons.length > 0 && (
+          <section className="history-seasons-section" aria-labelledby="history-seasons-heading">
+            <h2 className="section-title" id="history-seasons-heading">
+              🏆 Collegiate League Seasons
+            </h2>
+            <ul className="ccl-past-list">
+              {cclSeasons.map((entry) => (
+                <PastSeasonCard key={entry.name} entry={entry} />
+              ))}
+            </ul>
+          </section>
         )}
 
         {/* ==============================

@@ -570,7 +570,7 @@
   display: flex;
   flex-direction: column;
   gap: 20px;
-  margin-bottom: 48px;
+  margin-bottom: 16px;
 }
 
 .history-search-wrapper {
@@ -757,7 +757,7 @@ input.history-search-input::placeholder,
   position: relative;
   max-width: 1040px;
   margin: 0 auto;
-  padding: 20px 0 60px;
+  padding: 0 0 60px;
 }
 
 /* Center vertical golden spine */
@@ -784,7 +784,7 @@ input.history-search-input::placeholder,
   display: flex;
   justify-content: center;
   align-items: center;
-  margin: 40px 0 36px;
+  margin: 14px 0 22px;
   position: relative;
   z-index: 3;
 }
@@ -1121,6 +1121,16 @@ input.history-search-input::placeholder,
   text-transform: uppercase;
   letter-spacing: 1px;
   margin-bottom: 6px;
+}
+
+/* The CCL seasons sit below the tabs, as their own section on the page's own heading style.
+   The card itself is the shared one the CCL page uses; only the spacing is set here. */
+.history-seasons-section {
+  margin: 44px 0 10px;
+}
+
+.history-seasons-section .section-title {
+  margin-bottom: 16px;
 }
 
 .section-title {
@@ -2634,7 +2644,7 @@ input.history-search-input::placeholder,
   align-items: center;
   justify-content: center;
   gap: 12px;
-  margin: -10px auto 36px;
+  margin: 0 auto 16px;
   max-width: 900px;
   padding: 8px 16px;
   background: rgba(28, 25, 19, 0.65);
@@ -2685,45 +2695,12 @@ input.history-search-input::placeholder,
   transform: translateY(-1px);
 }
 
-/* ── Scroll-Reveal Animation Utilities ── */
+/* ── Scroll-Reveal Utility ── */
+/* Content is visible from the moment it is in the document. There is no opacity-0 start any
+   more: a card that exists must not depend on the viewport, an observer or a scroll to become
+   readable, which is exactly how the timeline looked empty on arrival. */
 .scroll-reveal {
   width: 100%;
-}
-
-.scroll-reveal .timeline-item {
-  opacity: 0;
-  transform: translateY(18px);
-  transition: opacity 0.5s cubic-bezier(0.2, 0.8, 0.2, 1), transform 0.5s cubic-bezier(0.2, 0.8, 0.2, 1);
-}
-
-.scroll-reveal .timeline-item.left {
-  transform: translateY(18px);
-}
-
-.scroll-reveal .timeline-item.right {
-  transform: translateY(18px);
-}
-
-.scroll-reveal.is-visible .timeline-item {
-  opacity: 1;
-  transform: translateY(0);
-}
-
-.scroll-reveal .board-year-section,
-.scroll-reveal .champions-podium-card,
-.scroll-reveal .champion-profile-card,
-.scroll-reveal .hall-card {
-  opacity: 0;
-  transform: translateY(25px);
-  transition: opacity 0.65s cubic-bezier(0.2, 0.8, 0.2, 1), transform 0.65s cubic-bezier(0.2, 0.8, 0.2, 1);
-}
-
-.scroll-reveal.is-visible .board-year-section,
-.scroll-reveal.is-visible .champions-podium-card,
-.scroll-reveal.is-visible .champion-profile-card,
-.scroll-reveal.is-visible .hall-card {
-  opacity: 1;
-  transform: translateY(0);
 }
 
 @keyframes fadeIn {
@@ -2842,11 +2819,6 @@ input.history-search-input::placeholder,
     right: auto !important;
     border-width: 7px 10px 7px 0 !important;
     border-color: transparent #1c1913 transparent transparent !important;
-  }
-
-  .scroll-reveal .timeline-item.left,
-  .scroll-reveal .timeline-item.right {
-    transform: translateY(20px) !important;
   }
 
   .card-image-banner {

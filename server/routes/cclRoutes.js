@@ -98,6 +98,24 @@ const publicMember = (request, member = null) => ({
 const escapeForRegex = (value) => String(value).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 const nameKey = (value) => String(value || '').trim().replace(/\s+/g, ' ').toLowerCase();
 
+// The league sometimes publishes a player under a name the app has never held - a different
+// surname, a spelling that matches nobody. A name is never guessed at, so a player only appears
+// here after the club has confirmed, by hand, which member the league's name belongs to. The
+// league's name and rating stay on the row: this says who to link and whose face to show.
+const CONFIRMED_ROSTER_MEMBERS = {
+  'Fall 2026': {
+    // The league's RAPHAEL SAMY is the member the app calls Raphael Robeir.
+    'RAPHAEL SAMY': '6aa948f2b015ccf82da1b682'
+  }
+};
+
+// The member id the club confirmed for one roster name, or '' when nobody has said.
+const confirmedMemberId = (seasonName, rosterName) => {
+  const season = CONFIRMED_ROSTER_MEMBERS[String(seasonName || '')];
+  if (!season) return '';
+  return season[nameKey(rosterName)] || '';
+};
+
 const rosterIndex = async (User, names) => {
   const keys = [...new Set(names.map(nameKey).filter(Boolean))];
   if (!keys.length || !User) return new Map();
@@ -166,6 +184,17 @@ const buildBoard = async (User, season) => {
   const setting = await CclSetting.findOne({ season: current.name }).lean();
   const pastSeasons = await CclSeason.find({ status: 'past' }).lean();
   const linkedNames = await rosterIndex(User, pastSeasons.flatMap((record) => (record.roster || []).map((entry) => entry.name)));
+  // The members the club has confirmed by hand, looked up once for every past season on the page.
+  const confirmedIds = [...new Set(pastSeasons.flatMap((record) => (record.roster || [])
+    .map((entry) => confirmedMemberId(record.name, entry.name))
+    .filter(Boolean)))];
+  const confirmedMembers = new Map();
+  if (User && confirmedIds.length) {
+    const found = await User.find({ _id: { $in: confirmedIds } })
+      .select('name linkedHistoricalName profileImage photoUpdatedAt chessComAvatarFetchedAt')
+      .lean();
+    found.forEach((member) => confirmedMembers.set(String(member._id), member));
+  }
   return {
     ...seasonRules(current),
     // What the page prints about the season it is showing, and the seasons already played.
@@ -183,7 +212,8 @@ const buildBoard = async (User, season) => {
           archiveUrl: record.archiveUrl || '',
           roster: (record.roster || []).map((entry) => {
             const hits = linkedNames.get(nameKey(entry.name)) || [];
-            const member = hits.length === 1 ? hits[0] : null;
+            const member = confirmedMembers.get(confirmedMemberId(record.name, entry.name))
+              || (hits.length === 1 ? hits[0] : null);
             // The stored name can carry a stray space; the link and the label use the trimmed one.
             const storedName = member ? String(member.name || '').trim() : '';
             const memberName = storedName && storedName === storedName.toLowerCase()
