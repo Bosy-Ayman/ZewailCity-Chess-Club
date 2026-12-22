@@ -1,0 +1,311 @@
+import React, { useEffect, useState } from "react";
+import { safeFetchJson } from "../utils/api";
+import { withAuthHeader } from "../utils/authHeaders";
+
+// The seasons, and the teams inside them, as the admin panel edits them. A season is created here
+// without finishing the one in progress; a team is added here and carries its own placement,
+// division, captain, squad and matches. Everything on this panel is a real request to the server:
+// nothing is kept in the page and lost on reload.
+const API_BASE = process.env.REACT_APP_API_URL || (process.env.NODE_ENV === "production" ? "" : "http://localhost:5000");
+
+const STATUS_LABEL = { current: "in progress", upcoming: "not started", past: "finished" };
+
+const emptyTeam = { name: "", boardLabel: "", placement: "", division: "", captain: "", archiveUrl: "", won: false, summary: "", squad: [], matches: [] };
+
+const teamToDraft = (team) => ({
+  name: team.name || "",
+  boardLabel: team.boardLabel || "",
+  placement: team.placement || "",
+  division: team.division ?? "",
+  captain: team.captain || "",
+  archiveUrl: team.archiveUrl || "",
+  won: Boolean(team.result?.won),
+  summary: team.result?.summary || "",
+  squad: (team.squad || []).map((entry) => ({ name: entry.name || "", rating: entry.rating ?? "" })),
+  matches: (team.matches || []).map((match) => ({
+    stage: match.stage || "", round: match.round || "", date: match.date || "",
+    opponent: match.opponent || "", score: match.score || "", result: match.result || ""
+  }))
+});
+
+export default function CclSeasonTeamsEditor({ seasons, onChanged }) {
+  const [busy, setBusy] = useState("");
+  const [error, setError] = useState("");
+  const [notice, setNotice] = useState("");
+  const [newSeason, setNewSeason] = useState("");
+  const [openSeason, setOpenSeason] = useState("");
+  const [draft, setDraft] = useState(null); // { season, key, fields }
+
+  useEffect(() => {
+    if (!openSeason && seasons.length) setOpenSeason(seasons[0].name);
+  }, [seasons, openSeason]);
+
+  const send = async (key, work, message) => {
+    setBusy(key);
+    setError("");
+    setNotice("");
+    try {
+      await work();
+      if (message) setNotice(message);
+      if (onChanged) await onChanged();
+    } catch (err) {
+      setError(err.message || "That did not go through.");
+    } finally {
+      setBusy("");
+    }
+  };
+
+  const createSeason = () => send("create-season", async () => {
+    const name = newSeason.trim();
+    if (name.length < 3) throw new Error("Name the season, for example Fall 2027.");
+    await safeFetchJson(`${API_BASE}/api/ccl/seasons`, {
+      method: "POST",
+      headers: withAuthHeader({ "Content-Type": "application/json" }),
+      body: JSON.stringify({ name })
+    });
+    setNewSeason("");
+    setOpenSeason(name);
+  }, "Season created. Add its teams below, then its dates and pictures.");
+
+  const addTeam = (seasonName) => {
+    setDraft({ season: seasonName, key: "", fields: { ...emptyTeam } });
+  };
+
+  const editTeam = (seasonName, team) => {
+    setDraft({ season: seasonName, key: team.key, fields: teamToDraft(team) });
+  };
+
+  const saveTeam = () => {
+    if (!draft) return;
+    const { season, key, fields } = draft;
+    const body = {
+      name: fields.name,
+      boardLabel: fields.boardLabel,
+      placement: fields.placement,
+      division: fields.division === "" ? null : fields.division,
+      captain: fields.captain,
+      archiveUrl: fields.archiveUrl,
+      won: fields.won,
+      summary: fields.summary,
+      squad: fields.squad,
+      matches: fields.matches
+    };
+    return send(`team-${key || "new"}`, async () => {
+      const url = key
+        ? `${API_BASE}/api/ccl/seasons/${encodeURIComponent(season)}/teams/${encodeURIComponent(key)}`
+        : `${API_BASE}/api/ccl/seasons/${encodeURIComponent(season)}/teams`;
+      await safeFetchJson(url, {
+        method: key ? "PUT" : "POST",
+        headers: withAuthHeader({ "Content-Type": "application/json" }),
+        body: JSON.stringify(body)
+      });
+      setDraft(null);
+    }, key ? "Team saved." : "Team added.");
+  };
+
+  const removeTeam = (seasonName, key) => send(`remove-${key}`, async () => {
+    await safeFetchJson(`${API_BASE}/api/ccl/seasons/${encodeURIComponent(seasonName)}/teams/${encodeURIComponent(key)}`, {
+      method: "DELETE",
+      headers: withAuthHeader()
+    });
+    if (draft && draft.key === key) setDraft(null);
+  }, "Team removed.");
+
+  const field = (name, label, props = {}) => (
+    <label className="ccl-team-field">
+      <span>{label}</span>
+      <input
+        {...props}
+        value={draft.fields[name]}
+        onChange={(event) => setDraft({ ...draft, fields: { ...draft.fields, [name]: event.target.value } })}
+      />
+    </label>
+  );
+
+  const setRow = (list, index, key, value) => {
+    const next = draft.fields[list].map((row, i) => (i === index ? { ...row, [key]: value } : row));
+    setDraft({ ...draft, fields: { ...draft.fields, [list]: next } });
+  };
+
+  const season = seasons.find((entry) => entry.name === openSeason) || null;
+
+  return (
+    <div className="ccl-season-admin">
+      <h3 className="ccl-subhead">Seasons and their teams</h3>
+      <p className="ccl-hint">
+        A season set up here is not the one the page shows until it is finished into place. Each season
+        keeps its own teams, its own matches and its own pictures; nothing carries over to the next one.
+      </p>
+
+      <div className="ccl-split-row">
+        <label className="ccl-team-field">
+          <span>New season</span>
+          <input
+            type="text"
+            placeholder="Fall 2027"
+            value={newSeason}
+            onChange={(event) => setNewSeason(event.target.value)}
+          />
+        </label>
+        <button
+          type="button"
+          className="ccl-btn ccl-btn-primary"
+          disabled={busy === "create-season" || newSeason.trim().length < 3}
+          onClick={createSeason}
+        >
+          Create season
+        </button>
+      </div>
+
+      <div className="ccl-season-picker">
+        {seasons.map((entry) => (
+          <button
+            key={entry.name}
+            type="button"
+            className={`ccl-btn ${openSeason === entry.name ? "ccl-btn-primary" : ""}`}
+            onClick={() => { setOpenSeason(entry.name); setDraft(null); }}
+          >
+            {entry.name} · {STATUS_LABEL[entry.status] || entry.status}
+          </button>
+        ))}
+      </div>
+
+      {season && (
+        <div className="ccl-season-teams">
+          {(season.teams || []).length === 0 && <p className="ccl-muted">No teams in {season.name} yet.</p>}
+          <ul className="ccl-team-list">
+            {(season.teams || []).map((team) => (
+              <li key={team.key} className="ccl-team-row">
+                <div>
+                  <strong>{team.name || team.key}</strong>
+                  <span className="ccl-muted">
+                    {" · "}{team.placement || "no placement"}
+                    {team.division ? ` · division ${team.division}` : ""}
+                    {team.captain ? ` · captain ${team.captain}` : ""}
+                    {" · "}{(team.squad || []).length} players · {(team.matches || []).length} matches
+                  </span>
+                </div>
+                <div className="ccl-team-actions">
+                  <button type="button" className="ccl-btn" onClick={() => editTeam(season.name, team)}>Edit</button>
+                  <button
+                    type="button"
+                    className="ccl-btn"
+                    disabled={busy === `remove-${team.key}`}
+                    onClick={() => removeTeam(season.name, team.key)}
+                  >
+                    Remove
+                  </button>
+                </div>
+              </li>
+            ))}
+          </ul>
+          <button type="button" className="ccl-btn" onClick={() => addTeam(season.name)}>Add team</button>
+        </div>
+      )}
+
+      {draft && (
+        <div className="ccl-team-editor">
+          <h4>{draft.key ? `Edit ${draft.key}` : "New team"}</h4>
+          <div className="ccl-season-dates">
+            {field("name", "Team name", { type: "text", placeholder: "Team A" })}
+            {field("placement", "Placement", { type: "text", placeholder: "Champions" })}
+            {field("division", "Division", { type: "number", min: "1", placeholder: "16" })}
+            {field("captain", "Captain", { type: "text", placeholder: "OSAMA MOHAMED" })}
+            {field("archiveUrl", "Archive link", { type: "text", placeholder: "https://chess.college/..." })}
+            {field("summary", "Result line", { type: "text", placeholder: "Beat TAMUG 9-7 in the final." })}
+          </div>
+          <label className="ccl-check">
+            <input
+              type="checkbox"
+              checked={draft.fields.won}
+              onChange={(event) => setDraft({ ...draft, fields: { ...draft.fields, won: event.target.checked } })}
+            />
+            <span>We won it</span>
+          </label>
+
+          <h4>Players</h4>
+          <ul className="ccl-editor-rows">
+            {draft.fields.squad.map((row, index) => (
+              <li key={index}>
+                <input
+                  type="text"
+                  placeholder="Name as the league published it"
+                  value={row.name}
+                  onChange={(event) => setRow("squad", index, "name", event.target.value)}
+                />
+                <input
+                  type="number"
+                  placeholder="Rating"
+                  value={row.rating}
+                  onChange={(event) => setRow("squad", index, "rating", event.target.value)}
+                />
+                <button
+                  type="button"
+                  className="ccl-btn"
+                  onClick={() => setDraft({ ...draft, fields: { ...draft.fields, squad: draft.fields.squad.filter((_, i) => i !== index) } })}
+                >
+                  Remove
+                </button>
+              </li>
+            ))}
+          </ul>
+          <button
+            type="button"
+            className="ccl-btn"
+            onClick={() => setDraft({ ...draft, fields: { ...draft.fields, squad: [...draft.fields.squad, { name: "", rating: "" }] } })}
+          >
+            Add player
+          </button>
+
+          <h4>Matches</h4>
+          <ul className="ccl-editor-rows">
+            {draft.fields.matches.map((row, index) => (
+              <li key={index}>
+                <input type="text" placeholder="Stage" value={row.stage} onChange={(event) => setRow("matches", index, "stage", event.target.value)} />
+                <input type="text" placeholder="Round" value={row.round} onChange={(event) => setRow("matches", index, "round", event.target.value)} />
+                <input type="text" placeholder="Date" value={row.date} onChange={(event) => setRow("matches", index, "date", event.target.value)} />
+                <input type="text" placeholder="Opponent" value={row.opponent} onChange={(event) => setRow("matches", index, "opponent", event.target.value)} />
+                <input type="text" placeholder="Score" value={row.score} onChange={(event) => setRow("matches", index, "score", event.target.value)} />
+                <select value={row.result} onChange={(event) => setRow("matches", index, "result", event.target.value)}>
+                  <option value="">-</option>
+                  <option value="Won">Won</option>
+                  <option value="Lost">Lost</option>
+                  <option value="Draw">Draw</option>
+                </select>
+                <button
+                  type="button"
+                  className="ccl-btn"
+                  onClick={() => setDraft({ ...draft, fields: { ...draft.fields, matches: draft.fields.matches.filter((_, i) => i !== index) } })}
+                >
+                  Remove
+                </button>
+              </li>
+            ))}
+          </ul>
+          <button
+            type="button"
+            className="ccl-btn"
+            onClick={() => setDraft({ ...draft, fields: { ...draft.fields, matches: [...draft.fields.matches, { stage: "", round: "", date: "", opponent: "", score: "", result: "" }] } })}
+          >
+            Add match
+          </button>
+
+          <div className="ccl-split-row">
+            <button
+              type="button"
+              className="ccl-btn ccl-btn-primary"
+              disabled={busy === `team-${draft.key || "new"}`}
+              onClick={saveTeam}
+            >
+              {draft.key ? "Save team" : "Add this team"}
+            </button>
+            <button type="button" className="ccl-btn" onClick={() => setDraft(null)}>Cancel</button>
+          </div>
+        </div>
+      )}
+
+      {error && <p className="ccl-error">{error}</p>}
+      {notice && <p className="ccl-notice">{notice}</p>}
+    </div>
+  );
+}

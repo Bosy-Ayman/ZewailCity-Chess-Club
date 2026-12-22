@@ -14,6 +14,7 @@ import {
   startCclSentSteps
 } from "../utils/cclTour";
 import PastSeasonCard, { Avatar, useWideViewport } from "../components/CclPastSeasonCard";
+import CclSeasonTeamsEditor from "../components/CclSeasonTeamsEditor";
 import "./CclTeams.css";
 
 const API_BASE = process.env.REACT_APP_API_URL || (process.env.NODE_ENV === "production" ? "" : "http://localhost:5000");
@@ -121,6 +122,8 @@ export default function CclTeams() {
   const [notice, setNotice] = useState("");
   // The season's own form: its dates, its pictures, and the one-way step that ends it.
   const [seasonDates, setSeasonDates] = useState(null);
+  // Every season the club has, with its teams: what the seasons editor in the admin panel edits.
+  const [seasons, setSeasons] = useState([]);
   const [nextSeasonName, setNextSeasonName] = useState("");
   const [finishResult, setFinishResult] = useState({ division: "", placement: "", summary: "", won: false });
 
@@ -134,6 +137,13 @@ export default function CclTeams() {
       if (nextBoard?.rosterSize) setRosterSize((current) => (current === 4 ? nextBoard.rosterSize : current));
     } catch (err) {
       setError(err.message || "Could not load the CCL page.");
+    }
+
+    try {
+      const list = await safeFetchJson(`${API_BASE}/api/ccl/seasons`);
+      setSeasons([list?.current, ...(list?.upcoming || []), ...(list?.past || [])].filter(Boolean));
+    } catch (err) {
+      setSeasons([]);
     }
 
     try {
@@ -904,6 +914,8 @@ export default function CclTeams() {
                 </label>
               ))}
             </div>
+
+            <CclSeasonTeamsEditor seasons={seasons} onChanged={load} />
 
             <h3 className="ccl-subhead">Finish season</h3>
             <p className="ccl-hint">

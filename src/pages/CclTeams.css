@@ -1069,6 +1069,106 @@ img.ccl-banner {
   }
 }
 
+/* The seasons editor: a season, its teams, and one team's fields while it is being edited. */
+.ccl-season-admin {
+  margin: 6px 0 10px;
+}
+
+.ccl-season-picker {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 12px 0;
+}
+
+.ccl-team-list {
+  list-style: none;
+  margin: 0 0 12px;
+  padding: 0;
+  display: grid;
+  gap: 8px;
+}
+
+.ccl-team-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  padding: 10px 12px;
+  border: 1px solid rgba(243, 193, 68, 0.18);
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.02);
+}
+
+.ccl-team-actions {
+  display: flex;
+  gap: 8px;
+}
+
+.ccl-team-editor {
+  margin-top: 14px;
+  padding: 14px;
+  border: 1px solid rgba(243, 193, 68, 0.28);
+  border-radius: 12px;
+  background: rgba(0, 0, 0, 0.22);
+}
+
+.ccl-team-editor h4 {
+  margin: 16px 0 8px;
+  font-size: 0.9rem;
+  color: #f3c144;
+}
+
+.ccl-team-field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  font-size: 0.86rem;
+  color: rgba(255, 255, 255, 0.72);
+}
+
+.ccl-team-field input,
+.ccl-editor-rows input,
+.ccl-editor-rows select {
+  padding: 9px 11px;
+  border-radius: 10px;
+  border: 1px solid rgba(243, 193, 68, 0.3);
+  background: rgba(0, 0, 0, 0.25);
+  color: #f4efe4;
+  font: inherit;
+}
+
+.ccl-editor-rows {
+  list-style: none;
+  margin: 0 0 10px;
+  padding: 0;
+  display: grid;
+  gap: 8px;
+}
+
+.ccl-editor-rows li {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+  align-items: center;
+}
+
+.ccl-editor-rows li input {
+  flex: 1 1 110px;
+  min-width: 90px;
+}
+
+.ccl-error {
+  margin: 10px 0 0;
+  color: #ff9d9d;
+}
+
+.ccl-notice {
+  margin: 10px 0 0;
+  color: #9ddc9d;
+}
+
 /* The season form in the admin panel: four dates, four pictures, and the one-way finish step. */
 .ccl-season-dates {
   display: grid;

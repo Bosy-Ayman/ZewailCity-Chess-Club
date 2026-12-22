@@ -709,12 +709,186 @@ function registerCclRoutes(app, deps) {
       const past = records
         .filter((row) => row.status === 'past')
         .sort((a, b) => seasonOrder(b).localeCompare(seasonOrder(a)));
+      const upcoming = records
+        .filter((row) => row.status === 'upcoming')
+        .sort((a, b) => String(a.name).localeCompare(String(b.name)));
       return res.json({
         current: current ? seasonView(current) : null,
+        upcoming: upcoming.map(seasonView),
         past: past.map(seasonView)
       });
     } catch (error) {
       return res.status(500).json({ error: 'Could not load the CCL seasons.' });
+    }
+  });
+
+  // Create a season without finishing the current one. It is created as upcoming: it exists so the
+  // next term can be set up in advance - its teams, its matches, its pictures - and it becomes the
+  // season the page shows when the current one is finished, or when it is made current here.
+  app.post('/api/ccl/seasons', requireCapability('ccl.manage'), async (req, res) => {
+    try {
+      const name = String(req.body?.name || '').trim().replace(/\s+/g, ' ');
+      if (name.length < 3 || name.length > 60) {
+        return res.status(400).json({ error: 'Name the season, for example Fall 2027.' });
+      }
+      if (await CclSeason.exists({ name })) {
+        return res.status(409).json({ error: `A season called ${name} already exists.` });
+      }
+      // Only one season can be in progress, so a new one never takes that place by surprise.
+      const record = await CclSeason.create({ name, status: 'upcoming' });
+      return res.status(201).json({ season: seasonView(record.toObject()) });
+    } catch (error) {
+      return res.status(500).json({ error: 'Could not create the season.' });
+    }
+  });
+
+  // One team inside a season. The key is what the admin panel edits it by: the registration team
+  // label (A, B, C, D) when the team is that one, otherwise a name of the club's choosing.
+  const findSeason = async (name) => {
+    const record = await CclSeason.findOne({ name: String(name || '') });
+    return record;
+  };
+
+  // A team with one team in the season keeps the season's own fields in step, so the card that
+  // reads those fields shows what the admin just typed.
+  const mirrorSingleTeam = (record) => {
+    if ((record.teams || []).length !== 1) return;
+    const team = record.teams[0];
+    record.teamName = team.key || team.name || record.teamName;
+    record.captain = team.captain || '';
+    if (team.archiveUrl) record.archiveUrl = team.archiveUrl;
+    record.roster = (team.squad || []).map((entry) => ({ name: entry.name, rating: entry.rating ?? null }));
+    record.matches = (team.matches || []).map((match) => ({
+      stage: match.stage, round: match.round, date: match.date,
+      opponent: match.opponent, score: match.score, result: match.result
+    }));
+    record.result = {
+      division: team.result?.division ?? team.division ?? null,
+      placement: team.result?.placement || team.placement || '',
+      won: Boolean(team.result?.won),
+      summary: team.result?.summary || ''
+    };
+  };
+
+  const teamFields = (body) => {
+    const squad = Array.isArray(body?.squad) ? body.squad : null;
+    const matches = Array.isArray(body?.matches) ? body.matches : null;
+    const fields = {};
+    if (body?.name !== undefined) fields.name = String(body.name || '').slice(0, 60);
+    if (body?.placement !== undefined) fields.placement = String(body.placement || '').slice(0, 60);
+    if (body?.division !== undefined) {
+      const division = body.division === '' || body.division === null ? null : Number(body.division);
+      if (division !== null && (!Number.isFinite(division) || division < 1 || division > 999)) {
+        return { error: 'The division is a number, for example 16.' };
+      }
+      fields.division = division;
+      fields.result = { ...(fields.result || {}), division };
+    }
+    if (body?.captain !== undefined) fields.captain = String(body.captain || '').slice(0, 60);
+    if (body?.archiveUrl !== undefined) fields.archiveUrl = String(body.archiveUrl || '').slice(0, 300);
+    if (squad) {
+      fields.squad = squad
+        .filter((entry) => entry && String(entry.name || '').trim())
+        .slice(0, 20)
+        .map((entry) => ({
+          name: String(entry.name).trim().slice(0, 60),
+          rating: entry.rating === '' || entry.rating === null || entry.rating === undefined ? null : Number(entry.rating),
+          memberId: String(entry.memberId || '').slice(0, 40)
+        }));
+    }
+    if (matches) {
+      fields.matches = matches
+        .filter((match) => match && (String(match.opponent || '').trim() || String(match.round || '').trim()))
+        .slice(0, 60)
+        .map((match) => ({
+          stage: String(match.stage || '').slice(0, 60),
+          round: String(match.round || '').slice(0, 60),
+          date: String(match.date || '').slice(0, 40),
+          opponent: String(match.opponent || '').slice(0, 40),
+          score: String(match.score || '').slice(0, 20),
+          result: ['Won', 'Lost', 'Draw'].includes(match.result) ? match.result : ''
+        }));
+    }
+    return { fields };
+  };
+
+  app.post('/api/ccl/seasons/:name/teams', requireCapability('ccl.manage'), async (req, res) => {
+    try {
+      const record = await findSeason(req.params.name);
+      if (!record) return res.status(404).json({ error: 'Season not found.' });
+      const { fields, error } = teamFields(req.body);
+      if (error) return res.status(400).json({ error });
+      const boardLabel = String(req.body?.boardLabel || '').trim().toUpperCase();
+      if (boardLabel && !CCL_TEAM_LABELS.includes(boardLabel)) {
+        return res.status(400).json({ error: 'A registration team is one of A, B, C or D.' });
+      }
+      const name = String(fields.name || '').trim() || (boardLabel ? `Team ${boardLabel}` : 'Team');
+      const key = boardLabel || name.replace(/\s+/g, '-').toLowerCase();
+      if ((record.teams || []).some((team) => team.key === key)) {
+        return res.status(409).json({ error: `This season already has a team called ${key}.` });
+      }
+      record.teams = [...(record.teams || []), {
+        key, name, boardLabel,
+        placement: fields.placement || '',
+        division: fields.division ?? null,
+        captain: fields.captain || '',
+        archiveUrl: fields.archiveUrl || '',
+        squad: fields.squad || [],
+        matches: fields.matches || [],
+        result: { division: fields.division ?? null, placement: fields.placement || '', won: false, summary: '' }
+      }];
+      mirrorSingleTeam(record);
+      await record.save();
+      return res.status(201).json({ season: seasonView(record.toObject()) });
+    } catch (error) {
+      return res.status(500).json({ error: 'Could not add the team.' });
+    }
+  });
+
+  app.put('/api/ccl/seasons/:name/teams/:key', requireCapability('ccl.manage'), async (req, res) => {
+    try {
+      const record = await findSeason(req.params.name);
+      if (!record) return res.status(404).json({ error: 'Season not found.' });
+      const team = (record.teams || []).find((entry) => entry.key === String(req.params.key || ''));
+      if (!team) return res.status(404).json({ error: 'That team is not in this season.' });
+      const { fields, error } = teamFields(req.body);
+      if (error) return res.status(400).json({ error });
+      Object.assign(team, fields);
+      if (fields.division !== undefined || fields.placement !== undefined) {
+        team.result = {
+          division: team.division ?? null,
+          placement: team.placement || '',
+          won: Boolean(team.result?.won),
+          summary: team.result?.summary || ''
+        };
+      }
+      if (req.body?.won !== undefined) {
+        team.result = { ...(team.result || {}), won: Boolean(req.body.won) };
+      }
+      if (req.body?.summary !== undefined) {
+        team.result = { ...(team.result || {}), summary: String(req.body.summary || '').slice(0, 300) };
+      }
+      mirrorSingleTeam(record);
+      await record.save();
+      return res.json({ season: seasonView(record.toObject()) });
+    } catch (error) {
+      return res.status(500).json({ error: 'Could not save the team.' });
+    }
+  });
+
+  app.delete('/api/ccl/seasons/:name/teams/:key', requireCapability('ccl.manage'), async (req, res) => {
+    try {
+      const record = await findSeason(req.params.name);
+      if (!record) return res.status(404).json({ error: 'Season not found.' });
+      const before = (record.teams || []).length;
+      record.teams = (record.teams || []).filter((team) => team.key !== String(req.params.key || ''));
+      if (record.teams.length === before) {
+        return res.status(404).json({ error: 'That team is not in this season.' });
+      }
+      await record.save();
+      return res.json({ season: seasonView(record.toObject()) });
+    } catch (error) {
+      return res.status(500).json({ error: 'Could not remove the team.' });
     }
   });
 
@@ -787,14 +961,21 @@ function registerCclRoutes(app, deps) {
       if (nextName.length < 3 || nextName.length > 60) {
         return res.status(400).json({ error: 'Name the next season, for example Fall 2027.' });
       }
-      if (await CclSeason.exists({ name: nextName })) {
+      // A season set up in advance is waiting under that name: it takes over rather than clashing.
+      const upcoming = await CclSeason.findOne({ name: nextName });
+      if (upcoming && upcoming.status !== 'upcoming') {
         return res.status(409).json({ error: `A season called ${nextName} already exists.` });
       }
 
       record.status = 'past';
       record.result = resultFields(req.body?.result);
       await record.save();
-      await CclSeason.create({ name: nextName, status: 'current' });
+      if (upcoming) {
+        upcoming.status = 'current';
+        await upcoming.save();
+      } else {
+        await CclSeason.create({ name: nextName, status: 'current' });
+      }
 
       const nextSeason = await seasonContext();
       return res.json({

@@ -1,6 +1,6 @@
 {
   "generatedFrom": "server/server.js",
-  "routeCount": 203,
+  "routeCount": 207,
   "routes": [
     {
       "method": "GET",
@@ -243,6 +243,11 @@
       "access": "session"
     },
     {
+      "method": "POST",
+      "path": "/api/ccl/seasons",
+      "access": "session"
+    },
+    {
       "method": "GET",
       "path": "/api/ccl/seasons",
       "access": "public"
@@ -266,6 +271,21 @@
       "method": "GET",
       "path": "/api/ccl/seasons/:name/:kind",
       "access": "public"
+    },
+    {
+      "method": "POST",
+      "path": "/api/ccl/seasons/:name/teams",
+      "access": "session"
+    },
+    {
+      "method": "PUT",
+      "path": "/api/ccl/seasons/:name/teams/:key",
+      "access": "session"
+    },
+    {
+      "method": "DELETE",
+      "path": "/api/ccl/seasons/:name/teams/:key",
+      "access": "session"
     },
     {
       "method": "POST",
