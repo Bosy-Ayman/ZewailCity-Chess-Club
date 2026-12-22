@@ -30,13 +30,12 @@ test("lists the seasons and the teams inside them", () => {
   expect(screen.getByText(/Champions/)).toBeInTheDocument();
 });
 
-test("opens a team for editing with its own players and matches", () => {
+test("opens a team for editing with its own players", () => {
   render(<CclSeasonTeamsEditor seasons={seasons} onChanged={() => {}} />);
   fireEvent.click(screen.getByText("Edit"));
   expect(screen.getByDisplayValue("ZCST")).toBeInTheDocument();
   expect(screen.getByDisplayValue("Champions")).toBeInTheDocument();
   expect(screen.getByDisplayValue("RAPHAEL SAMY")).toBeInTheDocument();
-  expect(screen.getByDisplayValue("TAMUG")).toBeInTheDocument();
   expect(screen.getByText("Save team")).toBeInTheDocument();
 });
 
@@ -46,8 +45,9 @@ test("a new team starts empty and can take players", () => {
   expect(screen.getByText("Add this team")).toBeInTheDocument();
   fireEvent.click(screen.getByText("Add player"));
   expect(screen.getByPlaceholderText("Name as the league published it")).toBeInTheDocument();
-  fireEvent.click(screen.getByText("Add match"));
-  expect(screen.getByPlaceholderText("Opponent")).toBeInTheDocument();
+  // Matches are not entered in the panel any more; a team's recorded matches are kept as they are.
+  expect(screen.queryByText("Add match")).not.toBeInTheDocument();
+  expect(screen.queryByText("Matches")).not.toBeInTheDocument();
 });
 
 test("the picker adds a real member, never a typed name", async () => {
@@ -88,7 +88,7 @@ test("the picked season carries its own pictures, and only the two the page show
   // The league's prize table and calendar are a link now, not pictures we host.
   expect(screen.queryByText("Prize table")).not.toBeInTheDocument();
   expect(screen.queryByText("Calendar")).not.toBeInTheDocument();
-  expect(screen.getAllByText(/PNG, JPEG or WebP, up to 2 MB/).length).toBe(2);
+  expect(screen.getAllByText(/Resized to 1600px and compressed/).length).toBe(2);
 });
 
 test("the season's dates and official link are edited in the same place", () => {

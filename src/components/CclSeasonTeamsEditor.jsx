@@ -316,7 +316,7 @@ export default function CclSeasonTeamsEditor({ seasons, onChanged, requests = []
                 disabled={busy === `image-${season.name}-${kind}`}
                 onChange={(event) => uploadImage(season.name, kind, event.target.files?.[0])}
               />
-              <em>PNG, JPEG or WebP, up to 2 MB</em>
+              <em>PNG, JPEG or WebP. Resized to 1600px and compressed; anything still over 400 KB is refused.</em>
             </label>
           ))}
         </div>
@@ -447,38 +447,8 @@ export default function CclSeasonTeamsEditor({ seasons, onChanged, requests = []
             Add player
           </button>
 
-          <h4>Matches</h4>
-          <ul className="ccl-editor-rows">
-            {draft.fields.matches.map((row, index) => (
-              <li key={index}>
-                <input type="text" placeholder="Stage" value={row.stage} onChange={(event) => setRow("matches", index, "stage", event.target.value)} />
-                <input type="text" placeholder="Round" value={row.round} onChange={(event) => setRow("matches", index, "round", event.target.value)} />
-                <input type="text" placeholder="Date" value={row.date} onChange={(event) => setRow("matches", index, "date", event.target.value)} />
-                <input type="text" placeholder="Opponent" value={row.opponent} onChange={(event) => setRow("matches", index, "opponent", event.target.value)} />
-                <input type="text" placeholder="Score" value={row.score} onChange={(event) => setRow("matches", index, "score", event.target.value)} />
-                <select value={row.result} onChange={(event) => setRow("matches", index, "result", event.target.value)}>
-                  <option value="">-</option>
-                  <option value="Won">Won</option>
-                  <option value="Lost">Lost</option>
-                  <option value="Draw">Draw</option>
-                </select>
-                <button
-                  type="button"
-                  className="ccl-btn"
-                  onClick={() => setDraft({ ...draft, fields: { ...draft.fields, matches: draft.fields.matches.filter((_, i) => i !== index) } })}
-                >
-                  Remove
-                </button>
-              </li>
-            ))}
-          </ul>
-          <button
-            type="button"
-            className="ccl-btn"
-            onClick={() => setDraft({ ...draft, fields: { ...draft.fields, matches: [...draft.fields.matches, { stage: "", round: "", date: "", opponent: "", score: "", result: "" }] } })}
-          >
-            Add match
-          </button>
+          {/* Matches are not entered here. A season that already has them keeps them - they are
+              carried through untouched when a team is saved - and the page still shows them. */}
 
           <div className="ccl-split-row">
             <button
