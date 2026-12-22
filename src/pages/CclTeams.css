@@ -910,7 +910,7 @@
 
 /* Chess.com's Spring 2027 artwork, shown whole: no crop, no recolour, and never taller than it
    needs to be on a phone. */
-.ccl-banner {
+img.ccl-banner {
   display: block;
   width: 100%;
   max-width: 620px;
@@ -937,7 +937,7 @@
 }
 
 @media (max-width: 640px) {
-  .ccl-banner {
+  img.ccl-banner {
     max-width: 100%;
     margin: 10px auto 14px;
     border-radius: 10px;
