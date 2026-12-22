@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from "react";
 import { safeFetchJson, compressImage } from "../utils/api";
 import { withAuthHeader } from "../utils/authHeaders";
+import CaptainButton from "./CclCaptainButton";
 
 // The seasons, and the teams inside them, as the admin panel edits them. A season is created here
 // without finishing the one in progress; a team is added here and carries its own placement,
@@ -482,21 +483,16 @@ export default function CclSeasonTeamsEditor({ seasons, onChanged, requests = []
                   value={row.rating}
                   onChange={(event) => setRow("squad", index, "rating", event.target.value)}
                 />
-                <button
-                  type="button"
-                  className={`ccl-btn ccl-captain-btn ${row.captain ? "is-on" : ""}`}
-                  aria-pressed={Boolean(row.captain)}
-                  title={row.captain ? "This player captains the team" : "Make this player the captain"}
-                  onClick={() => setDraft({
+                <CaptainButton
+                  isCaptain={row.captain}
+                  onToggle={() => setDraft({
                     ...draft,
                     fields: {
                       ...draft.fields,
                       squad: draft.fields.squad.map((entry, i) => ({ ...entry, captain: i === index ? !entry.captain : false }))
                     }
                   })}
-                >
-                  {row.captain ? "Captain ✓" : "Captain"}
-                </button>
+                />
                 <button
                   type="button"
                   className="ccl-btn"

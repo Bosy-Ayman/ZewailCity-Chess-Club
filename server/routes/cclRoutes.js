@@ -166,7 +166,17 @@ const buildBoard = async (User, season) => {
   const approved = rankMembers(approvedAll.filter(isEligible));
   const ineligible = rankMembers(approvedAll.filter((member) => !isEligible(member)));
   const teams = CCL_TEAM_LABELS.map((label) => {
-    const members = rankMembers(approved.filter((member) => member.team === label));
+    // The record's team for this label is where the captain lives, so the board and the season
+    // editor cannot disagree about who it is.
+    const recordTeam = (current.record?.teams || []).find((entry) => (entry.boardLabel || entry.key) === label) || null;
+    const captainEntry = (recordTeam?.squad || []).find((entry) => entry.captain) || null;
+    const members = rankMembers(approved.filter((member) => member.team === label)).map((member) => ({
+      ...member,
+      isCaptain: Boolean(captainEntry && (
+        (captainEntry.memberId && captainEntry.memberId === String(member.userId || ''))
+        || nameKey(captainEntry.name) === nameKey(member.name)
+      ))
+    }));
     const lock = lockByLabel.get(label);
     return {
       label,
@@ -183,7 +193,7 @@ const buildBoard = async (User, season) => {
       lockedTopFour: lock?.locked ? (lock.topFour || []).map((member) => ({ name: member.name, value: member.value })) : [],
       // Who captains this team, when the season record says. The record's team for this label is
       // the one the admin edits, so the card and the editor cannot disagree.
-      captain: ((current.record?.teams || []).find((entry) => (entry.boardLabel || entry.key) === label) || {}).captain || ''
+      captain: recordTeam?.captain || ''
     };
   });
 
@@ -655,6 +665,72 @@ function registerCclRoutes(app, deps) {
       return res.json({ removed: publicMember(deleted.toObject ? deleted.toObject() : deleted), board: await buildBoard(User, req.cclSeason) });
     } catch (error) {
       return res.status(500).json({ error: 'Could not remove the player.' });
+    }
+  });
+
+  // Who captains a team on the board. The pick is stored on the season record's team for that
+  // label, as a flag on the player's squad entry - the same place the season editor writes it - so
+  // there is one record of the captain and two ways to set it. An empty pick clears it, and the
+  // player has to be on that team to captain it.
+  app.post('/api/ccl/teams/:label/captain', requireCapability('ccl.manage'), async (req, res) => {
+    try {
+      const label = String(req.params.label || '').trim().toUpperCase();
+      if (!CCL_TEAM_LABELS.includes(label)) {
+        return res.status(400).json({ error: 'Unknown team.' });
+      }
+      const record = await findSeason(req.cclSeason.name);
+      if (!record) return res.status(404).json({ error: 'Season not found.' });
+
+      const userId = String(req.body?.userId || '').trim();
+      const clear = !userId;
+      const member = userId
+        ? await CclRequest.findOne({ season: req.cclSeason.name, userId, status: 'Approved', team: label }).lean()
+        : null;
+      if (!clear && !member) {
+        return res.status(409).json({ error: `That player is not on Team ${label}.` });
+      }
+
+      record.teams = record.teams || [];
+      let team = record.teams.find((entry) => (entry.boardLabel || entry.key) === label);
+      if (!team) {
+        record.teams.push({
+          key: label,
+          name: `Team ${label}`,
+          boardLabel: label,
+          placement: '',
+          division: null,
+          captain: '',
+          archiveUrl: '',
+          squad: [],
+          matches: [],
+          result: { division: null, placement: '', won: false, summary: '' }
+        });
+        team = record.teams[record.teams.length - 1];
+      }
+      team.squad = team.squad || [];
+
+      if (clear) {
+        team.squad.forEach((entry) => { entry.captain = false; });
+        team.captain = '';
+      } else {
+        const name = String(member.name || member.chessComUsername || '').trim();
+        let entry = team.squad.find((row) => (
+          (row.memberId && row.memberId === String(member.userId))
+          || nameKey(row.name) === nameKey(name)
+        ));
+        if (!entry) {
+          team.squad.push({ name, rating: member.blitz?.value ?? null, memberId: String(member.userId || ''), captain: true });
+          entry = team.squad[team.squad.length - 1];
+        }
+        team.squad.forEach((row) => { row.captain = row === entry; });
+        team.captain = entry.name;
+      }
+
+      mirrorSingleTeam(record);
+      await record.save();
+      return res.json({ board: await buildBoard(User, req.cclSeason) });
+    } catch (error) {
+      return res.status(500).json({ error: 'Could not set the captain.' });
     }
   });
 

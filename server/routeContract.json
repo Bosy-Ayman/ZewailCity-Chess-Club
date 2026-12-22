@@ -1,6 +1,6 @@
 {
   "generatedFrom": "server/server.js",
-  "routeCount": 208,
+  "routeCount": 209,
   "routes": [
     {
       "method": "GET",
@@ -235,6 +235,11 @@
     {
       "method": "POST",
       "path": "/api/ccl/teams/auto-assign",
+      "access": "session"
+    },
+    {
+      "method": "POST",
+      "path": "/api/ccl/teams/:label/captain",
       "access": "session"
     },
     {

@@ -4,6 +4,7 @@ import { withAuthHeader } from "../utils/authHeaders";
 import { Link } from "react-router-dom";
 import { Avatar } from "../components/CclPastSeasonCard";
 import CclSeasonTeamsEditor from "../components/CclSeasonTeamsEditor";
+import CaptainButton from "../components/CclCaptainButton";
 import "./CclTeams.css";
 
 // Everything the club's admin does with the Collegiate League, on its own page. It was inside the
@@ -198,6 +199,16 @@ export default function CclAdminPanel() {
       }, { retries: 0 });
     }, `${label} is out of the season.`);
   };
+
+  // The captain, set from a team's own roster. Clicking the player who already captains clears it;
+  // the server keeps the flag on their squad entry, the same place the season editor writes it.
+  const setCaptain = (label, member) => act(`captain-${label}-${member.requestId}`, async () => {
+    await safeFetchJson(`${API_BASE}/api/ccl/teams/${label}/captain`, {
+      method: "POST",
+      headers: withAuthHeader({ "Content-Type": "application/json" }),
+      body: JSON.stringify(member.isCaptain ? {} : { userId: member.userId })
+    }, { retries: 0 });
+  }, member.isCaptain ? `Team ${label} has no captain.` : `${member.name || member.chessComUsername} captains Team ${label}.`);
 
   const lockTeam = (label) => act(`lock-${label}`, async () => {
     await safeFetchJson(`${API_BASE}/api/ccl/teams/${label}/lock`, {
@@ -606,9 +617,14 @@ export default function CclAdminPanel() {
                     </button>
                   )}
                 </div>
-                {team.captain && <p className="ccl-team-captain">Captain {team.captain}</p>}
+                <p className="ccl-team-captain">
+                  {team.captain ? `Captain ${team.captain}` : "No captain picked yet"}
+                </p>
                 {team.members.length === 0 ? (
-                  <p className="ccl-muted">Nobody assigned yet.</p>
+                  <p className="ccl-team-empty">
+                    Team {team.label} has no players yet. Add them on the Players tab, or apply a split
+                    above - the captain is picked from the players once they are here.
+                  </p>
                 ) : (
                   <ul className="ccl-admin-team-names">
                     {team.members.map((member) => (
@@ -618,6 +634,11 @@ export default function CclAdminPanel() {
                           {member.name || member.chessComUsername}
                         </Link>
                         <span className="ccl-admin-value">{member.blitz.value || "—"}</span>
+                        <CaptainButton
+                          isCaptain={member.isCaptain}
+                          disabled={busy === `captain-${team.label}-${member.requestId}`}
+                          onToggle={() => setCaptain(team.label, member)}
+                        />
                       </li>
                     ))}
                   </ul>
