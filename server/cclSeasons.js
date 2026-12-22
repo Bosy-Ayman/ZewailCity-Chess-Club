@@ -53,7 +53,10 @@ const CclSeasonTeamSchema = new mongoose.Schema({
       name: { type: String, default: '' },
       rating: { type: Number, default: null },
       // The member the entry belongs to, when the club has said who it is.
-      memberId: { type: String, default: '' }
+      memberId: { type: String, default: '' },
+      // This entry is the team's captain. The team's captain name is read from this flag, so a
+      // captain who leaves the squad cannot be left pointing at nobody.
+      captain: { type: Boolean, default: false }
     }],
     default: []
   },
@@ -398,6 +401,30 @@ const migrateSingleTeamNames = async () => {
   return renamed;
 };
 
+// A team whose captain was written as a name before the squad could carry the flag: the entry
+// with that name becomes the captain entry, so the editor shows the captain already picked.
+const migrateTeamCaptainFlags = async () => {
+  const records = await CclSeason.find({ 'teams.captain': { $nin: ['', null] } }).lean();
+  let flagged = 0;
+  for (const record of records) {
+    for (let index = 0; index < (record.teams || []).length; index += 1) {
+      const team = record.teams[index];
+      const captain = String(team.captain || '').trim().toLowerCase();
+      if (!captain) continue;
+      const squad = team.squad || [];
+      if (squad.some((entry) => entry.captain)) continue;
+      const hit = squad.findIndex((entry) => String(entry.name || '').trim().toLowerCase() === captain);
+      if (hit < 0) continue;
+      await CclSeason.updateOne(
+        { _id: record._id },
+        { $set: { [`teams.${index}.squad.${hit}.captain`]: true } }
+      );
+      flagged += 1;
+    }
+  }
+  return flagged;
+};
+
 // Where a season's picture shipped from, for a record whose path was already cleared by an
 // earlier run of this migration.
 const shippedPath = (seasonName, field) => {
@@ -533,7 +560,8 @@ const ensureCclSeasons = (divisionReference) => {
           .then((tables) => migrateSeasonAnnouncements()
             .then((announcements) => migrateShippedPictures()
               .then((pictures) => migrateSingleTeamNames()
-              .then((names) => ({ created, migrated, tables, announcements, pictures, names })))))))
+              .then((names) => migrateTeamCaptainFlags()
+              .then((captains) => ({ created, migrated, tables, announcements, pictures, names, captains }))))))))
       .catch((error) => {
         seedPromise = null;
         console.warn('[CCL seasons] Seed skipped:', error.message);
@@ -561,5 +589,6 @@ module.exports = {
   migrateSeasonAnnouncements,
   migrateShippedPictures,
   migrateSingleTeamNames,
+  migrateTeamCaptainFlags,
   teamsFromLegacyFields
 };

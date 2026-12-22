@@ -378,6 +378,10 @@ export default function CclTeams() {
                 </div>
               </div>
 
+              {team.captain && (
+                <p className="ccl-team-captain">Captain {team.captain}</p>
+              )}
+
               {team.locked && (
                 <p className="ccl-locked-line">
                   Locked {formatDate(team.lockedAt)} at <strong>{team.lockedAverage ?? "—"}</strong>

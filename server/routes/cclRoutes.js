@@ -180,7 +180,10 @@ const buildBoard = async (User, season) => {
       locked: Boolean(lock?.locked),
       lockedAt: lock?.lockedAt || null,
       lockedAverage: lock?.locked ? (lock.average ?? null) : null,
-      lockedTopFour: lock?.locked ? (lock.topFour || []).map((member) => ({ name: member.name, value: member.value })) : []
+      lockedTopFour: lock?.locked ? (lock.topFour || []).map((member) => ({ name: member.name, value: member.value })) : [],
+      // Who captains this team, when the season record says. The record's team for this label is
+      // the one the admin edits, so the card and the editor cannot disagree.
+      captain: ((current.record?.teams || []).find((entry) => (entry.boardLabel || entry.key) === label) || {}).captain || ''
     };
   });
 

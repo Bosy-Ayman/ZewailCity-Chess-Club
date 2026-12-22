@@ -1635,3 +1635,23 @@ a.ccl-squad-name {
   border-radius: 999px;
   padding: 2px 9px;
 }
+
+/* Who captains a team, on the team's card. The name comes from the season record's team for that
+   label, so it is the same name the season's own card prints. */
+.ccl-team-captain {
+  margin: 8px 0 0;
+  font-weight: 700;
+  color: #f3c144;
+}
+
+/* The captain pick in the team editor: one of the squad, never a name beside it. */
+.ccl-captain-line {
+  margin: 10px 0 6px;
+  color: rgba(255, 255, 255, 0.75);
+}
+
+.ccl-captain-btn.is-on {
+  border-color: #f3c144;
+  color: #f3c144;
+  background: rgba(243, 193, 68, 0.12);
+}

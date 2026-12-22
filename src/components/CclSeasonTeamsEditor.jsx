@@ -40,7 +40,13 @@ const teamToDraft = (team) => ({
   archiveUrl: team.archiveUrl || "",
   won: Boolean(team.result?.won),
   summary: team.result?.summary || "",
-  squad: (team.squad || []).map((entry) => ({ name: entry.name || "", rating: entry.rating ?? "" })),
+  squad: (team.squad || []).map((entry) => ({
+    name: entry.name || "",
+    rating: entry.rating ?? "",
+    captain: Boolean(entry.captain)
+      || (Boolean(team.captain)
+        && String(entry.name || "").trim().toLowerCase() === String(team.captain).trim().toLowerCase())
+  })),
   matches: (team.matches || []).map((match) => ({
     stage: match.stage || "", round: match.round || "", date: match.date || "",
     opponent: match.opponent || "", score: match.score || "", result: match.result || ""
@@ -162,7 +168,8 @@ export default function CclSeasonTeamsEditor({ seasons, onChanged, requests = []
       boardLabel: fields.boardLabel,
       placement: fields.placement,
       division: fields.division === "" ? null : fields.division,
-      captain: fields.captain,
+      // The captain is the flagged squad entry, so the name can never point at nobody.
+      captain: (fields.squad.find((entry) => entry.captain) || {}).name || "",
       archiveUrl: fields.archiveUrl,
       won: fields.won,
       summary: fields.summary,
@@ -219,7 +226,7 @@ export default function CclSeasonTeamsEditor({ seasons, onChanged, requests = []
       ...draft,
       fields: {
         ...draft.fields,
-        squad: [...draft.fields.squad, { name: member.name || "", rating: "", memberId: String(member._id || "") }]
+        squad: [...draft.fields.squad, { name: member.name || "", rating: "", memberId: String(member._id || ""), captain: false }]
       }
     });
   };
@@ -400,7 +407,6 @@ export default function CclSeasonTeamsEditor({ seasons, onChanged, requests = []
           <details className="ccl-team-more">
             <summary>More about this team (optional)</summary>
             <div className="ccl-season-dates">
-              {field("captain", "Captain", { type: "text", placeholder: "OSAMA MOHAMED" })}
               {field("archiveUrl", "Archive link", { type: "text", placeholder: "https://chess.college/..." })}
               {field("summary", "Result line", { type: "text", placeholder: "Beat TAMUG 9-7 in the final." })}
             </div>
@@ -453,6 +459,14 @@ export default function CclSeasonTeamsEditor({ seasons, onChanged, requests = []
               </ul>
             )}
           </div>
+          {/* The captain is one of these players, picked by clicking them. There is no captain
+              field beside the squad, because a captain who is not in the squad is nobody. */}
+          <p className="ccl-captain-line">
+            Captain:{" "}
+            {(draft.fields.squad.find((row) => row.captain) || {}).name
+              ? <strong>{(draft.fields.squad.find((row) => row.captain) || {}).name}</strong>
+              : <span className="ccl-muted">none picked - click a player below</span>}
+          </p>
           <ul className="ccl-editor-rows">
             {draft.fields.squad.map((row, index) => (
               <li key={index}>
@@ -470,6 +484,21 @@ export default function CclSeasonTeamsEditor({ seasons, onChanged, requests = []
                 />
                 <button
                   type="button"
+                  className={`ccl-btn ccl-captain-btn ${row.captain ? "is-on" : ""}`}
+                  aria-pressed={Boolean(row.captain)}
+                  title={row.captain ? "This player captains the team" : "Make this player the captain"}
+                  onClick={() => setDraft({
+                    ...draft,
+                    fields: {
+                      ...draft.fields,
+                      squad: draft.fields.squad.map((entry, i) => ({ ...entry, captain: i === index ? !entry.captain : false }))
+                    }
+                  })}
+                >
+                  {row.captain ? "Captain ✓" : "Captain"}
+                </button>
+                <button
+                  type="button"
                   className="ccl-btn"
                   onClick={() => setDraft({ ...draft, fields: { ...draft.fields, squad: draft.fields.squad.filter((_, i) => i !== index) } })}
                 >
@@ -481,7 +510,7 @@ export default function CclSeasonTeamsEditor({ seasons, onChanged, requests = []
           <button
             type="button"
             className="ccl-btn"
-            onClick={() => setDraft({ ...draft, fields: { ...draft.fields, squad: [...draft.fields.squad, { name: "", rating: "" }] } })}
+            onClick={() => setDraft({ ...draft, fields: { ...draft.fields, squad: [...draft.fields.squad, { name: "", rating: "", captain: false }] } })}
           >
             Add player
           </button>
