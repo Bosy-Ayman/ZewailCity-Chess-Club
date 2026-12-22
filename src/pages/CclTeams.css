@@ -1159,6 +1159,35 @@ img.ccl-banner {
   min-width: 90px;
 }
 
+.ccl-member-picker {
+  margin: 4px 0 14px;
+}
+
+.ccl-member-results {
+  list-style: none;
+  margin: 10px 0 0;
+  padding: 0;
+  display: grid;
+  gap: 6px;
+}
+
+.ccl-member-results li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+  padding: 8px 10px;
+  border: 1px solid rgba(243, 193, 68, 0.16);
+  border-radius: 10px;
+}
+
+.ccl-elig-lines {
+  display: block;
+  font-size: 0.78rem;
+  color: rgba(255, 255, 255, 0.55);
+}
+
 .ccl-error {
   margin: 10px 0 0;
   color: #ff9d9d;

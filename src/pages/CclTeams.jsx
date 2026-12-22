@@ -915,7 +915,7 @@ export default function CclTeams() {
               ))}
             </div>
 
-            <CclSeasonTeamsEditor seasons={seasons} onChanged={load} />
+            <CclSeasonTeamsEditor seasons={seasons} onChanged={load} requests={queue || []} />
 
             <h3 className="ccl-subhead">Finish season</h3>
             <p className="ccl-hint">

@@ -49,3 +49,34 @@ test("a new team starts empty and can take players", () => {
   fireEvent.click(screen.getByText("Add match"));
   expect(screen.getByPlaceholderText("Opponent")).toBeInTheDocument();
 });
+
+test("the picker adds a real member, never a typed name", async () => {
+  const rows = [
+    { _id: "abc123", name: "Raphael Robeir", chessComUsername: "stockfish-bot12", lichessUsername: "" },
+    { _id: "def456", name: "Kareem Samy 202201039", chessComUsername: "", lichessUsername: "" }
+  ];
+  const fetchMock = jest.fn(async () => ({
+    ok: true,
+    status: 200,
+    headers: { get: () => "application/json" },
+    json: async () => rows,
+    text: async () => JSON.stringify(rows)
+  }));
+  global.fetch = fetchMock;
+
+  render(<CclSeasonTeamsEditor seasons={seasons} onChanged={() => {}} requests={[]} />);
+  fireEvent.click(screen.getByText("Add team"));
+  const search = screen.getByPlaceholderText(/Search the app's members/);
+  fireEvent.focus(search);
+  await new Promise((r) => setTimeout(r, 50));
+  fireEvent.change(search, { target: { value: "raph" } });
+
+  // the member appears in the picker before anything is added to the squad
+  const member = await screen.findByText("Raphael Robeir");
+  expect(member).toBeInTheDocument();
+  const addButtons = screen.getAllByText("Add");
+  fireEvent.click(addButtons[addButtons.length - 1]);
+
+  expect(screen.getByDisplayValue("Raphael Robeir")).toBeInTheDocument();
+  expect(fetchMock).toHaveBeenCalled();
+});

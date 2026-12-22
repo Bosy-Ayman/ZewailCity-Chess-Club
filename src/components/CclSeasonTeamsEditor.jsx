@@ -28,13 +28,30 @@ const teamToDraft = (team) => ({
   }))
 });
 
-export default function CclSeasonTeamsEditor({ seasons, onChanged }) {
+export default function CclSeasonTeamsEditor({ seasons, onChanged, requests = [] }) {
   const [busy, setBusy] = useState("");
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
   const [newSeason, setNewSeason] = useState("");
   const [openSeason, setOpenSeason] = useState("");
   const [draft, setDraft] = useState(null); // { season, key, fields }
+  // The member picker: a player is added by choosing a real account, never by typing a name that
+  // belongs to nobody. The list is the app's own member directory.
+  const [members, setMembers] = useState(null);
+  const [memberQuery, setMemberQuery] = useState("");
+  const [memberError, setMemberError] = useState("");
+
+  const loadMembers = async () => {
+    if (members) return;
+    try {
+      const list = await safeFetchJson(`${API_BASE}/api/users?limit=250&page=1`);
+      const rows = Array.isArray(list) ? list : (list?.users || []);
+      setMembers(rows);
+    } catch (err) {
+      setMemberError("Could not load the member list.");
+      setMembers([]);
+    }
+  };
 
   useEffect(() => {
     if (!openSeason && seasons.length) setOpenSeason(seasons[0].name);
@@ -110,6 +127,40 @@ export default function CclSeasonTeamsEditor({ seasons, onChanged }) {
     });
     if (draft && draft.key === key) setDraft(null);
   }, "Team removed.");
+
+  // What the page already knows about a member's eligibility, or nothing when they never sent a
+  // request. It is shown, never enforced: the admin decides.
+  const eligibilityOf = (member) => {
+    const email = String(member.email || "").toLowerCase();
+    const name = String(member.name || "").trim().toLowerCase();
+    const request = (requests || []).find((entry) => (
+      (email && String(entry.email || "").toLowerCase() === email)
+      || (name && String(entry.name || "").trim().toLowerCase() === name)
+    ));
+    if (!request) return null;
+    const blitzGames = Number(request.blitz?.totalBlitzGames ?? request.eligibility?.blitzGames ?? 0);
+    const accountAge = Number(request.eligibility?.accountAgeDays ?? request.blitz?.accountAgeDays ?? 0);
+    return { blitzGames, accountAge, gamesOk: blitzGames >= 25, ageOk: accountAge >= 90 };
+  };
+
+  const memberResults = (members || [])
+    .filter((member) => {
+      const query = memberQuery.trim().toLowerCase();
+      if (!query) return true;
+      return [member.name, member.chessComUsername, member.lichessUsername]
+        .some((value) => String(value || "").toLowerCase().includes(query));
+    })
+    .slice(0, 8);
+
+  const addMemberToSquad = (member) => {
+    setDraft({
+      ...draft,
+      fields: {
+        ...draft.fields,
+        squad: [...draft.fields.squad, { name: member.name || "", rating: "", memberId: String(member._id || "") }]
+      }
+    });
+  };
 
   const field = (name, label, props = {}) => (
     <label className="ccl-team-field">
@@ -224,6 +275,44 @@ export default function CclSeasonTeamsEditor({ seasons, onChanged }) {
           </label>
 
           <h4>Players</h4>
+          <div className="ccl-member-picker">
+            <label className="ccl-team-field">
+              <span>Add a member</span>
+              <input
+                type="text"
+                placeholder="Search the app's members by name or handle"
+                value={memberQuery}
+                onChange={(event) => setMemberQuery(event.target.value)}
+                onFocus={loadMembers}
+              />
+            </label>
+            {memberError && <p className="ccl-error">{memberError}</p>}
+            {members && (
+              <ul className="ccl-member-results">
+                {memberResults.map((member) => {
+                  const elig = eligibilityOf(member);
+                  return (
+                    <li key={member._id}>
+                      <div>
+                        <strong>{member.name}</strong>
+                        <span className="ccl-muted">
+                          {member.chessComUsername ? ` · Chess.com ${member.chessComUsername}` : ""}
+                          {member.lichessUsername ? ` · Lichess ${member.lichessUsername}` : ""}
+                        </span>
+                        <span className="ccl-elig-lines">
+                          {elig
+                            ? `${elig.gamesOk ? "✓" : "✕"} ${elig.blitzGames} rated blitz games · ${elig.ageOk ? "✓" : "✕"} ${elig.accountAge} days old`
+                            : "eligibility not checked yet"}
+                        </span>
+                      </div>
+                      <button type="button" className="ccl-btn" onClick={() => addMemberToSquad(member)}>Add</button>
+                    </li>
+                  );
+                })}
+                {memberResults.length === 0 && <li className="ccl-muted">No member matches that.</li>}
+              </ul>
+            )}
+          </div>
           <ul className="ccl-editor-rows">
             {draft.fields.squad.map((row, index) => (
               <li key={index}>
