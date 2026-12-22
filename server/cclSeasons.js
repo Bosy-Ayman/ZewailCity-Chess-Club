@@ -382,6 +382,22 @@ const looksLikeImage = (data) => {
   return jpeg || png;
 };
 
+// A season with one team is Team A to the club: the league code it played under stays as the key,
+// and the name she reads is Team A. Idempotent - a team already called something else is left as
+// she named it.
+const migrateSingleTeamNames = async () => {
+  const records = await CclSeason.find({ 'teams.1': { $exists: false } }).lean();
+  let renamed = 0;
+  for (const record of records) {
+    const team = (record.teams || [])[0];
+    if (!team) continue;
+    if (String(team.name || '') !== String(team.key || '')) continue;
+    await CclSeason.updateOne({ _id: record._id }, { $set: { 'teams.0.name': 'Team A' } });
+    renamed += 1;
+  }
+  return renamed;
+};
+
 // Where a season's picture shipped from, for a record whose path was already cleared by an
 // earlier run of this migration.
 const shippedPath = (seasonName, field) => {
@@ -516,7 +532,8 @@ const ensureCclSeasons = (divisionReference) => {
         .then((migrated) => migrateSeasonDivisionReference(divisionReference)
           .then((tables) => migrateSeasonAnnouncements()
             .then((announcements) => migrateShippedPictures()
-              .then((pictures) => ({ created, migrated, tables, announcements, pictures }))))))
+              .then((pictures) => migrateSingleTeamNames()
+              .then((names) => ({ created, migrated, tables, announcements, pictures, names })))))))
       .catch((error) => {
         seedPromise = null;
         console.warn('[CCL seasons] Seed skipped:', error.message);
@@ -543,5 +560,6 @@ module.exports = {
   migrateSeasonDivisionReference,
   migrateSeasonAnnouncements,
   migrateShippedPictures,
+  migrateSingleTeamNames,
   teamsFromLegacyFields
 };

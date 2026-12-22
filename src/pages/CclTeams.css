@@ -1432,6 +1432,20 @@ img.ccl-banner {
   min-width: 26px;
 }
 
+/* The names are the point of a season card: they carry the most weight on it. */
+.ccl-squad-list li {
+  font-size: 1rem;
+}
+
+.ccl-squad-name {
+  font-weight: 700;
+  font-size: 1.02rem;
+}
+
+.ccl-squad-rating {
+  font-weight: 700;
+}
+
 .ccl-squad-name {
   color: #f4efe4;
   text-decoration: none;

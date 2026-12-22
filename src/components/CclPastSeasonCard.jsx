@@ -95,7 +95,7 @@ const PastSquad = ({ entry }) => {
 
 // One past season: the winning squad's picture, where the club finished, the squad, the archive
 // link, and the match record on a wide screen.
-const PastSeasonCard = ({ entry, showMatches = true }) => (
+const PastSeasonCard = ({ entry }) => (
         <li key={entry.name} className="ccl-past-item">
           {entry.resultPicture?.url && (
             <img
@@ -126,30 +126,6 @@ const PastSeasonCard = ({ entry, showMatches = true }) => (
               </p>
             )}
           </div>
-          {/* The season's matches, as a plain record. Wide screens only: the phone keeps the
-              card short. Group stage first, then the playoffs, in the order they were played. */}
-          {showMatches && (entry.matches || []).length > 0 && (
-            <div className="ccl-past-matches">
-              <h4>Matches</h4>
-              <ul>
-                {entry.matches.map((match, index) => {
-                  const previous = entry.matches[index - 1];
-                  const newStage = !previous || previous.stage !== match.stage;
-                  return (
-                    <React.Fragment key={`${match.stage}-${match.round}-${index}`}>
-                      {newStage && <li className="ccl-match-stage">{match.stage}</li>}
-                      <li className={match.result === "Won" ? "ccl-match is-win" : "ccl-match is-loss"}>
-                        <span className="ccl-match-round">{match.round}</span>
-                        <span className="ccl-match-opponent">{match.opponent}</span>
-                        <span className="ccl-match-score">{match.score}</span>
-                        <span className="ccl-match-result">{match.result === "Won" ? "W" : "L"}</span>
-                      </li>
-                    </React.Fragment>
-                  );
-                })}
-              </ul>
-            </div>
-          )}
         </li>
 );
 

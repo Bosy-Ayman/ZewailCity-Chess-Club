@@ -380,22 +380,29 @@ export default function CclSeasonTeamsEditor({ seasons, onChanged, requests = []
       {draft && (
         <div className="ccl-team-editor">
           <h4>{draft.key ? `Edit ${draft.key}` : "New team"}</h4>
+          {/* What she records at the end of a tournament: who played, where the team placed, and the
+              division it played in. Everything else on this team is secondary. */}
           <div className="ccl-season-dates">
             {field("name", "Team name", { type: "text", placeholder: "Team A" })}
             {field("placement", "Placement", { type: "text", placeholder: "Champions" })}
             {field("division", "Division", { type: "number", min: "1", placeholder: "16" })}
-            {field("captain", "Captain", { type: "text", placeholder: "OSAMA MOHAMED" })}
-            {field("archiveUrl", "Archive link", { type: "text", placeholder: "https://chess.college/..." })}
-            {field("summary", "Result line", { type: "text", placeholder: "Beat TAMUG 9-7 in the final." })}
           </div>
-          <label className="ccl-check">
-            <input
-              type="checkbox"
-              checked={draft.fields.won}
-              onChange={(event) => setDraft({ ...draft, fields: { ...draft.fields, won: event.target.checked } })}
-            />
-            <span>We won it</span>
-          </label>
+          <details className="ccl-team-more">
+            <summary>More about this team (optional)</summary>
+            <div className="ccl-season-dates">
+              {field("captain", "Captain", { type: "text", placeholder: "OSAMA MOHAMED" })}
+              {field("archiveUrl", "Archive link", { type: "text", placeholder: "https://chess.college/..." })}
+              {field("summary", "Result line", { type: "text", placeholder: "Beat TAMUG 9-7 in the final." })}
+            </div>
+            <label className="ccl-check">
+              <input
+                type="checkbox"
+                checked={draft.fields.won}
+                onChange={(event) => setDraft({ ...draft, fields: { ...draft.fields, won: event.target.checked } })}
+              />
+              <span>We won it</span>
+            </label>
+          </details>
 
           <h4>Players</h4>
           <div className="ccl-member-picker">
