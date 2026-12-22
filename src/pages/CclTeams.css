@@ -1163,11 +1163,28 @@ img.ccl-banner {
 
 .ccl-squad-list li {
   display: flex;
-  align-items: baseline;
+  align-items: center;
   justify-content: space-between;
   gap: 10px;
+  min-height: 34px;
   padding: 4px 0;
   border-bottom: 1px solid rgba(255, 255, 255, 0.06);
+}
+
+/* One box for either marker: the photo and the initials occupy exactly the same space. */
+.ccl-squad-marker {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 26px;
+  height: 26px;
+  min-width: 26px;
+}
+
+.ccl-squad-marker .ccl-avatar {
+  width: 26px;
+  height: 26px;
+  min-width: 26px;
 }
 
 .ccl-squad-name {
@@ -1269,5 +1286,48 @@ a.ccl-squad-name {
 
   .ccl-match.is-loss .ccl-match-result {
     color: #e57373;
+  }
+}
+
+/* The roster row: avatar or initials, then the name, with the rating on the right. Both kinds of
+   marker are the same size, so every row is the same height. */
+.ccl-squad-who {
+  display: inline-flex;
+  align-items: center;
+  gap: 9px;
+  min-width: 0;
+}
+
+.ccl-squad-initials {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 26px;
+  height: 26px;
+  min-width: 26px;
+  border-radius: 50%;
+  background: rgba(243, 193, 68, 0.12);
+  border: 1.5px solid rgba(243, 193, 68, 0.45);
+  color: #f3c144;
+  font-size: 0.62rem;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+}
+
+@media (max-width: 640px) {
+  .ccl-squad-initials {
+    width: 22px;
+    height: 22px;
+    min-width: 22px;
+    font-size: 0.56rem;
+  }
+}
+
+@media (max-width: 640px) {
+  .ccl-squad-marker,
+  .ccl-squad-marker .ccl-avatar {
+    width: 22px;
+    height: 22px;
+    min-width: 22px;
   }
 }

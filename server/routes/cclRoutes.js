@@ -105,7 +105,7 @@ const rosterIndex = async (User, names) => {
     // Space at either end of a stored name is invisible but real: 'Omar Hafez ' is the same
     // person as 'Omar Hafez', and only that tolerance is allowed - the letters must still match.
     $or: keys.map((key) => ({ name: new RegExp(`^\\s*${escapeForRegex(key).replace(/ /g, '\\s+')}\\s*$`, 'i') }))
-  }).select('name').lean();
+  }).select('name profileImage photoUpdatedAt chessComAvatarFetchedAt').lean();
   const index = new Map();
   for (const member of members) {
     const key = nameKey(member.name);
@@ -176,7 +176,9 @@ const buildBoard = async (User, season) => {
               name: entry.name,
               rating: entry.rating ?? null,
               memberName: member ? member.name : '',
-              memberHref: member ? `/profile?name=${encodeURIComponent(member.name)}` : ''
+              memberHref: member ? `/profile?name=${encodeURIComponent(member.name)}` : '',
+              // The same picture the profile card and the community page use.
+              avatarUrl: member ? memberAvatarUrl(member) || '' : ''
             };
           }),
           // Kept in the record and shown as a plain list on a wide screen; never a replay.

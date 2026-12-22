@@ -45,6 +45,15 @@ const seasonSpan = (start, end) => {
 // The app's own member profile route, the one the community page links to.
 const profileHref = (name) => `/profile?name=${encodeURIComponent(name || "")}`;
 
+// The initials of a name, for the roster rows that have no member photo. Type, not a picture:
+// a generic silhouette reads as a broken image on this dark card.
+const initialsOf = (name) => {
+  const words = String(name || "").trim().split(/\s+/).filter(Boolean);
+  if (!words.length) return "?";
+  if (words.length === 1) return words[0].slice(0, 2).toUpperCase();
+  return `${words[0][0]}${words[words.length - 1][0]}`.toUpperCase();
+};
+
 // True on a screen wide enough to hold two columns. A phone is the only place the page folds
 // anything: on a wide screen everything is open.
 const useWideViewport = () => {
@@ -149,18 +158,33 @@ const PastSquad = ({ entry }) => {
       <summary>Squad ({roster.length})</summary>
       {entry.captain && <p className="ccl-squad-captain">Captain {entry.captain}</p>}
       <ul className="ccl-squad-list">
-        {roster.map((player) => (
-          <li key={`${player.name}-${player.rating ?? "nr"}`}>
-            {/* The member's own name and profile when the app knows them; the league's name when
-                it does not. Never a guess at who is who. */}
-            {player.memberHref ? (
-              <Link className="ccl-squad-name" to={player.memberHref}>{player.memberName || player.name}</Link>
-            ) : (
-              <span className="ccl-squad-name">{player.name}</span>
-            )}
-            {player.rating ? <span className="ccl-squad-rating">{player.rating}</span> : null}
-          </li>
-        ))}
+        {roster.map((player) => {
+          const shown = player.memberName || player.name;
+          return (
+            <li key={`${player.name}-${player.rating ?? "nr"}`}>
+              <span className="ccl-squad-who">
+                {/* The member's own photo, the same round avatar the rest of the site uses. A
+                    player the app does not know gets their initials instead of a grey face.
+                    Both sit in the same box, so every row is the same height. */}
+                <span className="ccl-squad-marker">
+                  {player.avatarUrl ? (
+                    <Avatar member={{ avatarUrl: player.avatarUrl }} />
+                  ) : (
+                    <span className="ccl-squad-initials" aria-hidden="true">{initialsOf(shown)}</span>
+                  )}
+                </span>
+                {/* The member's own name and profile when the app knows them; the league's name
+                    when it does not. Never a guess at who is who. */}
+                {player.memberHref ? (
+                  <Link className="ccl-squad-name" to={player.memberHref}>{shown}</Link>
+                ) : (
+                  <span className="ccl-squad-name">{shown}</span>
+                )}
+              </span>
+              {player.rating ? <span className="ccl-squad-rating">{player.rating}</span> : null}
+            </li>
+          );
+        })}
       </ul>
     </details>
   );
