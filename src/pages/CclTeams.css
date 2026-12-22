@@ -2201,3 +2201,19 @@ a.ccl-squad-name {
     flex-wrap: wrap;
   }
 }
+
+/* Why an action failed, printed beside the control that failed rather than on the page. */
+.ccl-action-error {
+  display: block;
+  margin: 6px 0 0;
+  color: #ff9b90;
+  font-size: 0.82rem;
+  line-height: 1.4;
+}
+
+.ccl-member-add {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 4px;
+}

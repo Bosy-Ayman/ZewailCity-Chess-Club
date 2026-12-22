@@ -68,14 +68,14 @@ export default function CclAdminPanel() {
 
   const load = useCallback(async () => {
     try {
-      const nextBoard = await safeFetchJson(`${API_BASE}/api/ccl/board`);
+      const nextBoard = await safeFetchJson(`${API_BASE}/api/ccl/board`, { cache: "no-store" });
       setBoard(nextBoard);
       if (nextBoard?.rosterSize) setRosterSize((current) => (current === 4 ? nextBoard.rosterSize : current));
     } catch (err) {
       setError(err.message || "Could not load the league.");
     }
     try {
-      const nextQueue = await safeFetchJson(`${API_BASE}/api/ccl/requests`, { headers: withAuthHeader() });
+      const nextQueue = await safeFetchJson(`${API_BASE}/api/ccl/requests`, { headers: withAuthHeader(), cache: "no-store" });
       setQueue(nextQueue?.requests || []);
     } catch (err) {
       setQueue([]);
@@ -87,7 +87,7 @@ export default function CclAdminPanel() {
       setMe(null);
     }
     try {
-      const list = await safeFetchJson(`${API_BASE}/api/ccl/seasons`);
+      const list = await safeFetchJson(`${API_BASE}/api/ccl/seasons`, { cache: "no-store" });
       setSeasons([list?.current, ...(list?.upcoming || []), ...(list?.past || [])].filter(Boolean));
     } catch (err) {
       setSeasons([]);
@@ -116,20 +116,60 @@ export default function CclAdminPanel() {
   const approved = useMemo(() => (queue || []).filter((request) => request.status === "Approved" && !(request.problems || []).length), [queue]);
   const teams = board?.teams || [];
 
+  // Every action reports where it happened, not on the page as a whole: the row, the team or the
+  // season block that was clicked. A failure is shown there and nowhere else.
+  const [actionError, setActionError] = useState({});
+
+  // After an action: take the board the server just returned, then re-read the queue quietly. The
+  // panel is never unmounted and no loading state replaces it, so the tab, the scroll position and
+  // the control she was using all stay where they were.
+  const refreshAfter = useCallback(async (result) => {
+    if (result?.board) setBoard(result.board);
+    try {
+      const nextQueue = await safeFetchJson(`${API_BASE}/api/ccl/requests`, {
+        headers: withAuthHeader(),
+        cache: "no-store"
+      });
+      setQueue(nextQueue?.requests || []);
+    } catch (err) {
+      // The action itself went through; the queue catches up on the next one.
+    }
+  }, []);
+
+  // The season editor saves through its own forms, so when it says something changed the page
+  // re-reads board, queue and seasons in place - no unmount, no cleared table, no scroll jump.
+  const refreshAll = useCallback(async () => {
+    try {
+      const nextBoard = await safeFetchJson(`${API_BASE}/api/ccl/board`, { cache: "no-store" });
+      setBoard(nextBoard);
+    } catch (err) { /* the page keeps what it has */ }
+    try {
+      const nextQueue = await safeFetchJson(`${API_BASE}/api/ccl/requests`, { headers: withAuthHeader(), cache: "no-store" });
+      setQueue(nextQueue?.requests || []);
+    } catch (err) { /* the page keeps what it has */ }
+    try {
+      const list = await safeFetchJson(`${API_BASE}/api/ccl/seasons`, { cache: "no-store" });
+      setSeasons([list?.current, ...(list?.upcoming || []), ...(list?.past || [])].filter(Boolean));
+    } catch (err) { /* the page keeps what it has */ }
+  }, []);
+
   const act = async (key, work, successMessage) => {
     setBusy(key);
-    setError("");
+    setActionError((prev) => ({ ...prev, [key]: "" }));
     setNotice("");
     try {
-      await work();
+      const result = await work();
       if (successMessage) setNotice(successMessage);
-      await load();
+      await refreshAfter(result);
     } catch (err) {
-      setError(err.message || "That did not go through.");
+      setActionError((prev) => ({ ...prev, [key]: err.message || "That did not go through." }));
     } finally {
       setBusy("");
     }
   };
+
+  // The reason an action failed, for one key, as a line to print beside the control.
+  const why = (key) => (actionError[key] ? <span className="ccl-action-error">{actionError[key]}</span> : null);
 
   // The app's own member directory, read once when the picker is first used.
   const loadMembers = async () => {
@@ -154,37 +194,29 @@ export default function CclAdminPanel() {
     .slice(0, 8);
 
   // On the season, with no team: the person is approved and waits in the pool for a team.
-  const addMemberToSeason = (member) => act(`add-${member._id}`, async () => {
-    await safeFetchJson(`${API_BASE}/api/ccl/requests/by-member`, {
+  const addMemberToSeason = (member) => act(`add-${member._id}`, async () => safeFetchJson(`${API_BASE}/api/ccl/requests/by-member`, {
       method: "POST",
       headers: withAuthHeader({ "Content-Type": "application/json" }),
       body: JSON.stringify({ userId: member._id })
-    }, { retries: 0 });
-  }, `${member.name || "That member"} is on the season, with no team yet.`);
+    }, { retries: 0 }), `${member.name || "That member"} is on the season, with no team yet.`);
 
-  const review = (id, status) => act(`review-${id}`, async () => {
-    await safeFetchJson(`${API_BASE}/api/ccl/requests/${id}/review`, {
+  const review = (id, status) => act(`review-${id}`, async () => safeFetchJson(`${API_BASE}/api/ccl/requests/${id}/review`, {
       method: "POST",
       headers: withAuthHeader({ "Content-Type": "application/json" }),
       body: JSON.stringify({ status })
-    }, { retries: 0, timeoutMs: 30000 });
-  }, status === "Approved" ? "Approved, with a fresh rating reading." : "Request rejected.");
+    }, { retries: 0, timeoutMs: 30000 }), status === "Approved" ? "Approved, with a fresh rating reading." : "Request rejected.");
 
-  const assign = (id, team) => act(`assign-${id}`, async () => {
-    await safeFetchJson(`${API_BASE}/api/ccl/requests/${id}/team`, {
+  const assign = (id, team) => act(`assign-${id}`, async () => safeFetchJson(`${API_BASE}/api/ccl/requests/${id}/team`, {
       method: "POST",
       headers: withAuthHeader({ "Content-Type": "application/json" }),
       body: JSON.stringify({ team })
-    }, { retries: 0 });
-  }, team ? `Moved to Team ${team}.` : "Moved back to the pool.");
+    }, { retries: 0 }), team ? `Moved to Team ${team}.` : "Moved back to the pool.");
 
-  const autoAssign = () => act("auto", async () => {
-    await safeFetchJson(`${API_BASE}/api/ccl/teams/auto-assign`, {
+  const autoAssign = () => act("auto", async () => safeFetchJson(`${API_BASE}/api/ccl/teams/auto-assign`, {
       method: "POST",
       headers: withAuthHeader({ "Content-Type": "application/json" }),
       body: JSON.stringify({ rosterSize: Number(rosterSize) })
-    }, { retries: 0 });
-  }, `Split the pool by strength at ${rosterSize} per team.`);
+    }, { retries: 0 }), `Split the pool by strength at ${rosterSize} per team.`);
 
   const removeFromSeason = (member) => {
     const label = member.name || member.chessComUsername;
@@ -192,39 +224,31 @@ export default function CclAdminPanel() {
       `Remove ${label} from the CCL season?\n\nThis deletes their request and the rating stored with it, and takes them off any team. They can send a new request afterwards.`
     );
     if (!confirmed) return;
-    act(`delete-${member.requestId}`, async () => {
-      await safeFetchJson(`${API_BASE}/api/ccl/requests/${member.requestId}`, {
+    act(`delete-${member.requestId}`, async () => safeFetchJson(`${API_BASE}/api/ccl/requests/${member.requestId}`, {
         method: "DELETE",
         headers: withAuthHeader()
-      }, { retries: 0 });
-    }, `${label} is out of the season.`);
+      }, { retries: 0 }), `${label} is out of the season.`);
   };
 
   // The captain, set from a team's own roster. Clicking the player who already captains clears it;
   // the server keeps the flag on their squad entry, the same place the season editor writes it.
-  const setCaptain = (label, member) => act(`captain-${label}-${member.requestId}`, async () => {
-    await safeFetchJson(`${API_BASE}/api/ccl/teams/${label}/captain`, {
+  const setCaptain = (label, member) => act(`captain-${label}-${member.requestId}`, async () => safeFetchJson(`${API_BASE}/api/ccl/teams/${label}/captain`, {
       method: "POST",
       headers: withAuthHeader({ "Content-Type": "application/json" }),
       body: JSON.stringify(member.isCaptain ? {} : { userId: member.userId })
-    }, { retries: 0 });
-  }, member.isCaptain ? `Team ${label} has no captain.` : `${member.name || member.chessComUsername} captains Team ${label}.`);
+    }, { retries: 0 }), member.isCaptain ? `Team ${label} has no captain.` : `${member.name || member.chessComUsername} captains Team ${label}.`);
 
-  const lockTeam = (label) => act(`lock-${label}`, async () => {
-    await safeFetchJson(`${API_BASE}/api/ccl/teams/${label}/lock`, {
+  const lockTeam = (label) => act(`lock-${label}`, async () => safeFetchJson(`${API_BASE}/api/ccl/teams/${label}/lock`, {
       method: "POST",
       headers: withAuthHeader({ "Content-Type": "application/json" }),
       body: JSON.stringify({})
-    }, { retries: 0 });
-  }, `Team ${label} locked.`);
+    }, { retries: 0 }), `Team ${label} locked.`);
 
-  const unlockTeam = (label) => act(`unlock-${label}`, async () => {
-    await safeFetchJson(`${API_BASE}/api/ccl/teams/${label}/unlock`, {
+  const unlockTeam = (label) => act(`unlock-${label}`, async () => safeFetchJson(`${API_BASE}/api/ccl/teams/${label}/unlock`, {
       method: "POST",
       headers: withAuthHeader({ "Content-Type": "application/json" }),
       body: JSON.stringify({})
-    }, { retries: 0 });
-  }, `Team ${label} unlocked.`);
+    }, { retries: 0 }), `Team ${label} unlocked.`);
 
   // Finishing a season records its result and starts the next one. The server's own note is the
   // notice, because it is the sentence that says the new season has no pictures yet.
@@ -243,9 +267,9 @@ export default function CclAdminPanel() {
       if (result?.error) throw new Error(result.error);
       setNotice(result?.note || "Season finished.");
       setNextSeasonName("");
-      await load();
+      await refreshAfter(result);
     } catch (err) {
-      setError(err.message || "Could not finish the season.");
+      setActionError((prev) => ({ ...prev, "finish-season": err.message || "Could not finish the season." }));
     } finally {
       setBusy("");
     }
@@ -397,14 +421,17 @@ export default function CclAdminPanel() {
                           {member.lichessUsername ? ` · Lichess ${member.lichessUsername}` : ""}
                         </span>
                       </div>
-                      <button
-                        type="button"
-                        className="ccl-btn"
-                        disabled={onSeason || busy === `add-${member._id}`}
-                        onClick={() => addMemberToSeason(member)}
-                      >
-                        {onSeason ? "On the season" : "Add"}
-                      </button>
+                      <span className="ccl-member-add">
+                        {why(`add-${member._id}`)}
+                        <button
+                          type="button"
+                          className="ccl-btn"
+                          disabled={onSeason || busy === `add-${member._id}`}
+                          onClick={() => addMemberToSeason(member)}
+                        >
+                          {onSeason ? "On the season" : "Add"}
+                        </button>
+                      </span>
                     </li>
                   );
                 })}
@@ -485,6 +512,9 @@ export default function CclAdminPanel() {
                       </td>
                       <td data-label="Actions">
                         <span className="ccl-table-actions">
+                          {why(`review-${request.requestId}`)}
+                          {why(`assign-${request.requestId}`)}
+                          {why(`delete-${request.requestId}`)}
                           {request.status === "Pending" && (
                             <>
                               <button
@@ -557,6 +587,7 @@ export default function CclAdminPanel() {
               {busy === "auto" ? "Applying…" : "Apply this split"}
             </button>
           </div>
+          {why("auto")}
           {assignedCount > 0 && (
             <p className="ccl-hint ccl-warn-note">
               {assignedCount} player{assignedCount === 1 ? " is" : "s are"} already on a team by hand.
@@ -634,6 +665,7 @@ export default function CclAdminPanel() {
                           {member.name || member.chessComUsername}
                         </Link>
                         <span className="ccl-admin-value">{member.blitz.value || "—"}</span>
+                        {why(`captain-${team.label}-${member.requestId}`)}
                         <CaptainButton
                           isCaptain={member.isCaptain}
                           disabled={busy === `captain-${team.label}-${member.requestId}`}
@@ -661,7 +693,7 @@ export default function CclAdminPanel() {
             <h2>Season settings</h2>
             <span className="ccl-muted">{board?.seasonInfo?.name || board?.season || ""}</span>
           </div>
-          <CclSeasonTeamsEditor seasons={seasons} onChanged={load} requests={queue || []} />
+          <CclSeasonTeamsEditor seasons={seasons} onChanged={refreshAll} requests={queue || []} />
 
           <h3 className="ccl-subhead">Finish season</h3>
           <p className="ccl-hint">
@@ -681,6 +713,7 @@ export default function CclAdminPanel() {
               />
             </label>
           </div>
+          {why("finish-season")}
           <div className="ccl-split-row">
             <button
               type="button"

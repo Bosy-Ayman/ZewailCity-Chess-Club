@@ -497,7 +497,8 @@ function registerCclRoutes(app, deps) {
         ? await CclRequest.findOneAndUpdate({ _id: existing._id }, { $set: payload }, { new: true })
         : await CclRequest.create({ season: req.cclSeason.name, userId: member._id, team: '', ...payload });
 
-      return res.json({ request: publicMember(saved, member) });
+      // The board comes back with the new player, so the page can show them without asking again.
+      return res.json({ request: publicMember(saved, member), board: await buildBoard(User, req.cclSeason) });
     } catch (error) {
       if (error?.code === 11000) {
         return res.status(409).json({ error: 'That member is already on this season.' });
