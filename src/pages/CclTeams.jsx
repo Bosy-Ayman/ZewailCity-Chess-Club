@@ -47,39 +47,6 @@ const seasonSpan = (start, end) => {
 // The app's own member profile route, the one the community page links to.
 const profileHref = (name) => `/profile?name=${encodeURIComponent(name || "")}`;
 
-// A Chess.com graphic on the CCL page: the prize table and the season calendar. They are the
-// club's own copies in the repo, shown whole. A wide screen shows both open; a phone starts them
-// folded, so three pictures do not push the request form a long way down.
-const CclFigure = ({ id, heading, src, alt, width, height, onOpen }) => {
-  const wide = useWideViewport();
-  const [open, setOpen] = useState(wide);
-  useEffect(() => { setOpen(wide); }, [wide]);
-  return (
-    <details
-      className="ccl-figure"
-      open={open}
-      onToggle={(event) => {
-        const next = event.currentTarget.open;
-        if (next !== open) setOpen(next);
-      }}
-    >
-      <summary>
-        <h2 id={id}>{heading}</h2>
-      </summary>
-      {/* Tapping the picture opens it full size: the numbers on the prize table and the calendar
-          are what people come for, and a phone cannot read them in a thumbnail. */}
-      <button
-        type="button"
-        className="ccl-figure-zoom"
-        onClick={() => onOpen && onOpen({ src, alt, heading })}
-        aria-label={`Open ${heading} full size`}
-      >
-        <img src={src} alt={alt} width={width} height={height} decoding="async" />
-      </button>
-    </details>
-  );
-};
-
 // Where a member actually links Chess.com: the Chess.com card in the profile's settings, the
 // same control the profile uses. Not the knockout walkthrough, which is a tournament-only page.
 const CCL_CONNECT_URL = "/profile?tab=settings&returnTo=%2Fccl&cclTour=1#chesscom-account";
@@ -134,7 +101,6 @@ export default function CclTeams() {
   // Every season the club has, with its teams: what the seasons editor in the admin panel edits.
   const [seasons, setSeasons] = useState([]);
   // The picture opened full size: the prize table or the calendar, dismissed by tapping anywhere.
-  const [zoomed, setZoomed] = useState(null);
   const [nextSeasonName, setNextSeasonName] = useState("");
   const [finishResult, setFinishResult] = useState({ division: "", placement: "", summary: "", won: false });
 
@@ -177,13 +143,6 @@ export default function CclTeams() {
   }, []);
 
   useEffect(() => { load(); }, [load]);
-
-  useEffect(() => {
-    if (!zoomed) return undefined;
-    const onKey = (event) => { if (event.key === "Escape") setZoomed(null); };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [zoomed]);
 
   // The dates form follows the season the server reports, including after a season is finished.
   useEffect(() => {
@@ -469,11 +428,12 @@ export default function CclTeams() {
             )}
             {span && <span>Season <strong>{span}</strong></span>}
           </div>
-          {/* The season's own announcement, the one the club points people at to register. */}
+          {/* The season's official page on Chess.com: registration, prizes and schedule all live
+              there, kept current by the league. The club does not copy them onto this page. */}
           {season?.announcementUrl && (
             <p className="ccl-announcement">
               <a href={season.announcementUrl} target="_blank" rel="noreferrer">
-                Official {board?.season || season.name} registration page on Chess.com
+                Official {board?.season || season.name} page on Chess.com: registration, prizes and schedule
               </a>
             </p>
           )}
@@ -496,35 +456,6 @@ export default function CclTeams() {
             </a>.
           </p>
         </section>
-
-        {/* The season's prize table and calendar, kept whole like the banner. A season without
-            them shows nothing rather than an empty box. */}
-        {(season?.prizes?.url || season?.schedule?.url) && (
-          <section className="ccl-figures" aria-label="Prizes and schedule">
-            {season?.prizes?.url && (
-              <CclFigure
-                id="ccl-prizes-heading"
-                heading="Prizes"
-                src={season.prizes.url}
-                alt={season.prizes.alt || "The prize table for this season"}
-                width="1280"
-                height="720"
-                onOpen={setZoomed}
-              />
-            )}
-            {season?.schedule?.url && (
-              <CclFigure
-                id="ccl-schedule-heading"
-                heading="Schedule"
-                src={season.schedule.url}
-                alt={season.schedule.alt || "The schedule for this season"}
-                width="1280"
-                height="720"
-                onOpen={setZoomed}
-              />
-            )}
-          </section>
-        )}
 
         {error && <p className="ccl-banner ccl-banner-error" role="alert">{error}</p>}
         {notice && <p className="ccl-banner ccl-banner-ok" role="status">{notice}</p>}
@@ -1020,25 +951,6 @@ export default function CclTeams() {
           </section>
         )}
       </main>
-
-      {zoomed && (
-        <div
-          className="ccl-lightbox"
-          role="dialog"
-          aria-modal="true"
-          aria-label={zoomed.heading || "Picture"}
-          onClick={() => setZoomed(null)}
-        >
-          <button type="button" className="ccl-lightbox-close" onClick={() => setZoomed(null)} aria-label="Close">
-            ✕
-          </button>
-          <img
-            src={zoomed.src}
-            alt={zoomed.alt || zoomed.heading || ""}
-            onClick={(event) => event.stopPropagation()}
-          />
-        </div>
-      )}
 
       <Footer />
     </div>
