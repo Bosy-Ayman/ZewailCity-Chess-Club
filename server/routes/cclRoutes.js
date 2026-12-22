@@ -101,15 +101,27 @@ const nameKey = (value) => String(value || '').trim().replace(/\s+/g, ' ').toLow
 const rosterIndex = async (User, names) => {
   const keys = [...new Set(names.map(nameKey).filter(Boolean))];
   if (!keys.length || !User) return new Map();
+  // Space at either end of a stored name is invisible but real: 'Omar Hafez ' is the same person
+  // as 'Omar Hafez', and only that tolerance is allowed - the letters must still match. The name
+  // the app keeps from an older record counts too: a member whose page name drifted still carries
+  // the spelling the league used.
+  const pattern = (key) => new RegExp(`^\\s*${escapeForRegex(key).replace(/ /g, '\\s+')}\\s*$`, 'i');
   const members = await User.find({
-    // Space at either end of a stored name is invisible but real: 'Omar Hafez ' is the same
-    // person as 'Omar Hafez', and only that tolerance is allowed - the letters must still match.
-    $or: keys.map((key) => ({ name: new RegExp(`^\\s*${escapeForRegex(key).replace(/ /g, '\\s+')}\\s*$`, 'i') }))
-  }).select('name profileImage photoUpdatedAt chessComAvatarFetchedAt').lean();
+    $or: [
+      ...keys.map((key) => ({ name: pattern(key) })),
+      ...keys.map((key) => ({ linkedHistoricalName: pattern(key) }))
+    ]
+  }).select('name linkedHistoricalName profileImage photoUpdatedAt chessComAvatarFetchedAt').lean();
   const index = new Map();
+  const add = (key, member) => {
+    if (!key) return;
+    const list = index.get(key) || [];
+    if (!list.some((entry) => String(entry._id) === String(member._id))) list.push(member);
+    index.set(key, list);
+  };
   for (const member of members) {
-    const key = nameKey(member.name);
-    index.set(key, [...(index.get(key) || []), member]);
+    add(nameKey(member.name), member);
+    add(nameKey(member.linkedHistoricalName), member);
   }
   return index;
 };
@@ -173,7 +185,10 @@ const buildBoard = async (User, season) => {
             const hits = linkedNames.get(nameKey(entry.name)) || [];
             const member = hits.length === 1 ? hits[0] : null;
             // The stored name can carry a stray space; the link and the label use the trimmed one.
-            const memberName = member ? String(member.name || '').trim() : '';
+            const storedName = member ? String(member.name || '').trim() : '';
+            const memberName = storedName && storedName === storedName.toLowerCase()
+              ? storedName.replace(/(^|\s)(\p{L})/gu, (all, space, letter) => `${space}${letter.toUpperCase()}`)
+              : storedName;
             return {
               name: entry.name,
               rating: entry.rating ?? null,
