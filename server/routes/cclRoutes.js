@@ -30,6 +30,7 @@ const { CCL_DIVISION_REFERENCE, DIVISION_ESTIMATE_NOTE, estimateDivision, estima
 const {
   CclSeason,
   CCL_IMAGE_KINDS,
+  FALL_2026_DIVISION_CAPS,
   currentSeason,
   seasonPayload,
   parseCclImage,
@@ -905,8 +906,27 @@ function registerCclRoutes(app, deps) {
   };
 
   // The seasons the club has: the one in progress and the ones already played, newest first.
+  // Every season has a division table: Fall 2026's is the list she gave, and each later season
+  // starts with a copy of the most recent earlier one. This runs on the read because it is where
+  // the tables are first needed, and it writes only for a season that has none.
+  const ensureDivisionTables = async () => {
+    const fall = await CclSeason.findOne({ name: 'Fall 2026' });
+    if (fall && !(fall.divisionCaps || []).length) {
+      fall.divisionCaps = FALL_2026_DIVISION_CAPS.map((row) => ({ label: row.label, cap: row.cap }));
+      fall.divisionCapsFrom = 'Chess.com Fall 2026 Collegiate Chess League';
+      fall.divisionCapsEdited = false;
+      await fall.save();
+    }
+    const empty = await CclSeason.find({ 'divisionCaps.0': { $exists: false } }).select('name').lean();
+    for (const record of empty) {
+      const doc = await CclSeason.findById(record._id);
+      if (doc) await copyDivisionTable(doc);
+    }
+  };
+
   app.get('/api/ccl/seasons', async (req, res) => {
     try {
+      await ensureDivisionTables();
       const records = await CclSeason.find().select(CCL_SEASON_READ_PROJECTION).lean();
       const current = records.find((row) => row.status === 'current') || null;
       const past = records
