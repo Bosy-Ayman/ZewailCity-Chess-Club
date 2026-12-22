@@ -22,6 +22,34 @@ const TEAM_LABELS = ["A", "B", "C", "D"];
 // The app's own member profile route, the one the community page links to.
 const profileHref = (name) => `/profile?name=${encodeURIComponent(name || "")}`;
 
+// A Chess.com graphic on the CCL page: the prize table and the season calendar. They are the
+// club's own copies in the repo, shown whole. A wide screen shows both open; a phone starts them
+// folded, so three pictures do not push the request form a long way down.
+const CclFigure = ({ id, heading, src, alt, width, height }) => {
+  const [open, setOpen] = useState(() => (typeof window === "undefined" ? true : window.matchMedia("(min-width: 641px)").matches));
+  useEffect(() => {
+    const query = window.matchMedia("(min-width: 641px)");
+    const onChange = (event) => setOpen(event.matches);
+    query.addEventListener("change", onChange);
+    return () => query.removeEventListener("change", onChange);
+  }, []);
+  return (
+    <details
+      className="ccl-figure"
+      open={open}
+      onToggle={(event) => {
+        const next = event.currentTarget.open;
+        if (next !== open) setOpen(next);
+      }}
+    >
+      <summary>
+        <h2 id={id}>{heading}</h2>
+      </summary>
+      <img src={src} alt={alt} width={width} height={height} decoding="async" />
+    </details>
+  );
+};
+
 const Avatar = ({ member }) => (
   <img
     className="ccl-avatar"
@@ -326,6 +354,26 @@ export default function CclTeams() {
               Chess.com's Collegiate League page
             </a>.
           </p>
+        </section>
+
+        {/* Chess.com's own prize table and season calendar, kept whole like the banner. */}
+        <section className="ccl-figures" aria-label="Prizes and schedule">
+          <CclFigure
+            id="ccl-prizes-heading"
+            heading="Prizes"
+            src="/Images/ccl-spring-2027-prizes.jpg"
+            alt="Chess.com's Spring 2027 prize table by division, with $25,000 in total prizes plus Diamond memberships."
+            width="1280"
+            height="720"
+          />
+          <CclFigure
+            id="ccl-schedule-heading"
+            heading="Schedule"
+            src="/Images/ccl-spring-2027-schedule.jpg"
+            alt="Chess.com's Spring 2027 schedule: weeks 1 to 7 from 13 February to 27 March, then the playoffs from 3 April to the final on 24 April."
+            width="1280"
+            height="720"
+          />
         </section>
 
         {error && <p className="ccl-banner ccl-banner-error" role="alert">{error}</p>}

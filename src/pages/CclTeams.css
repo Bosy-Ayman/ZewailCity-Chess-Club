@@ -931,3 +931,63 @@
     border-radius: 10px;
   }
 }
+
+/* Chess.com's prize table and season calendar. Same treatment as the banner - the whole picture,
+   its own shape, never cropped or recoloured - and the same 620px column. On a phone each one
+   starts folded so the form stays reachable without a long scroll. */
+.ccl-figures {
+  display: grid;
+  gap: 14px;
+}
+
+.ccl-figure {
+  /* The box hugs the picture, the way the banner does, instead of stretching past it. */
+  max-width: 648px;
+  margin-left: auto;
+  margin-right: auto;
+  border: 1px solid rgba(243, 193, 68, 0.25);
+  border-radius: 14px;
+  background: rgba(255, 255, 255, 0.02);
+  padding: 12px 14px 14px;
+}
+
+.ccl-figure > summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  cursor: pointer;
+  list-style: none;
+}
+
+.ccl-figure > summary::-webkit-details-marker {
+  display: none;
+}
+
+.ccl-figure h2 {
+  font-size: 1.05rem;
+  margin: 0;
+  color: #f3c144;
+}
+
+.ccl-figure > summary::after {
+  content: "+";
+  font-size: 1.15rem;
+  font-weight: 700;
+  color: #f3c144;
+}
+
+.ccl-figure[open] > summary::after {
+  content: "\2212";
+}
+
+.ccl-figure img {
+  display: block;
+  width: 100%;
+  max-width: 620px;
+  height: auto;
+  aspect-ratio: 16 / 9;
+  object-fit: contain;
+  margin: 12px auto 0;
+  border-radius: 10px;
+}
