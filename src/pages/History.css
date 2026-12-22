@@ -1123,21 +1123,6 @@ input.history-search-input::placeholder,
   margin-bottom: 6px;
 }
 
-/* The CCL seasons sit below the tabs, as their own section on the page's own heading style.
-   The card itself is the shared one the CCL page uses; only the spacing is set here. */
-.history-seasons-section {
-  margin: 4px 0 10px;
-}
-
-/* The Collegiate League panel: the seasons section on its own, with the room a tab panel gets. */
-.tab-ccl-view {
-  padding: 4px 0 10px;
-}
-
-.history-seasons-section .section-title {
-  margin-bottom: 16px;
-}
-
 .section-title {
   font-size: clamp(1.6rem, 3vw, 2.2rem);
   color: #fff;

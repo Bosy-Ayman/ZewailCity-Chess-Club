@@ -524,7 +524,7 @@ export default function EventHistory() {
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
     const tabParam = params.get("tab");
-    if (tabParam && ["events", "halloffame", "highboard", "ccl"].includes(tabParam)) {
+    if (tabParam && ["events", "halloffame", "highboard"].includes(tabParam)) {
       setActiveTab(tabParam);
     }
   }, []);
@@ -961,8 +961,43 @@ export default function EventHistory() {
     }
   };
 
+  // A CCL season is part of the club's history, so it is a card in the timeline like any other
+  // event - built from the season record itself, so a season added in the admin panel appears here
+  // with no extra work. It carries the whole record, which is what the card opens to.
+  const seasonEvents = useMemo(() => (cclSeasons || []).map((season) => {
+    const record = season.result || {};
+    const line = [record.placement, record.division ? `Division ${record.division}` : "", record.summary]
+      .filter(Boolean)
+      .join(" · ");
+    // A season without dates still belongs in its year: Fall 2026 ran from September.
+    const derived = /^\s*(fall|spring|summer|winter)?\s*(\d{4})/i.exec(season.name || "");
+    const year = season.dates?.startsOn?.slice(0, 4) || (derived ? derived[2] : "");
+    const seasonWord = /spring/i.test(season.name || "") ? "02" : /summer/i.test(season.name || "") ? "06" : "09";
+    const startDate = season.dates?.startsOn || (year ? `${year}-${seasonWord}-01` : "");
+    return {
+      _id: `ccl-season-${season.name}`,
+      sourceType: "ccl-season",
+      category: "ccl",
+      type: "Collegiate League",
+      title: `${season.name} · Collegiate Chess League`,
+      startDate,
+      endDate: season.dates?.endsOn || "",
+      location: "Chess.com Collegiate Chess League",
+      image: season.resultPicture?.url || season.banner?.url || "",
+      description: line || "The club's Collegiate Chess League season.",
+      playersList: [],
+      season
+    };
+  }), [cclSeasons]);
+
+  // Everything the timeline shows: the events the page already had, plus one card per CCL season.
+  const allEvents = useMemo(() => {
+    const merged = [...pastEvents, ...seasonEvents];
+    return merged.sort((a, b) => new Date(b.startDate) - new Date(a.startDate));
+  }, [pastEvents, seasonEvents]);
+
   // Filter events by category and search query
-  const filteredEventsList = pastEvents.filter((event) => {
+  const filteredEventsList = allEvents.filter((event) => {
     const matchesCategory =
       categoryFilter === "all" || (event.category || "").toLowerCase() === categoryFilter.toLowerCase();
     const matchesSearch =
@@ -990,7 +1025,7 @@ export default function EventHistory() {
   });
 
   const years = Object.keys(groupedEvents).sort((a, b) => b - a);
-  const tournamentCount = (pastEvents.length > 0 ? pastEvents : defaultHistoricalEvents)
+  const tournamentCount = (allEvents.length > 0 ? allEvents : defaultHistoricalEvents)
     .filter((event) => event.category === "tournament").length;
 
   let globalItemCounter = 0;
@@ -1054,7 +1089,7 @@ export default function EventHistory() {
               label: "Tournament Timeline",
               icon: "🏆",
               desc: "Chronological milestone events, archives, and past tournaments",
-              badge: pastEvents.length > 0 ? pastEvents.length : null
+              badge: allEvents.length > 0 ? allEvents.length : null
             },
             {
               id: "halloffame",
@@ -1069,13 +1104,6 @@ export default function EventHistory() {
               icon: "👑",
               desc: "Club executive leadership, presidents, and committee heads",
               badge: null
-            },
-            {
-              id: "ccl",
-              label: "Collegiate League",
-              icon: "♟️",
-              desc: "The club's Collegiate Chess League seasons, with each squad and its matches",
-              badge: cclSeasons.length > 0 ? cclSeasons.length : null
             }
           ];
 
@@ -1200,39 +1228,10 @@ export default function EventHistory() {
                   <span className="tab-icon">👑</span>
                   <span className="tab-text">High Board History</span>
                 </button>
-                <button
-                  className={`history-tab-btn ${activeTab === "ccl" ? "active" : ""}`}
-                  onClick={() => setActiveTab("ccl")}
-                >
-                  <span className="tab-icon">♟️</span>
-                  <span className="tab-text">Collegiate League</span>
-                </button>
               </nav>
             </>
           );
         })()}
-
-        {/* ==============================
-            TAB: COLLEGIATE LEAGUE
-        ============================== */}
-        {activeTab === "ccl" && (
-          <div className="tab-ccl-view">
-            <section className="history-seasons-section" aria-labelledby="history-seasons-heading">
-              <h2 className="section-title" id="history-seasons-heading">
-                🏆 Collegiate League Seasons
-              </h2>
-              {cclSeasons.length > 0 ? (
-                <ul className="ccl-past-list">
-                  {cclSeasons.map((entry) => (
-                    <PastSeasonCard key={entry.name} entry={entry} />
-                  ))}
-                </ul>
-              ) : (
-                <p className="ccl-muted">No season has been played yet.</p>
-              )}
-            </section>
-          </div>
-        )}
 
         {/* ==============================
             TAB 1: TOURNAMENTS & TIMELINE
@@ -1262,7 +1261,7 @@ export default function EventHistory() {
                   className={`filter-chip ${categoryFilter === "all" ? "active" : ""}`}
                   onClick={() => setCategoryFilter("all")}
                 >
-                  🌟 All Events ({pastEvents.length})
+                  🌟 All Events ({allEvents.length})
                 </button>
                 <button
                   className={`filter-chip ${categoryFilter === "tournament" ? "active" : ""}`}
@@ -1281,6 +1280,12 @@ export default function EventHistory() {
                   onClick={() => setCategoryFilter("training")}
                 >
                   🎓 Tactics & Arenas
+                </button>
+                <button
+                  className={`filter-chip ${categoryFilter === "ccl" ? "active" : ""}`}
+                  onClick={() => setCategoryFilter("ccl")}
+                >
+                  ♟️ Collegiate League
                 </button>
               </div>
             </div>
@@ -1892,7 +1897,16 @@ export default function EventHistory() {
 
                 <p className="modal-desc">{selectedEventModal.description}</p>
 
-                {(() => {
+                {/* A Collegiate League season opens to its whole record: placement, captain, the
+                    squad with each player's rating and photo, the matches and the archive link.
+                    The same card the CCL page shows, so the two cannot drift apart. */}
+                {selectedEventModal.season ? (
+                  <ul className="ccl-past-list">
+                    <PastSeasonCard entry={selectedEventModal.season} />
+                  </ul>
+                ) : null}
+
+                {!selectedEventModal.season && (() => {
                   const placements = [];
                   const participants = [];
                   const rawList = selectedEventModal.playersList || [];

@@ -208,6 +208,13 @@ const buildBoard = async (User, season) => {
         const payload = seasonPayload(record);
         return {
           name: record.name,
+          // The dates the season ran, so a season can sit in the timeline by date like any event.
+          dates: {
+            deadline: record.deadline || '',
+            startsOn: record.startsOn || '',
+            playoffsOn: record.playoffsOn || '',
+            endsOn: record.endsOn || ''
+          },
           banner: payload.banner,
           resultPicture: payload.resultPicture,
           teamName: record.teamName || '',
