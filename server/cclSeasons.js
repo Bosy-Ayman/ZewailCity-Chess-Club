@@ -170,9 +170,14 @@ const seasonPayload = (season) => {
   // A picture the season holds, served through the season's own immutable route. Until the
   // one-time migration has stored a picture's bytes, the path it was seeded with is used, so the
   // page never loses a picture mid-migration.
+  // The version is what says the season holds the picture: the bytes themselves are excluded from
+  // every read, so testing for them here would always fail. A season whose picture has a version
+  // is served from its own immutable route; one that only carries a seeded path uses the path
+  // until the migration has stored its bytes.
   const url = (image, kind) => {
-    if (image?.data) return `/api/ccl/seasons/${encodeURIComponent(season.name)}/${kind}?v=${image.version || '1'}`;
-    return image?.path || null;
+    if (!image) return null;
+    if (image.version) return `/api/ccl/seasons/${encodeURIComponent(season.name)}/${kind}?v=${image.version}`;
+    return image.path || null;
   };
   return {
     name: season.name,
