@@ -257,3 +257,23 @@ test('a season with nothing recorded gets no invented team', () => {
   const { teamsFromLegacyFields } = require('./cclSeasons');
   assert.deepEqual(teamsFromLegacyFields({ name: 'Spring 2027', roster: [], matches: [], teamName: '', captain: '' }), []);
 });
+
+// The estimate reads the table on the season when it has one, and falls back to the code table
+// when it does not - so a later season is measured against the season before it.
+test('the division estimate uses the season table when there is one', () => {
+  const { estimateDivision, CCL_DIVISION_REFERENCE } = require('./cclDivisions');
+  const fallback = estimateDivision(1681);
+  assert.equal(fallback.division, 16);
+  assert.equal(fallback.referenceSeason, 'Fall 2026');
+
+  const own = { season: 'Spring 2027', stage: 'playoffs', teams: [
+    { division: 1, rating: 3000, team: 'Strong University' },
+    { division: 2, rating: 1700, team: 'Another University' }
+  ] };
+  const estimate = estimateDivision(1681, own);
+  assert.equal(estimate.division, 2);
+  assert.equal(estimate.referenceSeason, 'Spring 2027');
+  assert.equal(estimate.referenceTeam, 'Another University');
+  // An empty table on the record is not a table: the code one is used instead.
+  assert.equal(estimateDivision(1681, { season: 'Spring 2027', teams: [] }).division, CCL_DIVISION_REFERENCE.teams.length ? fallback.division : null);
+});

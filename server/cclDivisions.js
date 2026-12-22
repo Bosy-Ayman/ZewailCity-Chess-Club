@@ -43,11 +43,18 @@ const CCL_DIVISION_REFERENCE = {
 
 // The estimate is the division whose team was closest in rating to this team's average. A tie
 // goes to the stronger side, because a higher rating never lands you in a lower division.
-const estimateDivision = (average) => {
+// The table a season is estimated against: the one on the season record when it has one, so a
+// later season is measured against the season before it rather than against Fall 2026 forever.
+const tableFor = (reference) => {
+  const teams = Array.isArray(reference?.teams) ? reference.teams.filter((entry) => entry && Number.isFinite(Number(entry.rating))) : [];
+  return teams.length ? teams : CCL_DIVISION_REFERENCE.teams;
+};
+
+const estimateDivision = (average, reference) => {
   const value = Number(average);
   if (!Number.isFinite(value) || value <= 0) return null;
   let best = null;
-  CCL_DIVISION_REFERENCE.teams.forEach((entry) => {
+  tableFor(reference).forEach((entry) => {
     const gap = Math.abs(entry.rating - value);
     if (!best || gap < best.gap || (gap === best.gap && entry.division < best.division)) {
       best = { ...entry, gap };
@@ -58,11 +65,12 @@ const estimateDivision = (average) => {
     division: best.division,
     referenceRating: best.rating,
     referenceTeam: best.team,
-    gap: best.gap
+    gap: best.gap,
+    referenceSeason: reference?.season || CCL_DIVISION_REFERENCE.season
   };
 };
 
 // The wording the page shows next to an estimate. Kept here so the server and the page agree.
 const DIVISION_ESTIMATE_NOTE = `Estimate from the ${CCL_DIVISION_REFERENCE.season} CCL ${CCL_DIVISION_REFERENCE.stage}: a team averaging this much sat in that division. The real division depends on who registers this season.`;
 
-module.exports = { CCL_DIVISION_REFERENCE, DIVISION_ESTIMATE_NOTE, estimateDivision };
+module.exports = { CCL_DIVISION_REFERENCE, DIVISION_ESTIMATE_NOTE, estimateDivision, tableFor };

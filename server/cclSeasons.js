@@ -306,6 +306,32 @@ const migrateSeasonTeams = async () => {
   return changed;
 };
 
+// Every season carries the division table its teams are estimated against. A season that has
+// none gets the table written into the code so far - Fall 2026's playoff list - which is exactly
+// what it was being estimated against anyway. Idempotent, and a season that already has a table
+// is left alone.
+const migrateSeasonDivisionReference = async (divisionReference) => {
+  if (!divisionReference) return 0;
+  const records = await CclSeason.find({
+    $or: [{ 'divisionReference.teams': { $exists: false } }, { 'divisionReference.teams': { $size: 0 } }]
+  }).lean();
+  let changed = 0;
+  for (const record of records) {
+    await CclSeason.updateOne({ _id: record._id }, {
+      $set: {
+        divisionReference: {
+          season: divisionReference.season,
+          stage: divisionReference.stage,
+          source: divisionReference.source,
+          teams: divisionReference.teams
+        }
+      }
+    });
+    changed += 1;
+  }
+  return changed;
+};
+
 // Copies the division table from the code constant into the season it belongs to. Kept as an
 // argument so this module never has to know where the table lives.
 const seedCclSeasons = async (divisionReference) => {
@@ -364,7 +390,9 @@ let seedPromise = null;
 const ensureCclSeasons = (divisionReference) => {
   if (!seedPromise) {
     seedPromise = seedCclSeasons(divisionReference)
-      .then((created) => migrateSeasonTeams().then((migrated) => ({ created, migrated })))
+      .then((created) => migrateSeasonTeams()
+        .then((migrated) => migrateSeasonDivisionReference(divisionReference)
+          .then((tables) => ({ created, migrated, tables }))))
       .catch((error) => {
         seedPromise = null;
         console.warn('[CCL seasons] Seed skipped:', error.message);
@@ -386,5 +414,6 @@ module.exports = {
   seasonPayload,
   seedCclSeasons,
   migrateSeasonTeams,
+  migrateSeasonDivisionReference,
   teamsFromLegacyFields
 };

@@ -173,7 +173,9 @@ const buildBoard = async (User, season) => {
       topFour: topFourOf(members).map((member) => ({ name: member.name, value: member.blitz.value })),
       average: teamAverage(members),
       // An estimate only: where this average would have sat in the last season's ordered list.
-      estimatedDivision: estimateDivision(teamAverage(members)),
+      // The season's own table when it has one: the season before it is what its teams are
+      // measured against, not a table written into the code.
+      estimatedDivision: estimateDivision(teamAverage(members), current.record?.divisionReference),
       locked: Boolean(lock?.locked),
       lockedAt: lock?.lockedAt || null,
       lockedAverage: lock?.locked ? (lock.average ?? null) : null,
@@ -657,6 +659,16 @@ function registerCclRoutes(app, deps) {
       teamName: record.teamName || '',
       captain: record.captain || '',
       archiveUrl: record.archiveUrl || '',
+      divisionReference: {
+        season: record.divisionReference?.season || '',
+        stage: record.divisionReference?.stage || '',
+        source: record.divisionReference?.source || '',
+        teams: (record.divisionReference?.teams || []).map((entry) => ({
+          division: entry.division ?? null,
+          rating: entry.rating ?? null,
+          team: entry.team || ''
+        }))
+      },
       roster: (record.roster || []).map((entry) => ({ name: entry.name || '', rating: entry.rating ?? null })),
       // The teams this season played. A season that predates teams is migrated to one team, so
       // this is always the record of what was played.
