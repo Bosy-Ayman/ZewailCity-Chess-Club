@@ -34,6 +34,7 @@ import SoftwareDevForm from './pages/SoftwareDevForm';
 import Admin from './pages/Admin';
 import ChessHubPage, { ChessHubTournamentDetails } from './pages/ChessHub';
 import CclTeams from './pages/CclTeams';
+import CclAdmin from './pages/CclAdmin';
 import ChessHubPlayerPage from './pages/ChessHubPlayer';
 
 
@@ -70,6 +71,7 @@ function App() {
         <Route path="/tournamentdetails" element={<TournamentDetails />} />
         <Route path="/tournamentdetailsKnockout" element={<TournamentDetailsKnockout />} />
         <Route path="/ccl" element={<CclTeams />} />
+        <Route path="/ccl/admin" element={<CclAdmin />} />
         <Route path="/chesshub" element={<ChessHubPage />} />
         <Route path="/chesshub/player/:key" element={<ChessHubPlayerPage />} />
         <Route path="/chesshub/:slug" element={<ChessHubTournamentDetails />} />
