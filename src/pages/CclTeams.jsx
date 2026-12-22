@@ -306,11 +306,9 @@ export default function CclTeams() {
             <h2 id="ccl-about-heading">About the league</h2>
           </div>
           <ul className="ccl-about-list">
-            <li><strong>4 players a match, up to 4 alternates</strong>, so squads of 4 to 8. Bigger clubs can field more than one team - A, B, C and so on.</li>
-            <li><strong>5+2 blitz</strong>, played online on Chess.com.</li>
-            <li><strong>Most matches are on Saturdays</strong>, and the two teams can agree to move a match.</li>
-            <li><strong>Divisions are set by strength</strong>, so beginners and titled players both get games at their level.</li>
-            <li><strong>Free for students</strong>, and no travel.</li>
+            <li>Games are 5+2 blitz, played online on Chess.com.</li>
+            <li>Most matches are on Saturdays, and the two teams can agree to move a match.</li>
+            <li>It is free for students, and there is no travel.</li>
           </ul>
           <p className="ccl-about-more">
             The rest of the rules are on{" "}
