@@ -45,6 +45,12 @@ export default function CclAdminPanel() {
   const [seasons, setSeasons] = useState([]);
   const [nextSeasonName, setNextSeasonName] = useState("");
   const [me, setMe] = useState(null);
+  // Adding a player by hand, before anyone has requested a place and before the season has teams.
+  // The picker searches the app's own members: a player is added as a real account, never as a
+  // name typed into a box that belongs to nobody.
+  const [members, setMembers] = useState(null);
+  const [memberQuery, setMemberQuery] = useState("");
+  const [memberError, setMemberError] = useState("");
 
   const load = useCallback(async () => {
     try {
@@ -111,6 +117,37 @@ export default function CclAdminPanel() {
       setBusy("");
     }
   };
+
+  // The app's own member directory, read once when the picker is first used.
+  const loadMembers = async () => {
+    if (members) return;
+    try {
+      const list = await safeFetchJson(`${API_BASE}/api/users?limit=250&page=1`, { headers: withAuthHeader() });
+      const rows = Array.isArray(list) ? list : (list?.users || []);
+      setMembers(rows);
+    } catch (err) {
+      setMemberError("Could not load the member list.");
+      setMembers([]);
+    }
+  };
+
+  const memberResults = (members || [])
+    .filter((member) => {
+      const query = memberQuery.trim().toLowerCase();
+      if (!query) return true;
+      return [member.name, member.chessComUsername, member.lichessUsername]
+        .some((value) => String(value || "").toLowerCase().includes(query));
+    })
+    .slice(0, 8);
+
+  // On the season, with no team: the person is approved and waits in the pool for a team.
+  const addMemberToSeason = (member) => act(`add-${member._id}`, async () => {
+    await safeFetchJson(`${API_BASE}/api/ccl/requests/by-member`, {
+      method: "POST",
+      headers: withAuthHeader({ "Content-Type": "application/json" }),
+      body: JSON.stringify({ userId: member._id })
+    }, { retries: 0 });
+  }, `${member.name || "That member"} is on the season, with no team yet.`);
 
   const review = (id, status) => act(`review-${id}`, async () => {
     await safeFetchJson(`${API_BASE}/api/ccl/requests/${id}/review`, {
@@ -275,6 +312,52 @@ export default function CclAdminPanel() {
                 ))}
               </ul>
             )}
+
+            <h3 className="ccl-subhead">Add a player</h3>
+            <p className="ccl-hint">
+              Search the club's members and add one to this season. They join the approved list with
+              no team, ready to be placed - by the split, or by hand on the team below. The
+              eligibility lines are what the league asks for, shown as information: you choose who
+              plays.
+            </p>
+            <div className="ccl-member-picker">
+              <input
+                type="search"
+                placeholder="Search the club's members by name or handle"
+                value={memberQuery}
+                onFocus={loadMembers}
+                onChange={(event) => setMemberQuery(event.target.value)}
+                aria-label="Search the club's members"
+              />
+              {memberError && <p className="ccl-error">{memberError}</p>}
+              {members && (
+                <ul className="ccl-member-results">
+                  {memberResults.map((member) => {
+                    const onSeason = (queue || []).some((request) => request.userId === String(member._id) && request.status === "Approved");
+                    return (
+                      <li key={member._id}>
+                        <div>
+                          <strong>{member.name}</strong>
+                          <span className="ccl-muted">
+                            {member.chessComUsername ? ` · Chess.com ${member.chessComUsername}` : ""}
+                            {member.lichessUsername ? ` · Lichess ${member.lichessUsername}` : ""}
+                          </span>
+                        </div>
+                        <button
+                          type="button"
+                          className="ccl-btn"
+                          disabled={onSeason || busy === `add-${member._id}`}
+                          onClick={() => addMemberToSeason(member)}
+                        >
+                          {onSeason ? "On the season" : "Add"}
+                        </button>
+                      </li>
+                    );
+                  })}
+                  {memberResults.length === 0 && <li className="ccl-muted">No member matches that.</li>}
+                </ul>
+              )}
+            </div>
 
             <h3 className="ccl-subhead">Approved players</h3>
             {approved.length === 0 ? (

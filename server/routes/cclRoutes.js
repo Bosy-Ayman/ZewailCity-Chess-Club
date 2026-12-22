@@ -425,6 +425,74 @@ function registerCclRoutes(app, deps) {
   });
 
   // The admin's queue: every request with the number it was measured at.
+  // The admin adding a player by hand, before anyone has requested a place and before the season
+  // has any teams. The player is always an account the app already knows - never a name typed into
+  // a box - because the season's list is a list of people and the rating the division is set from
+  // has to belong to one of them. Their eligibility is read and shown, never used to refuse.
+  app.post('/api/ccl/requests/by-member', requireCapability('ccl.manage'), async (req, res) => {
+    try {
+      const userId = String(req.body?.userId || '').trim();
+      if (!userId) return res.status(400).json({ error: 'Choose a member to add.' });
+
+      const member = await User.findById(userId)
+        .select('name email chessComUsername chessComProfileLinked profileImage photoUpdatedAt chessComAvatarFetchedAt')
+        .lean();
+      if (!member) return res.status(404).json({ error: 'That member no longer exists.' });
+
+      const existing = await CclRequest.findOne({ season: req.cclSeason.name, userId: member._id });
+      if (existing && existing.status === 'Approved') {
+        return res.status(409).json({ error: `${member.name || 'That member'} is already on this season's list.` });
+      }
+
+      // The rating is a reading, not a condition. A member with no Chess.com account on their
+      // profile, or one whose account cannot be read right now, is added with no reading.
+      const username = String(member.chessComUsername || '').trim();
+      let snapshot = null;
+      if (username) {
+        try {
+          snapshot = await captureBlitzSnapshot(username);
+        } catch (error) {
+          snapshot = null;
+        }
+      }
+
+      const payload = {
+        name: member.name || '',
+        email: String(member.email || '').toLowerCase(),
+        chessComUsername: snapshot?.chessComUsername || username,
+        status: 'Approved',
+        submittedAt: existing?.submittedAt || new Date(),
+        reviewedAt: new Date(),
+        reviewedBy: 'added by the admin',
+        blitz: snapshot
+          ? {
+            value: snapshot.value,
+            peakDate: snapshot.peakDate,
+            source: snapshot.source,
+            capturedAt: snapshot.capturedAt,
+            gamesInWindow: snapshot.gamesInWindow,
+            totalBlitzGames: snapshot.totalBlitzGames,
+            accountAgeDays: snapshot.accountAgeDays
+          }
+          : {},
+        eligibility: snapshot?.eligibility || { blitzGames: false, accountAge: false },
+        // Marked so the eligibility lines stay information: the admin chose this player.
+        addedByAdmin: true
+      };
+
+      const saved = existing
+        ? await CclRequest.findOneAndUpdate({ _id: existing._id }, { $set: payload }, { new: true })
+        : await CclRequest.create({ season: req.cclSeason.name, userId: member._id, team: '', ...payload });
+
+      return res.json({ request: publicMember(saved, member) });
+    } catch (error) {
+      if (error?.code === 11000) {
+        return res.status(409).json({ error: 'That member is already on this season.' });
+      }
+      return res.status(error.statusCode || 500).json({ error: error.message || 'Could not add that member.' });
+    }
+  });
+
   app.get('/api/ccl/requests', requireCapability('ccl.manage'), async (req, res) => {
     try {
       const requests = await CclRequest.find({ season: req.cclSeason.name }).sort({ submittedAt: 1 }).lean();

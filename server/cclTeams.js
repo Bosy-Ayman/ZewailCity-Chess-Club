@@ -204,6 +204,10 @@ const teamAverage = (members = []) => {
 
 const eligibilityProblems = (member) => {
   const problems = [];
+  // A player the admin put on the season by hand has not failed anything: the admin has already
+  // decided, and their eligibility lines are shown as information. They never keep that player off
+  // a team or out of the split.
+  if (member?.addedByAdmin) return problems;
   if (!member?.eligibility?.blitzGames) problems.push(`fewer than ${MIN_BLITZ_GAMES} rated blitz games`);
   if (!member?.eligibility?.accountAge) problems.push(`Chess.com account under ${MIN_ACCOUNT_DAYS} days old`);
   return problems;
