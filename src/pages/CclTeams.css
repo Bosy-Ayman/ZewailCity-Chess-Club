@@ -924,6 +924,18 @@
   box-shadow: 0 10px 28px rgba(0, 0, 0, 0.35);
 }
 
+/* Two pictures side by side once there is room for it; the phone keeps them stacked and folded. */
+@media (min-width: 641px) {
+  .ccl-figures {
+    grid-template-columns: 1fr 1fr;
+    align-items: start;
+  }
+
+  .ccl-figure {
+    max-width: none;
+  }
+}
+
 @media (max-width: 640px) {
   .ccl-banner {
     max-width: 100%;
