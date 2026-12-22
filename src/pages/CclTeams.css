@@ -16,9 +16,68 @@
   padding: 36px 20px 64px;
 }
 
+/* The top of the league page: read left to right, with room between the blocks. The title, the
+   artwork, the two dates, then what it takes. Nothing is centred, because a paragraph centred
+   across a wide screen is a slab to read. */
 .ccl-hero {
-  text-align: center;
-  margin-bottom: 28px;
+  text-align: left;
+  margin: 0 0 32px;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0;
+}
+
+.ccl-hero-title {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px 14px;
+  margin: 0 0 20px;
+}
+
+.ccl-hero-status {
+  font-size: 0.72rem;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  border-radius: 999px;
+  padding: 4px 11px;
+  border: 1px solid transparent;
+}
+
+.ccl-hero-status.is-open {
+  color: #10131a;
+  background: #f3c144;
+}
+
+.ccl-hero-status.is-closed {
+  color: rgba(255, 255, 255, 0.7);
+  border-color: rgba(255, 255, 255, 0.25);
+}
+
+/* The season's artwork: the picture and nothing around it - no frame, no padding, no crop. */
+.ccl-season-banner {
+  display: block;
+  width: 100%;
+  max-width: 860px;
+  height: auto;
+  margin: 0 0 24px;
+  border-radius: 16px;
+  background: rgba(255, 255, 255, 0.03);
+}
+
+.ccl-hero-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px 14px;
+  margin: 20px 0 0;
+}
+
+.ccl-hero-note {
+  font-size: 0.82rem;
+  color: rgba(255, 255, 255, 0.55);
 }
 
 .ccl-eyebrow {
@@ -31,7 +90,7 @@
 }
 
 .ccl-hero h1 {
-  margin: 0 0 12px;
+  margin: 0;
   font-size: 2.2rem;
   font-weight: 800;
   letter-spacing: -0.5px;
@@ -39,10 +98,10 @@
 }
 
 .ccl-lede {
-  max-width: 720px;
-  margin: 0 auto 16px;
+  max-width: 62ch;
+  margin: 22px 0 0;
   color: #b9b1a0;
-  line-height: 1.6;
+  line-height: 1.65;
   font-size: 0.95rem;
 }
 
@@ -86,12 +145,13 @@
 }
 
 /* The two dates a player came for: on their own, above everything else on the page. */
+/* The two dates get a row of their own, with air around them: they are what a student came for. */
 .ccl-key-dates {
   display: flex;
   flex-wrap: wrap;
-  gap: 12px;
-  justify-content: center;
-  margin: 18px 0 4px;
+  gap: 14px;
+  justify-content: flex-start;
+  margin: 0;
 }
 
 .ccl-key-date {
@@ -146,8 +206,9 @@
 .ccl-hero-facts {
   display: flex;
   flex-wrap: wrap;
-  justify-content: center;
+  justify-content: flex-start;
   gap: 10px;
+  margin: 22px 0 0;
 }
 
 .ccl-hero-facts span {
@@ -651,12 +712,41 @@
     padding: 22px 14px 48px;
   }
 
+  .ccl-hero {
+    margin-bottom: 24px;
+  }
+
   .ccl-hero h1 {
     font-size: 1.6rem;
   }
 
+  .ccl-hero-title {
+    margin-bottom: 16px;
+  }
+
+  .ccl-season-banner {
+    margin-bottom: 20px;
+    border-radius: 12px;
+  }
+
+  .ccl-key-dates {
+    gap: 10px;
+    width: 100%;
+  }
+
+  .ccl-key-date {
+    flex: 1 1 150px;
+    min-width: 0;
+    padding: 10px 12px;
+  }
+
   .ccl-lede {
     font-size: 0.88rem;
+    margin-top: 18px;
+  }
+
+  .ccl-hero-facts {
+    margin-top: 18px;
   }
 
   .ccl-card {
@@ -1654,4 +1744,26 @@ a.ccl-squad-name {
   border-color: #f3c144;
   color: #f3c144;
   background: rgba(243, 193, 68, 0.12);
+}
+
+/* The overview: what the league is, read before the form. Its text keeps a comfortable measure
+   instead of running the width of the card. */
+.ccl-overview {
+  margin: 0 0 18px;
+}
+
+.ccl-overview-text {
+  max-width: 68ch;
+  margin: 0 0 12px;
+  color: #c3bbaa;
+  line-height: 1.65;
+}
+
+.ccl-overview-link {
+  margin: 6px 0 0;
+}
+
+.ccl-overview-link a {
+  color: #f3c144;
+  font-weight: 700;
 }
