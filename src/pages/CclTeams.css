@@ -1192,3 +1192,82 @@ a.ccl-squad-name {
   color: #f3c144;
   font-weight: 700;
 }
+
+/* The match record fills the right of the card on a wide screen. Below 1024px it is not shown at
+   all: the phone card stays exactly as it was. */
+.ccl-past-matches {
+  display: none;
+}
+
+@media (min-width: 1024px) {
+  .ccl-past-item {
+    display: grid;
+    grid-template-columns: minmax(140px, 190px) minmax(260px, 1fr) minmax(260px, 0.85fr);
+    gap: 20px;
+    align-items: start;
+  }
+
+  .ccl-past-photo {
+    max-width: 190px;
+    max-height: 240px;
+  }
+
+  .ccl-past-matches {
+    display: block;
+    border-left: 1px solid rgba(255, 255, 255, 0.08);
+    padding-left: 18px;
+  }
+
+  .ccl-past-matches h4 {
+    margin: 0 0 8px;
+    font-size: 0.82rem;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: rgba(255, 255, 255, 0.55);
+  }
+
+  .ccl-past-matches ul {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+  }
+
+  .ccl-match-stage {
+    margin: 8px 0 4px;
+    font-size: 0.76rem;
+    letter-spacing: 0.04em;
+    color: rgba(255, 255, 255, 0.45);
+  }
+
+  .ccl-match {
+    display: grid;
+    grid-template-columns: 88px 1fr auto 18px;
+    gap: 8px;
+    align-items: baseline;
+    font-size: 0.82rem;
+    padding: 2px 0;
+    color: rgba(255, 255, 255, 0.78);
+  }
+
+  .ccl-match-round {
+    color: rgba(255, 255, 255, 0.45);
+    font-variant-numeric: tabular-nums;
+  }
+
+  .ccl-match-score {
+    font-variant-numeric: tabular-nums;
+    color: #f4efe4;
+  }
+
+  .ccl-match-result {
+    font-weight: 700;
+  }
+
+  .ccl-match.is-win .ccl-match-result {
+    color: #6fdc8c;
+  }
+
+  .ccl-match.is-loss .ccl-match-result {
+    color: #e57373;
+  }
+}

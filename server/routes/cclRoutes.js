@@ -177,6 +177,15 @@ const buildBoard = async (User, season) => {
               memberHref: member ? `/profile?name=${encodeURIComponent(member.name)}` : ''
             };
           }),
+          // Kept in the record and shown as a plain list on a wide screen; never a replay.
+          matches: (record.matches || []).map((match) => ({
+            stage: match.stage || '',
+            round: match.round || '',
+            date: match.date || '',
+            opponent: match.opponent || '',
+            score: match.score || '',
+            result: match.result || ''
+          })),
           result: {
             division: record.result?.division ?? null,
             placement: record.result?.placement || '',
