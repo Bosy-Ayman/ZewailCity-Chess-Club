@@ -27,10 +27,38 @@ const {
 } = require('../cclTeams');
 const { memberAvatarUrl } = require('../memberAvatar');
 const { CCL_DIVISION_REFERENCE, DIVISION_ESTIMATE_NOTE, estimateDivision } = require('../cclDivisions');
+const {
+  CclSeason,
+  CCL_IMAGE_KINDS,
+  currentSeason,
+  seasonPayload,
+  parseCclImage
+} = require('../cclSeasons');
 
-const seasonRules = () => ({
-  season: CCL_SEASON,
-  deadline: CCL_DEADLINE,
+// The season every read and every write follows: the record marked current, or the constants
+// until the seed has run. Resolved once per request, so a new season takes effect on the next
+// request rather than on the next deploy.
+const seasonContext = async () => {
+  const record = await currentSeason();
+  return { name: record?.name || CCL_SEASON, deadline: record?.deadline || CCL_DEADLINE, record };
+};
+
+// The picture kinds the admin sends, and the field each one is stored in. The result picture has
+// its own field because `result` already holds the division and the summary.
+const CCL_IMAGE_FIELDS = { banner: 'banner', prizes: 'prizes', schedule: 'schedule', result: 'resultPicture' };
+
+// Newest season first. A finished season usually carries its end date; when it does not, the name
+// still orders correctly because Spring 2027 follows Fall 2026.
+const seasonOrder = (record) => {
+  if (record.endsOn) return record.endsOn;
+  const year = String(record.name || '').match(/(\d{4})/)?.[1] || '0000';
+  const half = /fall/i.test(record.name || '') ? '09' : '02';
+  return `${year}-${half}`;
+};
+
+const seasonRules = (season) => ({
+  season: season.name,
+  deadline: season.deadline,
   minRoster: MIN_ROSTER,
   maxRoster: MAX_ROSTER,
   minBlitzGames: MIN_BLITZ_GAMES,
@@ -63,8 +91,9 @@ const publicMember = (request, member = null) => ({
   problems: eligibilityProblems(request)
 });
 
-const buildBoard = async (User) => {
-  const requests = await CclRequest.find({ season: CCL_SEASON }).sort({ submittedAt: 1 }).lean();
+const buildBoard = async (User, season) => {
+  const current = season || (await seasonContext());
+  const requests = await CclRequest.find({ season: current.name }).sort({ submittedAt: 1 }).lean();
   const memberById = new Map();
   if (User && requests.length) {
     const members = await User.find({ _id: { $in: requests.map((request) => request.userId).filter(Boolean) } })
@@ -73,7 +102,7 @@ const buildBoard = async (User) => {
     members.forEach((member) => memberById.set(String(member._id), member));
   }
   const withMember = (request) => publicMember(request, memberById.get(String(request.userId)) || null);
-  const locks = await CclTeam.find({ season: CCL_SEASON }).lean();
+  const locks = await CclTeam.find({ season: current.name }).lean();
   const lockByLabel = new Map(locks.map((lock) => [lock.label, lock]));
 
   const approvedAll = requests.filter((request) => request.status === 'Approved').map(withMember);
@@ -99,9 +128,28 @@ const buildBoard = async (User) => {
   });
 
   const warnings = buildTeamWarnings(teams);
-  const setting = await CclSetting.findOne({ season: CCL_SEASON }).lean();
+  const setting = await CclSetting.findOne({ season: current.name }).lean();
+  const pastSeasons = await CclSeason.find({ status: 'past' }).lean();
   return {
-    ...seasonRules(),
+    ...seasonRules(current),
+    // What the page prints about the season it is showing, and the seasons already played.
+    seasonInfo: seasonPayload(current.record),
+    pastSeasons: pastSeasons
+      .sort((a, b) => seasonOrder(b).localeCompare(seasonOrder(a)))
+      .map((record) => {
+        const payload = seasonPayload(record);
+        return {
+          name: record.name,
+          banner: payload.banner,
+          resultPicture: payload.resultPicture,
+          result: {
+            division: record.result?.division ?? null,
+            placement: record.result?.placement || '',
+            won: Boolean(record.result?.won),
+            summary: record.result?.summary || ''
+          }
+        };
+      }),
     divisionEstimate: {
       season: CCL_DIVISION_REFERENCE.season,
       stage: CCL_DIVISION_REFERENCE.stage,
@@ -117,6 +165,17 @@ const buildBoard = async (User) => {
 
 function registerCclRoutes(app, deps) {
   const { requireCapability, getVerifiedRequestUser, User } = deps;
+
+  // Every CCL route works on the season in progress. Resolving it once here keeps it out of
+  // twenty call sites and means a new season is picked up on the next request.
+  app.use('/api/ccl', async (req, res, next) => {
+    try {
+      req.cclSeason = await seasonContext();
+    } catch (error) {
+      req.cclSeason = { name: CCL_SEASON, deadline: CCL_DEADLINE, record: null };
+    }
+    next();
+  });
 
   // getVerifiedRequestUser returns a thin identity (email, role, clubRoles) by design, so the
   // link has to be read from the member record itself - the same chessComProfileLinked flag the
@@ -137,7 +196,7 @@ function registerCclRoutes(app, deps) {
   // The page itself: public, because the roster is meant to be read by the club.
   app.get('/api/ccl/board', async (req, res) => {
     try {
-      return res.json(await buildBoard(User));
+      return res.json(await buildBoard(User, req.cclSeason));
     } catch (error) {
       return res.status(500).json({ error: 'Could not load the CCL teams.' });
     }
@@ -148,14 +207,14 @@ function registerCclRoutes(app, deps) {
     try {
       const requestUser = await loadMember(req);
       if (!requestUser) return res.status(401).json({ error: 'Sign in to see your CCL request.' });
-      const mine = await CclRequest.findOne({ season: CCL_SEASON, userId: requestUser._id }).lean();
+      const mine = await CclRequest.findOne({ season: req.cclSeason.name, userId: requestUser._id }).lean();
       return res.json({
         request: mine ? publicMember(mine, requestUser) : null,
         // The request is made against the account on the member's profile, so the page has to
         // know whether there is one before it offers the button.
         chessComLinked: isChessComLinked(requestUser),
         chessComUsername: isChessComLinked(requestUser) ? String(requestUser.chessComUsername || '').trim() : '',
-        ...seasonRules()
+        ...seasonRules(req.cclSeason)
       });
     } catch (error) {
       return res.status(500).json({ error: 'Could not load your CCL request.' });
@@ -180,7 +239,7 @@ function registerCclRoutes(app, deps) {
       }
       const username = linkedUsername;
 
-      const existing = await CclRequest.findOne({ season: CCL_SEASON, userId: requestUser._id });
+      const existing = await CclRequest.findOne({ season: req.cclSeason.name, userId: requestUser._id });
       if (existing && existing.status === 'Approved') {
         return res.status(409).json({ error: 'Your request is already approved. Ask the admin to change your team.' });
       }
@@ -188,7 +247,7 @@ function registerCclRoutes(app, deps) {
       const snapshot = await captureBlitzSnapshot(username);
 
       const clash = await CclRequest.findOne({
-        season: CCL_SEASON,
+        season: req.cclSeason.name,
         chessComUsername: snapshot.chessComUsername,
         userId: { $ne: requestUser._id }
       }).lean();
@@ -208,7 +267,7 @@ function registerCclRoutes(app, deps) {
           { $set: { userId: requestUser._id, name: requestUser.name || clash.name || '' } }
         );
         const adopted = await CclRequest.findById(clash._id).lean();
-        return res.json({ request: publicMember(adopted, requestUser), ...seasonRules() });
+        return res.json({ request: publicMember(adopted, requestUser), ...seasonRules(req.cclSeason) });
       }
 
       const payload = {
@@ -237,9 +296,9 @@ function registerCclRoutes(app, deps) {
           { $set: { ...payload, team: existing.team || '' } },
           { new: true }
         )
-        : await CclRequest.create({ season: CCL_SEASON, userId: requestUser._id, ...payload });
+        : await CclRequest.create({ season: req.cclSeason.name, userId: requestUser._id, ...payload });
 
-      return res.json({ request: publicMember(saved), ...seasonRules() });
+      return res.json({ request: publicMember(saved), ...seasonRules(req.cclSeason) });
     } catch (error) {
       if (error?.code === 11000) {
         return res.status(409).json({ error: 'That Chess.com account is already on a request.' });
@@ -251,14 +310,14 @@ function registerCclRoutes(app, deps) {
   // The admin's queue: every request with the number it was measured at.
   app.get('/api/ccl/requests', requireCapability('ccl.manage'), async (req, res) => {
     try {
-      const requests = await CclRequest.find({ season: CCL_SEASON }).sort({ submittedAt: 1 }).lean();
+      const requests = await CclRequest.find({ season: req.cclSeason.name }).sort({ submittedAt: 1 }).lean();
       const members = requests.length
         ? await User.find({ _id: { $in: requests.map((row) => row.userId).filter(Boolean) } })
           .select('name profileImage photoUpdatedAt chessComAvatarFetchedAt').lean()
         : [];
       const memberById = new Map(members.map((member) => [String(member._id), member]));
       return res.json({
-        ...seasonRules(),
+        ...seasonRules(req.cclSeason),
         // Highest value first, the same number printed beside the name: the queue and the
         // ranking then read the same way, and a player cannot appear below a weaker one.
         requests: rankMembers(requests.map((request) => ({
@@ -284,7 +343,7 @@ function registerCclRoutes(app, deps) {
         return res.status(400).json({ error: 'Send status Approved or Rejected.' });
       }
 
-      const request = await CclRequest.findOne({ _id: req.params.id, season: CCL_SEASON });
+      const request = await CclRequest.findOne({ _id: req.params.id, season: req.cclSeason.name });
       if (!request) return res.status(404).json({ error: 'Request not found.' });
 
       if (status === 'Approved') {
@@ -308,7 +367,7 @@ function registerCclRoutes(app, deps) {
       request.reviewedBy = requestUser?.email || '';
       await request.save();
 
-      return res.json({ request: publicMember(request.toObject ? request.toObject() : request), board: await buildBoard(User) });
+      return res.json({ request: publicMember(request.toObject ? request.toObject() : request), board: await buildBoard(User, req.cclSeason) });
     } catch (error) {
       return res.status(error.statusCode || 500).json({ error: error.message || 'Could not update the request.' });
     }
@@ -322,7 +381,7 @@ function registerCclRoutes(app, deps) {
         return res.status(400).json({ error: `Team must be one of ${CCL_TEAM_LABELS.join(', ')}.` });
       }
 
-      const request = await CclRequest.findOne({ _id: req.params.id, season: CCL_SEASON });
+      const request = await CclRequest.findOne({ _id: req.params.id, season: req.cclSeason.name });
       if (!request) return res.status(404).json({ error: 'Request not found.' });
       if (request.status !== 'Approved') {
         return res.status(409).json({ error: 'Approve the player before assigning a team.' });
@@ -334,7 +393,7 @@ function registerCclRoutes(app, deps) {
       // One player, one team, per season, enforced here and not only by the chips: a direct call
       // that would give this player a second team is refused.
       if (label) {
-        const seasonRequests = await CclRequest.find({ season: CCL_SEASON }).lean();
+        const seasonRequests = await CclRequest.find({ season: req.cclSeason.name }).lean();
         const clashes = findDoubleMemberships([
           ...seasonRequests.filter((row) => String(row._id) !== String(request._id)),
           { ...request.toObject(), team: label }
@@ -348,7 +407,7 @@ function registerCclRoutes(app, deps) {
       request.team = label;
       await request.save();
 
-      return res.json({ request: publicMember(request.toObject ? request.toObject() : request), board: await buildBoard(User) });
+      return res.json({ request: publicMember(request.toObject ? request.toObject() : request), board: await buildBoard(User, req.cclSeason) });
     } catch (error) {
       return res.status(500).json({ error: 'Could not move the player.' });
     }
@@ -363,14 +422,14 @@ function registerCclRoutes(app, deps) {
         return res.status(400).json({ error: `Roster size must be between ${MIN_ROSTER} and ${MAX_ROSTER}.` });
       }
 
-      const approvedAll = await CclRequest.find({ season: CCL_SEASON, status: 'Approved' }).lean();
+      const approvedAll = await CclRequest.find({ season: req.cclSeason.name, status: 'Approved' }).lean();
       const eligible = approvedAll.map((request) => publicMember(request)).filter(isEligible);
       if (!eligible.length) {
         return res.status(409).json({ error: 'No approved player is eligible yet, so there is nobody to place.' });
       }
 
       await CclSetting.findOneAndUpdate(
-        { season: CCL_SEASON },
+        { season: req.cclSeason.name },
         { $set: { rosterSize } },
         { upsert: true }
       );
@@ -384,16 +443,16 @@ function registerCclRoutes(app, deps) {
         .filter((member) => !isEligible(member));
       await Promise.all([
         ...ranked.map((member) => CclRequest.updateOne(
-          { _id: member.requestId, season: CCL_SEASON },
+          { _id: member.requestId, season: req.cclSeason.name },
           { $set: { team: assignment.get(member.requestId) || '' } }
         )),
         ...ineligible.map((member) => CclRequest.updateOne(
-          { _id: member.requestId, season: CCL_SEASON },
+          { _id: member.requestId, season: req.cclSeason.name },
           { $set: { team: '' } }
         ))
       ]);
 
-      return res.json({ rosterSize, assigned: ranked.length, ineligible: ineligible.length, board: await buildBoard(User) });
+      return res.json({ rosterSize, assigned: ranked.length, ineligible: ineligible.length, board: await buildBoard(User, req.cclSeason) });
     } catch (error) {
       return res.status(500).json({ error: 'Could not distribute the players.' });
     }
@@ -403,9 +462,9 @@ function registerCclRoutes(app, deps) {
   // send a fresh one. Taking someone off a team is the team endpoint with an empty label.
   app.delete('/api/ccl/requests/:id', requireCapability('ccl.manage'), async (req, res) => {
     try {
-      const deleted = await CclRequest.findOneAndDelete({ _id: req.params.id, season: CCL_SEASON });
+      const deleted = await CclRequest.findOneAndDelete({ _id: req.params.id, season: req.cclSeason.name });
       if (!deleted) return res.status(404).json({ error: 'Request not found.' });
-      return res.json({ removed: publicMember(deleted.toObject ? deleted.toObject() : deleted), board: await buildBoard(User) });
+      return res.json({ removed: publicMember(deleted.toObject ? deleted.toObject() : deleted), board: await buildBoard(User, req.cclSeason) });
     } catch (error) {
       return res.status(500).json({ error: 'Could not remove the player.' });
     }
@@ -420,19 +479,19 @@ function registerCclRoutes(app, deps) {
         return res.status(400).json({ error: 'Unknown team.' });
       }
 
-      const members = await CclRequest.find({ season: CCL_SEASON, status: 'Approved', team: label }).lean();
+      const members = await CclRequest.find({ season: req.cclSeason.name, status: 'Approved', team: label }).lean();
       if (members.length < MIN_ROSTER) {
         return res.status(409).json({ error: `Team ${label} needs at least ${MIN_ROSTER} approved players before it can be locked.` });
       }
 
-      const board = await buildBoard(User);
+      const board = await buildBoard(User, req.cclSeason);
       const teamWarnings = board.teams.find((team) => team.label === label)?.warnings || [];
 
       const top = topFourOf(members.map((member) => publicMember(member)));
       const average = teamAverage(members.map((member) => publicMember(member)));
 
       const locked = await CclTeam.findOneAndUpdate(
-        { season: CCL_SEASON, label },
+        { season: req.cclSeason.name, label },
         {
           $set: {
             locked: true,
@@ -450,7 +509,7 @@ function registerCclRoutes(app, deps) {
         { new: true, upsert: true }
       );
 
-      return res.json({ team: locked, warnings: teamWarnings, board: await buildBoard(User) });
+      return res.json({ team: locked, warnings: teamWarnings, board: await buildBoard(User, req.cclSeason) });
     } catch (error) {
       return res.status(500).json({ error: 'Could not lock the team.' });
     }
@@ -463,13 +522,180 @@ function registerCclRoutes(app, deps) {
         return res.status(400).json({ error: 'Unknown team.' });
       }
       await CclTeam.findOneAndUpdate(
-        { season: CCL_SEASON, label },
+        { season: req.cclSeason.name, label },
         { $set: { locked: false, lockedAt: null, lockedBy: '', topFour: [], average: null } },
         { upsert: true }
       );
-      return res.json({ board: await buildBoard(User) });
+      return res.json({ board: await buildBoard(User, req.cclSeason) });
     } catch (error) {
       return res.status(500).json({ error: 'Could not unlock the team.' });
+    }
+  });
+
+  // --- Seasons ------------------------------------------------------------------------------
+  // A season is the unit the club works in: its dates, its pictures and its result. The page
+  // follows the record marked current; a finished season keeps its players and teams and turns
+  // into a line in the past-seasons strip. Nothing here is scheduled.
+
+  const seasonView = (record) => {
+    const payload = seasonPayload(record);
+    return {
+      name: record.name,
+      status: record.status,
+      dates: {
+        deadline: record.deadline || '',
+        startsOn: record.startsOn || '',
+        playoffsOn: record.playoffsOn || '',
+        endsOn: record.endsOn || ''
+      },
+      banner: payload.banner,
+      prizes: payload.prizes,
+      schedule: payload.schedule,
+      resultPicture: payload.resultPicture,
+      result: {
+        division: record.result?.division ?? null,
+        placement: record.result?.placement || '',
+        won: Boolean(record.result?.won),
+        summary: record.result?.summary || ''
+      }
+    };
+  };
+
+  // A result, written the same way whether the season is finished in one go or edited later.
+  const resultFields = (value) => {
+    const result = value || {};
+    const division = result.division === null || result.division === undefined || result.division === ''
+      ? null
+      : Number(result.division);
+    return {
+      division: Number.isFinite(division) ? division : null,
+      placement: String(result.placement || '').slice(0, 60),
+      won: Boolean(result.won),
+      summary: String(result.summary || '').slice(0, 300)
+    };
+  };
+
+  // The seasons the club has: the one in progress and the ones already played, newest first.
+  app.get('/api/ccl/seasons', async (req, res) => {
+    try {
+      const records = await CclSeason.find().lean();
+      const current = records.find((row) => row.status === 'current') || null;
+      const past = records
+        .filter((row) => row.status === 'past')
+        .sort((a, b) => seasonOrder(b).localeCompare(seasonOrder(a)));
+      return res.json({
+        current: current ? seasonView(current) : null,
+        past: past.map(seasonView)
+      });
+    } catch (error) {
+      return res.status(500).json({ error: 'Could not load the CCL seasons.' });
+    }
+  });
+
+  // The dates and the result of one season. The name never changes: it is how the requests and
+  // teams of that season are found.
+  app.put('/api/ccl/seasons/:name', requireCapability('ccl.manage'), async (req, res) => {
+    try {
+      const record = await CclSeason.findOne({ name: String(req.params.name || '') });
+      if (!record) return res.status(404).json({ error: 'Season not found.' });
+
+      for (const key of ['deadline', 'startsOn', 'playoffsOn', 'endsOn']) {
+        if (req.body?.[key] === undefined) continue;
+        const text = String(req.body[key] || '').trim();
+        if (text && !/^\d{4}-\d{2}-\d{2}$/.test(text)) {
+          return res.status(400).json({ error: 'Dates go in as YYYY-MM-DD.' });
+        }
+        record[key] = text;
+      }
+      if (req.body?.result !== undefined) record.result = resultFields(req.body.result);
+      await record.save();
+
+      return res.json({ season: seasonView(record.toObject()), board: await buildBoard(User, req.cclSeason) });
+    } catch (error) {
+      return res.status(500).json({ error: 'Could not save the season.' });
+    }
+  });
+
+  // One picture on a season: the banner, the prize table, the calendar, or the winning squad.
+  app.post('/api/ccl/seasons/:name/image', requireCapability('ccl.manage'), async (req, res) => {
+    try {
+      const kind = String(req.body?.kind || '');
+      if (!CCL_IMAGE_KINDS.includes(kind)) {
+        return res.status(400).json({ error: 'Choose banner, prizes, schedule or result.' });
+      }
+      const parsed = parseCclImage(req.body?.image);
+      if (parsed.error) return res.status(400).json({ error: parsed.error });
+
+      const record = await CclSeason.findOne({ name: String(req.params.name || '') });
+      if (!record) return res.status(404).json({ error: 'Season not found.' });
+
+      const field = CCL_IMAGE_FIELDS[kind];
+      record[field] = {
+        path: '',
+        data: parsed.buffer,
+        contentType: parsed.contentType,
+        version: parsed.version,
+        alt: String(req.body?.alt || '').slice(0, 300) || record[field]?.alt || ''
+      };
+      await record.save();
+
+      return res.json({ season: seasonView(record.toObject()), board: await buildBoard(User, req.cclSeason) });
+    } catch (error) {
+      console.error('CCL season picture save failed:', error.message);
+      return res.status(500).json({ error: 'Could not save the picture.' });
+    }
+  });
+
+  // Finish a season: its result is recorded, it becomes history, and the next season becomes the
+  // one the page shows. The next season starts with no pictures on purpose - the artwork changes
+  // every season - and the response says so, because an empty page is otherwise a surprise.
+  app.post('/api/ccl/seasons/:name/finish', requireCapability('ccl.manage'), async (req, res) => {
+    try {
+      const record = await CclSeason.findOne({ name: String(req.params.name || '') });
+      if (!record) return res.status(404).json({ error: 'Season not found.' });
+      if (record.status !== 'current') {
+        return res.status(409).json({ error: 'Only the season in progress can be finished.' });
+      }
+
+      const nextName = String(req.body?.nextName || '').trim();
+      if (nextName.length < 3 || nextName.length > 60) {
+        return res.status(400).json({ error: 'Name the next season, for example Fall 2027.' });
+      }
+      if (await CclSeason.exists({ name: nextName })) {
+        return res.status(409).json({ error: `A season called ${nextName} already exists.` });
+      }
+
+      record.status = 'past';
+      record.result = resultFields(req.body?.result);
+      await record.save();
+      await CclSeason.create({ name: nextName, status: 'current' });
+
+      const nextSeason = await seasonContext();
+      return res.json({
+        season: seasonView(record.toObject()),
+        next: seasonView((await CclSeason.findOne({ name: nextName })).toObject()),
+        note: `${nextName} is now the season the page shows. It has no banner, prize table or calendar yet, and no dates: upload the pictures and set the dates in Seasons, or the page shows the season with no artwork.`,
+        board: await buildBoard(User, nextSeason)
+      });
+    } catch (error) {
+      return res.status(500).json({ error: 'Could not finish the season.' });
+    }
+  });
+
+  // A season picture, served from the database when it was uploaded there.
+  app.get('/api/ccl/seasons/:name/:kind', async (req, res) => {
+    try {
+      const kind = String(req.params.kind || '');
+      if (!CCL_IMAGE_KINDS.includes(kind)) return res.status(404).json({ error: 'Unknown picture.' });
+      const record = await CclSeason.findOne({ name: String(req.params.name || '') });
+      const image = record?.[CCL_IMAGE_FIELDS[kind]];
+      if (!image?.data) return res.status(404).json({ error: 'No picture for that season.' });
+      res.set('Content-Type', image.contentType || 'image/jpeg');
+      // The url carries the picture's version, so a new picture is a new url.
+      res.set('Cache-Control', 'public, max-age=31536000, immutable');
+      return res.send(image.data);
+    } catch (error) {
+      return res.status(500).json({ error: 'Could not load the picture.' });
     }
   });
 }

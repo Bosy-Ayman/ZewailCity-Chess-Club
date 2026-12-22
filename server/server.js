@@ -146,6 +146,8 @@ const { serializeClubHistoryRecord } = require('./clubHistoryResponse');
 const { registerAnnouncementsReads } = require('./routes/announcementsReads');
 const { registerCommunityReads } = require('./routes/communityReads');
 const { registerCclRoutes } = require('./routes/cclRoutes');
+const { ensureCclSeasons } = require('./cclSeasons');
+const { CCL_DIVISION_REFERENCE } = require('./cclDivisions');
 const { registerClubHistoryReads } = require('./routes/clubHistoryReads');
 const { registerTournamentListsReads } = require('./routes/tournamentListsReads');
 const { registerTournamentDetailReads } = require('./routes/tournamentDetailReads');
@@ -3634,6 +3636,9 @@ if (mongoose.connection.readyState === 0) {
     seedAdminUser();
     seedPuzzleTournament();
     seedClubHistory();
+    // The two CCL seasons, written once: Spring 2027 as the season in progress, Fall 2026 as the
+    // one the club won. Skipped entirely once they exist, so edits in the admin panel survive.
+    ensureCclSeasons(CCL_DIVISION_REFERENCE);
   }).catch(err => {
     console.error('Initial background MongoDB connection failed:', describeMongoFailure(err));
   });

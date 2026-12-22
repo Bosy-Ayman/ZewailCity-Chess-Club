@@ -19,6 +19,29 @@ const API_BASE = process.env.REACT_APP_API_URL || (process.env.NODE_ENV === "pro
 
 const TEAM_LABELS = ["A", "B", "C", "D"];
 
+// The four pictures a season can carry, in the order the admin panel offers them.
+const SEASON_IMAGE_LABELS = {
+  banner: "Banner",
+  prizes: "Prize table",
+  schedule: "Calendar",
+  result: "Winning squad"
+};
+
+// "13 Feb - 24 Apr 2027" from the season's two dates, so the chip stays one short line.
+const seasonSpan = (start, end) => {
+  const read = (value) => {
+    const text = String(value || "");
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(text)) return null;
+    const date = new Date(`${text}T12:00:00`);
+    return Number.isNaN(date.getTime()) ? null : date;
+  };
+  const from = read(start);
+  const to = read(end);
+  if (!from || !to) return "";
+  const day = (date) => date.toLocaleDateString("en-GB", { day: "numeric", month: "short" });
+  return `${day(from)} \u2013 ${day(to)} ${to.getFullYear()}`;
+};
+
 // The app's own member profile route, the one the community page links to.
 const profileHref = (name) => `/profile?name=${encodeURIComponent(name || "")}`;
 
@@ -110,6 +133,10 @@ export default function CclTeams() {
   const [busy, setBusy] = useState("");
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
+  // The season's own form: its dates, its pictures, and the one-way step that ends it.
+  const [seasonDates, setSeasonDates] = useState(null);
+  const [nextSeasonName, setNextSeasonName] = useState("");
+  const [finishResult, setFinishResult] = useState({ division: "", placement: "", summary: "", won: false });
 
   const isAdmin = can("ccl.manage");
   const signedIn = Boolean(typeof localStorage !== "undefined" && localStorage.getItem("adminToken"));
@@ -143,6 +170,18 @@ export default function CclTeams() {
   }, []);
 
   useEffect(() => { load(); }, [load]);
+
+  // The dates form follows the season the server reports, including after a season is finished.
+  useEffect(() => {
+    const info = board?.seasonInfo;
+    if (!info) return;
+    setSeasonDates({
+      deadline: info.deadline || "",
+      startsOn: info.startsOn || "",
+      playoffsOn: info.playoffsOn || "",
+      endsOn: info.endsOn || ""
+    });
+  }, [board?.seasonInfo]);
 
   // The walkthrough is staged: one card at a time, each earned by what the member has done.
   // Nothing later than their current step is ever shown, and dismissing it ends it for good.
@@ -301,7 +340,81 @@ export default function CclTeams() {
     }, { retries: 0 });
   }, `Team ${label} unlocked.`);
 
+  // The season's dates: the four the page prints. Empty means the page leaves that line out.
+  const saveSeasonDates = () => act("season-dates", async () => {
+    const saved = await safeFetchJson(`${API_BASE}/api/ccl/seasons/${encodeURIComponent(board?.season || "")}`, {
+      method: "PUT",
+      headers: withAuthHeader({ "Content-Type": "application/json" }),
+      body: JSON.stringify(seasonDates || {})
+    }, { retries: 0 });
+    if (saved?.error) throw new Error(saved.error);
+  }, "Season dates saved.");
+
+  // One picture at a time, uploaded from the admin panel. The file never leaves this machine
+  // except as the picture itself, and the server refuses anything that is not a real image.
+  const uploadSeasonImage = (kind, file) => {
+    if (!file) return;
+    act(`image-${kind}`, async () => {
+      const dataUrl = await new Promise((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = () => resolve(String(reader.result || ""));
+        reader.onerror = () => reject(new Error("That file could not be read."));
+        reader.readAsDataURL(file);
+      });
+      const bytes = Math.ceil((dataUrl.length * 3) / 4);
+      if (bytes > 2 * 1024 * 1024) throw new Error("That picture is larger than 2 MB. Choose a smaller one.");
+      const saved = await safeFetchJson(`${API_BASE}/api/ccl/seasons/${encodeURIComponent(board?.season || "")}/image`, {
+        method: "POST",
+        headers: withAuthHeader({ "Content-Type": "application/json" }),
+        body: JSON.stringify({ kind, image: dataUrl })
+      }, { retries: 0, timeoutMs: 30000 });
+      if (saved?.error) throw new Error(saved.error);
+    }, `${SEASON_IMAGE_LABELS[kind] || "Picture"} saved.`);
+  };
+
+  // Finishing a season records its result and starts the next one. The server's own note is the
+  // notice, because it is the sentence that says the new season has no pictures yet.
+  const finishSeason = async () => {
+    setBusy("finish-season");
+    setError("");
+    setNotice("");
+    try {
+      const result = await safeFetchJson(`${API_BASE}/api/ccl/seasons/${encodeURIComponent(board?.season || "")}/finish`, {
+        method: "POST",
+        headers: withAuthHeader({ "Content-Type": "application/json" }),
+        body: JSON.stringify({
+          nextName: nextSeasonName.trim(),
+          result: {
+            division: finishResult.division === "" ? null : Number(finishResult.division),
+            placement: finishResult.placement,
+            summary: finishResult.summary,
+            won: Boolean(finishResult.won)
+          }
+        })
+      }, { retries: 0, timeoutMs: 30000 });
+      if (result?.error) throw new Error(result.error);
+      setNotice(result?.note || "Season finished.");
+      setNextSeasonName("");
+      setFinishResult({ division: "", placement: "", summary: "", won: false });
+      await load();
+    } catch (err) {
+      setError(err.message || "Could not finish the season.");
+    } finally {
+      setBusy("");
+    }
+  };
+
   const teams = board?.teams || [];
+  // The season the page is showing comes from the server now: its dates and its pictures. The
+  // fallbacks keep an old cached board from breaking the page.
+  const season = board?.seasonInfo || null;
+  // Only a board from before the season records existed has no seasonInfo; that one still gets
+  // the artwork that shipped with the page.
+  const banner = season
+    ? season.banner
+    : { url: "/Images/ccl-spring-2027.jpg", alt: "Chess.com Collegiate Chess League artwork" };
+  const pastSeasons = board?.pastSeasons || [];
+  const span = seasonSpan(season?.startsOn, season?.endsOn);
   const pending = useMemo(() => (queue || []).filter((request) => request.status === "Pending"), [queue]);
   const approved = useMemo(() => (queue || []).filter((request) => request.status === "Approved" && !(request.problems || []).length), [queue]);
   const approvedIneligible = useMemo(() => (queue || []).filter((request) => request.status === "Approved" && (request.problems || []).length > 0), [queue]);
@@ -314,15 +427,18 @@ export default function CclTeams() {
         <header className="ccl-hero">
           <p className="ccl-eyebrow">Team registration · {board?.season || "Spring 2027"}</p>
           <h1>Collegiate League</h1>
-          {/* Chess.com's own Spring 2027 artwork: shown whole, never cropped or recoloured. */}
-          <img
-            className="ccl-banner"
-            src="/Images/ccl-spring-2027.jpg"
-            alt="Chess.com Collegiate Chess League Spring 2027, from 13 February until 24 April"
-            width="1280"
-            height="718"
-            decoding="async"
-          />
+          {/* The season's own artwork: shown whole, never cropped or recoloured. A season with no
+              banner shows none - the old season's picture never carries over. */}
+          {banner?.url && (
+            <img
+              className="ccl-banner"
+              src={banner.url}
+              alt={banner.alt || "Chess.com Collegiate Chess League artwork"}
+              width="1280"
+              height="718"
+              decoding="async"
+            />
+          )}
           <p className="ccl-lede">
             A team's division is set by the mean of its top four players' 30-day peak Chess.com blitz
             ratings, fixed when the team is locked. Send a request from the Chess.com account on your
@@ -333,8 +449,10 @@ export default function CclTeams() {
             <span><strong>{board?.minBlitzGames ?? 25}</strong> rated blitz games needed</span>
             <span><strong>{board?.minAccountDays ?? 90}</strong> day old Chess.com account</span>
             <span>One team per player, per season</span>
-            <span>Registration closes <strong>{formatDate(board?.deadline)}</strong></span>
-            <span>Season <strong>13 Feb – 24 Apr 2027</strong></span>
+            {season?.deadline && (
+              <span>Registration closes <strong>{formatDate(season.deadline)}</strong></span>
+            )}
+            {span && <span>Season <strong>{span}</strong></span>}
           </div>
         </header>
 
@@ -356,25 +474,32 @@ export default function CclTeams() {
           </p>
         </section>
 
-        {/* Chess.com's own prize table and season calendar, kept whole like the banner. */}
-        <section className="ccl-figures" aria-label="Prizes and schedule">
-          <CclFigure
-            id="ccl-prizes-heading"
-            heading="Prizes"
-            src="/Images/ccl-spring-2027-prizes.jpg"
-            alt="Chess.com's Spring 2027 prize table by division, with $25,000 in total prizes plus Diamond memberships."
-            width="1280"
-            height="720"
-          />
-          <CclFigure
-            id="ccl-schedule-heading"
-            heading="Schedule"
-            src="/Images/ccl-spring-2027-schedule.jpg"
-            alt="Chess.com's Spring 2027 schedule: weeks 1 to 7 from 13 February to 27 March, then the playoffs from 3 April to the final on 24 April."
-            width="1280"
-            height="720"
-          />
-        </section>
+        {/* The season's prize table and calendar, kept whole like the banner. A season without
+            them shows nothing rather than an empty box. */}
+        {(season?.prizes?.url || season?.schedule?.url) && (
+          <section className="ccl-figures" aria-label="Prizes and schedule">
+            {season?.prizes?.url && (
+              <CclFigure
+                id="ccl-prizes-heading"
+                heading="Prizes"
+                src={season.prizes.url}
+                alt={season.prizes.alt || "The prize table for this season"}
+                width="1280"
+                height="720"
+              />
+            )}
+            {season?.schedule?.url && (
+              <CclFigure
+                id="ccl-schedule-heading"
+                heading="Schedule"
+                src={season.schedule.url}
+                alt={season.schedule.alt || "The schedule for this season"}
+                width="1280"
+                height="720"
+              />
+            )}
+          </section>
+        )}
 
         {error && <p className="ccl-banner ccl-banner-error" role="alert">{error}</p>}
         {notice && <p className="ccl-banner ccl-banner-ok" role="status">{notice}</p>}
@@ -580,6 +705,42 @@ export default function CclTeams() {
           </section>
         )}
 
+        {/* ── PAST SEASONS ── */}
+        {pastSeasons.length > 0 && (
+          <section className="ccl-card ccl-past" aria-labelledby="ccl-past-heading">
+            <div className="ccl-card-head">
+              <h2 id="ccl-past-heading">Past seasons</h2>
+            </div>
+            <ul className="ccl-past-list">
+              {pastSeasons.map((entry) => (
+                <li key={entry.name} className="ccl-past-item">
+                  {entry.resultPicture?.url && (
+                    <img
+                      className="ccl-past-photo"
+                      src={entry.resultPicture.url}
+                      alt={entry.resultPicture.alt || `${entry.name} squad`}
+                      width="526"
+                      height="701"
+                      loading="lazy"
+                      decoding="async"
+                    />
+                  )}
+                  <div className="ccl-past-body">
+                    <h3>{entry.name}</h3>
+                    {(entry.result?.placement || entry.result?.division) && (
+                      <p className="ccl-past-placement">
+                        {entry.result.placement || "Played"}
+                        {entry.result.division ? ` · Division ${entry.result.division}` : ""}
+                      </p>
+                    )}
+                    {entry.result?.summary && <p className="ccl-past-summary">{entry.result.summary}</p>}
+                  </div>
+                </li>
+              ))}
+            </ul>
+          </section>
+        )}
+
         {/* ── ADMIN ── */}
         {isAdmin && (
           <section className="ccl-card ccl-admin">
@@ -734,6 +895,113 @@ export default function CclTeams() {
                   )}
                 </div>
               ))}
+            </div>
+
+            <h3 className="ccl-subhead">Season</h3>
+            <p className="ccl-hint">
+              {season?.name || board?.season} is the season the page shows. Its dates and pictures live here,
+              so the next season needs no code change: upload its artwork, set its dates, and it is what
+              visitors see.
+            </p>
+            <div className="ccl-season-dates">
+              {[["deadline", "Registration closes"], ["startsOn", "Regular season starts"], ["playoffsOn", "Playoffs start"], ["endsOn", "Season ends"]].map(([key, label]) => (
+                <label key={key}>
+                  <span>{label}</span>
+                  <input
+                    type="date"
+                    value={seasonDates?.[key] || ""}
+                    onChange={(event) => setSeasonDates({ ...(seasonDates || {}), [key]: event.target.value })}
+                  />
+                </label>
+              ))}
+            </div>
+            <div className="ccl-split-row">
+              <button
+                type="button"
+                className="ccl-btn ccl-btn-primary"
+                disabled={busy === "season-dates"}
+                onClick={saveSeasonDates}
+              >
+                Save dates
+              </button>
+            </div>
+
+            <div className="ccl-season-images">
+              {Object.entries(SEASON_IMAGE_LABELS).map(([kind, label]) => (
+                <label key={kind} className="ccl-season-image">
+                  <span>{label}</span>
+                  <input
+                    type="file"
+                    accept="image/png,image/jpeg,image/webp"
+                    disabled={busy === `image-${kind}`}
+                    onChange={(event) => uploadSeasonImage(kind, event.target.files?.[0])}
+                  />
+                  <em>PNG, JPEG or WebP, up to 2 MB</em>
+                </label>
+              ))}
+            </div>
+
+            <h3 className="ccl-subhead">Finish season</h3>
+            <p className="ccl-hint">
+              Records the result, moves this season into Past seasons, and starts the next one. The new
+              season begins empty: upload its banner, prize table and calendar, and set its dates, or the
+              page shows it with no artwork.
+            </p>
+            <div className="ccl-season-dates">
+              <label>
+                <span>Next season</span>
+                <input
+                  type="text"
+                  placeholder="Fall 2027"
+                  value={nextSeasonName}
+                  onChange={(event) => setNextSeasonName(event.target.value)}
+                />
+              </label>
+              <label>
+                <span>Division</span>
+                <input
+                  type="number"
+                  min="1"
+                  value={finishResult.division}
+                  onChange={(event) => setFinishResult({ ...finishResult, division: event.target.value })}
+                />
+              </label>
+              <label>
+                <span>Placement</span>
+                <input
+                  type="text"
+                  placeholder="Champions"
+                  value={finishResult.placement}
+                  onChange={(event) => setFinishResult({ ...finishResult, placement: event.target.value })}
+                />
+              </label>
+              <label>
+                <span>Result line</span>
+                <input
+                  type="text"
+                  placeholder="Won the Division 16 championship."
+                  value={finishResult.summary}
+                  onChange={(event) => setFinishResult({ ...finishResult, summary: event.target.value })}
+                />
+              </label>
+            </div>
+            <div className="ccl-split-row">
+              <label className="ccl-check">
+                <input
+                  type="checkbox"
+                  checked={finishResult.won}
+                  onChange={(event) => setFinishResult({ ...finishResult, won: event.target.checked })}
+                />
+                <span>We won it</span>
+              </label>
+              <button
+                type="button"
+                className="ccl-btn ccl-btn-primary"
+                disabled={busy === "finish-season" || nextSeasonName.trim().length < 3}
+                onClick={finishSeason}
+              >
+                Finish season
+              </button>
             </div>
           </section>
         )}

@@ -1,6 +1,6 @@
 {
   "generatedFrom": "server/server.js",
-  "routeCount": 198,
+  "routeCount": 203,
   "routes": [
     {
       "method": "GET",
@@ -241,6 +241,31 @@
       "method": "POST",
       "path": "/api/ccl/teams/:label/unlock",
       "access": "session"
+    },
+    {
+      "method": "GET",
+      "path": "/api/ccl/seasons",
+      "access": "public"
+    },
+    {
+      "method": "PUT",
+      "path": "/api/ccl/seasons/:name",
+      "access": "session"
+    },
+    {
+      "method": "POST",
+      "path": "/api/ccl/seasons/:name/image",
+      "access": "session"
+    },
+    {
+      "method": "POST",
+      "path": "/api/ccl/seasons/:name/finish",
+      "access": "session"
+    },
+    {
+      "method": "GET",
+      "path": "/api/ccl/seasons/:name/:kind",
+      "access": "public"
     },
     {
       "method": "POST",

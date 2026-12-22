@@ -1003,3 +1003,121 @@ img.ccl-banner {
   margin: 12px auto 0;
   border-radius: 10px;
 }
+
+/* Past seasons: the result line, and the winning squad's photo when the club has one. The photo is
+   shown whole at a capped height, never cropped, so a portrait poster and a wide one both fit. */
+.ccl-past-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 14px;
+}
+
+.ccl-past-item {
+  display: flex;
+  gap: 16px;
+  align-items: flex-start;
+  padding: 14px;
+  border: 1px solid rgba(243, 193, 68, 0.18);
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.02);
+}
+
+.ccl-past-photo {
+  display: block;
+  width: auto;
+  max-width: 42%;
+  max-height: 220px;
+  object-fit: contain;
+  border-radius: 10px;
+  flex: 0 0 auto;
+}
+
+.ccl-past-body {
+  min-width: 0;
+}
+
+.ccl-past-body h3 {
+  margin: 0 0 4px;
+  font-size: 1.05rem;
+  color: #f3c144;
+}
+
+.ccl-past-placement {
+  margin: 0 0 6px;
+  font-weight: 700;
+  color: #f4efe4;
+}
+
+.ccl-past-summary {
+  margin: 0;
+  color: rgba(255, 255, 255, 0.72);
+  line-height: 1.6;
+}
+
+@media (max-width: 640px) {
+  .ccl-past-item {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .ccl-past-photo {
+    max-width: 100%;
+    max-height: 260px;
+    margin: 0 auto;
+  }
+}
+
+/* The season form in the admin panel: four dates, four pictures, and the one-way finish step. */
+.ccl-season-dates {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
+  gap: 12px;
+  margin: 12px 0;
+}
+
+.ccl-season-dates label {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  font-size: 0.86rem;
+  color: rgba(255, 255, 255, 0.72);
+}
+
+.ccl-season-dates input {
+  padding: 9px 11px;
+  border-radius: 10px;
+  border: 1px solid rgba(243, 193, 68, 0.3);
+  background: rgba(0, 0, 0, 0.25);
+  color: #f4efe4;
+  font: inherit;
+}
+
+.ccl-season-images {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: 12px;
+  margin: 12px 0;
+}
+
+.ccl-season-image {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  font-size: 0.86rem;
+  color: rgba(255, 255, 255, 0.72);
+}
+
+.ccl-season-image em {
+  font-style: normal;
+  font-size: 0.78rem;
+  color: rgba(255, 255, 255, 0.45);
+}
+
+.ccl-check {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 0.9rem;
+}
