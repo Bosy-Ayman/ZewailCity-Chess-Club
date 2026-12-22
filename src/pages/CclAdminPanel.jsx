@@ -450,7 +450,7 @@ export default function CclAdminPanel() {
                 <tbody>
                   {playerRows.map((request) => (
                     <tr key={request.requestId}>
-                      <td>
+                      <td data-label="Player">
                         <span className="ccl-table-person">
                           <Avatar member={request} />
                           <Link className="ccl-admin-name" to={profileHref(request.name || request.chessComUsername)}>
@@ -458,9 +458,9 @@ export default function CclAdminPanel() {
                           </Link>
                         </span>
                       </td>
-                      <td>{request.chessComUsername ? `@${request.chessComUsername}` : "—"}</td>
-                      <td>{request.blitz?.value || "—"}</td>
-                      <td>
+                      <td data-label="Chess.com">{request.chessComUsername ? `@${request.chessComUsername}` : "—"}</td>
+                      <td data-label="Peak blitz">{request.blitz?.value || "—"}</td>
+                      <td data-label="Eligibility">
                         <span className="ccl-elig-row">
                           <EligibilityMark ok={request.eligibility?.blitzGames} label={`${request.blitz?.totalBlitzGames ?? 0} games`} />
                           <EligibilityMark ok={request.eligibility?.accountAge} label={`${request.blitz?.accountAgeDays ?? 0} days old`} />
@@ -469,8 +469,8 @@ export default function CclAdminPanel() {
                           <span className="ccl-ineligible-why">{(request.problems || []).join(" · ")}</span>
                         )}
                       </td>
-                      <td><StatusPill status={request.status} /></td>
-                      <td>
+                      <td data-label="Status"><StatusPill status={request.status} /></td>
+                      <td data-label="Team">
                         {request.status === "Approved" ? (
                           <select
                             value={request.team || ""}
@@ -483,7 +483,7 @@ export default function CclAdminPanel() {
                           </select>
                         ) : "—"}
                       </td>
-                      <td>
+                      <td data-label="Actions">
                         <span className="ccl-table-actions">
                           {request.status === "Pending" && (
                             <>
