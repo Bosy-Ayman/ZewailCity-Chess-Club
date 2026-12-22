@@ -657,7 +657,33 @@ function registerCclRoutes(app, deps) {
       teamName: record.teamName || '',
       captain: record.captain || '',
       archiveUrl: record.archiveUrl || '',
-      roster: (record.roster || []).map((entry) => ({ name: entry.name || '', rating: entry.rating ?? null }))
+      roster: (record.roster || []).map((entry) => ({ name: entry.name || '', rating: entry.rating ?? null })),
+      // The teams this season played. A season that predates teams is migrated to one team, so
+      // this is always the record of what was played.
+      teams: (record.teams || []).map((team) => ({
+        key: team.key || '',
+        name: team.name || '',
+        boardLabel: team.boardLabel || '',
+        placement: team.placement || '',
+        division: team.division ?? null,
+        captain: team.captain || '',
+        archiveUrl: team.archiveUrl || '',
+        squad: (team.squad || []).map((entry) => ({ name: entry.name || '', rating: entry.rating ?? null })),
+        matches: (team.matches || []).map((match) => ({
+          stage: match.stage || '',
+          round: match.round || '',
+          date: match.date || '',
+          opponent: match.opponent || '',
+          score: match.score || '',
+          result: match.result || ''
+        })),
+        result: {
+          division: team.result?.division ?? null,
+          placement: team.result?.placement || '',
+          won: Boolean(team.result?.won),
+          summary: team.result?.summary || ''
+        }
+      }))
     };
   };
 

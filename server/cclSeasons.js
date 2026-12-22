@@ -32,6 +32,50 @@ const CclImageSchema = new mongoose.Schema({
   alt: { type: String, default: '' }
 }, { _id: false });
 
+// A team inside a season. It is the club's record of what that team played, and it points at the
+// registration team on the board when there is one: the squad of a live season comes from the
+// players assigned to that team, while an old season's squad is the list of names the league
+// published. Both are entries - a name, a rating, and the member it belongs to when it has one.
+const CclSeasonTeamSchema = new mongoose.Schema({
+  // Stable within the season: the registration team label (A, B, C, D) or the league's own code
+  // for a season that had no board behind it, such as Fall 2026's ZCST.
+  key: { type: String, default: '' },
+  name: { type: String, default: '' },
+  // The registration team this record is about, when the season had a board. Empty for an old
+  // season, whose team exists only as this record.
+  boardLabel: { type: String, default: '' },
+  placement: { type: String, default: '' },
+  division: { type: Number, default: null },
+  captain: { type: String, default: '' },
+  archiveUrl: { type: String, default: '' },
+  squad: {
+    type: [{
+      name: { type: String, default: '' },
+      rating: { type: Number, default: null },
+      // The member the entry belongs to, when the club has said who it is.
+      memberId: { type: String, default: '' }
+    }],
+    default: []
+  },
+  matches: {
+    type: [{
+      stage: { type: String, default: '' },
+      round: { type: String, default: '' },
+      date: { type: String, default: '' },
+      opponent: { type: String, default: '' },
+      score: { type: String, default: '' },
+      result: { type: String, default: '' }
+    }],
+    default: []
+  },
+  result: {
+    division: { type: Number, default: null },
+    placement: { type: String, default: '' },
+    won: { type: Boolean, default: false },
+    summary: { type: String, default: '' }
+  }
+}, { _id: false });
+
 const CclSeasonSchema = new mongoose.Schema({
   // The string the requests, teams and settings already carry: 'Spring 2027'.
   name: { type: String, required: true, unique: true, trim: true },
@@ -85,7 +129,10 @@ const CclSeasonSchema = new mongoose.Schema({
     placement: { type: String, default: '' },
     won: { type: Boolean, default: false },
     summary: { type: String, default: '' }
-  }
+  },
+  // Every team that played this season. A season with one team keeps one entry, and the fields
+  // above stay filled from it so a reader that predates teams sees exactly what it saw before.
+  teams: { type: [CclSeasonTeamSchema], default: [] }
 }, { timestamps: true });
 
 const CclSeason = mongoose.models.CclSeason || mongoose.model('CclSeason', CclSeasonSchema, 'cclseasons');
@@ -204,6 +251,61 @@ const SEASON_SEED = [
   }
 ];
 
+// The teams a season already played, written from the fields the record has held so far. One
+// season was one team, so a season without teams becomes a season with exactly one: same names,
+// same ratings, same matches, same result. Idempotent - a season that has teams is left alone -
+// and it never deletes or rewrites the fields it reads from.
+const teamsFromLegacyFields = (record) => {
+  const hasAnything = (record.roster || []).length
+    || (record.matches || []).length
+    || String(record.teamName || '').trim()
+    || String(record.captain || '').trim();
+  if (!hasAnything) return [];
+  const key = String(record.teamName || '').trim() || String(record.name || '').trim();
+  return [{
+    key,
+    name: key,
+    boardLabel: '',
+    placement: record.result?.placement || '',
+    division: record.result?.division ?? null,
+    captain: record.captain || '',
+    archiveUrl: record.archiveUrl || '',
+    squad: (record.roster || []).map((entry) => ({
+      name: entry.name || '',
+      rating: entry.rating ?? null,
+      memberId: ''
+    })),
+    matches: (record.matches || []).map((match) => ({
+      stage: match.stage || '',
+      round: match.round || '',
+      date: match.date || '',
+      opponent: match.opponent || '',
+      score: match.score || '',
+      result: match.result || ''
+    })),
+    result: {
+      division: record.result?.division ?? null,
+      placement: record.result?.placement || '',
+      won: Boolean(record.result?.won),
+      summary: record.result?.summary || ''
+    }
+  }];
+};
+
+// Gives every season the teams it already played. Run at start, after the seed: a season that is
+// already migrated costs one read and no write.
+const migrateSeasonTeams = async () => {
+  const records = await CclSeason.find({ $or: [{ teams: { $exists: false } }, { teams: { $size: 0 } }] }).lean();
+  let changed = 0;
+  for (const record of records) {
+    const teams = teamsFromLegacyFields(record);
+    if (!teams.length) continue;
+    await CclSeason.updateOne({ _id: record._id }, { $set: { teams } });
+    changed += 1;
+  }
+  return changed;
+};
+
 // Copies the division table from the code constant into the season it belongs to. Kept as an
 // argument so this module never has to know where the table lives.
 const seedCclSeasons = async (divisionReference) => {
@@ -261,11 +363,13 @@ const parseCclImage = (value) => {
 let seedPromise = null;
 const ensureCclSeasons = (divisionReference) => {
   if (!seedPromise) {
-    seedPromise = seedCclSeasons(divisionReference).catch((error) => {
-      seedPromise = null;
-      console.warn('[CCL seasons] Seed skipped:', error.message);
-      return 0;
-    });
+    seedPromise = seedCclSeasons(divisionReference)
+      .then((created) => migrateSeasonTeams().then((migrated) => ({ created, migrated })))
+      .catch((error) => {
+        seedPromise = null;
+        console.warn('[CCL seasons] Seed skipped:', error.message);
+        return { created: 0, migrated: 0 };
+      });
   }
   return seedPromise;
 };
@@ -280,5 +384,7 @@ module.exports = {
   currentSeason,
   currentSeasonName,
   seasonPayload,
-  seedCclSeasons
+  seedCclSeasons,
+  migrateSeasonTeams,
+  teamsFromLegacyFields
 };

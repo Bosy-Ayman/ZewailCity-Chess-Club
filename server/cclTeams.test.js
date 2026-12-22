@@ -219,3 +219,41 @@ test('the same chess.com account cannot hold two teams either', () => {
   ]);
   assert.strictEqual(clashes.length, 1);
 });
+
+// A season that predates teams becomes a season with exactly one team, built from the fields it
+// already holds. Nothing is lost, nothing is invented, and running it twice changes nothing.
+test('a legacy season migrates to one team with its own squad and matches', () => {
+  const { teamsFromLegacyFields } = require('./cclSeasons');
+  const record = {
+    name: 'Fall 2026',
+    teamName: 'ZCST',
+    captain: 'OSAMA MOHAMED',
+    archiveUrl: 'https://example.test/zcst',
+    roster: [{ name: 'RAPHAEL SAMY', rating: 1742 }, { name: 'OMAR HAFEZ', rating: 1674 }],
+    matches: [{ stage: 'Final', round: 'Final', date: 'Sun 22 Nov, 9:00 PM', opponent: 'TAMUG', score: '9-7', result: 'Won' }],
+    result: { division: 16, placement: 'Champions', won: true, summary: 'Beat TAMUG 9-7 in the final on 22 November.' }
+  };
+  const teams = teamsFromLegacyFields(record);
+  assert.equal(teams.length, 1);
+  assert.equal(teams[0].key, 'ZCST');
+  assert.equal(teams[0].name, 'ZCST');
+  assert.equal(teams[0].boardLabel, '');
+  assert.equal(teams[0].placement, 'Champions');
+  assert.equal(teams[0].division, 16);
+  assert.equal(teams[0].captain, 'OSAMA MOHAMED');
+  assert.equal(teams[0].squad.length, 2);
+  assert.equal(teams[0].squad[0].rating, 1742);
+  assert.equal(teams[0].squad[0].memberId, '');
+  assert.equal(teams[0].matches.length, 1);
+  assert.equal(teams[0].matches[0].opponent, 'TAMUG');
+  assert.equal(teams[0].result.placement, 'Champions');
+  assert.equal(teams[0].result.won, true);
+  // The season's own fields are read, never consumed.
+  assert.equal(record.roster.length, 2);
+  assert.equal(record.teamName, 'ZCST');
+});
+
+test('a season with nothing recorded gets no invented team', () => {
+  const { teamsFromLegacyFields } = require('./cclSeasons');
+  assert.deepEqual(teamsFromLegacyFields({ name: 'Spring 2027', roster: [], matches: [], teamName: '', captain: '' }), []);
+});
