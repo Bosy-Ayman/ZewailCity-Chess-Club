@@ -70,7 +70,38 @@ const estimateDivision = (average, reference) => {
   };
 };
 
+// The estimate from a season's own cap list: the first row is the Open division, then each
+// division's ceiling, strongest first. A team belongs in the weakest division whose ceiling still
+// admits its average; above the top ceiling it is the Open division. The number of rows is whatever
+// that season published, so nothing here counts on a particular length.
+const estimateDivisionFromCaps = (average, caps, seasonName = '') => {
+  const value = Number(average);
+  if (!Number.isFinite(value) || value <= 0) return null;
+  const rows = (Array.isArray(caps) ? caps : []).filter((row) => row && (row.cap === null || row.cap === undefined || Number.isFinite(Number(row.cap))));
+  if (!rows.length) return null;
+  let chosen = null;
+  rows.forEach((row, index) => {
+    const cap = row.cap === null || row.cap === undefined ? null : Number(row.cap);
+    if (cap === null) return;
+    if (cap >= value && (!chosen || cap < chosen.cap)) {
+      chosen = { cap, division: index + 1, label: row.label || '' };
+    }
+  });
+  if (!chosen) {
+    // Above every ceiling: the Open division, the first row.
+    return { division: 1, referenceRating: null, referenceTeam: '', gap: null, referenceSeason: seasonName, fromCaps: true };
+  }
+  return {
+    division: chosen.division,
+    referenceRating: chosen.cap,
+    referenceTeam: '',
+    gap: chosen.cap - value,
+    referenceSeason: seasonName,
+    fromCaps: true
+  };
+};
+
 // The wording the page shows next to an estimate. Kept here so the server and the page agree.
 const DIVISION_ESTIMATE_NOTE = `Estimate from the ${CCL_DIVISION_REFERENCE.season} CCL ${CCL_DIVISION_REFERENCE.stage}: a team averaging this much sat in that division. The real division depends on who registers this season.`;
 
-module.exports = { CCL_DIVISION_REFERENCE, DIVISION_ESTIMATE_NOTE, estimateDivision, tableFor };
+module.exports = { CCL_DIVISION_REFERENCE, DIVISION_ESTIMATE_NOTE, estimateDivision, estimateDivisionFromCaps, tableFor };

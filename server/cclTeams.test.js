@@ -258,6 +258,30 @@ test('a season with nothing recorded gets no invented team', () => {
   assert.deepEqual(teamsFromLegacyFields({ name: 'Spring 2027', roster: [], matches: [], teamName: '', captain: '' }), []);
 });
 
+// The cap list: the Open division first, then each division's ceiling, strongest first. A team sits
+// in the weakest division whose ceiling still admits its average, and above every ceiling it is the
+// Open division. The number of rows is the season's own, so nothing counts on a particular length.
+test('the division estimate reads a season cap list', () => {
+  const { estimateDivisionFromCaps, CCL_DIVISION_REFERENCE } = require('./cclDivisions');
+  const caps = [
+    { label: 'Open', cap: null },
+    { label: '', cap: 2900 },
+    { label: '', cap: 2650 },
+    { label: '', cap: 2100 },
+    { label: '', cap: 650 }
+  ];
+  assert.equal(estimateDivisionFromCaps(2100, caps).division, 4);
+  assert.equal(estimateDivisionFromCaps(2099, caps).division, 4);
+  assert.equal(estimateDivisionFromCaps(2200, caps).division, 3);
+  assert.equal(estimateDivisionFromCaps(3200, caps).division, 1);
+  assert.equal(estimateDivisionFromCaps(400, caps).division, 5);
+  // No list on the season, no estimate from it: the caller falls back to the older table.
+  assert.equal(estimateDivisionFromCaps(2000, []), null);
+  assert.equal(estimateDivisionFromCaps(2000, null), null);
+  // A shorter season is not a broken one: five rows are read like twenty-seven.
+  assert.equal(estimateDivisionFromCaps(2000, caps.slice(0, 3)).division, 3);
+});
+
 // The estimate reads the table on the season when it has one, and falls back to the code table
 // when it does not - so a later season is measured against the season before it.
 test('the division estimate uses the season table when there is one', () => {

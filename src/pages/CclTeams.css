@@ -2217,3 +2217,38 @@ a.ccl-squad-name {
   align-items: flex-end;
   gap: 4px;
 }
+
+/* The division table on a season: one row per division, strongest first, editable. */
+.ccl-division-table {
+  margin: 14px 0 6px;
+  padding: 12px 14px;
+  border: 1px solid rgba(243, 193, 68, 0.22);
+  border-radius: 12px;
+  background: rgba(243, 193, 68, 0.04);
+}
+
+.ccl-division-head {
+  margin: 0 0 4px;
+  font-size: 0.92rem;
+  color: #f3c144;
+}
+
+.ccl-division-rows {
+  list-style: none;
+  margin: 8px 0;
+  padding: 0;
+  display: grid;
+  gap: 6px;
+}
+
+.ccl-division-rows li {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.ccl-division-number {
+  flex: 0 0 96px;
+  font-size: 0.82rem;
+  color: rgba(255, 255, 255, 0.6);
+}

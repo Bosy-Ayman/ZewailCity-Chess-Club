@@ -26,7 +26,7 @@ const {
   findDoubleMemberships
 } = require('../cclTeams');
 const { memberAvatarUrl } = require('../memberAvatar');
-const { CCL_DIVISION_REFERENCE, DIVISION_ESTIMATE_NOTE, estimateDivision } = require('../cclDivisions');
+const { CCL_DIVISION_REFERENCE, DIVISION_ESTIMATE_NOTE, estimateDivision, estimateDivisionFromCaps } = require('../cclDivisions');
 const {
   CclSeason,
   CCL_IMAGE_KINDS,
@@ -186,7 +186,10 @@ const buildBoard = async (User, season) => {
       // An estimate only: where this average would have sat in the last season's ordered list.
       // The season's own table when it has one: the season before it is what its teams are
       // measured against, not a table written into the code.
-      estimatedDivision: estimateDivision(teamAverage(members), current.record?.divisionReference),
+      // The season's own cap list is the basis when it has one - it is the table she keeps per
+      // season, copied from the season before. Without one, the older teams-and-divisions table.
+      estimatedDivision: estimateDivisionFromCaps(teamAverage(members), current.record?.divisionCaps, current.record?.name || current.name)
+        || estimateDivision(teamAverage(members), current.record?.divisionReference),
       locked: Boolean(lock?.locked),
       lockedAt: lock?.lockedAt || null,
       lockedAverage: lock?.locked ? (lock.average ?? null) : null,
@@ -827,6 +830,11 @@ function registerCclRoutes(app, deps) {
       teamName: record.teamName || '',
       captain: record.captain || '',
       archiveUrl: record.archiveUrl || '',
+      // The division table: the season's own caps, the season they were copied from, and whether
+      // she has changed the copy. An estimate, never a published list.
+      divisionCaps: (record.divisionCaps || []).map((row) => ({ label: row.label || '', cap: row.cap ?? null })),
+      divisionCapsFrom: record.divisionCapsFrom || '',
+      divisionCapsEdited: Boolean(record.divisionCapsEdited),
       divisionReference: {
         season: record.divisionReference?.season || '',
         stage: record.divisionReference?.stage || '',
@@ -931,9 +939,55 @@ function registerCclRoutes(app, deps) {
       }
       // Only one season can be in progress, so a new one never takes that place by surprise.
       const record = await CclSeason.create({ name, status: 'upcoming' });
+      // The division table starts as a copy of the most recent season that has one: the last
+      // published caps are the best basis for the coming season, and she edits them from there.
+      await copyDivisionTable(record);
       return res.status(201).json({ season: seasonView(record.toObject()) });
     } catch (error) {
       return res.status(500).json({ error: 'Could not create the season.' });
+    }
+  });
+
+  // A season's table is copied from the season before it, marked with where it came from and that
+  // it has not been edited. Nothing assumes how many rows there are.
+  const copyDivisionTable = async (record) => {
+    if (!record || (record.divisionCaps || []).length) return false;
+    const order = seasonOrder(record);
+    const earlier = (await CclSeason.find({ 'divisionCaps.0': { $exists: true } }).lean())
+      .filter((candidate) => String(candidate.name) !== String(record.name) && seasonOrder(candidate) < order)
+      .sort((a, b) => seasonOrder(b).localeCompare(seasonOrder(a)))[0];
+    if (!earlier) return false;
+    record.divisionCaps = (earlier.divisionCaps || []).map((row) => ({ label: row.label || '', cap: row.cap ?? null }));
+    record.divisionCapsFrom = earlier.name;
+    record.divisionCapsEdited = false;
+    await record.save();
+    return true;
+  };
+
+  // The division table of one season, as she edits it. Saving it marks it as edited from the copy,
+  // so the page can say plainly that this is her own table and not the season before's.
+  app.put('/api/ccl/seasons/:name/division-caps', requireCapability('ccl.manage'), async (req, res) => {
+    try {
+      const record = await findSeason(req.params.name);
+      if (!record) return res.status(404).json({ error: 'Season not found.' });
+      const rows = Array.isArray(req.body?.rows) ? req.body.rows : null;
+      if (!rows) return res.status(400).json({ error: 'Send the table as a list of rows.' });
+      if (rows.length > 60) return res.status(400).json({ error: 'That is more rows than a division table has.' });
+
+      record.divisionCaps = rows.slice(0, 60).map((row, index) => {
+        const label = String(row?.label || '').trim().slice(0, 20);
+        const raw = row?.cap;
+        const cap = raw === '' || raw === null || raw === undefined ? null : Number(raw);
+        if (cap !== null && (!Number.isFinite(cap) || cap < 0 || cap > 5000)) {
+          throw Object.assign(new Error(`Row ${index + 1}: the cap is a rating, for example 2100.`), { statusCode: 400 });
+        }
+        return { label, cap };
+      });
+      record.divisionCapsEdited = true;
+      await record.save();
+      return res.json({ season: seasonView(record.toObject()), board: await buildBoard(User, req.cclSeason) });
+    } catch (error) {
+      return res.status(error.statusCode || 500).json({ error: error.message || 'Could not save the division table.' });
     }
   });
 
@@ -1189,6 +1243,10 @@ function registerCclRoutes(app, deps) {
       } else {
         await CclSeason.create({ name: nextName, status: 'current' });
       }
+
+      // The season that just ended is the basis for the next one's table: it starts as a copy.
+      const nextRecord = await CclSeason.findOne({ name: nextName });
+      if (nextRecord) await copyDivisionTable(nextRecord);
 
       const nextSeason = await seasonContext();
       return res.json({

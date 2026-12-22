@@ -48,6 +48,20 @@ const CclSeasonTeamSchema = new mongoose.Schema({
   division: { type: Number, default: null },
   captain: { type: String, default: '' },
   archiveUrl: { type: String, default: '' },
+  // The season's division table: Chess.com's own cap list for that season, strongest first. The
+  // first row is the Open division, which has no cap. The count is not fixed from season to season
+  // (24, 25, 27 in recent ones), so nothing may assume a length.
+  divisionCaps: {
+    type: [{
+      label: { type: String, default: '' },
+      cap: { type: Number, default: null }
+    }],
+    default: []
+  },
+  // The season the table was copied from when this season was created, and whether it has been
+  // changed since. A copy is an estimate for the coming season, never a published list.
+  divisionCapsFrom: { type: String, default: '' },
+  divisionCapsEdited: { type: Boolean, default: false },
   squad: {
     type: [{
       name: { type: String, default: '' },
@@ -401,6 +415,61 @@ const migrateSingleTeamNames = async () => {
   return renamed;
 };
 
+// The division cap list Bosy gave for Fall 2026: the Open division first with no cap, then each
+// division's ceiling, strongest to weakest. Twenty-seven rows for that season - the count moves
+// between seasons, so this is the Fall 2026 list and not a shape the code relies on.
+const FALL_2026_DIVISION_CAPS = [
+  { label: 'Open', cap: null },
+  2900, 2650, 2500, 2450, 2375, 2275, 2225, 2175, 2100, 2025, 1950, 1900, 1825, 1750,
+  1700, 1600, 1525, 1500, 1400, 1325, 1250, 1150, 1050, 925, 800, 650
+].map((entry, index) => (index === 0 ? entry : { label: '', cap: entry }));
+
+// A season's table is the one before it: the last published caps are the best basis for guessing
+// the next season's, so a new season starts with a copy of them, marked as a copy she can edit.
+const copyDivisionCapsFromEarlier = (record, earlier) => {
+  if (!earlier || !(earlier.divisionCaps || []).length) return false;
+  record.divisionCaps = (earlier.divisionCaps || []).map((row) => ({ label: row.label || '', cap: row.cap ?? null }));
+  record.divisionCapsFrom = earlier.name;
+  record.divisionCapsEdited = false;
+  return true;
+};
+
+const migrateDivisionCaps = async () => {
+  let filled = 0;
+  // Fall 2026's own list, so the table exists on a record that predates it.
+  const fall = await CclSeason.findOne({ name: 'Fall 2026' });
+  if (fall && !(fall.divisionCaps || []).length) {
+    fall.divisionCaps = FALL_2026_DIVISION_CAPS.map((row) => ({ label: row.label, cap: row.cap }));
+    fall.divisionCapsFrom = 'Chess.com Fall 2026 Collegiate Chess League';
+    fall.divisionCapsEdited = false;
+    await fall.save();
+    filled += 1;
+  }
+  // Every other season without a table takes the most recent earlier one that has a table.
+  const records = await CclSeason.find({ 'divisionCaps.0': { $exists: false } }).lean();
+  for (const record of records) {
+    const doc = await CclSeason.findById(record._id);
+    if (!doc) continue;
+    const order = seasonOrderOf(doc);
+    const earlier = (await CclSeason.find({ 'divisionCaps.0': { $exists: true } }).lean())
+      .filter((candidate) => seasonOrderOf(candidate) < order)
+      .sort((a, b) => seasonOrderOf(b).localeCompare(seasonOrderOf(a)))[0];
+    if (copyDivisionCapsFromEarlier(doc, earlier)) {
+      await doc.save();
+      filled += 1;
+    }
+  }
+  return filled;
+};
+
+// Where a season sits in the calendar, from its name: Spring 2027 before Fall 2027.
+const seasonOrderOf = (record) => {
+  if (record?.endsOn) return record.endsOn;
+  const year = String(record?.name || '').match(/(\d{4})/)?.[1] || '0000';
+  const half = /fall/i.test(record?.name || '') ? '09' : '02';
+  return `${year}-${half}`;
+};
+
 // A team whose captain was written as a name before the squad could carry the flag: the entry
 // with that name becomes the captain entry, so the editor shows the captain already picked.
 const migrateTeamCaptainFlags = async () => {
@@ -561,7 +630,8 @@ const ensureCclSeasons = (divisionReference) => {
             .then((announcements) => migrateShippedPictures()
               .then((pictures) => migrateSingleTeamNames()
               .then((names) => migrateTeamCaptainFlags()
-              .then((captains) => ({ created, migrated, tables, announcements, pictures, names, captains }))))))))
+              .then((captains) => migrateDivisionCaps()
+              .then((caps) => ({ created, migrated, tables, announcements, pictures, names, captains, caps })))))))))
       .catch((error) => {
         seedPromise = null;
         console.warn('[CCL seasons] Seed skipped:', error.message);
@@ -590,5 +660,7 @@ module.exports = {
   migrateShippedPictures,
   migrateSingleTeamNames,
   migrateTeamCaptainFlags,
+  migrateDivisionCaps,
+  FALL_2026_DIVISION_CAPS,
   teamsFromLegacyFields
 };

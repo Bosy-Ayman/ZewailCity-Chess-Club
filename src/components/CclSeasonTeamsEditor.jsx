@@ -61,6 +61,9 @@ export default function CclSeasonTeamsEditor({ seasons, onChanged, requests = []
   const [newSeason, setNewSeason] = useState("");
   // The picked season's dates and its official link, edited here rather than in a second block.
   const [seasonForm, setSeasonForm] = useState(null);
+  // The season's division table while it is being edited. It follows the picked season, and it
+  // starts as the copy the server made from the season before, so she edits rather than retypes.
+  const [capsRows, setCapsRows] = useState(null);
   const [openSeason, setOpenSeason] = useState("");
   const [draft, setDraft] = useState(null); // { season, key, fields }
   // The member picker: a player is added by choosing a real account, never by typing a name that
@@ -98,6 +101,21 @@ export default function CclSeasonTeamsEditor({ seasons, onChanged, requests = []
       endsOn: picked.dates?.endsOn || ""
     });
   }, [seasons, openSeason]);
+
+  // The table follows the season picked, including after a save.
+  useEffect(() => {
+    const picked = seasons.find((entry) => entry.name === openSeason);
+    if (!picked) return;
+    setCapsRows((picked.divisionCaps || []).map((row) => ({ label: row.label || "", cap: row.cap ?? "" })));
+  }, [seasons, openSeason]);
+
+  const saveDivisionTable = () => send("division-caps", async () => {
+    await safeFetchJson(`${API_BASE}/api/ccl/seasons/${encodeURIComponent(openSeason)}/division-caps`, {
+      method: "PUT",
+      headers: withAuthHeader({ "Content-Type": "application/json" }),
+      body: JSON.stringify({ rows: (capsRows || []).map((row) => ({ label: row.label || "", cap: row.cap === "" ? null : row.cap })) })
+    }, { retries: 0 });
+  }, `${openSeason}'s division table saved.`);
 
   const saveSeasonDetails = () => send("season-details", async () => {
     await safeFetchJson(`${API_BASE}/api/ccl/seasons/${encodeURIComponent(openSeason)}`, {
@@ -323,6 +341,63 @@ export default function CclSeasonTeamsEditor({ seasons, onChanged, requests = []
               </label>
             ))}
           </div>
+          {capsRows && (
+            <div className="ccl-division-table">
+              <h4 className="ccl-division-head">Division table</h4>
+              <p className="ccl-hint">
+                {season.divisionCapsEdited
+                  ? `Your own table for ${openSeason}, started as a copy of ${season.divisionCapsFrom || "the season before"}.`
+                  : season.divisionCapsFrom
+                    ? `An estimate copied from ${season.divisionCapsFrom}: the caps Chess.com published there. Edit any row and it becomes ${openSeason}'s own table.`
+                    : "No table on this season yet. Add the rows Chess.com publishes for it, strongest first."}
+                {" "}The number of divisions changes between seasons - the Open division has no cap - so
+                add or remove rows to match the season.
+              </p>
+              <ul className="ccl-division-rows">
+                {capsRows.map((row, index) => (
+                  <li key={index}>
+                    <span className="ccl-division-number">{index === 0 ? "Open" : `Division ${index + 1}`}</span>
+                    {index === 0 && (
+                      <input
+                        type="text"
+                        placeholder="Open"
+                        aria-label="Name of the first row"
+                        value={row.label}
+                        onChange={(event) => setCapsRows(capsRows.map((entry, i) => (i === index ? { ...entry, label: event.target.value } : entry)))}
+                      />
+                    )}
+                    <input
+                      type="number"
+                      placeholder={index === 0 ? "no cap" : "2100"}
+                      aria-label={index === 0 ? "Cap for the open division" : `Cap for division ${index + 1}`}
+                      value={row.cap}
+                      disabled={index === 0}
+                      onChange={(event) => setCapsRows(capsRows.map((entry, i) => (i === index ? { ...entry, cap: event.target.value } : entry)))}
+                    />
+                    <button
+                      type="button"
+                      className="ccl-btn"
+                      onClick={() => setCapsRows(capsRows.filter((_, i) => i !== index))}
+                    >
+                      Remove
+                    </button>
+                  </li>
+                ))}
+              </ul>
+              <div className="ccl-split-row">
+                <button
+                  type="button"
+                  className="ccl-btn"
+                  onClick={() => setCapsRows([...capsRows, { label: "", cap: "" }])}
+                >
+                  Add a row
+                </button>
+                <button type="button" className="ccl-btn ccl-btn-primary" onClick={saveDivisionTable}>
+                  Save the table
+                </button>
+              </div>
+            </div>
+          )}
           <div className="ccl-split-row">
             <button
               type="button"

@@ -1,6 +1,6 @@
 {
   "generatedFrom": "server/server.js",
-  "routeCount": 209,
+  "routeCount": 210,
   "routes": [
     {
       "method": "GET",
@@ -265,6 +265,11 @@
     {
       "method": "PUT",
       "path": "/api/ccl/seasons/:name",
+      "access": "session"
+    },
+    {
+      "method": "PUT",
+      "path": "/api/ccl/seasons/:name/division-caps",
       "access": "session"
     },
     {
