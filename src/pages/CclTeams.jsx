@@ -2,7 +2,7 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import { Link } from "react-router-dom";
 import Header from "../components/Header";
 import Footer from "../components/Footer";
-import { safeFetchJson } from "../utils/api";
+import { safeFetchJson, compressImage } from "../utils/api";
 import { withAuthHeader } from "../utils/authHeaders";
 import { can } from "../utils/adminAccess";
 import {
@@ -351,14 +351,14 @@ export default function CclTeams() {
   const uploadSeasonImage = (kind, file) => {
     if (!file) return;
     act(`image-${kind}`, async () => {
-      const dataUrl = await new Promise((resolve, reject) => {
-        const reader = new FileReader();
-        reader.onload = () => resolve(String(reader.result || ""));
-        reader.onerror = () => reject(new Error("That file could not be read."));
-        reader.readAsDataURL(file);
-      });
+      // Shrunk in the browser before it is sent: the long edge at most 1600px, re-encoded as JPEG.
+      // A phone photo lands at a few hundred KB instead of a few MB, which is what keeps the
+      // picture cheap to store, to serve and to keep out of the page's own queries.
+      const dataUrl = await compressImage(file, 1600, 1600, 0.82);
       const bytes = Math.ceil((dataUrl.length * 3) / 4);
-      if (bytes > 2 * 1024 * 1024) throw new Error("That picture is larger than 2 MB. Choose a smaller one.");
+      if (bytes > 400 * 1024) {
+        throw new Error("That picture is still over 400 KB after resizing. Choose a smaller or simpler one.");
+      }
       const saved = await safeFetchJson(`${API_BASE}/api/ccl/seasons/${encodeURIComponent(board?.season || "")}/image`, {
         method: "POST",
         headers: withAuthHeader({ "Content-Type": "application/json" }),

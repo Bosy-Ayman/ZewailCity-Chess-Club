@@ -32,7 +32,8 @@ const {
   CCL_IMAGE_KINDS,
   currentSeason,
   seasonPayload,
-  parseCclImage
+  parseCclImage,
+  CCL_SEASON_READ_PROJECTION
 } = require('../cclSeasons');
 
 // The season every read and every write follows: the record marked current, or the constants
@@ -185,7 +186,7 @@ const buildBoard = async (User, season) => {
 
   const warnings = buildTeamWarnings(teams);
   const setting = await CclSetting.findOne({ season: current.name }).lean();
-  const pastSeasons = await CclSeason.find({ status: 'past' }).lean();
+  const pastSeasons = await CclSeason.find({ status: 'past' }).select(CCL_SEASON_READ_PROJECTION).lean();
   const linkedNames = await rosterIndex(User, pastSeasons.flatMap((record) => (record.roster || []).map((entry) => entry.name)));
   // The members the club has confirmed by hand, looked up once for every past season on the page.
   const confirmedIds = [...new Set(pastSeasons.flatMap((record) => (record.roster || [])
@@ -723,7 +724,7 @@ function registerCclRoutes(app, deps) {
   // The seasons the club has: the one in progress and the ones already played, newest first.
   app.get('/api/ccl/seasons', async (req, res) => {
     try {
-      const records = await CclSeason.find().lean();
+      const records = await CclSeason.find().select(CCL_SEASON_READ_PROJECTION).lean();
       const current = records.find((row) => row.status === 'current') || null;
       const past = records
         .filter((row) => row.status === 'past')
@@ -1013,8 +1014,11 @@ function registerCclRoutes(app, deps) {
     try {
       const kind = String(req.params.kind || '');
       if (!CCL_IMAGE_KINDS.includes(kind)) return res.status(404).json({ error: 'Unknown picture.' });
-      const record = await CclSeason.findOne({ name: String(req.params.name || '') });
-      const image = record?.[CCL_IMAGE_FIELDS[kind]];
+      const field = CCL_IMAGE_FIELDS[kind];
+      const record = await CclSeason.findOne({ name: String(req.params.name || '') })
+        .select(`${field}.data ${field}.contentType`)
+        .lean();
+      const image = record?.[field];
       if (!image?.data) return res.status(404).json({ error: 'No picture for that season.' });
       res.set('Content-Type', image.contentType || 'image/jpeg');
       // The url carries the picture's version, so a new picture is a new url.

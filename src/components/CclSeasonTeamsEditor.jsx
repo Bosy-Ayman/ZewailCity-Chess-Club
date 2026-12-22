@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from "react";
-import { safeFetchJson } from "../utils/api";
+import { safeFetchJson, compressImage } from "../utils/api";
 import { withAuthHeader } from "../utils/authHeaders";
 
 // The seasons, and the teams inside them, as the admin panel edits them. A season is created here
@@ -85,14 +85,12 @@ export default function CclSeasonTeamsEditor({ seasons, onChanged, requests = []
   const uploadImage = (seasonName, kind, file) => {
     if (!file) return Promise.resolve();
     return send(`image-${seasonName}-${kind}`, async () => {
-      const dataUrl = await new Promise((resolve, reject) => {
-        const reader = new FileReader();
-        reader.onload = () => resolve(String(reader.result || ""));
-        reader.onerror = () => reject(new Error("That file could not be read."));
-        reader.readAsDataURL(file);
-      });
+      // Shrunk in the browser first: long edge at most 1600px, re-encoded as JPEG.
+      const dataUrl = await compressImage(file, 1600, 1600, 0.82);
       const bytes = Math.ceil((dataUrl.length * 3) / 4);
-      if (bytes > 2 * 1024 * 1024) throw new Error("That picture is larger than 2 MB. Choose a smaller one.");
+      if (bytes > 400 * 1024) {
+        throw new Error("That picture is still over 400 KB after resizing. Choose a smaller or simpler one.");
+      }
       await safeFetchJson(`${API_BASE}/api/ccl/seasons/${encodeURIComponent(seasonName)}/image`, {
         method: "POST",
         headers: withAuthHeader({ "Content-Type": "application/json" }),

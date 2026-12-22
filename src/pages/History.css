@@ -2201,6 +2201,19 @@ input.history-search-input::placeholder,
   animation: fadeIn 0.25s ease-out;
 }
 
+/* A season opened from the timeline: the modal already shows the picture and the title, so the
+   card inside it shows the record only - placement, captain, squad, matches, archive link. */
+.event-modal-card .ccl-past-photo,
+.event-modal-card .ccl-past-body > h3 {
+  display: none;
+}
+
+.event-modal-card .ccl-past-item {
+  border: 0;
+  background: transparent;
+  padding: 0;
+}
+
 .event-modal-card {
   background: linear-gradient(180deg, #1f1c16 0%, #15120c 100%);
   border: 1.5px solid rgba(243, 193, 68, 0.45);

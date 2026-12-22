@@ -137,10 +137,16 @@ const CclSeasonSchema = new mongoose.Schema({
 
 const CclSeason = mongoose.models.CclSeason || mongoose.model('CclSeason', CclSeasonSchema, 'cclseasons');
 
+// The image bytes never leave the database except on the route that serves one picture. Every
+// read the page and the board go through excludes them, so a season with four uploaded pictures
+// costs a page load nothing but four urls - which is what keeps the free plan's CPU out of it.
+const CCL_IMAGE_BYTES = ['banner.data', 'prizes.data', 'schedule.data', 'resultPicture.data'];
+const CCL_SEASON_READ_PROJECTION = CCL_IMAGE_BYTES.map((field) => `-${field}`).join(' ');
+
 // The season the site is working on. A missing record is not an error: the constants above are
 // still the answer until the seed has run, so a deploy that lands before the seed changes nothing.
 const currentSeason = async () => {
-  const found = await CclSeason.findOne({ status: 'current' }).lean();
+  const found = await CclSeason.findOne({ status: 'current' }).select(CCL_SEASON_READ_PROJECTION).lean();
   return found || null;
 };
 
@@ -408,6 +414,8 @@ module.exports = {
   CCL_IMAGE_TYPES,
   parseCclImage,
   ensureCclSeasons,
+  CCL_IMAGE_BYTES,
+  CCL_SEASON_READ_PROJECTION,
   CCL_SEASON,
   currentSeason,
   currentSeasonName,
