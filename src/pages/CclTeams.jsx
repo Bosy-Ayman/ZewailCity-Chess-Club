@@ -300,6 +300,26 @@ export default function CclTeams() {
           </div>
         </header>
 
+        {/* ── WHAT IT IS ── */}
+        <section className="ccl-card ccl-about" aria-labelledby="ccl-about-heading">
+          <div className="ccl-card-head">
+            <h2 id="ccl-about-heading">About the league</h2>
+          </div>
+          <ul className="ccl-about-list">
+            <li><strong>4 players a match, up to 4 alternates</strong>, so squads of 4 to 8. Bigger clubs can field more than one team - A, B, C and so on.</li>
+            <li><strong>5+2 blitz</strong>, played online on Chess.com.</li>
+            <li><strong>Most matches are on Saturdays</strong>, and the two teams can agree to move a match.</li>
+            <li><strong>Divisions are set by strength</strong>, so beginners and titled players both get games at their level.</li>
+            <li><strong>Free for students</strong>, and no travel.</li>
+          </ul>
+          <p className="ccl-about-more">
+            The rest of the rules are on{" "}
+            <a href="https://www.chess.com/join/collegiate-chess-league" target="_blank" rel="noreferrer">
+              Chess.com's Collegiate League page
+            </a>.
+          </p>
+        </section>
+
         {error && <p className="ccl-banner ccl-banner-error" role="alert">{error}</p>}
         {notice && <p className="ccl-banner ccl-banner-ok" role="status">{notice}</p>}
 
@@ -398,6 +418,14 @@ export default function CclTeams() {
                 <div className="ccl-team-average">
                   <strong>{team.average ?? "—"}</strong>
                   <span>top-four mean</span>
+                  {team.estimatedDivision && (
+                    <span
+                      className="ccl-team-division"
+                      title={board?.divisionEstimate?.note || "Estimate only: the real division depends on who registers this season."}
+                    >
+                      est. division {team.estimatedDivision.division}
+                    </span>
+                  )}
                 </div>
               </div>
 

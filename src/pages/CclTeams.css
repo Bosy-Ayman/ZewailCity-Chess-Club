@@ -848,3 +848,62 @@
 .ccl-tour-link:focus-visible {
   color: #ffd977;
 }
+
+/* The division beside a team's average is an estimate, so it reads quieter than the number. */
+.ccl-team-division {
+  display: block;
+  margin-top: 4px;
+  font-size: 0.68rem;
+  font-weight: 800;
+  letter-spacing: 0.4px;
+  text-transform: uppercase;
+  color: #c9bea6;
+  border: 1px dashed rgba(243, 193, 68, 0.35);
+  border-radius: 999px;
+  padding: 2px 8px;
+  white-space: nowrap;
+}
+
+/* ── ABOUT THE LEAGUE: a few lines for someone who just landed here ── */
+.ccl-about-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 8px;
+}
+
+.ccl-about-list li {
+  position: relative;
+  padding-left: 16px;
+  font-size: 0.86rem;
+  line-height: 1.5;
+  color: #d9d1c0;
+}
+
+.ccl-about-list li::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  top: 0.55em;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: #f3c144;
+}
+
+.ccl-about-list strong {
+  color: #f3efe5;
+  font-weight: 800;
+}
+
+.ccl-about-more {
+  margin: 12px 0 0;
+  font-size: 0.8rem;
+  color: #8f8776;
+}
+
+.ccl-about-more a {
+  color: #f3c144;
+  font-weight: 700;
+}

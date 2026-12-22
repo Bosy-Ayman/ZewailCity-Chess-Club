@@ -26,6 +26,7 @@ const {
   findDoubleMemberships
 } = require('../cclTeams');
 const { memberAvatarUrl } = require('../memberAvatar');
+const { CCL_DIVISION_REFERENCE, DIVISION_ESTIMATE_NOTE, estimateDivision } = require('../cclDivisions');
 
 const seasonRules = () => ({
   season: CCL_SEASON,
@@ -88,6 +89,8 @@ const buildBoard = async (User) => {
       members,
       topFour: topFourOf(members).map((member) => ({ name: member.name, value: member.blitz.value })),
       average: teamAverage(members),
+      // An estimate only: where this average would have sat in the last season's ordered list.
+      estimatedDivision: estimateDivision(teamAverage(members)),
       locked: Boolean(lock?.locked),
       lockedAt: lock?.lockedAt || null,
       lockedAverage: lock?.locked ? (lock.average ?? null) : null,
@@ -99,6 +102,11 @@ const buildBoard = async (User) => {
   const setting = await CclSetting.findOne({ season: CCL_SEASON }).lean();
   return {
     ...seasonRules(),
+    divisionEstimate: {
+      season: CCL_DIVISION_REFERENCE.season,
+      stage: CCL_DIVISION_REFERENCE.stage,
+      note: DIVISION_ESTIMATE_NOTE
+    },
     rosterSize: Number(setting?.rosterSize) || MIN_ROSTER,
     teams: teams.map((team) => ({ ...team, warnings: warnings[team.label] || [] })),
     pool: approved.filter((member) => !member.team),
