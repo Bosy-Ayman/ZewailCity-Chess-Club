@@ -648,6 +648,7 @@ function registerCclRoutes(app, deps) {
     return {
       name: record.name,
       status: record.status,
+      announcementUrl: record.announcementUrl || '',
       dates: {
         deadline: record.deadline || '',
         startsOn: record.startsOn || '',
@@ -919,6 +920,13 @@ function registerCclRoutes(app, deps) {
       const record = await CclSeason.findOne({ name: String(req.params.name || '') });
       if (!record) return res.status(404).json({ error: 'Season not found.' });
 
+      if (req.body?.announcementUrl !== undefined) {
+        const link = String(req.body.announcementUrl || '').trim();
+        if (link && !/^https?:\/\/[^\s]+$/i.test(link)) {
+          return res.status(400).json({ error: 'The announcement link has to be a web address, starting with https://' });
+        }
+        record.announcementUrl = link.slice(0, 300);
+      }
       for (const key of ['deadline', 'startsOn', 'playoffsOn', 'endsOn']) {
         if (req.body?.[key] === undefined) continue;
         const text = String(req.body[key] || '').trim();

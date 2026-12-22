@@ -172,6 +172,7 @@ export default function CclTeams() {
     const info = board?.seasonInfo;
     if (!info) return;
     setSeasonDates({
+      announcementUrl: info.announcementUrl || "",
       deadline: info.deadline || "",
       startsOn: info.startsOn || "",
       playoffsOn: info.playoffsOn || "",
@@ -450,6 +451,14 @@ export default function CclTeams() {
             )}
             {span && <span>Season <strong>{span}</strong></span>}
           </div>
+          {/* The season's own announcement, the one the club points people at to register. */}
+          {season?.announcementUrl && (
+            <p className="ccl-announcement">
+              <a href={season.announcementUrl} target="_blank" rel="noreferrer">
+                Official {board?.season || season.name} registration page on Chess.com
+              </a>
+            </p>
+          )}
         </header>
 
         {/* ── WHAT IT IS ── */}
@@ -877,6 +886,15 @@ export default function CclTeams() {
               so the next season needs no code change: upload its artwork, set its dates, and it is what
               visitors see.
             </p>
+            <label className="ccl-season-link-field">
+              <span>Official registration page (Chess.com announcement link)</span>
+              <input
+                type="url"
+                placeholder="https://www.chess.com/news/view/..."
+                value={seasonDates?.announcementUrl || ""}
+                onChange={(event) => setSeasonDates({ ...(seasonDates || {}), announcementUrl: event.target.value })}
+              />
+            </label>
             <div className="ccl-season-dates">
               {[["deadline", "Registration closes"], ["startsOn", "Regular season starts"], ["playoffsOn", "Playoffs start"], ["endsOn", "Season ends"]].map(([key, label]) => (
                 <label key={key}>

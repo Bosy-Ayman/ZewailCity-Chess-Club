@@ -82,6 +82,9 @@ const CclSeasonSchema = new mongoose.Schema({
   // Exactly one season is current; the page and every write follow it.
   status: { type: String, enum: ['current', 'past'], default: 'past', index: true },
   // Dates as YYYY-MM-DD, the shape the page already prints. Empty means the page leaves it out.
+  // The official Chess.com announcement for this season's registration. It lives on the season
+  // because the next season has a different one.
+  announcementUrl: { type: String, default: '' },
   deadline: { type: String, default: '' },
   startsOn: { type: String, default: '' },
   playoffsOn: { type: String, default: '' },
@@ -168,6 +171,7 @@ const seasonPayload = (season) => {
   };
   return {
     name: season.name,
+    announcementUrl: season.announcementUrl || '',
     deadline: season.deadline || '',
     startsOn: season.startsOn || '',
     playoffsOn: season.playoffsOn || '',
@@ -191,6 +195,7 @@ const SEASON_SEED = [
   {
     name: CCL_SEASON,
     status: 'current',
+    announcementUrl: 'https://www.chess.com/news/view/collegiate-chess-league-spring-2027-registration',
     deadline: CCL_DEADLINE,
     startsOn: '2027-02-13',
     playoffsOn: '2027-04-03',
@@ -298,6 +303,21 @@ const teamsFromLegacyFields = (record) => {
   }];
 };
 
+// Seasons seeded before the announcement field existed get the link the seed carries for them.
+// Idempotent: a season that already has one, or was edited by the club, is left alone.
+const migrateSeasonAnnouncements = async () => {
+  let changed = 0;
+  for (const season of SEASON_SEED) {
+    if (!season.announcementUrl) continue;
+    const result = await CclSeason.updateOne(
+      { name: season.name, $or: [{ announcementUrl: { $exists: false } }, { announcementUrl: '' }] },
+      { $set: { announcementUrl: season.announcementUrl } }
+    );
+    if (result.modifiedCount) changed += 1;
+  }
+  return changed;
+};
+
 // Gives every season the teams it already played. Run at start, after the seed: a season that is
 // already migrated costs one read and no write.
 const migrateSeasonTeams = async () => {
@@ -398,7 +418,8 @@ const ensureCclSeasons = (divisionReference) => {
     seedPromise = seedCclSeasons(divisionReference)
       .then((created) => migrateSeasonTeams()
         .then((migrated) => migrateSeasonDivisionReference(divisionReference)
-          .then((tables) => ({ created, migrated, tables }))))
+          .then((tables) => migrateSeasonAnnouncements()
+            .then((announcements) => ({ created, migrated, tables, announcements })))))
       .catch((error) => {
         seedPromise = null;
         console.warn('[CCL seasons] Seed skipped:', error.message);
@@ -423,5 +444,6 @@ module.exports = {
   seedCclSeasons,
   migrateSeasonTeams,
   migrateSeasonDivisionReference,
+  migrateSeasonAnnouncements,
   teamsFromLegacyFields
 };
