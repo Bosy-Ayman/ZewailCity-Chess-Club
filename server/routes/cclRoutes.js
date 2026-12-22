@@ -172,11 +172,13 @@ const buildBoard = async (User, season) => {
           roster: (record.roster || []).map((entry) => {
             const hits = linkedNames.get(nameKey(entry.name)) || [];
             const member = hits.length === 1 ? hits[0] : null;
+            // The stored name can carry a stray space; the link and the label use the trimmed one.
+            const memberName = member ? String(member.name || '').trim() : '';
             return {
               name: entry.name,
               rating: entry.rating ?? null,
-              memberName: member ? member.name : '',
-              memberHref: member ? `/profile?name=${encodeURIComponent(member.name)}` : '',
+              memberName,
+              memberHref: memberName ? `/profile?name=${encodeURIComponent(memberName)}` : '',
               // The same picture the profile card and the community page use.
               avatarUrl: member ? memberAvatarUrl(member) || '' : ''
             };
