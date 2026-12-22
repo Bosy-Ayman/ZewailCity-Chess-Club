@@ -80,3 +80,12 @@ test("the picker adds a real member, never a typed name", async () => {
   expect(screen.getByDisplayValue("Raphael Robeir")).toBeInTheDocument();
   expect(fetchMock).toHaveBeenCalled();
 });
+
+test("the picked season carries its own picture uploads", () => {
+  render(<CclSeasonTeamsEditor seasons={seasons} onChanged={() => {}} requests={[]} />);
+  expect(screen.getByText("Banner")).toBeInTheDocument();
+  expect(screen.getByText("Prize table")).toBeInTheDocument();
+  expect(screen.getByText("Calendar")).toBeInTheDocument();
+  expect(screen.getByText("Winning squad")).toBeInTheDocument();
+  expect(screen.getAllByText(/PNG, JPEG or WebP, up to 2 MB/).length).toBe(4);
+});

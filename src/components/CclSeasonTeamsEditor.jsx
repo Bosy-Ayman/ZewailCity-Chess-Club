@@ -10,6 +10,14 @@ const API_BASE = process.env.REACT_APP_API_URL || (process.env.NODE_ENV === "pro
 
 const STATUS_LABEL = { current: "in progress", upcoming: "not started", past: "finished" };
 
+// The four pictures a season carries. The same labels the Season block uses.
+const IMAGE_LABELS = {
+  banner: "Banner",
+  prizes: "Prize table",
+  schedule: "Calendar",
+  result: "Winning squad"
+};
+
 const emptyTeam = { name: "", boardLabel: "", placement: "", division: "", captain: "", archiveUrl: "", won: false, summary: "", squad: [], matches: [] };
 
 const teamToDraft = (team) => ({
@@ -70,6 +78,27 @@ export default function CclSeasonTeamsEditor({ seasons, onChanged, requests = []
     } finally {
       setBusy("");
     }
+  };
+
+  // A season's own pictures, uploaded for the season picked here - including one that has not
+  // started, so next term can be set up before it takes over the page.
+  const uploadImage = (seasonName, kind, file) => {
+    if (!file) return Promise.resolve();
+    return send(`image-${seasonName}-${kind}`, async () => {
+      const dataUrl = await new Promise((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = () => resolve(String(reader.result || ""));
+        reader.onerror = () => reject(new Error("That file could not be read."));
+        reader.readAsDataURL(file);
+      });
+      const bytes = Math.ceil((dataUrl.length * 3) / 4);
+      if (bytes > 2 * 1024 * 1024) throw new Error("That picture is larger than 2 MB. Choose a smaller one.");
+      await safeFetchJson(`${API_BASE}/api/ccl/seasons/${encodeURIComponent(seasonName)}/image`, {
+        method: "POST",
+        headers: withAuthHeader({ "Content-Type": "application/json" }),
+        body: JSON.stringify({ kind, image: dataUrl })
+      }, { retries: 0, timeoutMs: 30000 });
+    }, `${IMAGE_LABELS[kind]} saved for ${seasonName}.`);
   };
 
   const createSeason = () => send("create-season", async () => {
@@ -220,6 +249,23 @@ export default function CclSeasonTeamsEditor({ seasons, onChanged, requests = []
           </button>
         ))}
       </div>
+
+      {season && (
+        <div className="ccl-season-images">
+          {Object.entries(IMAGE_LABELS).map(([kind, label]) => (
+            <label key={kind} className="ccl-season-image">
+              <span>{label}</span>
+              <input
+                type="file"
+                accept="image/png,image/jpeg,image/webp"
+                disabled={busy === `image-${season.name}-${kind}`}
+                onChange={(event) => uploadImage(season.name, kind, event.target.files?.[0])}
+              />
+              <em>PNG, JPEG or WebP, up to 2 MB</em>
+            </label>
+          ))}
+        </div>
+      )}
 
       {season && (
         <div className="ccl-season-teams">
