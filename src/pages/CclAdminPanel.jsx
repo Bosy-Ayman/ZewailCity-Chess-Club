@@ -22,10 +22,18 @@ const profileHref = (name) => `/profile?name=${encodeURIComponent(name || "")}`;
 // same control the profile uses. Not the knockout walkthrough, which is a tournament-only page.
 const CCL_CONNECT_URL = "/profile?tab=settings&returnTo=%2Fccl&cclTour=1#chesscom-account";
 
-const MemberName = ({ name, handle }) => (
-  <Link className="ccl-member-name" to={profileHref(name || handle)} title={`Open ${name || handle}'s profile`}>
-    {name || handle}
-  </Link>
+// A date as the page prints it elsewhere: day, short month, year, read in UTC so the day does not
+// shift for anyone west of Greenwich.
+const formatDate = (value) => {
+  if (!value) return "";
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return "";
+  return date.toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" });
+};
+
+// The same status pill the league page uses for a player's own request.
+const StatusPill = ({ status }) => (
+  <span className={`ccl-status ccl-status-${String(status || "").toLowerCase()}`}>{status || "No request"}</span>
 );
 
 const EligibilityMark = ({ ok, label }) => (
@@ -48,6 +56,11 @@ export default function CclAdminPanel() {
   // Adding a player by hand, before anyone has requested a place and before the season has teams.
   // The picker searches the app's own members: a player is added as a real account, never as a
   // name typed into a box that belongs to nobody.
+  // Four tabs, not one long page: this is what she asked for instead of a separate admin page.
+  const [tab, setTab] = useState("overview");
+  // The players table: its own search and status filter, over the queue the page already holds.
+  const [playerQuery, setPlayerQuery] = useState("");
+  const [playerStatus, setPlayerStatus] = useState("all");
   const [members, setMembers] = useState(null);
   const [memberQuery, setMemberQuery] = useState("");
   const [memberError, setMemberError] = useState("");
@@ -100,7 +113,6 @@ export default function CclAdminPanel() {
 
   const pending = useMemo(() => (queue || []).filter((request) => request.status === "Pending"), [queue]);
   const approved = useMemo(() => (queue || []).filter((request) => request.status === "Approved" && !(request.problems || []).length), [queue]);
-  const approvedIneligible = useMemo(() => (queue || []).filter((request) => request.status === "Approved" && (request.problems || []).length > 0), [queue]);
   const teams = board?.teams || [];
 
   const act = async (key, work, successMessage) => {
@@ -173,15 +185,6 @@ export default function CclAdminPanel() {
     }, { retries: 0 });
   }, `Split the pool by strength at ${rosterSize} per team.`);
 
-  // Off a team: back to the approved pool, unplaced. Out of the season: the request goes.
-  const removeFromTeam = (member) => act(`remove-${member.requestId}`, async () => {
-    await safeFetchJson(`${API_BASE}/api/ccl/requests/${member.requestId}/team`, {
-      method: "POST",
-      headers: withAuthHeader({ "Content-Type": "application/json" }),
-      body: JSON.stringify({ team: "" })
-    }, { retries: 0 });
-  }, `${member.name || member.chessComUsername} is back in the approved pool.`);
-
   const removeFromSeason = (member) => {
     const label = member.name || member.chessComUsername;
     const confirmed = typeof window !== "undefined" && window.confirm(
@@ -236,189 +239,353 @@ export default function CclAdminPanel() {
       setBusy("");
     }
   };
+  // The distribution preview: what the split would do, worked out here and changing nothing until
+  // she confirms it. The server does the same thing when she applies it.
+  const preview = useMemo(() => {
+    const labels = ["A", "B", "C", "D"];
+    const byLabel = { A: [], B: [], C: [], D: [] };
+    (approved || []).forEach((request, index) => {
+      const slot = Math.floor(index / Math.max(1, Number(rosterSize) || 4));
+      if (slot < labels.length) byLabel[labels[slot]].push(request);
+    });
+    return labels.map((label) => {
+      const members = byLabel[label];
+      const top = members.slice(0, 4).map((member) => Number(member.blitz?.value) || 0);
+      const mean = top.length ? Math.round(top.reduce((sum, value) => sum + value, 0) / top.length) : null;
+      return { label, members, mean };
+    });
+  }, [approved, rosterSize]);
 
+  const assignedCount = useMemo(() => (approved || []).filter((request) => request.team).length, [approved]);
+  const teamsWithPlayers = teams.filter((team) => team.members.length > 0).length;
+  const lockedTeams = teams.filter((team) => team.locked).length;
+
+  // Where the season is, in the words she uses: requests, teams, locks, finished.
+  const seasonStage = useMemo(() => {
+    if (lockedTeams === teams.length && teamsWithPlayers > 0) return "Every team is locked";
+    if (assignedCount > 0) return "Teams forming";
+    if (pending.length > 0) return "Requests coming in";
+    return "No requests yet";
+  }, [lockedTeams, teams.length, teamsWithPlayers, assignedCount, pending.length]);
+
+  // Applying the split when players are already placed moves them. She is told before it happens.
+  const applySplit = () => {
+    const message = assignedCount > 0
+      ? `Apply this split?\n\n${assignedCount} player${assignedCount === 1 ? " is" : "s are"} already on a team by hand, and the split will move them.`
+      : "Apply this split? Every approved player is placed by strength, filling Team A, then B, then C, then D.";
+    const confirmed = typeof window !== "undefined" && window.confirm(message);
+    if (!confirmed) return;
+    autoAssign();
+  };
+
+  // The players table: every request, pending or approved, filtered by the two controls above it.
+  const playerRows = useMemo(() => {
+    const query = playerQuery.trim().toLowerCase();
+    return (queue || []).filter((request) => {
+      if (playerStatus === "pending" && request.status !== "Pending") return false;
+      if (playerStatus === "approved" && request.status !== "Approved") return false;
+      if (playerStatus === "rejected" && request.status !== "Rejected") return false;
+      if (playerStatus === "unassigned" && !(request.status === "Approved" && !request.team)) return false;
+      if (!query) return true;
+      return [request.name, request.chessComUsername]
+        .some((value) => String(value || "").toLowerCase().includes(query));
+    });
+  }, [queue, playerQuery, playerStatus]);
 
   return (
     <div className="ccl-admin-page">
       {error && <p className="ccl-banner ccl-banner-error" role="alert">{error}</p>}
       {notice && <p className="ccl-banner ccl-banner-ok" role="status">{notice}</p>}
-      <section className="ccl-card ccl-admin">
-            <div className="ccl-card-head">
-              <h2>Admin</h2>
-              <span className="ccl-muted">{pending.length} pending · {approved.length} approved</span>
-            </div>
 
-            <h3 className="ccl-subhead">Split by strength</h3>
-            <p className="ccl-hint">
-              Ranks every approved player by their 30-day peak blitz, highest first, and fills Team A,
-              then B, then C, then D at the size below. Nobody on a lower team can outrank a higher
-              team's top four, so the split satisfies that rule on its own. Move anyone by hand afterwards.
-            </p>
-            <div className="ccl-split-row">
-              <label htmlFor="ccl-roster-size">Players per team</label>
-              <select
-                id="ccl-roster-size"
-                value={rosterSize}
-                onChange={(event) => setRosterSize(Number(event.target.value))}
-              >
-                {[4, 5, 6, 7, 8].map((size) => <option key={size} value={size}>{size}</option>)}
-              </select>
-              <button
-                type="button"
-                className="ccl-btn ccl-btn-primary"
-                disabled={busy === "auto" || approved.length === 0}
-                onClick={autoAssign}
-              >
-                {busy === "auto" ? "Distributing…" : "Distribute by strength"}
-              </button>
-            </div>
+      <div className="ccl-admin-tabs" role="tablist" aria-label="League admin sections">
+        {[["overview", "Overview"], ["players", "Players"], ["teams", "Teams"], ["season", "Season settings"]].map(([id, label]) => (
+          <button
+            key={id}
+            type="button"
+            role="tab"
+            id={`ccl-tab-${id}`}
+            aria-selected={tab === id}
+            aria-controls={`ccl-pane-${id}`}
+            className={`ccl-admin-tab ${tab === id ? "is-on" : ""}`}
+            onClick={() => setTab(id)}
+          >
+            {label}
+          </button>
+        ))}
+      </div>
 
-            <h3 className="ccl-subhead">Requests to review</h3>
-            {pending.length === 0 ? (
-              <p className="ccl-muted">No pending requests.</p>
-            ) : (
-              <ul className="ccl-admin-list">
-                {pending.map((request) => (
-                  <li key={request.requestId}>
-                    <div className="ccl-admin-who">
-                      <Avatar member={request} />
-                      <Link className="ccl-admin-name" to={profileHref(request.name || request.chessComUsername)}>{request.name || request.chessComUsername}</Link>
-                      <span className="ccl-member-handle">@{request.chessComUsername}</span>
-                      <span className="ccl-admin-value">{request.blitz.value || "—"} <em>{request.blitz.source}</em></span>
-                      <span className="ccl-elig-row">
-                        <EligibilityMark ok={request.eligibility.blitzGames} label={`${request.blitz.totalBlitzGames} blitz games`} />
-                        <EligibilityMark ok={request.eligibility.accountAge} label={`${request.blitz.accountAgeDays} days old`} />
-                      </span>
-                    </div>
-                    <div className="ccl-admin-actions">
-                      <button
-                        type="button"
-                        className="ccl-btn ccl-btn-primary"
-                        disabled={busy === `review-${request.requestId}`}
-                        onClick={() => review(request.requestId, "Approved")}
-                      >
-                        Approve
-                      </button>
+      {/* ── OVERVIEW ── The state of the season in one screen, with no controls on it. */}
+      {tab === "overview" && (
+        <section className="ccl-card ccl-admin" id="ccl-pane-overview" role="tabpanel" aria-labelledby="ccl-tab-overview">
+          <div className="ccl-card-head">
+            <h2>{board?.seasonInfo?.name || board?.season || "This season"}</h2>
+            <span className="ccl-muted">{seasonStage}</span>
+          </div>
+          <ul className="ccl-admin-stats">
+            <li><strong>{pending.length}</strong><span>pending requests</span></li>
+            <li><strong>{approved.length}</strong><span>approved players</span></li>
+            <li><strong>{assignedCount}</strong><span>on a team</span></li>
+            <li><strong>{teamsWithPlayers}</strong><span>teams with players</span></li>
+            <li><strong>{lockedTeams} of {teams.length}</strong><span>teams locked</span></li>
+            <li>
+              <strong>{board?.seasonInfo?.deadline ? formatDate(board.seasonInfo.deadline) : "—"}</strong>
+              <span>registration closes</span>
+            </li>
+          </ul>
+          <p className="ccl-hint">
+            {pending.length > 0
+              ? `${pending.length} request${pending.length === 1 ? "" : "s"} waiting on a decision, on the Players tab.`
+              : "No requests waiting. Players can be added by hand on the Players tab."}
+            {" "}
+            {approved.length - assignedCount > 0
+              ? `${approved.length - assignedCount} approved player${approved.length - assignedCount === 1 ? " is" : "s are"} still without a team, on the Teams tab.`
+              : "Every approved player is on a team."}
+          </p>
+          <div className="ccl-split-row">
+            <button type="button" className="ccl-btn" onClick={() => setTab("players")}>Go to players</button>
+            <button type="button" className="ccl-btn" onClick={() => setTab("teams")}>Go to teams</button>
+            <button type="button" className="ccl-btn" onClick={() => setTab("season")}>Go to season settings</button>
+          </div>
+        </section>
+      )}
+
+      {/* ── PLAYERS ── Requests and approved players in one table, with the picker for adding one. */}
+      {tab === "players" && (
+        <section className="ccl-card ccl-admin" id="ccl-pane-players" role="tabpanel" aria-labelledby="ccl-tab-players">
+          <div className="ccl-card-head">
+            <h2>Players</h2>
+            <span className="ccl-muted">{pending.length} pending · {approved.length} approved</span>
+          </div>
+
+          <h3 className="ccl-subhead">Add a player</h3>
+          <p className="ccl-hint">
+            Search the club's members and add one to this season. They join the approved list with no
+            team, ready to be placed. The eligibility lines are what the league asks for, shown as
+            information: you choose who plays.
+          </p>
+          <div className="ccl-member-picker">
+            <input
+              type="search"
+              placeholder="Search the club's members by name or handle"
+              value={memberQuery}
+              onFocus={loadMembers}
+              onChange={(event) => setMemberQuery(event.target.value)}
+              aria-label="Search the club's members"
+            />
+            {memberError && <p className="ccl-error">{memberError}</p>}
+            {members && (
+              <ul className="ccl-member-results">
+                {memberResults.map((member) => {
+                  const onSeason = (queue || []).some((request) => request.userId === String(member._id) && request.status === "Approved");
+                  return (
+                    <li key={member._id}>
+                      <div>
+                        <strong>{member.name}</strong>
+                        <span className="ccl-muted">
+                          {member.chessComUsername ? ` · Chess.com ${member.chessComUsername}` : ""}
+                          {member.lichessUsername ? ` · Lichess ${member.lichessUsername}` : ""}
+                        </span>
+                      </div>
                       <button
                         type="button"
                         className="ccl-btn"
-                        disabled={busy === `review-${request.requestId}`}
-                        onClick={() => review(request.requestId, "Rejected")}
+                        disabled={onSeason || busy === `add-${member._id}`}
+                        onClick={() => addMemberToSeason(member)}
                       >
-                        Reject
+                        {onSeason ? "On the season" : "Add"}
                       </button>
-                    </div>
-                  </li>
-                ))}
-              </ul>
-            )}
-
-            <h3 className="ccl-subhead">Add a player</h3>
-            <p className="ccl-hint">
-              Search the club's members and add one to this season. They join the approved list with
-              no team, ready to be placed - by the split, or by hand on the team below. The
-              eligibility lines are what the league asks for, shown as information: you choose who
-              plays.
-            </p>
-            <div className="ccl-member-picker">
-              <input
-                type="search"
-                placeholder="Search the club's members by name or handle"
-                value={memberQuery}
-                onFocus={loadMembers}
-                onChange={(event) => setMemberQuery(event.target.value)}
-                aria-label="Search the club's members"
-              />
-              {memberError && <p className="ccl-error">{memberError}</p>}
-              {members && (
-                <ul className="ccl-member-results">
-                  {memberResults.map((member) => {
-                    const onSeason = (queue || []).some((request) => request.userId === String(member._id) && request.status === "Approved");
-                    return (
-                      <li key={member._id}>
-                        <div>
-                          <strong>{member.name}</strong>
-                          <span className="ccl-muted">
-                            {member.chessComUsername ? ` · Chess.com ${member.chessComUsername}` : ""}
-                            {member.lichessUsername ? ` · Lichess ${member.lichessUsername}` : ""}
-                          </span>
-                        </div>
-                        <button
-                          type="button"
-                          className="ccl-btn"
-                          disabled={onSeason || busy === `add-${member._id}`}
-                          onClick={() => addMemberToSeason(member)}
-                        >
-                          {onSeason ? "On the season" : "Add"}
-                        </button>
-                      </li>
-                    );
-                  })}
-                  {memberResults.length === 0 && <li className="ccl-muted">No member matches that.</li>}
-                </ul>
-              )}
-            </div>
-
-            <h3 className="ccl-subhead">Approved players</h3>
-            {approved.length === 0 ? (
-              <p className="ccl-muted">Nobody approved yet.</p>
-            ) : (
-              <ul className="ccl-admin-list">
-                {approved.map((request) => (
-                  <li key={request.requestId}>
-                    <div className="ccl-admin-who">
-                      <Avatar member={request} />
-                      <Link className="ccl-admin-name" to={profileHref(request.name || request.chessComUsername)}>{request.name || request.chessComUsername}</Link>
-                      <span className="ccl-member-handle">@{request.chessComUsername}</span>
-                      <span className="ccl-admin-value">{request.blitz.value || "—"} <em>{request.blitz.source}</em></span>
-                    </div>
-                    <div className="ccl-admin-actions ccl-team-picker">
-                      {TEAM_LABELS.map((label) => (
-                        <button
-                          key={label}
-                          type="button"
-                          className={`ccl-chip ${request.team === label ? "is-on" : ""}`}
-                          disabled={busy === `assign-${request.requestId}`}
-                          onClick={() => assign(request.requestId, request.team === label ? "" : label)}
-                          aria-pressed={request.team === label}
-                        >
-                          {label}
-                        </button>
-                      ))}
-                    </div>
-                  </li>
-                ))}
-              </ul>
-            )}
-
-            {approvedIneligible.length > 0 && (
-              <>
-                <h3 className="ccl-subhead">Approved but not eligible</h3>
-                <p className="ccl-hint">Out of the split and off every team until they qualify.</p>
-                <ul className="ccl-admin-list">
-                  {approvedIneligible.map((request) => (
-                    <li key={request.requestId}>
-                      <div className="ccl-admin-who">
-                        <Avatar member={request} />
-                      <Link className="ccl-admin-name" to={profileHref(request.name || request.chessComUsername)}>{request.name || request.chessComUsername}</Link>
-                        <span className="ccl-member-handle">@{request.chessComUsername}</span>
-                        <span className="ccl-admin-value">{request.blitz.value || "—"}</span>
-                      </div>
-                      <span className="ccl-ineligible-why">{(request.problems || []).join(" · ")}</span>
                     </li>
-                  ))}
-                </ul>
-              </>
+                  );
+                })}
+                {memberResults.length === 0 && <li className="ccl-muted">No member matches that.</li>}
+              </ul>
             )}
+          </div>
 
-            <h3 className="ccl-subhead">Lock</h3>
-            <p className="ccl-hint">
-              Locking freezes the four players and the mean the division is set from. Unlock it if you need to change the roster.
+          <h3 className="ccl-subhead">Requests and approved players</h3>
+          <div className="ccl-player-filters">
+            <input
+              type="search"
+              placeholder="Search a name or Chess.com handle"
+              value={playerQuery}
+              onChange={(event) => setPlayerQuery(event.target.value)}
+              aria-label="Search players"
+            />
+            <select value={playerStatus} onChange={(event) => setPlayerStatus(event.target.value)} aria-label="Filter by status">
+              <option value="all">Everyone</option>
+              <option value="pending">Pending</option>
+              <option value="approved">Approved</option>
+              <option value="unassigned">Approved, no team</option>
+              <option value="rejected">Rejected</option>
+            </select>
+          </div>
+
+          {playerRows.length === 0 ? (
+            <p className="ccl-muted">Nobody matches that.</p>
+          ) : (
+            <div className="ccl-table-wrap">
+              <table className="ccl-table">
+                <thead>
+                  <tr>
+                    <th scope="col">Player</th>
+                    <th scope="col">Chess.com</th>
+                    <th scope="col">Peak blitz</th>
+                    <th scope="col">Eligibility</th>
+                    <th scope="col">Status</th>
+                    <th scope="col">Team</th>
+                    <th scope="col">Actions</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {playerRows.map((request) => (
+                    <tr key={request.requestId}>
+                      <td>
+                        <span className="ccl-table-person">
+                          <Avatar member={request} />
+                          <Link className="ccl-admin-name" to={profileHref(request.name || request.chessComUsername)}>
+                            {request.name || request.chessComUsername}
+                          </Link>
+                        </span>
+                      </td>
+                      <td>{request.chessComUsername ? `@${request.chessComUsername}` : "—"}</td>
+                      <td>{request.blitz?.value || "—"}</td>
+                      <td>
+                        <span className="ccl-elig-row">
+                          <EligibilityMark ok={request.eligibility?.blitzGames} label={`${request.blitz?.totalBlitzGames ?? 0} games`} />
+                          <EligibilityMark ok={request.eligibility?.accountAge} label={`${request.blitz?.accountAgeDays ?? 0} days old`} />
+                        </span>
+                        {(request.problems || []).length > 0 && (
+                          <span className="ccl-ineligible-why">{(request.problems || []).join(" · ")}</span>
+                        )}
+                      </td>
+                      <td><StatusPill status={request.status} /></td>
+                      <td>
+                        {request.status === "Approved" ? (
+                          <select
+                            value={request.team || ""}
+                            disabled={busy === `assign-${request.requestId}`}
+                            onChange={(event) => assign(request.requestId, event.target.value)}
+                            aria-label={`Team for ${request.name || request.chessComUsername}`}
+                          >
+                            <option value="">No team</option>
+                            {TEAM_LABELS.map((label) => <option key={label} value={label}>Team {label}</option>)}
+                          </select>
+                        ) : "—"}
+                      </td>
+                      <td>
+                        <span className="ccl-table-actions">
+                          {request.status === "Pending" && (
+                            <>
+                              <button
+                                type="button"
+                                className="ccl-btn ccl-btn-primary"
+                                disabled={busy === `review-${request.requestId}`}
+                                onClick={() => review(request.requestId, "Approved")}
+                              >
+                                Approve
+                              </button>
+                              <button
+                                type="button"
+                                className="ccl-btn"
+                                disabled={busy === `review-${request.requestId}`}
+                                onClick={() => review(request.requestId, "Rejected")}
+                              >
+                                Reject
+                              </button>
+                            </>
+                          )}
+                          <button
+                            type="button"
+                            className="ccl-btn"
+                            disabled={busy === `delete-${request.requestId}`}
+                            onClick={() => removeFromSeason(request)}
+                          >
+                            Remove
+                          </button>
+                        </span>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </section>
+      )}
+
+      {/* ── TEAMS ── The split, previewed before it is applied, and each team's own state. */}
+      {tab === "teams" && (
+        <section className="ccl-card ccl-admin" id="ccl-pane-teams" role="tabpanel" aria-labelledby="ccl-tab-teams">
+          <div className="ccl-card-head">
+            <h2>Teams</h2>
+            <span className="ccl-muted">{assignedCount} of {approved.length} placed</span>
+          </div>
+
+          <h3 className="ccl-subhead">Split by strength</h3>
+          <p className="ccl-hint">
+            Ranks every approved player by their 30-day peak blitz, highest first, and fills Team A,
+            then B, then C, then D at the size below. Nobody on a lower team can outrank a higher
+            team's top four, so the split satisfies that rule on its own. The preview below changes
+            nothing until you apply it.
+          </p>
+          <div className="ccl-split-row">
+            <label htmlFor="ccl-roster-size">Players per team</label>
+            <select
+              id="ccl-roster-size"
+              value={rosterSize}
+              onChange={(event) => setRosterSize(Number(event.target.value))}
+            >
+              {[4, 5, 6, 7, 8].map((size) => <option key={size} value={size}>{size}</option>)}
+            </select>
+            <button
+              type="button"
+              className="ccl-btn ccl-btn-primary"
+              disabled={busy === "auto" || approved.length === 0}
+              onClick={applySplit}
+            >
+              {busy === "auto" ? "Applying…" : "Apply this split"}
+            </button>
+          </div>
+          {assignedCount > 0 && (
+            <p className="ccl-hint ccl-warn-note">
+              {assignedCount} player{assignedCount === 1 ? " is" : "s are"} already on a team by hand.
+              Applying the split moves them.
             </p>
-            <div className="ccl-lock-row">
-              {teams.map((team) => (
-                <div key={team.label} className="ccl-lock-item">
-                  <span>Team {team.label}</span>
+          )}
+
+          <ul className="ccl-preview-list">
+            {preview.map((team) => (
+              <li key={team.label}>
+                <div className="ccl-preview-head">
+                  <strong>Team {team.label}</strong>
+                  <span>{team.mean === null ? "no players" : `top-four mean ${team.mean}`}</span>
+                </div>
+                {team.members.length === 0 ? (
+                  <p className="ccl-muted">Nobody would go here.</p>
+                ) : (
+                  <ol className="ccl-preview-names">
+                    {team.members.map((member) => (
+                      <li key={member.requestId}>
+                        {member.name || member.chessComUsername}
+                        <span>{member.blitz?.value || "—"}</span>
+                      </li>
+                    ))}
+                  </ol>
+                )}
+              </li>
+            ))}
+          </ul>
+
+          <h3 className="ccl-subhead">The teams as they stand</h3>
+          <div className="ccl-admin-teams">
+            {teams.map((team) => (
+              <div key={team.label} className={`ccl-admin-team ${team.locked ? "is-locked" : ""}`}>
+                <div className="ccl-admin-team-head">
+                  <strong>Team {team.label}</strong>
+                  <span>{team.average === null ? "no mean yet" : `top-four mean ${team.average}`}</span>
+                  <span className={`ccl-lock-state ${team.locked ? "is-locked" : ""}`}>
+                    {team.locked ? `Locked ${formatDate(team.lockedAt)}` : "Unlocked"}
+                  </span>
                   {team.locked ? (
                     <button
                       type="button"
@@ -439,40 +606,72 @@ export default function CclAdminPanel() {
                     </button>
                   )}
                 </div>
-              ))}
-            </div>
+                {team.captain && <p className="ccl-team-captain">Captain {team.captain}</p>}
+                {team.members.length === 0 ? (
+                  <p className="ccl-muted">Nobody assigned yet.</p>
+                ) : (
+                  <ul className="ccl-admin-team-names">
+                    {team.members.map((member) => (
+                      <li key={member.requestId}>
+                        <Avatar member={member} />
+                        <Link className="ccl-admin-name" to={profileHref(member.name || member.chessComUsername)}>
+                          {member.name || member.chessComUsername}
+                        </Link>
+                        <span className="ccl-admin-value">{member.blitz.value || "—"}</span>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+                {team.warnings?.length > 0 && (
+                  <ul className="ccl-warnings">
+                    {team.warnings.map((warning) => <li key={warning}>{warning}</li>)}
+                  </ul>
+                )}
+              </div>
+            ))}
+          </div>
+        </section>
+      )}
 
-            <CclSeasonTeamsEditor seasons={seasons} onChanged={load} requests={queue || []} />
+      {/* ── SEASON SETTINGS ── Basic info, dates, media, results, and the lifecycle. */}
+      {tab === "season" && (
+        <section className="ccl-card ccl-admin" id="ccl-pane-season" role="tabpanel" aria-labelledby="ccl-tab-season">
+          <div className="ccl-card-head">
+            <h2>Season settings</h2>
+            <span className="ccl-muted">{board?.seasonInfo?.name || board?.season || ""}</span>
+          </div>
+          <CclSeasonTeamsEditor seasons={seasons} onChanged={load} requests={queue || []} />
 
-            <h3 className="ccl-subhead">Finish season</h3>
-            <p className="ccl-hint">
-              Moves this season into Past seasons and starts the next one. The result it records is the
-              one already on this season - its team's placement, division and result line, set in the
-              season editor above - so nothing is asked twice. The new season begins empty: give it its
-              banner, its official link and its dates, or the page shows it with no artwork.
-            </p>
-            <div className="ccl-season-dates">
-              <label>
-                <span>Next season</span>
-                <input
-                  type="text"
-                  placeholder="Fall 2027"
-                  value={nextSeasonName}
-                  onChange={(event) => setNextSeasonName(event.target.value)}
-                />
-              </label>
-            </div>
-            <div className="ccl-split-row">
-              <button
-                type="button"
-                className="ccl-btn ccl-btn-primary"
-                disabled={busy === "finish-season" || nextSeasonName.trim().length < 3}
-                onClick={finishSeason}
-              >
-                Finish season
-              </button>
-            </div>
-      </section>
+          <h3 className="ccl-subhead">Finish season</h3>
+          <p className="ccl-hint">
+            Moves this season into Past seasons and starts the next one. The result it records is the
+            one already on this season - its team's placement, division and result line, set in the
+            season editor above - so nothing is asked twice. The new season begins empty: give it its
+            banner, its official link and its dates, or the page shows it with no artwork.
+          </p>
+          <div className="ccl-season-dates">
+            <label>
+              <span>Next season</span>
+              <input
+                type="text"
+                placeholder="Fall 2027"
+                value={nextSeasonName}
+                onChange={(event) => setNextSeasonName(event.target.value)}
+              />
+            </label>
+          </div>
+          <div className="ccl-split-row">
+            <button
+              type="button"
+              className="ccl-btn ccl-btn-primary"
+              disabled={busy === "finish-season" || nextSeasonName.trim().length < 3}
+              onClick={finishSeason}
+            >
+              Finish season
+            </button>
+          </div>
+        </section>
+      )}
     </div>
   );
 }

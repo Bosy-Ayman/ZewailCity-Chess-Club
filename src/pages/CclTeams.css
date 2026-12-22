@@ -1792,3 +1792,212 @@ a.ccl-squad-name {
 .ccl-team-roster[open] > summary::after {
   content: " −";
 }
+
+/* ── The admin's four tabs ── One section at a time instead of one long page. */
+.ccl-admin-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 0 0 14px;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+  padding-bottom: 0;
+}
+
+.ccl-admin-tab {
+  appearance: none;
+  border: 1px solid transparent;
+  border-bottom: none;
+  background: transparent;
+  color: rgba(255, 255, 255, 0.62);
+  font-weight: 700;
+  font-size: 0.92rem;
+  padding: 9px 16px;
+  border-radius: 10px 10px 0 0;
+  cursor: pointer;
+}
+
+.ccl-admin-tab:hover {
+  color: #f4efe4;
+}
+
+.ccl-admin-tab.is-on {
+  color: #10131a;
+  background: #f3c144;
+}
+
+/* The overview: the season's numbers, read at a glance. */
+.ccl-admin-stats {
+  list-style: none;
+  margin: 4px 0 14px;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+  gap: 10px;
+}
+
+.ccl-admin-stats li {
+  border: 1px solid rgba(243, 193, 68, 0.22);
+  background: rgba(243, 193, 68, 0.06);
+  border-radius: 12px;
+  padding: 12px 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.ccl-admin-stats strong {
+  font-size: 1.35rem;
+  color: #f3c144;
+}
+
+.ccl-admin-stats span {
+  font-size: 0.8rem;
+  color: rgba(255, 255, 255, 0.65);
+}
+
+/* The players table. It scrolls sideways rather than squeezing seven columns onto a phone. */
+.ccl-player-filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin: 4px 0 12px;
+}
+
+.ccl-player-filters input,
+.ccl-player-filters select {
+  flex: 1 1 200px;
+  min-width: 0;
+}
+
+.ccl-table-wrap {
+  overflow-x: auto;
+}
+
+.ccl-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.9rem;
+}
+
+.ccl-table th {
+  text-align: left;
+  font-size: 0.72rem;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: rgba(255, 255, 255, 0.5);
+  padding: 8px 10px;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.12);
+  white-space: nowrap;
+}
+
+.ccl-table td {
+  padding: 10px;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.07);
+  vertical-align: middle;
+}
+
+.ccl-table-person {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  white-space: nowrap;
+}
+
+.ccl-table-actions {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+/* The split's preview: what would happen, before it happens. */
+.ccl-preview-list {
+  list-style: none;
+  margin: 14px 0 18px;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: 12px;
+}
+
+.ccl-preview-list > li {
+  border: 1px dashed rgba(243, 193, 68, 0.3);
+  border-radius: 12px;
+  padding: 12px 14px;
+}
+
+.ccl-preview-head {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 6px;
+  color: #f3c144;
+}
+
+.ccl-preview-head span {
+  font-size: 0.8rem;
+  color: rgba(255, 255, 255, 0.6);
+}
+
+.ccl-preview-names {
+  margin: 0;
+  padding-left: 18px;
+  color: #d9d2c4;
+}
+
+.ccl-preview-names li span {
+  margin-left: 8px;
+  color: rgba(255, 255, 255, 0.5);
+  font-variant-numeric: tabular-nums;
+}
+
+.ccl-warn-note {
+  color: #f3c144;
+}
+
+/* The teams as they stand: one block per team, its lock state visible. */
+.ccl-admin-teams {
+  display: grid;
+  gap: 12px;
+}
+
+.ccl-admin-team {
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  border-radius: 12px;
+  padding: 12px 14px;
+}
+
+.ccl-admin-team.is-locked {
+  border-color: rgba(243, 193, 68, 0.45);
+  background: rgba(243, 193, 68, 0.04);
+}
+
+.ccl-admin-team-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 14px;
+}
+
+.ccl-admin-team-head span {
+  font-size: 0.84rem;
+  color: rgba(255, 255, 255, 0.62);
+}
+
+.ccl-lock-state.is-locked {
+  color: #f3c144;
+  font-weight: 700;
+}
+
+.ccl-admin-team-names {
+  list-style: none;
+  margin: 8px 0 0;
+  padding: 0;
+  display: grid;
+  gap: 6px;
+}
+
+.ccl-admin-team-names li {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
