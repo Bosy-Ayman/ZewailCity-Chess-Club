@@ -110,12 +110,21 @@ const PastSeasonCard = ({ entry }) => (
           )}
           <div className="ccl-past-body">
             <h3>{entry.name}</h3>
-            {(entry.result?.placement || entry.result?.division) && (
-              <p className="ccl-past-placement">
-                {entry.result.placement || "Played"}
-                {entry.result.division ? ` · Division ${entry.result.division}` : ""}
-              </p>
-            )}
+            {/* A season with one team reads as that team: its name, where it placed and the division
+                it played in - the whole of what she records at the end of a tournament. */}
+            {(() => {
+              const onlyTeam = (entry.teams || []).length === 1 ? entry.teams[0] : null;
+              const placement = onlyTeam?.placement || entry.result?.placement || "";
+              const division = onlyTeam?.division ?? entry.result?.division ?? null;
+              if (!onlyTeam && !placement && !division) return null;
+              return (
+                <p className="ccl-past-placement">
+                  {onlyTeam?.name ? `${onlyTeam.name} · ` : ""}
+                  {placement || "Played"}
+                  {division ? ` · Division ${division}` : ""}
+                </p>
+              );
+            })()}
             {entry.result?.summary && <p className="ccl-past-summary">{entry.result.summary}</p>}
             <PastSquad entry={entry} />
             {entry.archiveUrl && (
