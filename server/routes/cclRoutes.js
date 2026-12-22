@@ -102,7 +102,9 @@ const rosterIndex = async (User, names) => {
   const keys = [...new Set(names.map(nameKey).filter(Boolean))];
   if (!keys.length || !User) return new Map();
   const members = await User.find({
-    $or: keys.map((key) => ({ name: new RegExp(`^${escapeForRegex(key).replace(/ /g, '\\s+')}$`, 'i') }))
+    // Space at either end of a stored name is invisible but real: 'Omar Hafez ' is the same
+    // person as 'Omar Hafez', and only that tolerance is allowed - the letters must still match.
+    $or: keys.map((key) => ({ name: new RegExp(`^\\s*${escapeForRegex(key).replace(/ /g, '\\s+')}\\s*$`, 'i') }))
   }).select('name').lean();
   const index = new Map();
   for (const member of members) {
