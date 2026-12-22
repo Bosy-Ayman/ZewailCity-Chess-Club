@@ -907,3 +907,27 @@
   color: #f3c144;
   font-weight: 700;
 }
+
+/* Chess.com's Spring 2027 artwork, shown whole: no crop, no recolour, and never taller than it
+   needs to be on a phone. */
+.ccl-banner {
+  display: block;
+  width: 100%;
+  max-width: 620px;
+  height: auto;
+  /* The picture's own shape, stated: the box and the picture agree, so nothing is stretched. */
+  aspect-ratio: 1280 / 718;
+  object-fit: contain;
+  margin: 14px auto 16px;
+  border-radius: 14px;
+  border: 1px solid rgba(243, 193, 68, 0.25);
+  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.35);
+}
+
+@media (max-width: 640px) {
+  .ccl-banner {
+    max-width: 100%;
+    margin: 10px auto 14px;
+    border-radius: 10px;
+  }
+}

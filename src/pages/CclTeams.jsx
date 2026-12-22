@@ -286,6 +286,15 @@ export default function CclTeams() {
         <header className="ccl-hero">
           <p className="ccl-eyebrow">Team registration · {board?.season || "Spring 2027"}</p>
           <h1>Collegiate League</h1>
+          {/* Chess.com's own Spring 2027 artwork: shown whole, never cropped or recoloured. */}
+          <img
+            className="ccl-banner"
+            src="/Images/ccl-spring-2027.jpg"
+            alt="Chess.com Collegiate Chess League Spring 2027, from 13 February until 24 April"
+            width="1280"
+            height="718"
+            decoding="async"
+          />
           <p className="ccl-lede">
             A team's division is set by the mean of its top four players' 30-day peak Chess.com blitz
             ratings, fixed when the team is locked. Send a request from the Chess.com account on your
@@ -297,6 +306,7 @@ export default function CclTeams() {
             <span><strong>{board?.minAccountDays ?? 90}</strong> day old Chess.com account</span>
             <span>One team per player, per season</span>
             <span>Registration closes <strong>{formatDate(board?.deadline)}</strong></span>
+            <span>Season <strong>13 Feb – 24 Apr 2027</strong></span>
           </div>
         </header>
 
