@@ -1476,16 +1476,18 @@ a.ccl-squad-name {
 }
 
 @media (min-width: 1024px) {
+  /* Two columns now the match record is gone: the picture takes the room it used to fill, at
+     roughly one and a half times its old width, and the names keep the rest of the card. */
   .ccl-past-item {
     display: grid;
-    grid-template-columns: minmax(140px, 190px) minmax(260px, 1fr) minmax(260px, 0.85fr);
-    gap: 20px;
+    grid-template-columns: minmax(200px, 285px) minmax(0, 1fr);
+    gap: 22px;
     align-items: start;
   }
 
   .ccl-past-photo {
-    max-width: 190px;
-    max-height: 240px;
+    max-width: 285px;
+    max-height: 360px;
   }
 
   .ccl-past-matches {
