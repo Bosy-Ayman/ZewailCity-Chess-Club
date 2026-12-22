@@ -1030,10 +1030,10 @@ function registerCclRoutes(app, deps) {
         .lean();
       const image = record?.[field];
       if (!image?.data) return res.status(404).json({ error: 'No picture for that season.' });
-      res.set('Content-Type', image.contentType || 'image/jpeg');
+      res.type(String(image.contentType || 'image/jpeg').split(';')[0] || 'image/jpeg');
       // The url carries the picture's version, so a new picture is a new url.
       res.set('Cache-Control', 'public, max-age=31536000, immutable');
-      return res.send(image.data);
+      return res.send(Buffer.from(image.data));
     } catch (error) {
       return res.status(500).json({ error: 'Could not load the picture.' });
     }

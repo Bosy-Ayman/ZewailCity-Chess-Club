@@ -341,8 +341,17 @@ const loadShippedPicture = async (path) => {
     const res = await fetch(`https://zc-chess-club.vercel.app/${clean}`);
     if (res.ok) {
       const type = res.headers.get('content-type') || 'image/jpeg';
-      const buffer = Buffer.from(await res.arrayBuffer());
-      if (buffer.length) return { buffer, contentType: type.split(';')[0] };
+      let buffer = Buffer.from(await res.arrayBuffer());
+      // A picture that comes back as a JSON string holding a data url is not a picture: decode it
+      // rather than storing the text of it, which is what made every stored picture unreadable.
+      const head = buffer.slice(0, 40).toString('utf8').trim();
+      if (head.startsWith('"') || head.startsWith('data:image')) {
+        const text = buffer.toString('utf8').trim().replace(/^"|"$/g, '');
+        const base64 = text.replace(/^data:image\/[a-z]+;base64,/i, '');
+        const decoded = Buffer.from(base64, 'base64');
+        if (decoded.length > 1024) buffer = decoded;
+      }
+      if (buffer.length) return { buffer, contentType: type.split(';')[0].startsWith('image/') ? type.split(';')[0] : 'image/jpeg' };
     }
   } catch (error) {
     // fall through to the local copy
