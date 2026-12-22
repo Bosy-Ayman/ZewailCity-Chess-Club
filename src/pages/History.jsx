@@ -1046,6 +1046,20 @@ export default function EventHistory() {
           </div>
         </section>
 
+        {/* ── COLLEGIATE LEAGUE SEASONS ── */}
+        {cclSeasons.length > 0 && (
+          <section className="history-seasons-section" aria-labelledby="history-seasons-heading">
+            <h2 className="section-title" id="history-seasons-heading">
+              🏆 Collegiate League Seasons
+            </h2>
+            <ul className="ccl-past-list">
+              {cclSeasons.map((entry) => (
+                <PastSeasonCard key={entry.name} entry={entry} />
+              ))}
+            </ul>
+          </section>
+        )}
+
         {/* 📱 2-Level Mobile History Navigation + Desktop Tabs */}
         {(() => {
           const historyNavItems = [
@@ -1201,20 +1215,6 @@ export default function EventHistory() {
         {/* ==============================
             TAB 1: TOURNAMENTS & TIMELINE
         ============================== */}
-        {/* ── COLLEGIATE LEAGUE SEASONS ── */}
-        {cclSeasons.length > 0 && (
-          <section className="history-seasons-section" aria-labelledby="history-seasons-heading">
-            <h2 className="section-title" id="history-seasons-heading">
-              🏆 Collegiate League Seasons
-            </h2>
-            <ul className="ccl-past-list">
-              {cclSeasons.map((entry) => (
-                <PastSeasonCard key={entry.name} entry={entry} />
-              ))}
-            </ul>
-          </section>
-        )}
-
         {activeTab === "events" && (
           <div className="tab-events-view">
             {/* Search & Filter Bar */}
