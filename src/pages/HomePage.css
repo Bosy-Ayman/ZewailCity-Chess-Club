@@ -7629,3 +7629,21 @@ button.news-cta-btn {
   background: rgba(243, 193, 68, 0.24);
 }
 .homepage .hero-stat-placeholder i + i { width: min(74%, 94px); height: 6px; background: rgba(255, 255, 255, 0.16); }
+
+/* The photograph fills its frame: LazyImage carries the picture's own width and height on its
+   wrapper, which would otherwise leave the right of the frame empty. */
+.gm-legacy-feature-image .zc-lazy-image-wrap {
+  width: 100% !important;
+  height: 100% !important;
+  display: block;
+  border-radius: 0;
+  background: transparent;
+}
+
+.gm-legacy-feature-image .zc-lazy-image-wrap img {
+  width: 100%;
+  height: 100%;
+  min-height: 280px;
+  object-fit: cover;
+  object-position: center;
+}
