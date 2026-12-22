@@ -524,7 +524,7 @@ export default function EventHistory() {
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
     const tabParam = params.get("tab");
-    if (tabParam && ["events", "halloffame", "highboard"].includes(tabParam)) {
+    if (tabParam && ["events", "halloffame", "highboard", "ccl"].includes(tabParam)) {
       setActiveTab(tabParam);
     }
   }, []);
@@ -1046,20 +1046,6 @@ export default function EventHistory() {
           </div>
         </section>
 
-        {/* ── COLLEGIATE LEAGUE SEASONS ── */}
-        {cclSeasons.length > 0 && (
-          <section className="history-seasons-section" aria-labelledby="history-seasons-heading">
-            <h2 className="section-title" id="history-seasons-heading">
-              🏆 Collegiate League Seasons
-            </h2>
-            <ul className="ccl-past-list">
-              {cclSeasons.map((entry) => (
-                <PastSeasonCard key={entry.name} entry={entry} />
-              ))}
-            </ul>
-          </section>
-        )}
-
         {/* 📱 2-Level Mobile History Navigation + Desktop Tabs */}
         {(() => {
           const historyNavItems = [
@@ -1083,6 +1069,13 @@ export default function EventHistory() {
               icon: "👑",
               desc: "Club executive leadership, presidents, and committee heads",
               badge: null
+            },
+            {
+              id: "ccl",
+              label: "Collegiate League",
+              icon: "♟️",
+              desc: "The club's Collegiate Chess League seasons, with each squad and its matches",
+              badge: cclSeasons.length > 0 ? cclSeasons.length : null
             }
           ];
 
@@ -1207,10 +1200,39 @@ export default function EventHistory() {
                   <span className="tab-icon">👑</span>
                   <span className="tab-text">High Board History</span>
                 </button>
+                <button
+                  className={`history-tab-btn ${activeTab === "ccl" ? "active" : ""}`}
+                  onClick={() => setActiveTab("ccl")}
+                >
+                  <span className="tab-icon">♟️</span>
+                  <span className="tab-text">Collegiate League</span>
+                </button>
               </nav>
             </>
           );
         })()}
+
+        {/* ==============================
+            TAB: COLLEGIATE LEAGUE
+        ============================== */}
+        {activeTab === "ccl" && (
+          <div className="tab-ccl-view">
+            <section className="history-seasons-section" aria-labelledby="history-seasons-heading">
+              <h2 className="section-title" id="history-seasons-heading">
+                🏆 Collegiate League Seasons
+              </h2>
+              {cclSeasons.length > 0 ? (
+                <ul className="ccl-past-list">
+                  {cclSeasons.map((entry) => (
+                    <PastSeasonCard key={entry.name} entry={entry} />
+                  ))}
+                </ul>
+              ) : (
+                <p className="ccl-muted">No season has been played yet.</p>
+              )}
+            </section>
+          </div>
+        )}
 
         {/* ==============================
             TAB 1: TOURNAMENTS & TIMELINE
