@@ -93,7 +93,6 @@ export default function CclTeams() {
   const [seasons, setSeasons] = useState([]);
   // The picture opened full size: the prize table or the calendar, dismissed by tapping anywhere.
   const [nextSeasonName, setNextSeasonName] = useState("");
-  const [finishResult, setFinishResult] = useState({ division: "", placement: "", summary: "", won: false });
 
   const isAdmin = can("ccl.manage");
   const signedIn = Boolean(typeof localStorage !== "undefined" && localStorage.getItem("adminToken"));
@@ -302,20 +301,13 @@ export default function CclTeams() {
       const result = await safeFetchJson(`${API_BASE}/api/ccl/seasons/${encodeURIComponent(board?.season || "")}/finish`, {
         method: "POST",
         headers: withAuthHeader({ "Content-Type": "application/json" }),
-        body: JSON.stringify({
-          nextName: nextSeasonName.trim(),
-          result: {
-            division: finishResult.division === "" ? null : Number(finishResult.division),
-            placement: finishResult.placement,
-            summary: finishResult.summary,
-            won: Boolean(finishResult.won)
-          }
-        })
+        // The next season's name, and nothing else: the result being recorded is the one already on
+        // this season, carried by its teams.
+        body: JSON.stringify({ nextName: nextSeasonName.trim() })
       }, { retries: 0, timeoutMs: 30000 });
       if (result?.error) throw new Error(result.error);
       setNotice(result?.note || "Season finished.");
       setNextSeasonName("");
-      setFinishResult({ division: "", placement: "", summary: "", won: false });
       await load();
     } catch (err) {
       setError(err.message || "Could not finish the season.");
@@ -781,9 +773,10 @@ export default function CclTeams() {
 
             <h3 className="ccl-subhead">Finish season</h3>
             <p className="ccl-hint">
-              Records the result, moves this season into Past seasons, and starts the next one. The new
-              season begins empty: give it its banner, its official link and its dates above, or the page
-              shows it with no artwork.
+              Moves this season into Past seasons and starts the next one. The result it records is the
+              one already on this season - its team's placement, division and result line, set in the
+              season editor above - so nothing is asked twice. The new season begins empty: give it its
+              banner, its official link and its dates, or the page shows it with no artwork.
             </p>
             <div className="ccl-season-dates">
               <label>
@@ -795,43 +788,8 @@ export default function CclTeams() {
                   onChange={(event) => setNextSeasonName(event.target.value)}
                 />
               </label>
-              <label>
-                <span>Division</span>
-                <input
-                  type="number"
-                  min="1"
-                  value={finishResult.division}
-                  onChange={(event) => setFinishResult({ ...finishResult, division: event.target.value })}
-                />
-              </label>
-              <label>
-                <span>Placement</span>
-                <input
-                  type="text"
-                  placeholder="Champions"
-                  value={finishResult.placement}
-                  onChange={(event) => setFinishResult({ ...finishResult, placement: event.target.value })}
-                />
-              </label>
-              <label>
-                <span>Result line</span>
-                <input
-                  type="text"
-                  placeholder="Won the Division 16 championship."
-                  value={finishResult.summary}
-                  onChange={(event) => setFinishResult({ ...finishResult, summary: event.target.value })}
-                />
-              </label>
             </div>
             <div className="ccl-split-row">
-              <label className="ccl-check">
-                <input
-                  type="checkbox"
-                  checked={finishResult.won}
-                  onChange={(event) => setFinishResult({ ...finishResult, won: event.target.checked })}
-                />
-                <span>We won it</span>
-              </label>
               <button
                 type="button"
                 className="ccl-btn ccl-btn-primary"

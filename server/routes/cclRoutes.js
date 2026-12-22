@@ -996,7 +996,9 @@ function registerCclRoutes(app, deps) {
       }
 
       record.status = 'past';
-      record.result = resultFields(req.body?.result);
+      // The result recorded is the one already on the season, carried by its teams. An explicit
+      // result in the request still wins, but nothing is required and nothing is asked twice.
+      if (req.body?.result !== undefined) record.result = resultFields(req.body.result);
       await record.save();
       if (upcoming) {
         upcoming.status = 'current';
