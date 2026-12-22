@@ -771,7 +771,13 @@ function registerCclRoutes(app, deps) {
         division: team.division ?? null,
         captain: team.captain || '',
         archiveUrl: team.archiveUrl || '',
-        squad: (team.squad || []).map((entry) => ({ name: entry.name || '', rating: entry.rating ?? null })),
+        // The captain flag travels with the entry: the editor shows the captain already picked,
+        // and the team's captain name is read from this flag rather than stored beside it.
+        squad: (team.squad || []).map((entry) => ({
+          name: entry.name || '',
+          rating: entry.rating ?? null,
+          captain: Boolean(entry.captain)
+        })),
         matches: (team.matches || []).map((match) => ({
           stage: match.stage || '',
           round: match.round || '',
