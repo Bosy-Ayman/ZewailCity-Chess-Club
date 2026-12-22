@@ -362,6 +362,24 @@ const loadShippedPicture = async (path) => {
   return null;
 };
 
+// A picture is only good if its bytes really are an image: a fetch that was cut short, or a page
+// that came back instead of a picture, is stored as bytes all the same. The first two bytes of a
+// JPEG or a PNG are the test, and a picture that fails it is fetched again on the next start.
+const looksLikeImage = (data) => {
+  if (!data || data.length < 1024) return false;
+  const b = Buffer.from(data);
+  const jpeg = b[0] === 0xff && b[1] === 0xd8 && b[2] === 0xff;
+  const png = b[0] === 0x89 && b[1] === 0x50 && b[2] === 0x4e && b[3] === 0x47;
+  return jpeg || png;
+};
+
+// Where a season's picture shipped from, for a record whose path was already cleared by an
+// earlier run of this migration.
+const shippedPath = (seasonName, field) => {
+  const seed = SEASON_SEED.find((entry) => entry.name === seasonName);
+  return seed?.[field]?.path || '';
+};
+
 const migrateShippedPictures = async () => {
   const records = await CclSeason.find().lean();
   let moved = 0;
@@ -369,14 +387,15 @@ const migrateShippedPictures = async () => {
     const updates = {};
     for (const field of PICTURE_FIELDS) {
       const picture = record[field];
-      if (!picture?.path || picture.data) continue;
-      const loaded = await loadShippedPicture(picture.path);
+      const source = picture?.path || shippedPath(record.name, field);
+      if (!source) continue;
+      if (looksLikeImage(picture?.data)) continue;
+      const loaded = await loadShippedPicture(source);
       if (!loaded) continue;
       const version = require('crypto').createHash('sha1').update(loaded.buffer).digest('hex').slice(0, 12);
       updates[`${field}.data`] = loaded.buffer;
       updates[`${field}.contentType`] = loaded.contentType;
       updates[`${field}.version`] = version;
-      updates[`${field}.path`] = '';
     }
     if (Object.keys(updates).length) {
       await CclSeason.updateOne({ _id: record._id }, { $set: updates });
