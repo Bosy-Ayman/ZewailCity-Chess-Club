@@ -13,8 +13,6 @@ const STATUS_LABEL = { current: "in progress", upcoming: "not started", past: "f
 // The four pictures a season carries. The same labels the Season block uses.
 const IMAGE_LABELS = {
   banner: "Banner",
-  prizes: "Prize table",
-  schedule: "Calendar",
   result: "Winning squad"
 };
 
@@ -41,6 +39,8 @@ export default function CclSeasonTeamsEditor({ seasons, onChanged, requests = []
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
   const [newSeason, setNewSeason] = useState("");
+  // The picked season's dates and its official link, edited here rather than in a second block.
+  const [seasonForm, setSeasonForm] = useState(null);
   const [openSeason, setOpenSeason] = useState("");
   const [draft, setDraft] = useState(null); // { season, key, fields }
   // The member picker: a player is added by choosing a real account, never by typing a name that
@@ -64,6 +64,27 @@ export default function CclSeasonTeamsEditor({ seasons, onChanged, requests = []
   useEffect(() => {
     if (!openSeason && seasons.length) setOpenSeason(seasons[0].name);
   }, [seasons, openSeason]);
+
+  // The form follows the season picked, including after a save.
+  useEffect(() => {
+    const picked = seasons.find((entry) => entry.name === openSeason);
+    if (!picked) return;
+    setSeasonForm({
+      announcementUrl: picked.announcementUrl || "",
+      deadline: picked.dates?.deadline || "",
+      startsOn: picked.dates?.startsOn || "",
+      playoffsOn: picked.dates?.playoffsOn || "",
+      endsOn: picked.dates?.endsOn || ""
+    });
+  }, [seasons, openSeason]);
+
+  const saveSeasonDetails = () => send("season-details", async () => {
+    await safeFetchJson(`${API_BASE}/api/ccl/seasons/${encodeURIComponent(openSeason)}`, {
+      method: "PUT",
+      headers: withAuthHeader({ "Content-Type": "application/json" }),
+      body: JSON.stringify(seasonForm || {})
+    }, { retries: 0 });
+  }, `${openSeason} saved.`);
 
   const send = async (key, work, message) => {
     setBusy(key);
@@ -247,6 +268,42 @@ export default function CclSeasonTeamsEditor({ seasons, onChanged, requests = []
           </button>
         ))}
       </div>
+
+      {season && seasonForm && (
+        <div className="ccl-season-details">
+          <label className="ccl-team-field">
+            <span>Official Chess.com page for this season (registration, prizes, schedule)</span>
+            <input
+              type="url"
+              placeholder="https://www.chess.com/news/view/..."
+              value={seasonForm.announcementUrl}
+              onChange={(event) => setSeasonForm({ ...seasonForm, announcementUrl: event.target.value })}
+            />
+          </label>
+          <div className="ccl-season-dates">
+            {[["deadline", "Registration closes"], ["startsOn", "Regular season starts"], ["playoffsOn", "Playoffs start"], ["endsOn", "Season ends"]].map(([key, label]) => (
+              <label key={key}>
+                <span>{label}</span>
+                <input
+                  type="date"
+                  value={seasonForm[key] || ""}
+                  onChange={(event) => setSeasonForm({ ...seasonForm, [key]: event.target.value })}
+                />
+              </label>
+            ))}
+          </div>
+          <div className="ccl-split-row">
+            <button
+              type="button"
+              className="ccl-btn ccl-btn-primary"
+              disabled={busy === "season-details"}
+              onClick={saveSeasonDetails}
+            >
+              Save season details
+            </button>
+          </div>
+        </div>
+      )}
 
       {season && (
         <div className="ccl-season-images">

@@ -2,7 +2,7 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import { Link } from "react-router-dom";
 import Header from "../components/Header";
 import Footer from "../components/Footer";
-import { safeFetchJson, compressImage } from "../utils/api";
+import { safeFetchJson } from "../utils/api";
 import { withAuthHeader } from "../utils/authHeaders";
 import { can } from "../utils/adminAccess";
 import {
@@ -13,21 +13,13 @@ import {
   startCclSendStep,
   startCclSentSteps
 } from "../utils/cclTour";
-import PastSeasonCard, { Avatar, useWideViewport } from "../components/CclPastSeasonCard";
+import PastSeasonCard, { Avatar } from "../components/CclPastSeasonCard";
 import CclSeasonTeamsEditor from "../components/CclSeasonTeamsEditor";
 import "./CclTeams.css";
 
 const API_BASE = process.env.REACT_APP_API_URL || (process.env.NODE_ENV === "production" ? "" : "http://localhost:5000");
 
 const TEAM_LABELS = ["A", "B", "C", "D"];
-
-// The four pictures a season can carry, in the order the admin panel offers them.
-const SEASON_IMAGE_LABELS = {
-  banner: "Banner",
-  prizes: "Prize table",
-  schedule: "Calendar",
-  result: "Winning squad"
-};
 
 // "13 Feb - 24 Apr 2027" from the season's two dates, so the chip stays one short line.
 const seasonSpan = (start, end) => {
@@ -97,7 +89,6 @@ export default function CclTeams() {
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
   // The season's own form: its dates, its pictures, and the one-way step that ends it.
-  const [seasonDates, setSeasonDates] = useState(null);
   // Every season the club has, with its teams: what the seasons editor in the admin panel edits.
   const [seasons, setSeasons] = useState([]);
   // The picture opened full size: the prize table or the calendar, dismissed by tapping anywhere.
@@ -143,19 +134,6 @@ export default function CclTeams() {
   }, []);
 
   useEffect(() => { load(); }, [load]);
-
-  // The dates form follows the season the server reports, including after a season is finished.
-  useEffect(() => {
-    const info = board?.seasonInfo;
-    if (!info) return;
-    setSeasonDates({
-      announcementUrl: info.announcementUrl || "",
-      deadline: info.deadline || "",
-      startsOn: info.startsOn || "",
-      playoffsOn: info.playoffsOn || "",
-      endsOn: info.endsOn || ""
-    });
-  }, [board?.seasonInfo]);
 
   // The walkthrough is staged: one card at a time, each earned by what the member has done.
   // Nothing later than their current step is ever shown, and dismissing it ends it for good.
@@ -313,38 +291,6 @@ export default function CclTeams() {
       body: JSON.stringify({})
     }, { retries: 0 });
   }, `Team ${label} unlocked.`);
-
-  // The season's dates: the four the page prints. Empty means the page leaves that line out.
-  const saveSeasonDates = () => act("season-dates", async () => {
-    const saved = await safeFetchJson(`${API_BASE}/api/ccl/seasons/${encodeURIComponent(board?.season || "")}`, {
-      method: "PUT",
-      headers: withAuthHeader({ "Content-Type": "application/json" }),
-      body: JSON.stringify(seasonDates || {})
-    }, { retries: 0 });
-    if (saved?.error) throw new Error(saved.error);
-  }, "Season dates saved.");
-
-  // One picture at a time, uploaded from the admin panel. The file never leaves this machine
-  // except as the picture itself, and the server refuses anything that is not a real image.
-  const uploadSeasonImage = (kind, file) => {
-    if (!file) return;
-    act(`image-${kind}`, async () => {
-      // Shrunk in the browser before it is sent: the long edge at most 1600px, re-encoded as JPEG.
-      // A phone photo lands at a few hundred KB instead of a few MB, which is what keeps the
-      // picture cheap to store, to serve and to keep out of the page's own queries.
-      const dataUrl = await compressImage(file, 1600, 1600, 0.82);
-      const bytes = Math.ceil((dataUrl.length * 3) / 4);
-      if (bytes > 400 * 1024) {
-        throw new Error("That picture is still over 400 KB after resizing. Choose a smaller or simpler one.");
-      }
-      const saved = await safeFetchJson(`${API_BASE}/api/ccl/seasons/${encodeURIComponent(board?.season || "")}/image`, {
-        method: "POST",
-        headers: withAuthHeader({ "Content-Type": "application/json" }),
-        body: JSON.stringify({ kind, image: dataUrl })
-      }, { retries: 0, timeoutMs: 30000 });
-      if (saved?.error) throw new Error(saved.error);
-    }, `${SEASON_IMAGE_LABELS[kind] || "Picture"} saved.`);
-  };
 
   // Finishing a season records its result and starts the next one. The server's own note is the
   // notice, because it is the sentence that says the new season has no pictures yet.
@@ -831,66 +777,13 @@ export default function CclTeams() {
               ))}
             </div>
 
-            <h3 className="ccl-subhead">Season</h3>
-            <p className="ccl-hint">
-              {season?.name || board?.season} is the season the page shows. Its dates and pictures live here,
-              so the next season needs no code change: upload its artwork, set its dates, and it is what
-              visitors see.
-            </p>
-            <label className="ccl-season-link-field">
-              <span>Official registration page (Chess.com announcement link)</span>
-              <input
-                type="url"
-                placeholder="https://www.chess.com/news/view/..."
-                value={seasonDates?.announcementUrl || ""}
-                onChange={(event) => setSeasonDates({ ...(seasonDates || {}), announcementUrl: event.target.value })}
-              />
-            </label>
-            <div className="ccl-season-dates">
-              {[["deadline", "Registration closes"], ["startsOn", "Regular season starts"], ["playoffsOn", "Playoffs start"], ["endsOn", "Season ends"]].map(([key, label]) => (
-                <label key={key}>
-                  <span>{label}</span>
-                  <input
-                    type="date"
-                    value={seasonDates?.[key] || ""}
-                    onChange={(event) => setSeasonDates({ ...(seasonDates || {}), [key]: event.target.value })}
-                  />
-                </label>
-              ))}
-            </div>
-            <div className="ccl-split-row">
-              <button
-                type="button"
-                className="ccl-btn ccl-btn-primary"
-                disabled={busy === "season-dates"}
-                onClick={saveSeasonDates}
-              >
-                Save dates
-              </button>
-            </div>
-
-            <div className="ccl-season-images">
-              {Object.entries(SEASON_IMAGE_LABELS).map(([kind, label]) => (
-                <label key={kind} className="ccl-season-image">
-                  <span>{label}</span>
-                  <input
-                    type="file"
-                    accept="image/png,image/jpeg,image/webp"
-                    disabled={busy === `image-${kind}`}
-                    onChange={(event) => uploadSeasonImage(kind, event.target.files?.[0])}
-                  />
-                  <em>PNG, JPEG or WebP, up to 2 MB</em>
-                </label>
-              ))}
-            </div>
-
             <CclSeasonTeamsEditor seasons={seasons} onChanged={load} requests={queue || []} />
 
             <h3 className="ccl-subhead">Finish season</h3>
             <p className="ccl-hint">
               Records the result, moves this season into Past seasons, and starts the next one. The new
-              season begins empty: upload its banner, prize table and calendar, and set its dates, or the
-              page shows it with no artwork.
+              season begins empty: give it its banner, its official link and its dates above, or the page
+              shows it with no artwork.
             </p>
             <div className="ccl-season-dates">
               <label>

@@ -81,11 +81,19 @@ test("the picker adds a real member, never a typed name", async () => {
   expect(fetchMock).toHaveBeenCalled();
 });
 
-test("the picked season carries its own picture uploads", () => {
+test("the picked season carries its own pictures, and only the two the page shows", () => {
   render(<CclSeasonTeamsEditor seasons={seasons} onChanged={() => {}} requests={[]} />);
   expect(screen.getByText("Banner")).toBeInTheDocument();
-  expect(screen.getByText("Prize table")).toBeInTheDocument();
-  expect(screen.getByText("Calendar")).toBeInTheDocument();
   expect(screen.getByText("Winning squad")).toBeInTheDocument();
-  expect(screen.getAllByText(/PNG, JPEG or WebP, up to 2 MB/).length).toBe(4);
+  // The league's prize table and calendar are a link now, not pictures we host.
+  expect(screen.queryByText("Prize table")).not.toBeInTheDocument();
+  expect(screen.queryByText("Calendar")).not.toBeInTheDocument();
+  expect(screen.getAllByText(/PNG, JPEG or WebP, up to 2 MB/).length).toBe(2);
+});
+
+test("the season's dates and official link are edited in the same place", () => {
+  render(<CclSeasonTeamsEditor seasons={seasons} onChanged={() => {}} requests={[]} />);
+  expect(screen.getByText(/Official Chess.com page for this season/)).toBeInTheDocument();
+  expect(screen.getByText("Registration closes")).toBeInTheDocument();
+  expect(screen.getByText("Save season details")).toBeInTheDocument();
 });
