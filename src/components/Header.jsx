@@ -137,6 +137,12 @@ const Header = ({ sidebarOpen: externalSidebarOpen, toggleSidebar: externalToggl
   const [userDrawerOpen, setUserDrawerOpen] = useState(false);
   const [showNotifications, setShowNotifications] = useState(false);
   const [notifications, setNotifications] = useState([]);
+  // Direct messages: the small panel in the top bar shows the latest conversations, and the
+  // count on the icon is the number of unread messages. The full inbox is /messages.
+  const [showMessages, setShowMessages] = useState(false);
+  const [messageConversations, setMessageConversations] = useState([]);
+  const [messageUnread, setMessageUnread] = useState(0);
+  const [messagesLoading, setMessagesLoading] = useState(false);
   const [totalUnread, setTotalUnread] = useState(0);
   const [notifTotal, setNotifTotal] = useState(0);
   const [winnerCelebrationData, setWinnerCelebrationData] = useState(null);
@@ -184,6 +190,22 @@ const Header = ({ sidebarOpen: externalSidebarOpen, toggleSidebar: externalToggl
       // silently ignore
     } finally {
       setNotifLoading(false);
+    }
+  };
+
+  const fetchMessages = async () => {
+    if (!localStorage.getItem('adminEmail') && !localStorage.getItem('userEmail')) return;
+    try {
+      setMessagesLoading(true);
+      const res = await fetch(`${API_BASE}/api/messages/conversations`, { headers: withAuthHeader() });
+      if (!res.ok) return;
+      const data = await res.json();
+      setMessageConversations(Array.isArray(data.conversations) ? data.conversations : []);
+      setMessageUnread(Number(data.unread) || 0);
+    } catch (error) {
+      // silently ignore: the panel just stays as it was
+    } finally {
+      setMessagesLoading(false);
     }
   };
 
@@ -348,7 +370,7 @@ const Header = ({ sidebarOpen: externalSidebarOpen, toggleSidebar: externalToggl
 
   useEffect(() => {
     const handleOutsideClick = (e) => {
-      if (!e.target.closest(".notification-wrapper")) {
+      if (!e.target.closest(".notification-wrapper") && !e.target.closest(".messages-wrapper")) {
         setShowNotifications(false);
       }
     };
@@ -433,7 +455,13 @@ const Header = ({ sidebarOpen: externalSidebarOpen, toggleSidebar: externalToggl
     const email = localStorage.getItem('adminEmail') || localStorage.getItem('userEmail');
     if (email) {
       fetchNotifications(email);
-      const pollInterval = setInterval(() => { if (!document.hidden) fetchNotifications(email); }, 60000);
+      fetchMessages();
+      const pollInterval = setInterval(() => {
+        if (!document.hidden) {
+          fetchNotifications(email);
+          fetchMessages();
+        }
+      }, 60000);
       return () => {
         window.removeEventListener("userAvatarUpdated", handleAvatarUpdate);
         window.removeEventListener("userNameUpdated", handleAvatarUpdate);
@@ -482,6 +510,68 @@ const Header = ({ sidebarOpen: externalSidebarOpen, toggleSidebar: externalToggl
         {/* LOGGED-IN INTERFACE */}
         {isLoggedIn ? (
           <div className="logged-in-menu">
+            {/* Messages */}
+            <div className="messages-wrapper" style={{ position: "relative" }}>
+              <button
+                className={`notification-bell-btn ${showMessages ? 'active' : ''}`}
+                onClick={() => {
+                  const next = !showMessages;
+                  setShowMessages(next);
+                  setShowNotifications(false);
+                  if (next) fetchMessages();
+                }}
+                aria-label="Messages"
+                title="Messages"
+              >
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                  <path d="M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8v.5z" />
+                </svg>
+                {messageUnread > 0 && <span className="notification-badge">{messageUnread}</span>}
+              </button>
+
+              {showMessages && (
+                <div className="notifications-dropdown">
+                  <div className="notifications-header">
+                    <span>Messages</span>
+                  </div>
+                  <div className="notifications-list">
+                    {messagesLoading && messageConversations.length === 0 ? (
+                      <div className="notifications-empty">Loading…</div>
+                    ) : messageConversations.length === 0 ? (
+                      <div className="notifications-empty">
+                        No messages yet. Follow a member from their profile to start one.
+                      </div>
+                    ) : (
+                      messageConversations.slice(0, 4).map((conversation) => (
+                        <Link
+                          key={conversation.email}
+                          to={`/messages?with=${encodeURIComponent(conversation.email)}`}
+                          className="notification-item"
+                          onClick={() => setShowMessages(false)}
+                          style={{ display: "block", textDecoration: "none", color: "inherit" }}
+                        >
+                          <div style={{ display: "flex", justifyContent: "space-between", gap: "8px", alignItems: "center" }}>
+                            <strong style={{ fontSize: "0.82rem" }}>{conversation.name}</strong>
+                            <span style={{ fontSize: "0.68rem", color: "#8e8677", whiteSpace: "nowrap" }}>{relativeTime(conversation.lastMessage.sentAt)}</span>
+                          </div>
+                          <div style={{ fontSize: "0.76rem", color: "#a89f91", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+                            {conversation.lastMessage.fromMe ? "You: " : ""}{conversation.lastMessage.body}
+                          </div>
+                        </Link>
+                      ))
+                    )}
+                  </div>
+                  <Link
+                    to="/messages"
+                    onClick={() => setShowMessages(false)}
+                    style={{ display: "block", textAlign: "center", padding: "10px", borderTop: "1px solid rgba(243,193,68,0.2)", color: "#f3c144", fontSize: "0.8rem", fontWeight: 800, textDecoration: "none" }}
+                  >
+                    See all messages
+                  </Link>
+                </div>
+              )}
+            </div>
+
             {/* Notification Bell */}
             <div className="notification-wrapper">
               <button 

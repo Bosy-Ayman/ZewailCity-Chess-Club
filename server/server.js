@@ -159,6 +159,7 @@ const { registerAdminAnnouncementRoutes } = require('./routes/adminAnnouncements
 const { registerAdminBroadcastRoutes } = require('./routes/adminBroadcast');
 const { registerProfileReadRoutes, registerProfileWriteRoutes } = require('./routes/profileRoutes');
 const { registerAccountRoutes, scopeFromPreference } = require('./routes/accountRoutes');
+const { registerMessageRoutes } = require('./routes/messageRoutes');
 const { registerAndroidAssetLinks } = require('./androidAssetLinks');
 const { registerHeadToHeadRoutes } = require('./routes/headToHead');
 const { registerTournamentRegistrationRoutes } = require('./routes/tournamentRegistrationRoutes');
@@ -551,6 +552,21 @@ TournamentSchema.index({ startDate: 1 });
 TournamentSchema.index({ status: 1, startDate: 1 });
 TournamentSchema.index({ 'registrations.email': 1 });
 const Tournament = mongoose.model('Tournament', TournamentSchema, 'tournaments');
+
+// Direct messages between two members. Inbox, not live chat: a message is a stored row that
+// the page reads, and only the two people in the thread can read it.
+const DirectMessageSchema = new mongoose.Schema({
+  senderEmail: { type: String, required: true },
+  senderName: { type: String, default: '' },
+  recipientEmail: { type: String, required: true },
+  recipientName: { type: String, default: '' },
+  body: { type: String, required: true, maxlength: 2000 },
+  readAt: { type: Date, default: null },
+  createdAt: { type: Date, default: Date.now }
+});
+DirectMessageSchema.index({ senderEmail: 1, recipientEmail: 1, createdAt: -1 });
+DirectMessageSchema.index({ recipientEmail: 1, readAt: 1 });
+const DirectMessage = mongoose.model('DirectMessage', DirectMessageSchema, 'direct_messages');
 
 const TournamentPredictionSchema = new mongoose.Schema({
   tournamentId: { type: mongoose.Schema.Types.ObjectId, ref: 'Tournament', required: true },
@@ -1169,6 +1185,8 @@ const UserSchema = new mongoose.Schema({
   bio: { type: String, default: "" },
   followers: [{ type: String }],
   following: [{ type: String }],
+  // Members this member has blocked from direct messages. One-way, and only read by messages.
+  blockedEmails: [{ type: String }],
   challenges: [{
     fromEmail: { type: String, required: true },
     fromName: { type: String, required: true },
@@ -5064,6 +5082,9 @@ registerAccountRoutes(app, {
   User, EmailPreference, getVerifiedRequestUser, createNotification, requireCapability, bcrypt,
   userHasCapability
 });
+
+// Direct messages between members: the inbox, the unread count, sending, and blocking.
+registerMessageRoutes(app, { User, DirectMessage, getVerifiedRequestUser, memberPhotoUrl });
 
 
 // POST: Send a friendly campus challenge

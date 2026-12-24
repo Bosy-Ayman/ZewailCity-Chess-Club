@@ -3851,84 +3851,23 @@ const isPredictionMatch = (match) => {
                       </div>
                     </div>
 
-                    {/* ── TEAM REGULATIONS ── Team Swiss only: the club's team regulations, in the page.
-                        The wording follows the Team Tournament Regulations v1.0 (FIDE C.04.6 and C.04.1),
-                        with the article numbers, so the page and the document cannot drift apart. */}
+                    {/* ── TEAM REGULATIONS ── Team Swiss only: the short version a member needs.
+                        The full text is the club's Team Tournament Regulations document, linked
+                        quietly at the bottom for anyone who wants it. */}
                     {isTeamEventTournament && (
-                      <div className="format-rules-grid">
-                        <div className="rules-pillar-box">
-                          <div className="rules-pillar-title">
-                            <span>1.</span>
-                            <span>Format &amp; Rounds</span>
-                          </div>
-                          <ul className="rules-pillar-list">
-                            <li><strong>Format:</strong> the Swiss system, teams only. The club does not run team knockout events (Art. 2.1).</li>
-                            <li><strong>A team fields three players</strong>, one on each board: board 1, board 2 and board 3 (Art. 2.2).</li>
-                            <li><strong>Field:</strong> the usual field is 8 to 10 teams; the maximum is 16 teams (Art. 2.3).</li>
-                            <li><strong>Rounds:</strong> declared before the first round. The default is the smallest number of rounds r for which 2^r is at least the number of teams: eight teams play three rounds, nine to sixteen teams play four (Art. 2.4).</li>
-                          </ul>
-                        </div>
-
-                        <div className="rules-pillar-box">
-                          <div className="rules-pillar-title">
-                            <span>2.</span>
-                            <span>Teams, Boards &amp; Pairing Numbers</span>
-                          </div>
-                          <ul className="rules-pillar-list">
-                            <li><strong>Teams are created by members</strong>, not by the organisers, and the member who creates a team is its captain. A player belongs to one team only (Art. 3.1, 3.2, 3.5).</li>
-                            <li><strong>Board order:</strong> each team lists its three starting players in rating order, strongest on board 1. A player with no rating is placed below rated players, and the order is fixed for the whole tournament (Art. 4.1, 4.2, 4.3).</li>
-                            <li><strong>Pairing numbers:</strong> each team receives a tournament pairing number (TPN), from 1 to the number of teams. TPNs are assigned by the average rating of the three starting players, the highest average receiving TPN 1. A player without a rating counts as zero, and teams with the same average are ordered by lot (Art. 6.1, 6.2).</li>
-                          </ul>
-                        </div>
-
-                        <div className="rules-pillar-box">
-                          <div className="rules-pillar-title">
-                            <span>3.</span>
-                            <span>Colours</span>
-                          </div>
-                          <ul className="rules-pillar-list">
-                            <li><strong>A team's colour</strong> is the colour of its board 1. Within a match the colours alternate by board: the team with White on board 1 has White on boards 1 and 3 and Black on board 2, and the other team has the opposite on each board (Art. 10.1, 10.2).</li>
-                            <li><strong>Colour difference and preferences:</strong> a team's CD is the matches it played White minus the matches it played Black; a bye has no colour. Type A preferences apply: a team prefers White if its CD is below -1, or if its CD is 0 or -1 and it had Black in its last two played matches, and prefers Black if its CD is above +1, or if its CD is 0 or +1 and it had White in its last two played matches (Art. 10.3, 10.4).</li>
-                            <li><strong>Allocation:</strong> the first team of a pair is the team with the higher match points, then the higher game points, then the smaller TPN, and the pair is then decided by the FIDE ladder: both unplayed, then one preference, then opposite preferences, then the lower colour difference, then the most recent opposite match, then the first team's preference, then alternation from the last played round (Art. 10.5, 10.6).</li>
-                            <li><strong>Initial colour:</strong> drawn by lot before the first round and recorded in the app; if no lot is drawn, the initial colour is White (Art. 10.7). The colour of every player is shown on the published pairing (Art. 10.8).</li>
-                          </ul>
-                        </div>
-
-                        <div className="rules-pillar-box highlight">
-                          <div className="rules-pillar-title">
-                            <span>4.</span>
-                            <span>Scoring, Ranking &amp; Tie-breaks</span>
-                          </div>
-                          <ul className="rules-pillar-list">
-                            <li><strong>Each board:</strong> a win scores 1 game point, a draw 0.5 and a loss 0. The team with more game points wins the match, and 1.5-1.5 is a drawn match (Art. 7.1, 7.2).</li>
-                            <li><strong>Match points:</strong> 2 for a win, 1 for a draw, 0 for a loss. Match points are the primary score; game points are the secondary score and are used in colour allocation (Art. 7.2, 7.3).</li>
-                            <li><strong>Ranking:</strong> teams are ranked by match points. Teams level on match points are separated by game points, then the result of the match between them, then the number of matches won, then drawing of lots (Art. 14.1, 14.2).</li>
-                          </ul>
-                        </div>
-
-                        <div className="rules-pillar-box">
-                          <div className="rules-pillar-title">
-                            <span>5.</span>
-                            <span>The Pairing-Allocated Bye</span>
-                          </div>
-                          <ul className="rules-pillar-list">
-                            <li><strong>Odd number of teams:</strong> one team is not paired and receives the pairing-allocated bye. It has no opponent and no colour (Art. 9.1, 9.2).</li>
-                            <li><strong>It scores as a draw:</strong> 1 match point and 1.5 game points, exactly the points of a drawn match on three boards and no other points. A bye is not a win (Art. 9.3).</li>
-                            <li><strong>Who takes it:</strong> the team that leaves a legal pairing for every other team, has the lowest score, has played the most matches and, if still tied, has the largest TPN. A team that has already had a bye, or has won a match by forfeit, does not receive one again (Art. 9.4, 9.5).</li>
-                          </ul>
-                        </div>
-
-                        <div className="rules-pillar-box">
-                          <div className="rules-pillar-title">
-                            <span>6.</span>
-                            <span>Substitutes, Absences &amp; Results</span>
-                          </div>
-                          <ul className="rules-pillar-list">
-                            <li><strong>Substitutes:</strong> allowed only if the announcement says so, and only up to the number it states. The club default is none; the maximum is two per team. A substitute is listed after the three boards, plays on the absent player's board, and does not change the board order (Art. 5.1, 5.2, 5.3, 5.4).</li>
-                            <li><strong>Short team:</strong> a team that fields fewer than two players for a round loses the match, and the opponent scores 2 match points and 3 game points (Art. 13.2).</li>
-                            <li><strong>Results:</strong> recorded board by board in the app and confirmed by the arbiter. The match result is the sum of the three boards, and results are final once the arbiter confirms them and the next round is paired (Art. 12.1, 12.3, 12.4).</li>
-                          </ul>
-                        </div>
+                      <div style={{ border: "1px solid rgba(243,193,68,0.18)", borderRadius: "12px", padding: "16px 18px", marginBottom: "20px", background: "rgba(20,18,13,0.55)" }}>
+                        <h3 style={{ margin: "0 0 10px", fontSize: "1rem", color: "#fff" }}>How a team tournament works</h3>
+                        <ul style={{ margin: 0, paddingLeft: "18px", color: "#d8cfbe", fontSize: "0.88rem", lineHeight: 1.65 }}>
+                          <li>Teams of {teamBoardsPerTeam} play team against team on {teamBoardsPerTeam} boards, every round.</li>
+                          <li>{Number(tournament?.rounds) > 0 ? `${tournament.rounds} rounds` : "Three rounds for eight teams, four for nine or more"}. Nobody is eliminated.</li>
+                          <li>A board win is 1 game point, a draw 0.5. The team with more game points wins the match: 2 match points for a win, 1 for a draw, 0 for a loss.</li>
+                          <li>Colours alternate: the team with White on board 1 has White on boards 1 and 3 and Black on board 2. Every player's colour is shown on the pairing.</li>
+                          <li>With an odd number of teams one team sits out: it scores 1 match point and 1.5 game points, as if it drew.</li>
+                          <li>Substitutes: {tournament?.teamSettings?.substitutesAllowed ? `allowed, up to ${Number(tournament?.teamSettings?.maxSubstitutes) || 2} per team` : "none for this tournament"}.</li>
+                        </ul>
+                        <p style={{ margin: "12px 0 0", fontSize: "0.76rem", color: "#8e8677" }}>
+                          Full regulations: <a href="/ZC-Chess-Club-Team-Tournament-Regulations.pdf" target="_blank" rel="noreferrer" style={{ color: "#a89f91", textDecoration: "underline" }}>ZC Chess Club Team Tournament Regulations (PDF)</a>
+                        </p>
                       </div>
                     )}
 

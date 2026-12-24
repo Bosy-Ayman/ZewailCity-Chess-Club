@@ -24,6 +24,7 @@ import TermsOfService from './pages/TermsOfService';
 import TournamentDetails from './pages/TournamentDetails';
 // A team-tournament preview that ships its own sample data: no API, no database, no auth.
 import TeamPreview from './pages/TeamPreview';
+import Messages from './pages/Messages';
 import TournamentDetailsKnockout from './pages/TournamentDetailsKnockout';
 import CalendarEdit from './pages/CalendarEdit.jsx';
 import MultimediaForm from './pages/MultimediaForm';
@@ -77,6 +78,7 @@ function App() {
         <Route path="/tournaments" element={<Tournaments />} />
         <Route path="/profile" element={<RequireSession><Profile /></RequireSession>} />
         <Route path="/notifications" element={<RequireSession><Notifications /></RequireSession>} />
+        <Route path="/messages" element={<RequireSession><Messages /></RequireSession>} />
         <Route path="/puzzlechallenge" element={<PuzzleChallenge />} />
         <Route path="/clubroles" element={<ClubRoles />} />
         <Route path="/tournamentdetails" element={<TournamentDetails />} />
