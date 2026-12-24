@@ -6,7 +6,7 @@
   min-height: 100vh;
   display: flex;
   flex-direction: column;
-  overflow-x: hidden;
+  /* No overflow-x here: an ancestor with overflow hidden stops the site header from sticking. */
   color: var(--foreground);
 }
 
@@ -15,7 +15,7 @@
   width: 100%;
   max-width: 820px;
   margin: 0 auto;
-  padding: 84px 24px 72px;
+  padding: 32px 24px 72px;
   box-sizing: border-box;
 }
 
@@ -391,29 +391,39 @@
 
 @media (max-width: 767px) {
   .notifications-page {
-    padding: 70px 0 88px;
+    padding: 14px 0 88px;
     max-width: 100%;
   }
 
   .notifications-page-head {
+    /* Sticky is inert on this site: an app-shell wrapper sets overflow-y auto, which makes it
+       the scroll container, so nothing inside it can stick to the viewport. Kept here so the
+       bar starts sticking the day that wrapper is fixed. */
     position: sticky;
-    /* The site header is sticky too: 56px here, 52px under 480. */
-    top: 56px;
+    top: 0;
     z-index: 5;
     flex-wrap: wrap;
+    align-items: center;
+    gap: 10px;
     margin-bottom: 12px;
-    padding: 12px 16px;
+    padding: 10px 16px;
     background: rgba(24, 22, 17, 0.94);
     backdrop-filter: blur(10px);
     border-bottom: 1px solid var(--border);
   }
 
   .notifications-page-head h1 {
-    font-size: 1.2rem;
+    font-size: 1.15rem;
   }
 
+  /* The subtitle is the first thing to go when the header has to stay small on a phone. */
   .notifications-page-head p {
-    font-size: 0.76rem;
+    display: none;
+  }
+
+  .notifications-mark-all {
+    padding: 7px 12px;
+    font-size: 0.74rem;
   }
 
   .notifications-filters {
@@ -453,11 +463,5 @@
     flex-direction: column;
     align-items: flex-start;
     padding: 0 4px;
-  }
-}
-
-@media (max-width: 480px) {
-  .notifications-page-head {
-    top: 52px;
   }
 }
