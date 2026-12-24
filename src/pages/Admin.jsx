@@ -342,7 +342,8 @@ export default function AdminDashboard() {
     // Team Swiss only: how many boards a team fields, and whether substitutes are allowed.
     boardsPerTeam: 3,
     substitutesAllowed: false,
-    maxSubstitutes: 0
+    maxSubstitutes: 0,
+    byeScoresWin: false
   });
 
   // One form for every kind of tournament: the chosen type decides which fields it shows
@@ -1475,7 +1476,9 @@ export default function AdminDashboard() {
             teamSettings: isTeamEventForm ? {
               boardsPerTeam: Number(form.boardsPerTeam) || 3,
               substitutesAllowed: Boolean(form.substitutesAllowed),
-              maxSubstitutes: Number(form.maxSubstitutes) || 0
+              maxSubstitutes: Number(form.maxSubstitutes) || 0,
+              // FIDE scores the bye as a draw; this is the competition saying otherwise.
+              byeScoresWin: Boolean(form.byeScoresWin)
             } : undefined
           })
         });
@@ -1499,6 +1502,7 @@ export default function AdminDashboard() {
         boardsPerTeam: 3,
         substitutesAllowed: false,
         maxSubstitutes: 0,
+        byeScoresWin: false,
         ratingMax: "",
         registrationClosesAt: ""
       });
@@ -1996,6 +2000,17 @@ const PrettyRoleData = ({ data }) => {
                           style={{ width: "16px", height: "16px", minWidth: "16px", padding: 0, margin: 0, accentColor: "#f3c144" }}
                         />
                         Allow substitutes
+                      </label>
+                      <label style={{ display: "flex", alignItems: "center", gap: "8px", marginTop: "8px", fontWeight: "400" }}>
+                        <input
+                          type="checkbox"
+                          id="byeScoresWin"
+                          name="byeScoresWin"
+                          checked={Boolean(form.byeScoresWin)}
+                          onChange={(e) => setForm((prev) => ({ ...prev, byeScoresWin: e.target.checked }))}
+                          style={{ width: "16px", height: "16px", minWidth: "16px", padding: 0, margin: 0, accentColor: "#f3c144" }}
+                        />
+                        Bye scores as a win (FIDE scores it as a draw)
                       </label>
                     </div>
                   </div>

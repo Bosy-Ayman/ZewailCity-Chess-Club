@@ -12,7 +12,7 @@ import { resolveMemberAvatar } from "../utils/memberAvatar";
 import { findCommonFreeSlots, findNearOverlapSlots, UNIVERSAL_CAMPUS_SLOTS } from "../utils/availabilityMatcher";
 import { createKnockoutAvailabilityWalkthroughUrl } from "../utils/availabilityGuidance";
 import { isKnockoutTournament } from "../utils/tournamentRegistration";
-import { isTeamEvent as isTeamEventOf, teamStandingsRows, boardsFilled, boardsPerTeamOf, teamMatchScore } from "../utils/teamEvent";
+import { isTeamEvent as isTeamEventOf, teamStandingsRows, boardsFilled, boardsPerTeamOf, teamMatchScore, byeScore } from "../utils/teamEvent";
 import { computeKnockoutStandings } from "../utils/knockoutStandings";
 import { withAuthHeader } from "../utils/authHeaders";
 import { canDownloadExports, canDownloadSheets } from "../utils/adminAccess";
@@ -4519,13 +4519,16 @@ const isPredictionMatch = (match) => {
                                           onError={(e) => { e.target.onerror = null; e.target.src = "/Icons/unknown.png"; }}
                                         />
                                         <span>{m.white} {!isByeRow && (m.result === "1-0" || m.result === "1 - 0") ? "✓" : ""}</span>
+                                        {isTeamEventTournament && !isByeRow && (
+                                          <span title="Plays White" style={{ marginLeft: "6px", fontSize: "0.62rem", fontWeight: 900, padding: "1px 5px", borderRadius: "4px", background: "#f2efe6", color: "#141008", letterSpacing: "0.04em", flex: "0 0 auto" }}>W</span>
+                                        )}
                                       </div>
                                     </td>
                                     <td>
                                       {isByeRow ? (
                                         <div style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: "8px" }}>
                                           <span style={{ color: "#f3c144", fontWeight: "bold", fontSize: "0.9rem", background: "rgba(243,193,68,0.12)", padding: "2px 8px", borderRadius: "4px" }}>
-                                            {isTeamEventTournament ? "BYE · +2 match points, no boards" : "BYE (+1 pt)"}
+                                            {isTeamEventTournament ? `BYE · +${byeScore(tournament).matchPoints} match point${byeScore(tournament).matchPoints === 1 ? "" : "s"}, no boards` : "BYE (+1 pt)"}
                                           </span>
                                           {byeReplacementCandidates.length > 0 && (
                                             <select
@@ -4571,6 +4574,9 @@ const isPredictionMatch = (match) => {
                                             onError={(e) => { e.target.onerror = null; e.target.src = "/Icons/unknown.png"; }}
                                           />
                                           <span>{m.black} {(m.result === "0-1" || m.result === "0 - 1") ? "✓" : ""}</span>
+                                          {isTeamEventTournament && (
+                                            <span title="Plays Black" style={{ marginLeft: "6px", fontSize: "0.62rem", fontWeight: 900, padding: "1px 5px", borderRadius: "4px", background: "#1b1812", color: "#f2efe6", border: "1px solid rgba(242,239,230,0.45)", letterSpacing: "0.04em", flex: "0 0 auto" }}>B</span>
+                                          )}
                                         </div>
                                       )}
                                     </td>

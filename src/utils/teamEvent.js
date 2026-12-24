@@ -82,9 +82,19 @@ export const teamMatchScore = (rows) => {
 
 // Standings rows, shaped like the player standings rows the page already renders, so a team
 // event reads in the same table with the same columns.
+// FIDE scores the pairing-allocated bye as a draw unless the competition says otherwise:
+// one match point and half the boards. A competition that scores it as a win gets two match
+// points and the full boards.
+export const byeScore = (tournament) => {
+  const boards = boardsPerTeamOf(tournament);
+  if (tournament?.teamSettings?.byeScoresWin === true) return { matchPoints: TEAM_WIN_POINTS, gamePoints: boards };
+  return { matchPoints: TEAM_DRAW_POINTS, gamePoints: boards / 2 };
+};
+
 export const teamStandingsRows = (tournament) => {
   const teams = Array.isArray(tournament?.teams) ? tournament.teams : [];
   const matches = Array.isArray(tournament?.matches) ? tournament.matches : [];
+  const bye = byeScore(tournament);
   const table = new Map();
 
   teams.forEach((team) => {
@@ -115,7 +125,8 @@ export const teamStandingsRows = (tournament) => {
     if (key(group.teamBlack) === 'bye') {
       if (!white) return;
       white.byes += 1;
-      white.points += TEAM_WIN_POINTS;
+      white.points += bye.matchPoints;
+      white.boardPoints += bye.gamePoints;
       white.roundResults[group.round] = { value: 'BYE', label: 'Bye: a win, no boards', tone: 'win' };
       return;
     }

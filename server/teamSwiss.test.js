@@ -2,6 +2,11 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const {
   roundsForTeams,
+  colourDifference,
+  colourPreference,
+  colourForPair,
+  firstTeamOfPair,
+  byeScoreFor,
   lockBoards,
   boardsFilled,
   scoreTeamMatch,
@@ -97,22 +102,99 @@ test('an unfinished board leaves the team match pending and scores nobody', () =
   assert.deepEqual(standings.map((row) => [row.name, row.matchPoints, row.played]), [['A', 0, 0], ['B', 0, 0]]);
 });
 
-test('a bye is a win in match points, no boards, and stays out of Buchholz', () => {
+test('a bye scores as a draw by default, and as a win when the competition says so', () => {
   const rows = [
     { teamMatchId: 'b1', round: 1, board: 0, teamWhite: 'A', teamBlack: 'BYE', white: 'A', black: 'BYE', result: '1-0' }
   ];
-  const standings = teamStandings([{ name: 'A' }, { name: 'B' }], rows);
-  const a = standings.find((row) => row.name === 'A');
-  assert.equal(a.matchPoints, 2);
-  assert.equal(a.boardPoints, 0);
+  const byDefault = teamStandings([{ name: 'A' }, { name: 'B' }], rows, { boardsPerTeam: 3 });
+  const a = byDefault.find((row) => row.name === 'A');
+  assert.equal(a.matchPoints, 1);
+  assert.equal(a.boardPoints, 1.5);
   assert.equal(a.byes, 1);
   assert.equal(a.buchholz, 0);
+
+  const asWin = teamStandings([{ name: 'A' }, { name: 'B' }], rows, { boardsPerTeam: 3, byeScoresWin: true });
+  const b = asWin.find((row) => row.name === 'A');
+  assert.equal(b.matchPoints, 2);
+  assert.equal(b.boardPoints, 3);
+  assert.deepEqual(byeScoreFor({ boardsPerTeam: 3 }), { matchPoints: 1, gamePoints: 1.5 });
+  assert.deepEqual(byeScoreFor({ boardsPerTeam: 3, byeScoresWin: true }), { matchPoints: 2, gamePoints: 3 });
+});
+
+test('the colour preference follows the colour difference and the last two colours', () => {
+  assert.equal(colourDifference({ white: 2, black: 0 }), 2);
+  assert.equal(colourPreference({ white: 2, black: 0, colours: ['white', 'white'] }), 'black');
+  assert.equal(colourPreference({ white: 0, black: 2, colours: ['black', 'black'] }), 'white');
+  assert.equal(colourPreference({ white: 1, black: 1, colours: ['white', 'black'] }), null);
+  assert.equal(colourPreference({ white: 0, black: 2, colours: ['black', 'black'] }), 'white');
+  assert.equal(colourPreference({ white: 2, black: 0, colours: ['white', 'white'] }), 'black');
+  // CD 0 and both recent games black: prefers white.
+  assert.equal(colourPreference({ white: 1, black: 1, colours: ['black', 'black'] }), 'white');
+  // CD 0 and both recent games white: prefers black.
+  assert.equal(colourPreference({ white: 1, black: 1, colours: ['white', 'white'] }), 'black');
+  assert.equal(colourPreference({ white: 0, black: 0, colours: [] }), null);
+});
+
+test('the first team of a pair is the one with more match points, then game points, then the lower pairing number', () => {
+  const standings = new Map([
+    ['alpha', { name: 'Alpha', matchPoints: 4, boardPoints: 5, pairingNumber: 3 }],
+    ['beta', { name: 'Beta', matchPoints: 2, boardPoints: 6, pairingNumber: 1 }],
+    ['gamma', { name: 'Gamma', matchPoints: 2, boardPoints: 6, pairingNumber: 2 }]
+  ]);
+  assert.equal(firstTeamOfPair('Alpha', 'Beta', standings), 'Alpha');
+  assert.equal(firstTeamOfPair('Beta', 'Gamma', standings), 'Beta');
+});
+
+test('colour ladder: two teams that have not played get the initial colour by pairing number', () => {
+  const standings = new Map([
+    ['one', { name: 'One', matchPoints: 0, boardPoints: 0, pairingNumber: 1 }],
+    ['two', { name: 'Two', matchPoints: 0, boardPoints: 0, pairingNumber: 2 }]
+  ]);
+  const records = new Map();
+  // Odd pairing number takes the initial colour, even takes the opposite.
+  assert.equal(colourForPair({ firstTeam: 'One', secondTeam: 'Two', records, standingsByName: standings, initialColour: 'white' }), 'white');
+  assert.equal(colourForPair({ firstTeam: 'Two', secondTeam: 'One', records, standingsByName: standings, initialColour: 'white' }), 'black');
+  assert.equal(colourForPair({ firstTeam: 'One', secondTeam: 'Two', records, standingsByName: standings, initialColour: 'black' }), 'black');
+});
+
+test('colour ladder: one preference is granted, opposite preferences are both granted', () => {
+  const standings = new Map([
+    ['a', { name: 'A', matchPoints: 2, boardPoints: 3, pairingNumber: 1 }],
+    ['b', { name: 'B', matchPoints: 2, boardPoints: 3, pairingNumber: 2 }]
+  ]);
+  // A wants white (two blacks, CD -2), B has no preference.
+  const records = new Map([
+    ['a', { white: 0, black: 2, colours: ['black', 'black'], rounds: [{ round: 1, colour: 'black', opponent: 'B', opponentColour: 'white' }, { round: 2, colour: 'black', opponent: 'C', opponentColour: 'white' }] }],
+    ['b', { white: 1, black: 1, colours: ['white', 'black'], rounds: [] }]
+  ]);
+  assert.equal(colourForPair({ firstTeam: 'B', secondTeam: 'A', records, standingsByName: standings }), 'black');
+
+  // A wants white, B wants black: both granted, the first team is A, so A is white.
+  const oppositeRecords = new Map([
+    ['a', { white: 0, black: 2, colours: ['black', 'black'], rounds: [] }],
+    ['b', { white: 2, black: 0, colours: ['white', 'white'], rounds: [] }]
+  ]);
+  assert.equal(colourForPair({ firstTeam: 'A', secondTeam: 'B', records: oppositeRecords, standingsByName: standings }), 'white');
+});
+
+test('colour ladder: the lower colour difference gets white', () => {
+  const standings = new Map([
+    ['a', { name: 'A', matchPoints: 2, boardPoints: 3, pairingNumber: 1 }],
+    ['b', { name: 'B', matchPoints: 2, boardPoints: 3, pairingNumber: 2 }]
+  ]);
+  // Neither has a type A preference (CD 0 with mixed last colours, CD -1 with mixed), so the
+  // lower colour difference decides.
+  const records = new Map([
+    ['a', { white: 1, black: 1, colours: ['white', 'black'], rounds: [] }],
+    ['b', { white: 1, black: 2, colours: ['black', 'white', 'black'], rounds: [] }]
+  ]);
+  assert.equal(colourForPair({ firstTeam: 'A', secondTeam: 'B', records, standingsByName: standings }), 'black');
 });
 
 test('8 teams pair into 4 team matches of 3 boards, with no bye', () => {
   const locked = lockBoards([...TEAMS, ...EXTRA], 3);
   let counter = 0;
-  const { rows, byeTeam } = generateTeamRound({ teams: locked, matches: [], round: 1, boardsPerTeam: 3, makeTeamMatchId: () => `tm${counter += 1}` });
+  const { rows, byeTeam } = generateTeamRound({ teams: locked, matches: [], round: 1, boardsPerTeam: 3, teamSettings: { boardsPerTeam: 3 }, makeTeamMatchId: () => `tm${counter += 1}` });
   assert.equal(byeTeam, null);
   assert.equal(rows.length, 12);
   const groups = groupTeamMatches(rows);
@@ -135,7 +217,7 @@ test('8 teams pair into 4 team matches of 3 boards, with no bye', () => {
 test('10 teams make 5 team matches and 4 rounds', () => {
   const locked = lockBoards(TEN, 3);
   let counter = 0;
-  const { rows, byeTeam } = generateTeamRound({ teams: locked, matches: [], round: 1, boardsPerTeam: 3, makeTeamMatchId: () => `tm${counter += 1}` });
+  const { rows, byeTeam } = generateTeamRound({ teams: locked, matches: [], round: 1, boardsPerTeam: 3, teamSettings: { boardsPerTeam: 3 }, makeTeamMatchId: () => `tm${counter += 1}` });
   assert.equal(byeTeam, null);
   assert.equal(groupTeamMatches(rows).length, 5);
   assert.equal(roundsForTeams(10), 4);
@@ -144,7 +226,7 @@ test('10 teams make 5 team matches and 4 rounds', () => {
 test('9 teams give one bye, and the bye team takes no boards', () => {
   const locked = lockBoards(NINE, 3);
   let counter = 0;
-  const { rows, byeTeam } = generateTeamRound({ teams: locked, matches: [], round: 1, boardsPerTeam: 3, makeTeamMatchId: () => `tm${counter += 1}` });
+  const { rows, byeTeam } = generateTeamRound({ teams: locked, matches: [], round: 1, boardsPerTeam: 3, teamSettings: { boardsPerTeam: 3 }, makeTeamMatchId: () => `tm${counter += 1}` });
   assert.ok(byeTeam);
   const groups = groupTeamMatches(rows);
   assert.equal(groups.length, 5);
@@ -160,7 +242,7 @@ test('nobody is paired twice, and the bye rotates to a team that has not had one
   let counter = 0;
   const byes = [];
   for (let round = 1; round <= 4; round += 1) {
-    const result = generateTeamRound({ teams, matches, round, boardsPerTeam: 3, makeTeamMatchId: () => `tm${counter += 1}` });
+    const result = generateTeamRound({ teams, matches, round, boardsPerTeam: 3, teamSettings: { boardsPerTeam: 3 }, makeTeamMatchId: () => `tm${counter += 1}` });
     byes.push(result.byeTeam);
     matches = matches.concat(result.rows);
   }
@@ -185,9 +267,11 @@ test('standings order by match points, then board points, then Buchholz', () => 
   const standings = teamStandings(teams, matches);
   assert.deepEqual(standings.map((row) => [row.rank, row.name, row.matchPoints]), [
     [1, 'A', 2],
-    [2, 'C', 2],
+    [2, 'C', 1],
     [3, 'B', 0]
   ]);
   assert.equal(standings[0].boardPoints, 3);
+  // The bye scores as a draw by default: one match point and half the boards.
+  assert.equal(standings[1].boardPoints, 1.5);
   assert.equal(standings[0].buchholz, 0);
 });

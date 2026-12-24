@@ -505,12 +505,18 @@ const TournamentSchema = new mongoose.Schema({
   teamSettings: {
     boardsPerTeam: { type: Number, default: 3 },
     substitutesAllowed: { type: Boolean, default: false },
-    maxSubstitutes: { type: Number, default: 0 }
+    maxSubstitutes: { type: Number, default: 0 },
+    // FIDE C.04.6: the initial colour is drawn by lot before round 1, and the
+    // pairing-allocated bye scores as a draw unless the competition states otherwise.
+    initialColour: { type: String, default: 'white' },
+    byeScoresWin: { type: Boolean, default: false }
   },
   // The teams themselves. Created empty on a new team event: members join their own team
   // through the normal Join flow and the eligibility gate decides, so nothing is hand-picked.
   teams: [{
     name: { type: String, default: '' },
+    // The number from the draw; it breaks a tie between two teams on the same score.
+    pairingNumber: { type: Number, default: 0 },
     captainEmail: { type: String, default: '' },
     captainName: { type: String, default: '' },
     joinedAt: { type: Date, default: Date.now },

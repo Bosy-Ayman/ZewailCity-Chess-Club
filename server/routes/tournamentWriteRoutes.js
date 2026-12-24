@@ -42,7 +42,11 @@ function registerTournamentAdminRoutes(app, deps) {
       const teamSettingsFor = () => ({
         boardsPerTeam: Math.max(1, Number(teamSettings?.boardsPerTeam) || 3),
         substitutesAllowed: Boolean(teamSettings?.substitutesAllowed),
-        maxSubstitutes: Math.max(0, Number(teamSettings?.maxSubstitutes) || 0)
+        maxSubstitutes: Math.max(0, Number(teamSettings?.maxSubstitutes) || 0),
+        // FIDE: the initial colour is drawn by lot before round 1, and the pairing-allocated
+        // bye scores as a draw unless the competition states otherwise.
+        initialColour: String(teamSettings?.initialColour || '').toLowerCase() === 'black' ? 'black' : 'white',
+        byeScoresWin: Boolean(teamSettings?.byeScoresWin)
       });
     
       if (isMock || isMockId(_id)) {
@@ -1391,11 +1395,19 @@ function registerTournamentWriteRoutes(app, deps) {
         return res.status(400).json({ error: `Every team needs ${boardsPerTeam} players before the first round. Still short: ${names}.` });
       }
 
+      const settings = {
+        boardsPerTeam,
+        substitutesAllowed: Boolean(tournament.teamSettings?.substitutesAllowed),
+        maxSubstitutes: Number(tournament.teamSettings?.maxSubstitutes) || 0,
+        initialColour: tournament.teamSettings?.initialColour === 'black' ? 'black' : 'white',
+        byeScoresWin: tournament.teamSettings?.byeScoresWin === true
+      };
       const { rows, byeTeam } = generateTeamRound({
         teams: teamsToPair,
         matches: existingMatches,
         round: nextRound,
-        boardsPerTeam
+        boardsPerTeam,
+        teamSettings: settings
       });
 
       if (nextRound === 1) {
@@ -1411,14 +1423,17 @@ function registerTournamentWriteRoutes(app, deps) {
       }
 
       const teamMatches = groupTeamMatches(rows).filter((group) => group.teamBlack !== 'BYE');
-      const byeMsg = byeTeam ? ` ${byeTeam} takes the bye: +2 match points, no boards, nobody marked absent.` : '';
+      const byePoints = settings.byeScoresWin ? 2 : 1;
+      const byeMsg = byeTeam
+        ? ` ${byeTeam} takes the bye: +${byePoints} match point${byePoints === 1 ? '' : 's'} (${settings.byeScoresWin ? 'a win, as this competition scores it' : 'scored as a draw, per FIDE'}), no boards, nobody marked absent.`
+        : '';
       res.json({
         message: `Round ${nextRound} of ${plannedRounds} drawn: ${teamMatches.length} team match(es) on ${boardsPerTeam} boards.${byeMsg}`,
         round: nextRound,
         rounds: plannedRounds,
         teamMatches: teamMatches.length,
         byeTeam: byeTeam || null,
-        standings: teamStandings(tournament.teams, tournament.matches)
+        standings: teamStandings(tournament.teams, tournament.matches, settings)
       });
     } catch (error) {
       console.error('Team Swiss round error:', error);
