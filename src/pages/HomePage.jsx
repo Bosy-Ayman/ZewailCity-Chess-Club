@@ -1139,80 +1139,61 @@ const HomePage = () => {
 
       <div className="section-divider" />
 
-      {/* Visiting chess champions */}
+      {/* Visiting chess champions, as one compact strip: the photograph on the left, and on the
+          right the title, one line about the visit, the two guests on one row, and the way into
+          the full story. */}
       <section className="gm-legacy-section" id="grandmaster-legacy">
-        <div className="gm-legacy-header">
-          <div className="gm-legacy-badge">
-            <span>♞</span>
-            <span>Once Upon a Board</span>
-          </div>
-          <h2>A GM and WGM at Zewail City</h2>
-          <p className="gm-legacy-subtitle">
-            Adham Fawzy and Shahenda Wafa brought top-level chess to campus through masterclasses and simultaneous exhibitions.
-          </p>
-        </div>
-
-        <div className="gm-legacy-showcase">
+        <div className="gm-strip">
           <a
-            className="gm-legacy-event-link"
+            className="gm-strip-photo"
             href="/history?tab=events"
             aria-label="View the 2018 History event featuring Adham Fawzy and Shahenda Wafa"
           >
-            <div className="gm-legacy-feature-image">
-              <LazyImage
-                src="/Images/Tournaments/2018-2019/shahenda-adham.jpg"
-                alt="Adham Fawzy and Shahenda Wafa visiting Zewail City Chess Club"
-                width={640}
-                height={380}
-                fallbackSrc="/Images/Tournaments/2018-2019/shahenda-adham.jpg"
-              />
-              <div className="gm-legacy-image-caption">
-                <span>Zewail City · 2018</span>
-                <strong>Masterclasses &amp; simultaneous exhibitions</strong>
-              </div>
-            </div>
+            <LazyImage
+              src="/Images/Tournaments/2018-2019/shahenda-adham.jpg"
+              alt="Adham Fawzy and Shahenda Wafa visiting Zewail City Chess Club"
+              width={640}
+              height={372}
+              fallbackSrc="/Images/Tournaments/2018-2019/shahenda-adham.jpg"
+            />
           </a>
-
-          <div className="gm-legacy-guests">
-            <article className="gm-guest-card gm-guest-card--adham">
-              <LazyImage
-                src="/Images/Tournaments/2018-2019/adham-fawzy-profile.png"
-                alt="Adham Fawzy"
-                width={76}
-                height={76}
-                circle
-                fallbackSrc="/Icons/unknown.png"
-              />
-              <div>
-                <span className="gm-guest-role">Grandmaster · GM</span>
-                <h3>Adham Fawzy</h3>
-                <p>Played a simultaneous exhibition with Zewail City students.</p>
-                <a className="gm-fide-link" href="https://ratings.fide.com/profile/10613129" target="_blank" rel="noreferrer" aria-label="View Adham Fawzy's official FIDE profile">
-                  Official FIDE profile <ExternalLink size={13} aria-hidden="true" />
-                </a>
-              </div>
-            </article>
-            <article className="gm-guest-card gm-guest-card--shahenda">
-              <LazyImage
-                src="/Images/Tournaments/2018-2019/shahenda-wafa-profile.png"
-                alt="Shahenda Wafa"
-                width={76}
-                height={76}
-                circle
-                fallbackSrc="/Icons/unknown.png"
-              />
-              <div>
-                <span className="gm-guest-role">Woman Grandmaster · WGM</span>
-                <h3>Shahenda Wafa</h3>
-                <p>Shared her experience in a campus exhibition.</p>
-                <a className="gm-fide-link" href="https://ratings.fide.com/profile/10609962" target="_blank" rel="noreferrer" aria-label="View Shahenda Wafa's official FIDE profile">
-                  Official FIDE profile <ExternalLink size={13} aria-hidden="true" />
-                </a>
-              </div>
-            </article>
-            <a href="/history?tab=events" className="gm-legacy-link">
-              Explore the full story <ExternalLink size={14} />
-            </a>
+          <div className="gm-strip-body">
+            <span className="gm-legacy-badge">
+              <span>♞</span>
+              <span>Once Upon a Board</span>
+            </span>
+            <h2>A GM and WGM at Zewail City</h2>
+            <p className="gm-strip-sub">
+              Adham Fawzy and Shahenda Wafa brought top-level chess to campus through masterclasses
+              and simultaneous exhibitions.
+            </p>
+            <div className="gm-strip-row">
+              <a
+                className="gm-person"
+                href="https://ratings.fide.com/profile/10613129"
+                target="_blank"
+                rel="noreferrer"
+                aria-label="View Adham Fawzy's official FIDE profile"
+              >
+                <LazyImage src="/Images/Tournaments/2018-2019/adham-fawzy-profile.png" alt="" width={28} height={28} circle fallbackSrc="/Icons/unknown.png" />
+                <b>Adham Fawzy</b>
+                <span>GM</span>
+              </a>
+              <a
+                className="gm-person"
+                href="https://ratings.fide.com/profile/10609962"
+                target="_blank"
+                rel="noreferrer"
+                aria-label="View Shahenda Wafa's official FIDE profile"
+              >
+                <LazyImage src="/Images/Tournaments/2018-2019/shahenda-wafa-profile.png" alt="" width={28} height={28} circle fallbackSrc="/Icons/unknown.png" />
+                <b>Shahenda Wafa</b>
+                <span>WGM</span>
+              </a>
+              <a className="gm-strip-link" href="/history?tab=events">
+                Explore the full story <ExternalLink size={13} aria-hidden="true" />
+              </a>
+            </div>
           </div>
         </div>
       </section>

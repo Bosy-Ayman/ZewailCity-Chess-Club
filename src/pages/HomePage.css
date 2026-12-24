@@ -7647,3 +7647,139 @@ button.news-cta-btn {
   object-fit: cover;
   object-position: center;
 }
+
+/* ── Visiting chess champions: one compact strip ──
+   The photograph on the left, and on the right the title, one line about the visit, the two
+   guests on a single row and the way into the full story. One accent, the site's radius and
+   hairline weight, and no browser default colour anywhere. */
+.gm-strip {
+  display: grid;
+  grid-template-columns: 320px minmax(0, 1fr);
+  gap: 22px;
+  align-items: center;
+  padding: 18px;
+  border: 1px solid rgba(243, 193, 68, 0.18);
+  border-radius: 18px;
+  background: rgba(31, 29, 24, 0.72);
+}
+
+.gm-strip-photo {
+  display: block;
+  width: 320px;
+  height: 186px;
+  overflow: hidden;
+  border: 1px solid rgba(243, 193, 68, 0.28);
+  border-radius: 14px;
+  background: #211d16;
+}
+
+.gm-strip-photo .zc-lazy-image-wrap,
+.gm-strip-photo .zc-lazy-image-wrap img {
+  width: 100% !important;
+  height: 100% !important;
+  display: block;
+  border-radius: 0;
+  object-fit: cover;
+  object-position: center;
+}
+
+.gm-strip-photo .zc-lazy-image-wrap {
+  background: transparent;
+}
+
+.gm-strip-body {
+  min-width: 0;
+}
+
+.gm-strip-body h2 {
+  margin: 8px 0 6px;
+  font-family: 'Space Grotesk', system-ui, sans-serif;
+  font-size: 1.45rem;
+  line-height: 1.2;
+  color: #fff;
+}
+
+.gm-strip-sub {
+  margin: 0;
+  max-width: 56ch;
+  font-size: 0.9rem;
+  line-height: 1.55;
+  color: #b5afa1;
+}
+
+.gm-strip-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 18px;
+  margin-top: 14px;
+}
+
+/* A guest on the row: their face, their name, their title. The whole thing is their FIDE record,
+   so the link lives on the row rather than in a second line under it. */
+.gm-person {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  text-decoration: none;
+}
+
+.gm-person b {
+  color: #f4efe4;
+  font-size: 0.9rem;
+  font-weight: 700;
+}
+
+.gm-person span {
+  color: #f3c144;
+  font-size: 0.68rem;
+  font-weight: 800;
+  letter-spacing: 0.07em;
+  text-transform: uppercase;
+}
+
+.gm-person:hover b {
+  color: #ffd873;
+}
+
+.gm-person .zc-lazy-image-wrap {
+  border: 1px solid rgba(243, 193, 68, 0.4);
+  background: #28241c;
+}
+
+.gm-strip-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: #f3c144;
+  font-size: 0.82rem;
+  font-weight: 700;
+  text-decoration: none;
+  border-bottom: 1px solid rgba(243, 193, 68, 0.35);
+}
+
+.gm-strip-link:hover {
+  color: #ffd873;
+  border-color: #ffd873;
+}
+
+@media (max-width: 640px) {
+  .gm-strip {
+    grid-template-columns: 1fr;
+    gap: 14px;
+    padding: 14px;
+  }
+
+  .gm-strip-photo {
+    width: 100%;
+    height: 180px;
+  }
+
+  .gm-strip-body h2 {
+    font-size: 1.25rem;
+  }
+
+  .gm-strip-row {
+    gap: 12px 16px;
+  }
+}
