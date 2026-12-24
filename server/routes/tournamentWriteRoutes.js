@@ -5,41 +5,11 @@
 
 const mongoose = require('mongoose');
 const { getPairingIdentity } = require('../tournamentPairings');
+// The bracket maths lives in one module so the online knockout's automatic result
+// advances a bracket exactly the way this route does.
+const { getMatchWinner, getMatchLoser, advanceWinnerToNextRound } = require('../knockoutAdvance');
 const { planFixtureNotice } = require('../matchNotices');
 const { tournamentCategory } = require('../hallOfFame');
-
-const getMatchWinner = (result, white, black) => {
-  if (!result || result === "Pending" || result === "1/2-1/2" || result === "1/2 - 1/2" || result === "0.5-0.5" || result === "0-0" || result === "0 - 0") return null;
-  const res = String(result).toLowerCase().trim();
-  // White wins
-  if (
-    res === "1-0" || res === "1 - 0" ||
-    res.startsWith("1.5 - 0.5") || res.startsWith("1.5-0.5") ||
-    res.startsWith("2 - 0") || res.startsWith("2-0") ||
-    res.includes("white wins") || res.includes("white won") ||
-    res.includes("armageddon: white")
-  ) {
-    return white;
-  }
-  // Black wins
-  if (
-    res === "0-1" || res === "0 - 1" ||
-    res.startsWith("0.5 - 1.5") || res.startsWith("0.5-1.5") ||
-    res.startsWith("0 - 2") || res.startsWith("0-2") ||
-    res.includes("black wins") || res.includes("black won") ||
-    res.includes("armageddon: black")
-  ) {
-    return black;
-  }
-  return null;
-};
-
-const getMatchLoser = (result, white, black) => {
-  const winner = getMatchWinner(result, white, black);
-  if (!winner) return null;
-  return winner === white ? black : white;
-};
-
 
 function registerTournamentAdminRoutes(app, deps) {
   const {
@@ -479,52 +449,19 @@ function registerTournamentMatchRoutes(app, deps) {
         if (location !== undefined) match.location = location;
       }
 
-      // Automatically advance the winner to the next round in the knockout bracket tree
-      const isDoubleElim = tournament.type === "Double Elimination";
-      if (!isDoubleElim && match.round) {
-        const currentRound = match.round;
-        const nextRound = currentRound + 1;
-        const roundMatches = tournament.matches.filter(m => (!m.bracket || m.bracket === "upper") && m.round === currentRound);
-        const matchNumber = Number(String(match.matchCode || '').match(/-M(\d+)$/)?.[1]);
-        const arrayMatchIndex = roundMatches.findIndex(m => m._id.toString() === match._id.toString());
-        const mIdx = isKnockoutBye && Number.isInteger(matchNumber) && matchNumber > 0
-          ? matchNumber - 1
-          : arrayMatchIndex;
-
-        if (mIdx !== -1) {
-          const nextRoundMatches = tournament.matches.filter(m => (!m.bracket || m.bracket === "upper") && m.round === nextRound);
-          const targetIdx = Math.floor(mIdx / 2);
-          const expectedFeederCode = `R${nextRound}-M${targetIdx + 1}`;
-          const targetMatch = isKnockoutBye
-            ? nextRoundMatches.find(m => m.matchCode === expectedFeederCode) || nextRoundMatches[targetIdx]
-            : nextRoundMatches[targetIdx];
-
-          if (targetMatch) {
-            const winner = getMatchWinner(match.result, match.white, match.black);
-            const previousTargetPairing = { white: targetMatch.white, black: targetMatch.black };
-            const isWhiteSlot = (mIdx % 2 === 0);
-            if (winner && winner !== "BYE") {
-              if (isWhiteSlot) targetMatch.white = winner;
-              else targetMatch.black = winner;
-            } else if (!match.result || match.result === "Pending") {
-              const placeholder = `Winner of R${currentRound}-M${mIdx + 1}`;
-              if (isWhiteSlot) targetMatch.white = placeholder;
-              else targetMatch.black = placeholder;
-              targetMatch.result = "Pending";
-            }
-
-            if (targetMatch.white !== previousTargetPairing.white || targetMatch.black !== previousTargetPairing.black) {
-              if (!isMockId(req.params.id)) {
-                await TournamentPrediction.deleteMany({
-                  tournamentId: tournament._id,
-                  matchId: String(targetMatch._id)
-                });
-              }
-              if (isRealMatchPlayerName(targetMatch.white) && isRealMatchPlayerName(targetMatch.black)) {
-                newlyResolvedPairings.push(targetMatch);
-              }
-            }
-          }
+      // Automatically advance the winner to the next round in the knockout bracket tree.
+      // The bracket maths is shared with the online knockout's automatic result, so both
+      // move a winner the same way.
+      const advancement = advanceWinnerToNextRound({ tournament, match, isBye: isKnockoutBye });
+      if (advancement.targetMatch && advancement.pairingChanged) {
+        if (!isMockId(req.params.id)) {
+          await TournamentPrediction.deleteMany({
+            tournamentId: tournament._id,
+            matchId: String(advancement.targetMatch._id)
+          });
+        }
+        if (isRealMatchPlayerName(advancement.targetMatch.white) && isRealMatchPlayerName(advancement.targetMatch.black)) {
+          newlyResolvedPairings.push(advancement.targetMatch);
         }
       }
 
