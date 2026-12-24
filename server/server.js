@@ -7570,9 +7570,16 @@ app.get('/api/chesshub/club-games', async (req, res) => {
         };
         entry.games += 1;
         if (doc.rated) entry.ratedGames += 1;
-        if (mine.outcome === 'win') { entry.wins += 1; entry.points += 1; }
-        else if (mine.outcome === 'draw') { entry.draws += 1; entry.points += 0.5; }
-        else if (mine.outcome === 'loss') entry.losses += 1;
+        // Rated games score a full point for a win and half for a draw; an unrated
+        // friendly is worth half of that, because one pair playing a run of unrated
+        // bullet should not out-score a member who plays rated tournaments.
+        if (mine.outcome === 'win') {
+          entry.wins += 1;
+          entry.points += doc.rated ? 1 : 0.5;
+        } else if (mine.outcome === 'draw') {
+          entry.draws += 1;
+          entry.points += doc.rated ? 0.5 : 0.25;
+        } else if (mine.outcome === 'loss') entry.losses += 1;
         tallies.set(key, entry);
       }
     }

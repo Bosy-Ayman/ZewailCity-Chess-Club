@@ -702,7 +702,7 @@ const ChessHubPage = () => {
                 <div className="chub-club">
                   <p className="chub-season-note">
                     Every game two members played against each other on Chess.com, read from the accounts linked on their profiles.
-                    Rated and unrated both count: a win is one point and a draw half, the same scale as a tournament game.
+                    A rated win is one point and a rated draw half, the same scale as a tournament game; an unrated friendly is worth half of that.
                   </p>
                   {clubGames?.tallies?.length ? (
                     <div className="chub-club-table" role="table" aria-label="Club game standings">

@@ -38,10 +38,11 @@ export const playerHref = (row) =>
 
 export const playerDisplayName = (entry) => (entry && (entry.memberName || entry.username)) || "";
 
-// A member-vs-member club game scores on the same scale as a tournament game: a win
-// is one point, a draw half. Chess.com's arena standings are per-game scores too, so
-// the season column stays one unit rather than two added together.
-export const CLUB_GAME_POINTS = { win: 1, draw: 0.5, loss: 0 };
+// A member-vs-member club game scores on the same scale as a tournament game: a rated
+// win is one point and a rated draw half; an unrated friendly is worth half of that.
+// The server computes the tally (it is the only place that sees the rated flag of every
+// stored game), so this file only adds the number it is given.
+export const CLUB_GAME_POINTS = { ratedWin: 1, ratedDraw: 0.5, unratedWin: 0.5, unratedDraw: 0.25 };
 
 const blankEntry = (key, row) => ({
   key,
