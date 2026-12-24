@@ -29,6 +29,32 @@ const relativeTime = (value) => {
 
 const avatar = (name) => (String(name || "?").trim()[0] || "?").toUpperCase();
 
+// The member avatar the rest of the app uses: the photo when there is one, otherwise the
+// site's own initial tile - gold on the dark background, gold ring. No other colour.
+const MemberAvatar = ({ name, photoUrl, size = 28 }) => (
+  photoUrl ? (
+    <img
+      src={photoUrl}
+      alt=""
+      style={{ width: size, height: size, borderRadius: "50%", objectFit: "cover", flex: "0 0 auto", border: "1px solid rgba(243,193,68,0.35)" }}
+      onError={(event) => { event.currentTarget.onerror = null; event.currentTarget.src = "/Icons/unknown.png"; }}
+    />
+  ) : (
+    <span
+      aria-hidden="true"
+      style={{
+        width: size, height: size, borderRadius: "50%", flex: "0 0 auto",
+        display: "flex", alignItems: "center", justifyContent: "center",
+        background: "linear-gradient(135deg,#3a3220,#2a2416)",
+        border: "1px solid rgba(243,193,68,0.28)",
+        color: "#f3c144", fontWeight: 800, fontSize: `${Math.round(size * 0.4)}px`
+      }}
+    >
+      {avatar(name)}
+    </span>
+  )
+);
+
 const Messages = () => {
   const navigate = useNavigate();
   const [conversations, setConversations] = useState([]);
@@ -196,7 +222,7 @@ const Messages = () => {
                     onClick={() => startConversation(contact.email)}
                     style={{ display: "flex", alignItems: "center", gap: "8px", background: "rgba(255,255,255,0.04)", border: "1px solid rgba(255,255,255,0.12)", color: "var(--foreground)", borderRadius: "999px", padding: "5px 12px 5px 5px", cursor: "pointer", fontSize: "0.8rem" }}
                   >
-                    <span style={{ width: "24px", height: "24px", borderRadius: "50%", background: "#2a251b", display: "flex", alignItems: "center", justifyContent: "center", fontSize: "0.7rem", fontWeight: 800 }}>{avatar(contact.name)}</span>
+                    <MemberAvatar name={contact.name} photoUrl={contact.photoUrl} size={24} />
                     {contact.name}
                   </button>
                 ))}
@@ -227,7 +253,10 @@ const Messages = () => {
                 }}
               >
                 <div style={{ display: "flex", justifyContent: "space-between", gap: "8px", alignItems: "center" }}>
-                  <span style={{ fontWeight: 700, fontSize: "0.86rem" }}>{conversation.name}</span>
+                  <span style={{ display: "flex", alignItems: "center", gap: "8px", minWidth: 0 }}>
+                    <MemberAvatar name={conversation.name} photoUrl={conversation.photoUrl} />
+                    <span style={{ fontWeight: 700, fontSize: "0.86rem", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{conversation.name}</span>
+                  </span>
                   {conversation.unread > 0 && (
                     <span style={{ background: "#f3c144", color: "#12100d", borderRadius: "999px", fontSize: "0.66rem", fontWeight: 900, padding: "1px 7px" }}>{conversation.unread}</span>
                   )}
@@ -248,7 +277,10 @@ const Messages = () => {
             ) : (
               <>
                 <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: "10px", padding: "10px 12px", borderBottom: "1px solid rgba(57,52,40,0.9)" }}>
-                  <span style={{ fontWeight: 800, fontSize: "0.9rem" }}>{thread?.with?.name || activeEmail}</span>
+                  <span style={{ display: "flex", alignItems: "center", gap: "8px", fontWeight: 800, fontSize: "0.9rem" }}>
+                    <MemberAvatar name={thread?.with?.name || activeEmail} photoUrl={thread?.with?.photoUrl} size={26} />
+                    {thread?.with?.name || activeEmail}
+                  </span>
                   <div style={{ display: "flex", gap: "8px" }}>
                     {thread?.with?.email && (
                       <Link to={`/profile?email=${encodeURIComponent(thread.with.email)}`} style={{ color: "#f3c144", fontSize: "0.76rem", textDecoration: "none", alignSelf: "center" }}>Profile</Link>

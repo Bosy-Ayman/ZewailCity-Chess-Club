@@ -550,7 +550,19 @@ const Header = ({ sidebarOpen: externalSidebarOpen, toggleSidebar: externalToggl
                           onClick={() => setShowMessages(false)}
                         >
                           <div className="notification-icon">
-                            {String(conversation.name || "?").trim().charAt(0).toUpperCase()}
+                            {conversation.photoUrl ? (
+                              <img
+                                src={conversation.photoUrl}
+                                alt=""
+                                className="notification-emoji"
+                                style={{ objectFit: "cover" }}
+                                onError={(event) => { event.currentTarget.onerror = null; event.currentTarget.src = "/Icons/unknown.png"; }}
+                              />
+                            ) : (
+                              <span className="notification-emoji" style={{ color: "#f3c144", fontWeight: 800, fontSize: "0.85rem" }}>
+                                {String(conversation.name || "?").trim().charAt(0).toUpperCase()}
+                              </span>
+                            )}
                           </div>
                           <div className="notification-content">
                             <div className="notification-title-row">
