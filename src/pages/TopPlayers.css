@@ -286,6 +286,20 @@
     display: block;
   }
 
+  /* Fixed columns so a long name truncates instead of pushing the rating off screen. */
+  .tp-table {
+    table-layout: fixed;
+  }
+
+  .tp-table td {
+    overflow: hidden;
+  }
+
+  .tp-col-rating {
+    width: 74px;
+    text-align: right;
+  }
+
   .tp-col-rating {
     width: 70px;
   }
