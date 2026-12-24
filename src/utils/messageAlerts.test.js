@@ -67,9 +67,18 @@ test("no desktop notification without permission, and no error either", () => {
   expect(notificationMock).not.toHaveBeenCalled();
 });
 
-test("blocked audio is skipped, never thrown", () => {
-  chessAudio.getAudioContext.mockReturnValue({ state: "suspended", resume: jest.fn().mockResolvedValue() });
+test("a suspended context is resumed and then chimes, and a refused one stays silent", async () => {
+  const resume = jest.fn().mockResolvedValue();
+  chessAudio.getAudioContext.mockReturnValue({ state: "suspended", resume });
+  expect(playMessageChime()).toBe(false);          // nothing plays synchronously
+  await Promise.resolve();                          // the resume settles
+  expect(resume).toHaveBeenCalled();
+  expect(chessAudio.playNotification).toHaveBeenCalledTimes(1);
+
+  jest.clearAllMocks();
+  chessAudio.getAudioContext.mockReturnValue({ state: "suspended", resume: jest.fn().mockRejectedValue(new Error("blocked")) });
   expect(playMessageChime()).toBe(false);
+  await Promise.resolve();
   expect(chessAudio.playNotification).not.toHaveBeenCalled();
 
   chessAudio.getAudioContext.mockImplementation(() => { throw new Error("no audio here"); });

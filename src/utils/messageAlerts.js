@@ -23,18 +23,28 @@ const openThread = () => {
 
 const isVisible = () => typeof document !== "undefined" && document.visibilityState === "visible";
 
-// True only when the browser is actually willing to make a sound right now.
+// The chime itself. A context that is not running yet (autoplay policy, or one Chrome
+// suspended while the tab sat idle) is resumed and then played, so the first message after a
+// resume still makes a sound instead of being swallowed. Nothing here can throw: a browser
+// that refuses audio simply stays silent.
 export const playMessageChime = () => {
   try {
     const ctx = chessAudio.getAudioContext();
     if (!ctx) return false;
-    if (ctx.state !== "running") {
-      // Autoplay policy: resume in the background and stay quiet this time.
-      ctx.resume().catch(() => {});
-      return false;
+    if (ctx.state === "running") {
+      chessAudio.playNotification();
+      return true;
     }
-    chessAudio.playNotification();
-    return true;
+    ctx.resume()
+      .then(() => {
+        try {
+          chessAudio.playNotification();
+        } catch (error) {
+          /* silent */
+        }
+      })
+      .catch(() => {});
+    return false;
   } catch (error) {
     return false;
   }
