@@ -45,9 +45,27 @@ const roundsForTeams = (teamCount) => {
 // Board order: strongest player board 1, then down. Ties fall back to the name so two
 // runs over the same roster always produce the same order. Substitutes never take a board
 // unless a board is empty; they keep their place at the end.
+// The tournament pairing number (TPN) comes from the average rating of the team's starters,
+// the strongest average getting TPN 1. An unrated player counts as zero. Teams level on
+// average are separated by lot: the order they were handed in stands in for the draw.
+const tpnOrder = (teams) => {
+  const rated = (teams || []).map((team, index) => {
+    const starters = (team.members || [])
+      .filter((member) => !member.substitute)
+      .slice(0, 3);
+    const total = starters.reduce((sum, member) => sum + (Number(member.rating) || 0), 0);
+    return { team, index, average: starters.length ? total / starters.length : 0 };
+  });
+  rated.sort((a, b) => b.average - a.average || a.index - b.index);
+  const numbers = new Map();
+  rated.forEach((entry, position) => numbers.set(entry.team, position + 1));
+  return numbers;
+};
+
 const lockBoards = (teams, boardsPerTeam = 3) => {
   const boards = Math.max(1, Number(boardsPerTeam) || 3);
-  return (teams || []).map((team, index) => {
+  const numbers = tpnOrder(teams);
+  return (teams || []).map((team) => {
     const members = (team.members || []).map((member) => ({ ...member }));
     const playing = members
       .filter((member) => !member.substitute)
@@ -64,10 +82,10 @@ const lockBoards = (teams, boardsPerTeam = 3) => {
     subs.forEach((member) => ordered.push({ ...member, substitute: true, board: 0 }));
     return {
       ...team,
-      // The pairing number is what breaks a tie between two teams on the same score, so it
-      // has to be stable. It comes from the draw; the order the teams are listed stands in
-      // for it when the draw has not been recorded.
-      pairingNumber: Number(team.pairingNumber) || index + 1,
+      // The pairing number is what breaks a tie between two teams on the same score and what
+      // seeds the colour rules, so it has to be stable. It is the average-rating order above;
+      // a number already recorded on the team wins, so re-running the lock never reshuffles.
+      pairingNumber: Number(team.pairingNumber) || numbers.get(team) || 0,
       members: ordered
     };
   });
@@ -216,6 +234,20 @@ const teamStandings = (teams, matches, teamSettings = {}) => {
       return;
     }
     if (!white || !black) return;
+
+    // A team that fields fewer than two players loses the match: the opponent takes two
+    // match points and the full boards. No boards were played, so the short team scores
+    // nothing on either count.
+    const boardsActuallyPlayed = group.rows.filter((row) => Number(row.board) > 0).length;
+    if (boardsActuallyPlayed < 2) {
+      white.lost += 1;
+      black.won += 1;
+      black.matchPoints += WIN_MATCH_POINTS;
+      black.boardPoints += Math.max(1, Number(teamSettings.boardsPerTeam) || 3);
+      white.played += 1;
+      black.played += 1;
+      return;
+    }
 
     const score = scoreTeamMatch(group.rows);
     white.boardPoints += score.boardWhite;

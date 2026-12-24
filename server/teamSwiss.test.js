@@ -275,3 +275,29 @@ test('standings order by match points, then board points, then Buchholz', () => 
   assert.equal(standings[1].boardPoints, 1.5);
   assert.equal(standings[0].buchholz, 0);
 });
+
+test('pairing numbers come from the average rating of the three starters, unrated counted as zero', () => {
+  const locked = lockBoards([
+    { name: 'Weak', members: [{ name: 'W1', rating: 1200 }, { name: 'W2', rating: 1100 }, { name: 'W3', rating: 1000 }] },
+    { name: 'Strong', members: [{ name: 'S1', rating: 2000 }, { name: 'S2', rating: 1900 }, { name: 'S3', rating: 1800 }] },
+    { name: 'Unrated', members: [{ name: 'U1' }, { name: 'U2' }, { name: 'U3' }] }
+  ], 3);
+  const numbers = Object.fromEntries(locked.map((team) => [team.name, team.pairingNumber]));
+  assert.equal(numbers.Strong, 1);
+  assert.equal(numbers.Weak, 2);
+  assert.equal(numbers.Unrated, 3);
+});
+
+test('a team that fields fewer than two players loses the match and the opponent takes the boards', () => {
+  const teams = [{ name: 'Short' }, { name: 'Full' }];
+  const matches = [
+    { teamMatchId: 'x1', round: 1, board: 1, teamWhite: 'Short', teamBlack: 'Full', result: '1-0' }
+  ];
+  const standings = teamStandings(teams, matches, { boardsPerTeam: 3 });
+  const short = standings.find((row) => row.name === 'Short');
+  const full = standings.find((row) => row.name === 'Full');
+  assert.equal(full.matchPoints, 2);
+  assert.equal(full.boardPoints, 3);
+  assert.equal(short.matchPoints, 0);
+  assert.equal(short.boardPoints, 0);
+});

@@ -1,0 +1,612 @@
+{
+  "title": "Team Swiss Preview - 8 teams, 3 rounds",
+  "rounds": 3,
+  "teamsMode": true,
+  "teamSettings": {
+    "boardsPerTeam": 3,
+    "substitutesAllowed": false,
+    "maxSubstitutes": 2,
+    "initialColour": "white",
+    "byeScoresWin": false
+  },
+  "teams": [
+    {
+      "name": "Giza Gambiteers",
+      "captainName": "Omar Hafez",
+      "members": [
+        {
+          "name": "Omar Hafez",
+          "rating": 1868,
+          "board": 1,
+          "substitute": false
+        },
+        {
+          "name": "Ahmed Gamal",
+          "rating": 1712,
+          "board": 2,
+          "substitute": false
+        },
+        {
+          "name": "Farah Ahmed",
+          "rating": 1502,
+          "board": 3,
+          "substitute": false
+        }
+      ],
+      "pairingNumber": 1
+    },
+    {
+      "name": "Nile Knights",
+      "captainName": "abdelwhab hamdi",
+      "members": [
+        {
+          "name": "abdelwhab hamdi",
+          "rating": 1812,
+          "board": 1,
+          "substitute": false
+        },
+        {
+          "name": "Mohamed Ghrabawy",
+          "rating": 1604,
+          "board": 2,
+          "substitute": false
+        },
+        {
+          "name": "Ahmed Mohamed Elkodairy",
+          "rating": 1401,
+          "board": 3,
+          "substitute": false
+        }
+      ],
+      "pairingNumber": 4
+    },
+    {
+      "name": "Delta Dragons",
+      "captainName": "Abdelrahman Mohamed",
+      "members": [
+        {
+          "name": "Omar Ezz",
+          "rating": 1750,
+          "board": 1,
+          "substitute": false
+        },
+        {
+          "name": "Abdelrahman Mohamed",
+          "rating": 1588,
+          "board": 2,
+          "substitute": false
+        },
+        {
+          "name": "Hanen yasser ebrahim",
+          "rating": 1444,
+          "board": 3,
+          "substitute": false
+        }
+      ],
+      "pairingNumber": 5
+    },
+    {
+      "name": "Sinai Scholars",
+      "captainName": "Ahmed Ayman Ahmed",
+      "members": [
+        {
+          "name": "Youssef Tarek",
+          "rating": 1622,
+          "board": 1,
+          "substitute": false
+        },
+        {
+          "name": "Osama Shams",
+          "rating": 1300,
+          "board": 2,
+          "substitute": false
+        },
+        {
+          "name": "Ahmed Ayman Ahmed",
+          "rating": 1000,
+          "board": 3,
+          "substitute": false
+        }
+      ],
+      "pairingNumber": 8
+    },
+    {
+      "name": "Alexandria Aces",
+      "captainName": "Kamel Ahmed Mohamed",
+      "members": [
+        {
+          "name": "Kamel Ahmed Mohamed",
+          "rating": 1880,
+          "board": 1,
+          "substitute": false
+        },
+        {
+          "name": "Ammar Abdelaziz",
+          "rating": 1720,
+          "board": 2,
+          "substitute": false
+        },
+        {
+          "name": "Khaled Elsayed",
+          "rating": 1480,
+          "board": 3,
+          "substitute": false
+        }
+      ],
+      "pairingNumber": 2
+    },
+    {
+      "name": "Luxor Lancers",
+      "captainName": "Mohamed Emam",
+      "members": [
+        {
+          "name": "Ahmed Fawzy",
+          "rating": 1680,
+          "board": 1,
+          "substitute": false
+        },
+        {
+          "name": "hazem sallam",
+          "rating": 1420,
+          "board": 2,
+          "substitute": false
+        },
+        {
+          "name": "Mohamed Emam",
+          "rating": 1197,
+          "board": 3,
+          "substitute": false
+        }
+      ],
+      "pairingNumber": 7
+    },
+    {
+      "name": "Aswan Arrows",
+      "captainName": "Moataz Maged",
+      "members": [
+        {
+          "name": "Moataz Maged",
+          "rating": 1830,
+          "board": 1,
+          "substitute": false
+        },
+        {
+          "name": "Ahmed Khaled",
+          "rating": 1610,
+          "board": 2,
+          "substitute": false
+        },
+        {
+          "name": "Mohamed Eslam",
+          "rating": 1380,
+          "board": 3,
+          "substitute": false
+        }
+      ],
+      "pairingNumber": 3
+    },
+    {
+      "name": "Port Said Pawns",
+      "captainName": "Hassan khairy",
+      "members": [
+        {
+          "name": "Hassan khairy",
+          "rating": 1790,
+          "board": 1,
+          "substitute": false
+        },
+        {
+          "name": "Amr Mohamed Elhamsa",
+          "rating": 1580,
+          "board": 2,
+          "substitute": false
+        },
+        {
+          "name": "Mohsen Waheed",
+          "rating": 1350,
+          "board": 3,
+          "substitute": false
+        }
+      ],
+      "pairingNumber": 6
+    }
+  ],
+  "matches": [
+    {
+      "round": 1,
+      "teamMatchId": "tm1-1",
+      "board": 1,
+      "teamWhite": "Giza Gambiteers",
+      "teamBlack": "Alexandria Aces",
+      "white": "Omar Hafez",
+      "black": "Kamel Ahmed Mohamed",
+      "result": "1-0",
+      "id": "m0"
+    },
+    {
+      "round": 1,
+      "teamMatchId": "tm1-1",
+      "board": 2,
+      "teamWhite": "Giza Gambiteers",
+      "teamBlack": "Alexandria Aces",
+      "white": "Ammar Abdelaziz",
+      "black": "Ahmed Gamal",
+      "result": "0-1",
+      "id": "m1"
+    },
+    {
+      "round": 1,
+      "teamMatchId": "tm1-1",
+      "board": 3,
+      "teamWhite": "Giza Gambiteers",
+      "teamBlack": "Alexandria Aces",
+      "white": "Farah Ahmed",
+      "black": "Khaled Elsayed",
+      "result": "1/2-1/2",
+      "id": "m2"
+    },
+    {
+      "round": 1,
+      "teamMatchId": "tm1-2",
+      "board": 1,
+      "teamWhite": "Aswan Arrows",
+      "teamBlack": "Nile Knights",
+      "white": "Moataz Maged",
+      "black": "abdelwhab hamdi",
+      "result": "1-0",
+      "id": "m3"
+    },
+    {
+      "round": 1,
+      "teamMatchId": "tm1-2",
+      "board": 2,
+      "teamWhite": "Aswan Arrows",
+      "teamBlack": "Nile Knights",
+      "white": "Mohamed Ghrabawy",
+      "black": "Ahmed Khaled",
+      "result": "0-1",
+      "id": "m4"
+    },
+    {
+      "round": 1,
+      "teamMatchId": "tm1-2",
+      "board": 3,
+      "teamWhite": "Aswan Arrows",
+      "teamBlack": "Nile Knights",
+      "white": "Mohamed Eslam",
+      "black": "Ahmed Mohamed Elkodairy",
+      "result": "1/2-1/2",
+      "id": "m5"
+    },
+    {
+      "round": 1,
+      "teamMatchId": "tm1-3",
+      "board": 1,
+      "teamWhite": "Delta Dragons",
+      "teamBlack": "Port Said Pawns",
+      "white": "Omar Ezz",
+      "black": "Hassan khairy",
+      "result": "1-0",
+      "id": "m6"
+    },
+    {
+      "round": 1,
+      "teamMatchId": "tm1-3",
+      "board": 2,
+      "teamWhite": "Delta Dragons",
+      "teamBlack": "Port Said Pawns",
+      "white": "Amr Mohamed Elhamsa",
+      "black": "Abdelrahman Mohamed",
+      "result": "0-1",
+      "id": "m7"
+    },
+    {
+      "round": 1,
+      "teamMatchId": "tm1-3",
+      "board": 3,
+      "teamWhite": "Delta Dragons",
+      "teamBlack": "Port Said Pawns",
+      "white": "Hanen yasser ebrahim",
+      "black": "Mohsen Waheed",
+      "result": "1/2-1/2",
+      "id": "m8"
+    },
+    {
+      "round": 1,
+      "teamMatchId": "tm1-4",
+      "board": 1,
+      "teamWhite": "Luxor Lancers",
+      "teamBlack": "Sinai Scholars",
+      "white": "Ahmed Fawzy",
+      "black": "Youssef Tarek",
+      "result": "1-0",
+      "id": "m9"
+    },
+    {
+      "round": 1,
+      "teamMatchId": "tm1-4",
+      "board": 2,
+      "teamWhite": "Luxor Lancers",
+      "teamBlack": "Sinai Scholars",
+      "white": "Osama Shams",
+      "black": "hazem sallam",
+      "result": "0-1",
+      "id": "m10"
+    },
+    {
+      "round": 1,
+      "teamMatchId": "tm1-4",
+      "board": 3,
+      "teamWhite": "Luxor Lancers",
+      "teamBlack": "Sinai Scholars",
+      "white": "Mohamed Emam",
+      "black": "Ahmed Ayman Ahmed",
+      "result": "1/2-1/2",
+      "id": "m11"
+    },
+    {
+      "round": 2,
+      "teamMatchId": "tm2-5",
+      "board": 1,
+      "teamWhite": "Giza Gambiteers",
+      "teamBlack": "Aswan Arrows",
+      "white": "Omar Hafez",
+      "black": "Moataz Maged",
+      "result": "0-1",
+      "id": "m12"
+    },
+    {
+      "round": 2,
+      "teamMatchId": "tm2-5",
+      "board": 2,
+      "teamWhite": "Giza Gambiteers",
+      "teamBlack": "Aswan Arrows",
+      "white": "Ahmed Khaled",
+      "black": "Ahmed Gamal",
+      "result": "1-0",
+      "id": "m13"
+    },
+    {
+      "round": 2,
+      "teamMatchId": "tm2-5",
+      "board": 3,
+      "teamWhite": "Giza Gambiteers",
+      "teamBlack": "Aswan Arrows",
+      "white": "Farah Ahmed",
+      "black": "Mohamed Eslam",
+      "result": "1-0",
+      "id": "m14"
+    },
+    {
+      "round": 2,
+      "teamMatchId": "tm2-6",
+      "board": 1,
+      "teamWhite": "Nile Knights",
+      "teamBlack": "Alexandria Aces",
+      "white": "abdelwhab hamdi",
+      "black": "Kamel Ahmed Mohamed",
+      "result": "0-1",
+      "id": "m15"
+    },
+    {
+      "round": 2,
+      "teamMatchId": "tm2-6",
+      "board": 2,
+      "teamWhite": "Nile Knights",
+      "teamBlack": "Alexandria Aces",
+      "white": "Ammar Abdelaziz",
+      "black": "Mohamed Ghrabawy",
+      "result": "1-0",
+      "id": "m16"
+    },
+    {
+      "round": 2,
+      "teamMatchId": "tm2-6",
+      "board": 3,
+      "teamWhite": "Nile Knights",
+      "teamBlack": "Alexandria Aces",
+      "white": "Ahmed Mohamed Elkodairy",
+      "black": "Khaled Elsayed",
+      "result": "1-0",
+      "id": "m17"
+    },
+    {
+      "round": 2,
+      "teamMatchId": "tm2-7",
+      "board": 1,
+      "teamWhite": "Delta Dragons",
+      "teamBlack": "Luxor Lancers",
+      "white": "Omar Ezz",
+      "black": "Ahmed Fawzy",
+      "result": "0-1",
+      "id": "m18"
+    },
+    {
+      "round": 2,
+      "teamMatchId": "tm2-7",
+      "board": 2,
+      "teamWhite": "Delta Dragons",
+      "teamBlack": "Luxor Lancers",
+      "white": "hazem sallam",
+      "black": "Abdelrahman Mohamed",
+      "result": "1-0",
+      "id": "m19"
+    },
+    {
+      "round": 2,
+      "teamMatchId": "tm2-7",
+      "board": 3,
+      "teamWhite": "Delta Dragons",
+      "teamBlack": "Luxor Lancers",
+      "white": "Hanen yasser ebrahim",
+      "black": "Mohamed Emam",
+      "result": "1-0",
+      "id": "m20"
+    },
+    {
+      "round": 2,
+      "teamMatchId": "tm2-8",
+      "board": 1,
+      "teamWhite": "Sinai Scholars",
+      "teamBlack": "Port Said Pawns",
+      "white": "Youssef Tarek",
+      "black": "Hassan khairy",
+      "result": "0-1",
+      "id": "m21"
+    },
+    {
+      "round": 2,
+      "teamMatchId": "tm2-8",
+      "board": 2,
+      "teamWhite": "Sinai Scholars",
+      "teamBlack": "Port Said Pawns",
+      "white": "Amr Mohamed Elhamsa",
+      "black": "Osama Shams",
+      "result": "1-0",
+      "id": "m22"
+    },
+    {
+      "round": 2,
+      "teamMatchId": "tm2-8",
+      "board": 3,
+      "teamWhite": "Sinai Scholars",
+      "teamBlack": "Port Said Pawns",
+      "white": "Ahmed Ayman Ahmed",
+      "black": "Mohsen Waheed",
+      "result": "1-0",
+      "id": "m23"
+    },
+    {
+      "round": 3,
+      "teamMatchId": "tm3-9",
+      "board": 1,
+      "teamWhite": "Nile Knights",
+      "teamBlack": "Giza Gambiteers",
+      "white": "abdelwhab hamdi",
+      "black": "Omar Hafez",
+      "result": "1/2-1/2",
+      "id": "m24"
+    },
+    {
+      "round": 3,
+      "teamMatchId": "tm3-9",
+      "board": 2,
+      "teamWhite": "Nile Knights",
+      "teamBlack": "Giza Gambiteers",
+      "white": "Ahmed Gamal",
+      "black": "Mohamed Ghrabawy",
+      "result": "1/2-1/2",
+      "id": "m25"
+    },
+    {
+      "round": 3,
+      "teamMatchId": "tm3-9",
+      "board": 3,
+      "teamWhite": "Nile Knights",
+      "teamBlack": "Giza Gambiteers",
+      "white": "Ahmed Mohamed Elkodairy",
+      "black": "Farah Ahmed",
+      "result": "1-0",
+      "id": "m26"
+    },
+    {
+      "round": 3,
+      "teamMatchId": "tm3-10",
+      "board": 1,
+      "teamWhite": "Sinai Scholars",
+      "teamBlack": "Delta Dragons",
+      "white": "Youssef Tarek",
+      "black": "Omar Ezz",
+      "result": "1/2-1/2",
+      "id": "m27"
+    },
+    {
+      "round": 3,
+      "teamMatchId": "tm3-10",
+      "board": 2,
+      "teamWhite": "Sinai Scholars",
+      "teamBlack": "Delta Dragons",
+      "white": "Abdelrahman Mohamed",
+      "black": "Osama Shams",
+      "result": "1/2-1/2",
+      "id": "m28"
+    },
+    {
+      "round": 3,
+      "teamMatchId": "tm3-10",
+      "board": 3,
+      "teamWhite": "Sinai Scholars",
+      "teamBlack": "Delta Dragons",
+      "white": "Ahmed Ayman Ahmed",
+      "black": "Hanen yasser ebrahim",
+      "result": "1-0",
+      "id": "m29"
+    },
+    {
+      "round": 3,
+      "teamMatchId": "tm3-11",
+      "board": 1,
+      "teamWhite": "Alexandria Aces",
+      "teamBlack": "Aswan Arrows",
+      "white": "Kamel Ahmed Mohamed",
+      "black": "Moataz Maged",
+      "result": "1/2-1/2",
+      "id": "m30"
+    },
+    {
+      "round": 3,
+      "teamMatchId": "tm3-11",
+      "board": 2,
+      "teamWhite": "Alexandria Aces",
+      "teamBlack": "Aswan Arrows",
+      "white": "Ahmed Khaled",
+      "black": "Ammar Abdelaziz",
+      "result": "1/2-1/2",
+      "id": "m31"
+    },
+    {
+      "round": 3,
+      "teamMatchId": "tm3-11",
+      "board": 3,
+      "teamWhite": "Alexandria Aces",
+      "teamBlack": "Aswan Arrows",
+      "white": "Khaled Elsayed",
+      "black": "Mohamed Eslam",
+      "result": "1-0",
+      "id": "m32"
+    },
+    {
+      "round": 3,
+      "teamMatchId": "tm3-12",
+      "board": 1,
+      "teamWhite": "Port Said Pawns",
+      "teamBlack": "Luxor Lancers",
+      "white": "Hassan khairy",
+      "black": "Ahmed Fawzy",
+      "result": "1/2-1/2",
+      "id": "m33"
+    },
+    {
+      "round": 3,
+      "teamMatchId": "tm3-12",
+      "board": 2,
+      "teamWhite": "Port Said Pawns",
+      "teamBlack": "Luxor Lancers",
+      "white": "hazem sallam",
+      "black": "Amr Mohamed Elhamsa",
+      "result": "1/2-1/2",
+      "id": "m34"
+    },
+    {
+      "round": 3,
+      "teamMatchId": "tm3-12",
+      "board": 3,
+      "teamWhite": "Port Said Pawns",
+      "teamBlack": "Luxor Lancers",
+      "white": "Mohsen Waheed",
+      "black": "Mohamed Emam",
+      "result": "1-0",
+      "id": "m35"
+    }
+  ]
+}

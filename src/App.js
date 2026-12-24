@@ -22,6 +22,8 @@ import Notifications from './pages/Notifications';
 import PrivacyPolicy from './pages/PrivacyPolicy';
 import TermsOfService from './pages/TermsOfService';
 import TournamentDetails from './pages/TournamentDetails';
+// A team-tournament preview that ships its own sample data: no API, no database, no auth.
+import TeamPreview from './pages/TeamPreview';
 import TournamentDetailsKnockout from './pages/TournamentDetailsKnockout';
 import CalendarEdit from './pages/CalendarEdit.jsx';
 import MultimediaForm from './pages/MultimediaForm';
@@ -52,10 +54,18 @@ function RequireSession({ children }) {
   return children;
 }
 
+// The team-tournament preview is a page with its own sample data and no server at all, so
+// the online-presence widget stays off it: nothing on that page may call the API.
+function PresenceUnlessPreview() {
+  const location = useLocation();
+  if (location.pathname === '/team-preview') return null;
+  return <OnlinePresenceWidget />;
+}
+
 function App() {
   return (
     <Router>
-      <OnlinePresenceWidget />
+      <PresenceUnlessPreview />
       <Routes>
         <Route path="/" element={<HomePage />} />
         <Route path="/community" element={<Community />} />
@@ -70,6 +80,7 @@ function App() {
         <Route path="/puzzlechallenge" element={<PuzzleChallenge />} />
         <Route path="/clubroles" element={<ClubRoles />} />
         <Route path="/tournamentdetails" element={<TournamentDetails />} />
+        <Route path="/team-preview" element={<TeamPreview />} />
         <Route path="/tournamentdetailsKnockout" element={<TournamentDetailsKnockout />} />
         <Route path="/ccl" element={<CclTeams />} />
         <Route path="/ccl/admin" element={<Navigate to="/ccl#ccl-admin" replace />} />

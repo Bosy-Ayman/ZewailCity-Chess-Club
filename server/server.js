@@ -505,7 +505,8 @@ const TournamentSchema = new mongoose.Schema({
   teamSettings: {
     boardsPerTeam: { type: Number, default: 3 },
     substitutesAllowed: { type: Boolean, default: false },
-    maxSubstitutes: { type: Number, default: 0 },
+    // Substitutes default to none, and a team may field at most two.
+    maxSubstitutes: { type: Number, default: 2 },
     // FIDE C.04.6: the initial colour is drawn by lot before round 1, and the
     // pairing-allocated bye scores as a draw unless the competition states otherwise.
     initialColour: { type: String, default: 'white' },
