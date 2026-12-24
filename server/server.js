@@ -3818,6 +3818,23 @@ const handleGetOnlineUsers = async (req, res) => {
       .limit(60)
       .lean();
 
+    // Which of these sessions belong to a member of the club. Only a member has a profile to
+    // open, so only those rows become links; a guest's row stays a row rather than pointing at
+    // a page that would not show them. The member id is the profile page's own ?id= route and
+    // is the same id its public badge route already uses, so nothing private is published here.
+    const sessionEmails = [...new Set(rawSessions.map((s) => (s.email || '').toLowerCase()).filter(Boolean))];
+    const memberIdsByEmail = new Map();
+    if (sessionEmails.length) {
+      try {
+        const members = await User.find({ email: { $in: sessionEmails } }).select('_id email').lean();
+        members.forEach((m) => {
+          if (m.email) memberIdsByEmail.set(String(m.email).toLowerCase(), String(m._id));
+        });
+      } catch (memberLookupErr) {
+        // The list still renders; the rows just are not links this cycle.
+      }
+    }
+
     // Deduplicate in case a user has multiple tabs open
     const seenKeys = new Set();
     const activeUsers = [];
@@ -3829,6 +3846,8 @@ const handleGetOnlineUsers = async (req, res) => {
 
       activeUsers.push({
         id: s.sessionId,
+        // Null for a guest: the widget renders those rows without a link.
+        memberId: s.email ? (memberIdsByEmail.get(s.email.toLowerCase()) || null) : null,
         name: s.name || 'Tactician',
         role: s.role || 'member',
         avatar: s.avatar || '',

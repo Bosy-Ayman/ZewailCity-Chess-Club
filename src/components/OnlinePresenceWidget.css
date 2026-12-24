@@ -430,20 +430,20 @@
   flex: 1;
 }
 
-.online-user-profile-link {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  min-width: 0;
-  flex: 1;
+/* The row is the link: the whole card is clickable, not just the name inside it. */
+.online-user-card.is-link {
   color: inherit;
   text-decoration: none;
-  border-radius: 10px;
+  cursor: pointer;
 }
 
-.online-user-profile-link:focus-visible {
+.online-user-card.is-link:focus-visible {
   outline: 2px solid rgba(243, 193, 68, 0.8);
-  outline-offset: 3px;
+  outline-offset: 2px;
+}
+
+.online-user-card.is-link:hover .online-user-name {
+  color: #f3c144;
 }
 
 .user-name-row {

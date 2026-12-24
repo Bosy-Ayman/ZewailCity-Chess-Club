@@ -336,91 +336,70 @@ export default function OnlinePresenceWidget() {
             ) : (
               <div className="online-users-list">
                 {filteredUsers.map((u, idx) => {
-                  const isSelf = userEmail && u.email && u.email.toLowerCase() === userEmail;
+                  // The list no longer carries emails, so "this is you" is the member id the
+                  // visitor's own session stored at sign-in.
+                  const ownMemberId = localStorage.getItem("userId") || "";
+                  const isSelf = Boolean(ownMemberId && u.memberId && String(u.memberId) === String(ownMemberId));
                   const roleObj = getRoleBadge(u.role, u.email);
-                  const profileHref = u.email
-                    ? `/profile?email=${encodeURIComponent(u.email)}`
+                  // The server sends the member id for a row that belongs to a member of the
+                  // club, and nothing for a guest. A guest row has no profile to open, so it
+                  // stays a row instead of becoming a link that leads nowhere.
+                  const profileHref = u.memberId
+                    ? `/profile?id=${encodeURIComponent(u.memberId)}`
                     : null;
 
-                  return (
-                    <div
+                  const rowBody = (
+                    <>
+                      <div className="user-avatar-wrap">
+                        <img loading="lazy" decoding="async"
+                          src={u.avatar || "/Icons/unknown.png"}
+                          alt={u.name}
+                          className="online-user-avatar"
+                          onError={(e) => {
+                            e.currentTarget.src = "/Icons/unknown.png";
+                          }}
+                        />
+                        <span className="avatar-online-dot"></span>
+                      </div>
+
+                      <div className="online-user-details">
+                        <div className="user-name-row">
+                          <strong className="online-user-name">
+                            {u.name || "Tactician"}
+                          </strong>
+                          {isSelf && <span className="you-pill-tag">YOU</span>}
+                        </div>
+
+                        <div className="user-badges-row">
+                          <span className={`user-role-pill ${roleObj.className}`}>
+                            {roleObj.label}
+                          </span>
+                        </div>
+
+                        <div className="user-activity-status">
+                          <span className="activity-icon">📍</span>
+                          <span className="activity-text">{u.currentPage || "Online"}</span>
+                        </div>
+                      </div>
+                    </>
+                  );
+
+                  // A member's row is the link itself, so the whole row is clickable, a middle
+                  // click opens the profile in a new tab, and the keyboard can reach it. A guest
+                  // has no profile, so that row stays a plain row.
+                  return profileHref ? (
+                    <Link
                       key={u.id || idx}
-                      className={`online-user-card ${isSelf ? "is-self" : ""}`}
+                      to={profileHref}
+                      className={`online-user-card is-link ${isSelf ? "is-self" : ""}`}
+                      onClick={() => setIsOpen(false)}
+                      title={`Open ${u.name || "this tactician"}'s profile`}
                     >
-                      {profileHref ? (
-                        <Link
-                          to={profileHref}
-                          className="online-user-profile-link"
-                          onClick={() => setIsOpen(false)}
-                        >
-                          <div className="user-avatar-wrap">
-                            <img loading="lazy" decoding="async"
-                              src={u.avatar || "/Icons/unknown.png"}
-                              alt={u.name}
-                              className="online-user-avatar"
-                              onError={(e) => {
-                                e.currentTarget.src = "/Icons/unknown.png";
-                              }}
-                            />
-                            <span className="avatar-online-dot"></span>
-                          </div>
-
-                          <div className="online-user-details">
-                            <div className="user-name-row">
-                              <strong className="online-user-name">
-                                {u.name || "Tactician"}
-                              </strong>
-                              {isSelf && <span className="you-pill-tag">YOU</span>}
-                            </div>
-
-                            <div className="user-badges-row">
-                              <span className={`user-role-pill ${roleObj.className}`}>
-                                {roleObj.label}
-                              </span>
-                            </div>
-
-                            <div className="user-activity-status">
-                              <span className="activity-icon">📍</span>
-                              <span className="activity-text">{u.currentPage || "Online"}</span>
-                            </div>
-                          </div>
-                        </Link>
-                      ) : (
-                        <>
-                          <div className="user-avatar-wrap">
-                            <img loading="lazy" decoding="async"
-                              src={u.avatar || "/Icons/unknown.png"}
-                              alt={u.name}
-                              className="online-user-avatar"
-                              onError={(e) => {
-                                e.currentTarget.src = "/Icons/unknown.png";
-                              }}
-                            />
-                            <span className="avatar-online-dot"></span>
-                          </div>
-
-                          <div className="online-user-details">
-                            <div className="user-name-row">
-                              <strong className="online-user-name">
-                                {u.name || "Tactician"}
-                              </strong>
-                              {isSelf && <span className="you-pill-tag">YOU</span>}
-                            </div>
-
-                            <div className="user-badges-row">
-                              <span className={`user-role-pill ${roleObj.className}`}>
-                                {roleObj.label}
-                              </span>
-                            </div>
-
-                            <div className="user-activity-status">
-                              <span className="activity-icon">📍</span>
-                              <span className="activity-text">{u.currentPage || "Online"}</span>
-                            </div>
-                          </div>
-                        </>
-                      )}
-
+                      {rowBody}
+                    </Link>
+                  ) : (
+                    <div key={u.id || idx} className={`online-user-card ${isSelf ? "is-self" : ""}`}>
+                      {rowBody}
                     </div>
                   );
                 })}
