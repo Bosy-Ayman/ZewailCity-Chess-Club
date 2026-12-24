@@ -45,11 +45,51 @@
   margin-bottom: 28px;
 }
 
+/* The header holds three blocks that cannot share one line at the page's own width: the title
+   and description, the filter controls, and the counts. Letting flexbox squeeze all three is what
+   stacked the pills and cut the search box short. The controls take their own row, full width, so
+   the tabs stay in a row and the search keeps the width its placeholder needs. */
 @media (min-width: 640px) {
   .page-header-section {
     flex-direction: row;
     justify-content: space-between;
     align-items: center;
+    flex-wrap: wrap;
+    row-gap: 10px;
+  }
+
+  .header-text-group {
+    flex: 1 1 320px;
+    min-width: 0;
+  }
+
+  /* The counts sit beside the title; the controls take the row under it. */
+  .page-header-stats {
+    flex: 0 0 auto;
+    flex-wrap: nowrap;
+    order: 2;
+    margin-left: auto;
+  }
+
+  .tournaments-controls {
+    flex: 1 0 100%;
+    order: 3;
+  }
+
+  .tournaments-notice {
+    order: 4;
+  }
+
+  .tournament-filter-tabs {
+    flex-wrap: nowrap;
+  }
+
+  .tournament-search {
+    flex: 0 0 auto;
+  }
+
+  .tournament-search input {
+    width: 260px;
   }
 }
 
