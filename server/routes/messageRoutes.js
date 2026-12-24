@@ -6,20 +6,35 @@
 // ../directMessages and are tested there.
 
 const {
-  messagePermission, canReadConversation, cleanBody, buildConversations, unreadTotal, hasBlocked
+  messagePermission, canReadConversation, cleanBody, buildConversations, buildContacts, unreadTotal, hasBlocked
 } = require('../directMessages');
 
 function registerMessageRoutes(app, deps) {
   const { User, DirectMessage, getVerifiedRequestUser, memberPhotoUrl } = deps;
 
+  // The signed-in member, with the fields the rules actually read. The verified request user
+  // carries only email, role and clubRoles, so following, followers and blockedEmails have to
+  // be read from the document itself - otherwise nobody can message anybody.
   const requireMember = async (req, res) => {
     const user = await getVerifiedRequestUser(req);
     if (!user) {
       res.status(401).json({ error: 'Sign in to use messages.' });
       return null;
     }
-    return user;
+    const full = await User.findById(user._id)
+      .select('name email following followers blockedEmails profileImage photoUpdatedAt')
+      .lean();
+    if (!full) {
+      res.status(401).json({ error: 'Sign in to use messages.' });
+      return null;
+    }
+    return full;
   };
+
+  // Emails are stored with whatever case the member typed, so matching is case-insensitive.
+  const emailMatchers = (addresses) => addresses.map((address) => ({
+    email: new RegExp(`^${String(address).replace(/[-[\]{}()*+?.,\\^$|#\s]/g, '\\$&')}$`, 'i')
+  }));
 
   const findMember = async (email) => {
     const clean = String(email || '').trim();
@@ -50,7 +65,7 @@ function registerMessageRoutes(app, deps) {
         String(message.senderEmail).toLowerCase() === viewerEmail ? message.recipientEmail : message.senderEmail
       ))));
       const people = otherEmails.length
-        ? await User.find({ email: { $in: otherEmails } }).select('name email profileImage photoUpdatedAt followers following blockedEmails').lean()
+        ? await User.find({ $or: emailMatchers(otherEmails) }).select('name email profileImage photoUpdatedAt followers following blockedEmails').lean()
         : [];
       const peopleByEmail = new Map(people.map((person) => [String(person.email).toLowerCase(), {
         ...person,
@@ -93,13 +108,13 @@ function registerMessageRoutes(app, deps) {
         ...(viewer.followers || [])
       ].map((email) => String(email || '').toLowerCase()).filter((email) => email && email !== viewerEmail)));
       if (!addresses.length) return res.json({ contacts: [] });
-      const people = await User.find({ email: { $in: addresses } })
+      const people = await User.find({ $or: emailMatchers(addresses) })
         .select('name email profileImage photoUpdatedAt blockedEmails')
         .lean();
-      const contacts = people
-        .filter((person) => !hasBlocked(viewer, person.email) && !hasBlocked(person, viewerEmail))
-        .map((person) => ({ email: String(person.email || '').toLowerCase(), name: person.name || person.email, photoUrl: photoFor(person) }))
-        .sort((a, b) => String(a.name).localeCompare(String(b.name)));
+      const contacts = buildContacts({
+        viewer,
+        people: people.map((person) => ({ ...person, photoUrl: photoFor(person) }))
+      });
       res.json({ contacts });
     } catch (error) {
       console.error('Message contacts error:', error);

@@ -96,6 +96,24 @@ const buildConversations = ({ viewerEmail, viewer, messages, peopleByEmail }) =>
     .sort((a, b) => new Date(b.lastMessage.sentAt) - new Date(a.lastMessage.sentAt));
 };
 
+// Who the viewer may start a conversation with: the people they follow and the people who
+// follow them, minus anyone blocked in either direction. The relationship is one-way in the
+// data, so both lists are read and neither needs the other to be reciprocal.
+const buildContacts = ({ viewer, people }) => {
+  const viewerEmail = key(viewer?.email);
+  const addresses = Array.from(new Set([
+    ...(viewer?.following || []),
+    ...(viewer?.followers || [])
+  ].map((email) => key(email)).filter((email) => email && email !== viewerEmail)));
+  const byEmail = new Map((people || []).map((person) => [key(person.email), person]));
+  return addresses
+    .map((email) => byEmail.get(email))
+    .filter(Boolean)
+    .filter((person) => !hasBlocked(viewer, person.email) && !hasBlocked(person, viewerEmail))
+    .map((person) => ({ email: key(person.email), name: clean(person.name) || key(person.email), photoUrl: person.photoUrl || '' }))
+    .sort((a, b) => a.name.localeCompare(b.name));
+};
+
 const unreadTotal = ({ viewerEmail, messages }) => {
   const viewerKey = key(viewerEmail);
   return (messages || []).filter((message) => key(message.recipientEmail) === viewerKey && !message.readAt).length;
@@ -107,6 +125,7 @@ module.exports = {
   canReadConversation,
   cleanBody,
   buildConversations,
+  buildContacts,
   unreadTotal,
   follows,
   followedBy,

@@ -4208,6 +4208,38 @@ const isPredictionMatch = (match) => {
                         })}
                       </div>
                     )}
+
+                    {/* The captain, or the club admin, decides who joins */}
+                    {(() => {
+                      const captainTeams = (tournament?.teams || []).filter((team) => (
+                        String(team.captainEmail || "").trim().toLowerCase() === loggedInUserEmail
+                        && (team.requests || []).length > 0
+                      ));
+                      if (!loggedInUserEmail || captainTeams.length === 0) return null;
+                      return (
+                        <div style={{ border: "1px solid rgba(243,193,68,0.35)", borderRadius: "12px", padding: "14px", marginBottom: "40px", background: "rgba(20,18,13,0.7)" }}>
+                          <h3 style={{ margin: "0 0 10px", fontSize: "0.95rem" }}>Requests to join your team</h3>
+                          {captainTeams.map((team) => (
+                            <div key={team.name} style={{ marginBottom: "10px" }}>
+                              <div style={{ fontSize: "0.78rem", color: "#a89f91", marginBottom: "6px" }}>{team.name}</div>
+                              {(team.requests || []).map((request) => (
+                                <div key={request.email} style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: "10px", padding: "7px 0", borderTop: "1px solid rgba(255,255,255,0.06)", flexWrap: "wrap" }}>
+                                  <span style={{ display: "flex", alignItems: "center", gap: "8px", fontSize: "0.84rem" }}>
+                                    <img loading="lazy" decoding="async" src={getPlayerAvatarUrl(request.name, tournament?.playerAvatars)} alt="" className="player-avatar-mini" onError={(e) => { e.target.onerror = null; e.target.src = "/Icons/unknown.png"; }} />
+                                    {request.name || request.email}
+                                    {request.rating ? <span style={{ color: "#8e8677", fontSize: "0.72rem" }}>{request.rating}</span> : null}
+                                  </span>
+                                  <span style={{ display: "flex", gap: "6px" }}>
+                                    <button type="button" className="add-btn" disabled={Boolean(teamBusy)} onClick={() => handleTeamRequestDecision(team.name, request.email, "approve")}>Approve</button>
+                                    <button type="button" disabled={Boolean(teamBusy)} onClick={() => handleTeamRequestDecision(team.name, request.email, "reject")} style={{ background: "transparent", border: "1px solid rgba(255,255,255,0.16)", color: "#a89f91", borderRadius: "8px", padding: "6px 12px", fontSize: "0.78rem", cursor: "pointer" }}>Reject</button>
+                                  </span>
+                                </div>
+                              ))}
+                            </div>
+                          ))}
+                        </div>
+                      );
+                    })()}
                   </div>
                   )}
 

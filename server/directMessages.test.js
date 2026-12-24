@@ -69,3 +69,29 @@ test('the list holds one row per person, newest first, with unread counts, and h
   assert.equal(conversations[1].unread, 1);
   assert.equal(unreadTotal({ viewerEmail: 'me@x.edu', messages }), 3);
 });
+
+test('contacts are the people you follow and the people who follow you, in both directions', () => {
+  const { buildContacts } = require('./directMessages');
+  const viewer = {
+    email: 'bosy@x.edu',
+    following: ['abdelwhab@x.edu'],
+    followers: ['omar.hafez@x.edu'],
+    blockedEmails: ['blocked@x.edu']
+  };
+  const people = [
+    { email: 'abdelwhab@x.edu', name: 'abdelwhab hamdi' },
+    { email: 'Omar.Hafez@x.edu', name: 'Omar Hafez' },
+    { email: 'blocked@x.edu', name: 'Blocked Person' },
+    { email: 'stranger@x.edu', name: 'Stranger' }
+  ];
+  const contacts = buildContacts({ viewer, people });
+  assert.deepEqual(contacts.map((row) => row.email), ['abdelwhab@x.edu', 'omar.hafez@x.edu']);
+});
+
+test('a contact list is empty when the viewer document carries no follow lists', () => {
+  const { buildContacts } = require('./directMessages');
+  // This is the shape the verified request user has: email, role, clubRoles only. Reading the
+  // follow lists from it would silently empty the list, which is the bug this guards.
+  const bare = { email: 'bosy@x.edu', role: 'member', clubRoles: [] };
+  assert.deepEqual(buildContacts({ viewer: bare, people: [{ email: 'abdelwhab@x.edu', name: 'A' }] }), []);
+});
