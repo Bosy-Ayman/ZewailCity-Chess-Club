@@ -181,6 +181,14 @@
   opacity: 0.85;
 }
 
+/* On phones the fixed bottom navigation sits over the last line of the footer, so the
+   meta gets the room it needs to stay readable. Desktop is untouched. */
+@media (max-width: 768px) {
+  .site-footer {
+    padding-bottom: calc(96px + env(safe-area-inset-bottom, 0px));
+  }
+}
+
 /* Responsive */
 @media (max-width: 900px) {
   .footer-inner {
