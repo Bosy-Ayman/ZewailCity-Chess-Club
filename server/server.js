@@ -454,6 +454,12 @@ const TournamentSchema = new mongoose.Schema({
     reminderSent15Min: { type: Boolean, default: false },
     // Online knockout only: the member behind each side, so a result can be found on
     // Chess.com instead of typed, and so a bracket can be read back to a person.
+    // Team Swiss only: the team match this board belongs to, which board it is, and the
+    // two teams. Empty on every individual match, so nothing else reads them.
+    teamMatchId: { type: String, default: '' },
+    board: { type: Number, default: 0 },
+    teamWhite: { type: String, default: '' },
+    teamBlack: { type: String, default: '' },
     whiteMemberId: { type: String, default: '' },
     blackMemberId: { type: String, default: '' },
     // 'auto' when Chess.com's archive decided the game, 'manual' when the organizer
@@ -493,6 +499,31 @@ const TournamentSchema = new mongoose.Schema({
   predictionEmailNoticeKeys: { type: [String], default: [] },
   dailyPairingPngNoticeKeys: { type: [String], default: [] },
   rounds: { type: Number, default: 0 }, // Total planned rounds
+  // Team Swiss: a team event. False on every tournament that already exists, and read only
+  // by the team pairing and the team views, so those records are untouched.
+  teamsMode: { type: Boolean, default: false },
+  teamSettings: {
+    boardsPerTeam: { type: Number, default: 3 },
+    substitutesAllowed: { type: Boolean, default: false },
+    maxSubstitutes: { type: Number, default: 0 }
+  },
+  // The teams themselves. Created empty on a new team event: members join their own team
+  // through the normal Join flow and the eligibility gate decides, so nothing is hand-picked.
+  teams: [{
+    name: { type: String, default: '' },
+    captainEmail: { type: String, default: '' },
+    captainName: { type: String, default: '' },
+    joinedAt: { type: Date, default: Date.now },
+    members: [{
+      email: { type: String, default: '' },
+      name: { type: String, default: '' },
+      memberId: { type: String, default: '' },
+      rating: { type: Number, default: 0 },
+      // Fixed once the teams lock: strongest player board 1. 0 means a substitute.
+      board: { type: Number, default: 0 },
+      substitute: { type: Boolean, default: false }
+    }]
+  }],
   // Optional rating band for joining: either side may be empty. With neither set there
   // is no gate, which is what every tournament that already exists has.
   ratingBand: {

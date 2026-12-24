@@ -22,6 +22,17 @@ const sanitizeTournamentNames = (tournament) => {
     white: ['BYE', 'TBD'].includes(String(match?.white || '').toUpperCase()) || /^Winner of\b/i.test(String(match?.white || '')) ? match.white : stripStudentIdFromName(match?.white),
     black: ['BYE', 'TBD'].includes(String(match?.black || '').toUpperCase()) || /^Winner of\b/i.test(String(match?.black || '')) ? match.black : stripStudentIdFromName(match?.black)
   }));
+  // A team carries the same contact details a player row does, so it goes through the same
+  // strip: the team name, captain name and member names stay, the emails do not.
+  if (Array.isArray(data.teams)) data.teams = data.teams.map(team => ({
+    ...withoutPersonalContact(team),
+    name: stripStudentIdFromName(team?.name),
+    captainName: stripStudentIdFromName(team?.captainName),
+    members: Array.isArray(team?.members) ? team.members.map(member => ({
+      ...withoutPersonalContact(member),
+      name: stripStudentIdFromName(member?.name)
+    })) : []
+  }));
   if (Array.isArray(data.podium)) data.podium = data.podium.map(player => ({ ...withoutPersonalContact(player), name: stripStudentIdFromName(player?.name) }));
   if (data.winner) data.winner = stripStudentIdFromName(data.winner);
   // Availability windows are schedule data, not contact data: ship a key-sanitized copy

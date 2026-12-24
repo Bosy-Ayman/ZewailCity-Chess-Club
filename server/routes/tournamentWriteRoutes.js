@@ -17,6 +17,9 @@ const {
 } = require('../onlineKnockout');
 const { createGameLookup } = require('../clubGameLookup');
 const { capabilitiesForUser, hasCapability } = require('../capabilities');
+// Team Swiss: the pairing, the bye and the team standings rules live in their own module so
+// the rules can be tested without a database. Individual Swiss is untouched.
+const { isTeamSwiss, TEAM_TYPE, roundsForTeams, lockBoards, boardsFilled, groupTeamMatches, teamStandings, generateTeamRound } = require('../teamSwiss');
 
 // One online-knockout check per tournament at a time, for every request this instance
 // serves. Without it two people opening the bracket together can both read Chess.com and
@@ -32,7 +35,15 @@ function registerTournamentAdminRoutes(app, deps) {
   // POST: create a new tournament
   app.post('/api/tournaments', requireCapability('tournament.manage'), async (req, res) => {
     try {
-      const { title, type, status, startDate, endDate, time, location, description, image, players, detailsUrl, rounds, tieBreakOrder, isMock, _id, ratingBand } = req.body;
+      const { title, type, status, startDate, endDate, time, location, description, image, players, detailsUrl, rounds, tieBreakOrder, isMock, _id, ratingBand, teamSettings } = req.body;
+      // A team event is a Swiss event whose entrants are teams. Everything else about the
+      // document is the same, so the only extra is the flag and the board count.
+      const teamsMode = String(type || '').trim().toLowerCase() === TEAM_TYPE.toLowerCase();
+      const teamSettingsFor = () => ({
+        boardsPerTeam: Math.max(1, Number(teamSettings?.boardsPerTeam) || 3),
+        substitutesAllowed: Boolean(teamSettings?.substitutesAllowed),
+        maxSubstitutes: Math.max(0, Number(teamSettings?.maxSubstitutes) || 0)
+      });
     
       if (isMock || isMockId(_id)) {
         const mockDoc = new MockTournamentDoc({
@@ -49,7 +60,9 @@ function registerTournamentAdminRoutes(app, deps) {
           players: players || 0,
           detailsUrl: detailsUrl || '',
           rounds: rounds ? Number(rounds) : 0,
-          tieBreakOrder
+          tieBreakOrder,
+          teamsMode,
+          teamSettings: teamSettingsFor()
         });
         await mockDoc.save();
         return res.status(201).json({ message: 'In-Memory Mock Tournament created successfully! (Zero MongoDB touch)', data: mockDoc });
@@ -69,7 +82,9 @@ function registerTournamentAdminRoutes(app, deps) {
         detailsUrl: detailsUrl || '',
         rounds: rounds ? Number(rounds) : 0,
         tieBreakOrder,
-        ratingBand: normalizeBand(ratingBand)
+        ratingBand: normalizeBand(ratingBand),
+        teamsMode,
+        teamSettings: teamSettingsFor()
       });
 
       const savedTournament = await newTournament.save();
@@ -1327,6 +1342,89 @@ function registerTournamentWriteRoutes(app, deps) {
     }
   });
 
+
+  // POST: generate the next round of a team event. One team match is three board rows
+  // sharing a teamMatchId, paired team against team on the existing Swiss engine. An odd
+  // number of teams gives one team the bye: +2 match points, no boards, nobody absent.
+  app.post('/api/tournaments/:id/generate-team-swiss-round', requireCapability('tournament.manage'), async (req, res) => {
+    try {
+      const tournament = isMockId(req.params.id) ? getMockTournament(req.params.id) : await Tournament.findById(req.params.id);
+      if (!tournament) return res.status(404).json({ error: 'Tournament not found' });
+      if (!isTeamSwiss(tournament)) {
+        return res.status(400).json({ error: 'This is not a team event.' });
+      }
+
+      const teams = Array.isArray(tournament.teams) ? tournament.teams : [];
+      if (teams.length < 2) {
+        return res.status(400).json({ error: 'A team event needs at least two teams before a round can be drawn.' });
+      }
+
+      const boardsPerTeam = Number(tournament.teamSettings?.boardsPerTeam) || 3;
+      const existingMatches = tournament.matches || [];
+
+      // A round is not finished until every board of every team match has a result. A team
+      // on a bye has one row and it is already scored, so it never blocks.
+      const pendingGroups = groupTeamMatches(existingMatches)
+        .filter((group) => group.teamBlack !== 'BYE')
+        .filter((group) => group.rows.some((row) => !row.result || String(row.result).trim().toLowerCase() === 'pending'));
+      if (pendingGroups.length > 0) {
+        const round = pendingGroups[0].round;
+        const listed = pendingGroups.slice(0, 3).map((group) => `${group.teamWhite} vs ${group.teamBlack}`).join(', ');
+        const more = pendingGroups.length > 3 ? ` (+ ${pendingGroups.length - 3} more)` : '';
+        return res.status(400).json({
+          error: `Cannot draw the next round. ${pendingGroups.length} team match(es) in Round ${round} still have boards without a result: ${listed}${more}. Record every board first.`
+        });
+      }
+
+      const maxRound = existingMatches.reduce((max, match) => Math.max(max, Number(match.round) || 1), 0);
+      const nextRound = maxRound + 1;
+      const plannedRounds = Number(tournament.rounds) > 0 ? Number(tournament.rounds) : roundsForTeams(teams.length);
+      if (nextRound > plannedRounds) {
+        return res.status(400).json({ error: `Tournament is complete! All ${plannedRounds} planned rounds have been played.` });
+      }
+
+      // Board order is fixed by rating when the first round is drawn, and kept from then on.
+      const teamsToPair = nextRound === 1 ? lockBoards(teams, boardsPerTeam) : teams;
+      const shortTeams = teamsToPair.filter((team) => boardsFilled(team, boardsPerTeam) < boardsPerTeam);
+      if (shortTeams.length > 0) {
+        const names = shortTeams.slice(0, 3).map((team) => `${team.name} (${boardsFilled(team, boardsPerTeam)}/${boardsPerTeam})`).join(', ');
+        return res.status(400).json({ error: `Every team needs ${boardsPerTeam} players before the first round. Still short: ${names}.` });
+      }
+
+      const { rows, byeTeam } = generateTeamRound({
+        teams: teamsToPair,
+        matches: existingMatches,
+        round: nextRound,
+        boardsPerTeam
+      });
+
+      if (nextRound === 1) {
+        tournament.teams = teamsToPair;
+        tournament.rounds = plannedRounds;
+      }
+      tournament.matches.push(...rows);
+      await tournament.save();
+      clearCache('tournaments_all');
+
+      if (!tournament.isMock) {
+        notifyTournamentPairings(tournament, rows).catch((e) => console.warn('Pairing alert error:', e.message));
+      }
+
+      const teamMatches = groupTeamMatches(rows).filter((group) => group.teamBlack !== 'BYE');
+      const byeMsg = byeTeam ? ` ${byeTeam} takes the bye: +2 match points, no boards, nobody marked absent.` : '';
+      res.json({
+        message: `Round ${nextRound} of ${plannedRounds} drawn: ${teamMatches.length} team match(es) on ${boardsPerTeam} boards.${byeMsg}`,
+        round: nextRound,
+        rounds: plannedRounds,
+        teamMatches: teamMatches.length,
+        byeTeam: byeTeam || null,
+        standings: teamStandings(tournament.teams, tournament.matches)
+      });
+    } catch (error) {
+      console.error('Team Swiss round error:', error);
+      res.status(500).json({ error: 'Server error generating team Swiss pairings' });
+    }
+  });
 
   // Helper to determine match winner across single-game, 2-game match, and Armageddon results
   const getKnockoutSeedOrder = (size) => {

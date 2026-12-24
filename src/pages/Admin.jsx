@@ -338,12 +338,17 @@ export default function AdminDashboard() {
     ratingMin: "",
     ratingMax: "",
     // Online-only field. Empty on every campus event, which never reads it.
-    registrationClosesAt: ""
+    registrationClosesAt: "",
+    // Team Swiss only: how many boards a team fields, and whether substitutes are allowed.
+    boardsPerTeam: 3,
+    substitutesAllowed: false,
+    maxSubstitutes: 0
   });
 
   // One form for every kind of tournament: the chosen type decides which fields it shows
   // and which endpoint it creates.
   const isOnlineEvent = String(form.type || "").toLowerCase().includes("online");
+  const isTeamEventForm = String(form.type || "").toLowerCase().includes("team");
 
   // Tournament Photo Modal state for managing/completed tournaments
   const [photoModal, setPhotoModal] = useState({
@@ -1463,7 +1468,15 @@ export default function AdminDashboard() {
           body: JSON.stringify({
             ...form,
             // The band travels as numbers or as nothing at all: two empty boxes are "no gate".
-            ratingBand: { min: form.ratingMin, max: form.ratingMax }
+            ratingBand: { min: form.ratingMin, max: form.ratingMax },
+            // Team events carry their board count; every other kind ignores it.
+            // A team event works its own round count out from how many teams join.
+            rounds: isTeamEventForm ? 0 : form.rounds,
+            teamSettings: isTeamEventForm ? {
+              boardsPerTeam: Number(form.boardsPerTeam) || 3,
+              substitutesAllowed: Boolean(form.substitutesAllowed),
+              maxSubstitutes: Number(form.maxSubstitutes) || 0
+            } : undefined
           })
         });
       }
@@ -1483,6 +1496,9 @@ export default function AdminDashboard() {
         detailsUrl: "",
         rounds: 5,
         ratingMin: "",
+        boardsPerTeam: 3,
+        substitutesAllowed: false,
+        maxSubstitutes: 0,
         ratingMax: "",
         registrationClosesAt: ""
       });
@@ -1919,6 +1935,7 @@ const PrettyRoleData = ({ data }) => {
                       <option value="Single Elimination">Single Elimination (Knockout)</option>
                       <option value="Double Elimination">Double Elimination (Knockout)</option>
                       <option value="Online Knockout">Online Knockout (on Chess.com)</option>
+                      <option value="Team Swiss">Team Swiss (teams of players, Swiss rounds)</option>
                     </select>
                   </div>
 
@@ -1936,6 +1953,53 @@ const PrettyRoleData = ({ data }) => {
                     </select>
                   </div>
                 </div>
+
+                {/* Team Swiss: how many boards a team fields, and whether substitutes are allowed */}
+                {isTeamEventForm && (
+                  <div className="form-row">
+                    <div className="form-group">
+                      <label htmlFor="boardsPerTeam">Boards per team</label>
+                      <input
+                        type="number"
+                        id="boardsPerTeam"
+                        name="boardsPerTeam"
+                        value={form.boardsPerTeam}
+                        onChange={handleInputChange}
+                        min="1"
+                        max="8"
+                      />
+                    </div>
+                    <div className="form-group">
+                      <label htmlFor="maxSubstitutes">
+                        Substitutes per team
+                        <span style={{ fontWeight: "400", color: "#f3c144", marginLeft: "8px", fontSize: "0.82rem" }}>
+                          (optional)
+                        </span>
+                      </label>
+                      <input
+                        type="number"
+                        id="maxSubstitutes"
+                        name="maxSubstitutes"
+                        value={form.maxSubstitutes}
+                        onChange={handleInputChange}
+                        min="0"
+                        max="5"
+                        disabled={!form.substitutesAllowed}
+                      />
+                      <label style={{ display: "flex", alignItems: "center", gap: "8px", marginTop: "8px", fontWeight: "400" }}>
+                        <input
+                          type="checkbox"
+                          id="substitutesAllowed"
+                          name="substitutesAllowed"
+                          checked={Boolean(form.substitutesAllowed)}
+                          onChange={(e) => setForm((prev) => ({ ...prev, substitutesAllowed: e.target.checked }))}
+                          style={{ width: "16px", height: "16px", minWidth: "16px", padding: 0, margin: 0, accentColor: "#f3c144" }}
+                        />
+                        Allow substitutes
+                      </label>
+                    </div>
+                  </div>
+                )}
 
                 {/* Optional rating band: either side can be left empty, both empty is no gate */}
                 <div className="form-row">

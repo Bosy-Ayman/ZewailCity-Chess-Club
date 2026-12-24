@@ -1,0 +1,184 @@
+// Team Swiss on the page: the same rules the server pairs with, read back for display.
+// A team match is the board rows that share a teamMatchId. Match points are 2 for a win,
+// 1 for a draw, 0 for a loss; board points only decide the games. A bye is a win with no
+// boards. Nothing here changes an individual Swiss tournament: it only runs when the
+// tournament is a team event.
+
+export const TEAM_WIN_POINTS = 2;
+export const TEAM_DRAW_POINTS = 1;
+
+const clean = (value) => String(value == null ? '' : value).trim();
+const key = (value) => clean(value).toLowerCase();
+
+export const isTeamEvent = (tournament) =>
+  Boolean(tournament && (tournament.teamsMode === true || key(tournament.type).includes('team')));
+
+export const boardsPerTeamOf = (tournament) => {
+  const value = Number(tournament?.teamSettings?.boardsPerTeam);
+  return value > 0 ? value : 3;
+};
+
+export const boardsFilled = (team, boardsPerTeam = 3) => {
+  const members = Array.isArray(team?.members) ? team.members : [];
+  let filled = 0;
+  for (let board = 1; board <= boardsPerTeam; board += 1) {
+    if (members.some((member) => Number(member.board) === board)) filled += 1;
+  }
+  return filled;
+};
+
+const boardPointsOf = (result) => {
+  const value = clean(result).toLowerCase().replace(/\s+/g, '');
+  if (value === '1-0' || value === '1-0f') return { white: 1, black: 0, decided: true };
+  if (value === '0-1' || value === '0-1f') return { white: 0, black: 1, decided: true };
+  if (value === '1/2-1/2' || value === '½-½' || value === 'draw' || value === '0.5-0.5') return { white: 0.5, black: 0.5, decided: true };
+  if (value === '0-0') return { white: 0, black: 0, decided: true };
+  return { white: 0, black: 0, decided: false };
+};
+
+export const groupTeamMatches = (matches) => {
+  const groups = new Map();
+  (Array.isArray(matches) ? matches : []).forEach((match) => {
+    const id = clean(match?.teamMatchId);
+    if (!id) return;
+    if (!groups.has(id)) {
+      groups.set(id, {
+        teamMatchId: id,
+        round: Number(match.round) || 1,
+        teamWhite: clean(match.teamWhite),
+        teamBlack: clean(match.teamBlack),
+        rows: []
+      });
+    }
+    const group = groups.get(id);
+    group.rows.push(match);
+    if (!group.teamWhite) group.teamWhite = clean(match.teamWhite);
+    if (!group.teamBlack) group.teamBlack = clean(match.teamBlack);
+  });
+  groups.forEach((group) => {
+    group.rows.sort((a, b) => (Number(a.board) || 0) - (Number(b.board) || 0));
+  });
+  return Array.from(groups.values()).sort((a, b) => a.round - b.round || a.teamMatchId.localeCompare(b.teamMatchId));
+};
+
+export const teamMatchScore = (rows) => {
+  let white = 0;
+  let black = 0;
+  let decided = 0;
+  (rows || []).forEach((row) => {
+    const points = boardPointsOf(row.result);
+    if (!points.decided) return;
+    white += points.white;
+    black += points.black;
+    decided += 1;
+  });
+  const pending = (rows || []).length > decided;
+  let winner = '';
+  if (!pending && decided) {
+    winner = white > black ? 'white' : black > white ? 'black' : 'draw';
+  }
+  return { white, black, pending, winner };
+};
+
+// Standings rows, shaped like the player standings rows the page already renders, so a team
+// event reads in the same table with the same columns.
+export const teamStandingsRows = (tournament) => {
+  const teams = Array.isArray(tournament?.teams) ? tournament.teams : [];
+  const matches = Array.isArray(tournament?.matches) ? tournament.matches : [];
+  const table = new Map();
+
+  teams.forEach((team) => {
+    const teamKey = key(team.name);
+    if (!teamKey) return;
+    table.set(teamKey, {
+      name: clean(team.name),
+      captainName: clean(team.captainName),
+      members: team.members || [],
+      played: 0,
+      wins: 0,
+      draws: 0,
+      losses: 0,
+      byes: 0,
+      points: 0,
+      boardPoints: 0,
+      boardPointsAgainst: 0,
+      buchholz: 0,
+      roundResults: {}
+    });
+  });
+
+  const faced = new Map();
+  groupTeamMatches(matches).forEach((group) => {
+    const white = table.get(key(group.teamWhite));
+    const black = table.get(key(group.teamBlack));
+
+    if (key(group.teamBlack) === 'bye') {
+      if (!white) return;
+      white.byes += 1;
+      white.points += TEAM_WIN_POINTS;
+      white.roundResults[group.round] = { value: 'BYE', label: 'Bye: a win, no boards', tone: 'win' };
+      return;
+    }
+    if (!white || !black) return;
+
+    const score = teamMatchScore(group.rows);
+    white.boardPoints += score.white;
+    white.boardPointsAgainst += score.black;
+    black.boardPoints += score.black;
+    black.boardPointsAgainst += score.white;
+    if (!faced.has(key(white.name))) faced.set(key(white.name), []);
+    if (!faced.has(key(black.name))) faced.set(key(black.name), []);
+    faced.get(key(white.name)).push(black.name);
+    faced.get(key(black.name)).push(white.name);
+
+    if (score.pending) {
+      white.roundResults[group.round] = { value: '—', label: 'Not finished', tone: 'pending' };
+      black.roundResults[group.round] = { value: '—', label: 'Not finished', tone: 'pending' };
+      return;
+    }
+
+    white.played += 1;
+    black.played += 1;
+    const whiteTone = score.winner === 'white' ? 'win' : score.winner === 'draw' ? 'draw' : 'loss';
+    const blackTone = score.winner === 'black' ? 'win' : score.winner === 'draw' ? 'draw' : 'loss';
+    white.roundResults[group.round] = { value: `${score.white}-${score.black}`, label: `${score.white}-${score.black}`, tone: whiteTone };
+    black.roundResults[group.round] = { value: `${score.black}-${score.white}`, label: `${score.black}-${score.white}`, tone: blackTone };
+
+    if (score.winner === 'draw') {
+      white.draws += 1;
+      black.draws += 1;
+      white.points += TEAM_DRAW_POINTS;
+      black.points += TEAM_DRAW_POINTS;
+      return;
+    }
+    if (score.winner === 'white') {
+      white.wins += 1;
+      black.losses += 1;
+      white.points += TEAM_WIN_POINTS;
+      return;
+    }
+    black.wins += 1;
+    white.losses += 1;
+    black.points += TEAM_WIN_POINTS;
+  });
+
+  const rows = Array.from(table.values());
+  const byName = new Map(rows.map((row) => [key(row.name), row]));
+  rows.forEach((row) => {
+    const opponents = faced.get(key(row.name)) || [];
+    row.buchholz = opponents.reduce((total, name) => total + (byName.get(key(name))?.points || 0), 0);
+    row.buchholzCut1 = row.buchholz;
+    row.sonnebornBerger = 0;
+    const ratings = (row.members || []).map((member) => Number(member.rating) || 0).filter((value) => value > 0);
+    row.rating = ratings.length ? Math.round(ratings.reduce((total, value) => total + value, 0) / ratings.length) : 0;
+  });
+
+  rows.sort((a, b) =>
+    b.points - a.points ||
+    b.boardPoints - a.boardPoints ||
+    b.buchholz - a.buchholz ||
+    b.rating - a.rating ||
+    clean(a.name).localeCompare(clean(b.name)));
+
+  return rows.map((row, index) => ({ ...row, rank: index + 1 }));
+};

@@ -12,6 +12,7 @@ import { resolveMemberAvatar } from "../utils/memberAvatar";
 import { findCommonFreeSlots, findNearOverlapSlots, UNIVERSAL_CAMPUS_SLOTS } from "../utils/availabilityMatcher";
 import { createKnockoutAvailabilityWalkthroughUrl } from "../utils/availabilityGuidance";
 import { isKnockoutTournament } from "../utils/tournamentRegistration";
+import { isTeamEvent as isTeamEventOf, teamStandingsRows, boardsFilled, boardsPerTeamOf, teamMatchScore } from "../utils/teamEvent";
 import { computeKnockoutStandings } from "../utils/knockoutStandings";
 import { withAuthHeader } from "../utils/authHeaders";
 import { canDownloadExports, canDownloadSheets } from "../utils/adminAccess";
@@ -962,6 +963,30 @@ const isPredictionMatch = (match) => {
     const pendingMatches = (tournament?.matches || []).filter(m => !m.result || m.result === "Pending");
     if (pendingMatches.length > 0) {
       notify(`⚠️ Cannot generate next round! There are still ${pendingMatches.length} pending match(es) in the current round. Please select all match results first.`, "warning");
+      return;
+    }
+
+    // A team event is drawn from its teams, not from the player list, so it has its own
+    // check and its own endpoint. Individual Swiss below is untouched.
+    if (isTeamEventTournament) {
+      if ((tournament?.teams || []).length < 2) {
+        notify("⚠️ A team event needs at least two teams before the first round can be drawn.", "warning");
+        return;
+      }
+      try {
+        const res = await fetch(`${API_BASE}/api/tournaments/${tournamentId}/generate-team-swiss-round`, {
+          method: "POST",
+          headers: withAuthHeader({ "Content-Type": "application/json" })
+        });
+        const text = await res.text();
+        let data;
+        try { data = JSON.parse(text); } catch (e) { throw new Error("Invalid response from server."); }
+        if (!res.ok) throw new Error(data.error || "Failed to draw the team round");
+        notify(data.message || "Team round drawn!", "success");
+        fetchTournamentDetails();
+      } catch (err) {
+        notify("Error drawing the team round: " + err.message, "error");
+      }
       return;
     }
 
@@ -2520,6 +2545,14 @@ const isPredictionMatch = (match) => {
   };
 
   const isSwissFormat = tournament?.type === "Swiss" || Boolean(tournament?.type && tournament.type.toLowerCase().includes("swiss"));
+  // Team Swiss: a Swiss event whose entrants are teams. Only the team views and the team
+  // pairing read this, so every other tournament renders exactly as before.
+  const isTeamEventTournament = isTeamEventOf(tournament);
+  const teamBoardsPerTeam = boardsPerTeamOf(tournament);
+  const myTeam = (tournament?.teams || []).find((team) =>
+    (loggedInUserEmail && String(team.captainEmail || "").trim().toLowerCase() === loggedInUserEmail)
+    || (team.members || []).some((member) => String(member.email || "").trim().toLowerCase() === loggedInUserEmail));
+  const myTeamName = myTeam?.name || "";
   const isDoubleElimination = Boolean(
     (tournament?.type && tournament.type.toLowerCase().includes("double")) ||
     (tournament?.matches && tournament.matches.some(m => m.bracket === "lower" || m.bracket === "grand_finals"))
@@ -2531,6 +2564,7 @@ const isPredictionMatch = (match) => {
     ? [
       ["tournament-rules", "📖", "Rules"],
       ["tournament-participants", "👥", "Registered"],
+      ...(isTeamEventTournament ? [["tournament-teams", "🛡️", "Teams"]] : []),
       ["tournament-standings", "🏆", "Standings"],
       ["tournament-pairings", "🗓️", "Pairings"],
       ...(tournament?.predictionsEnabled ? [["tournament-predictions", "♟️", "Predictions"]] : [])
@@ -2557,7 +2591,11 @@ const isPredictionMatch = (match) => {
   const currentPlayerName = loggedInUserName || tournament?.registrations?.find(
     (registration) => registration.email?.trim().toLowerCase() === loggedInUserEmail
   )?.name || "";
-  const swissStandings = isSwissFormat ? calculateSwissStandings(tournament?.playersList, tournament?.matches) : [];
+  // In a team event the standings table ranks teams: match points first, then board points,
+  // then Buchholz. Same table, same columns, different entrants.
+  const swissStandings = isSwissFormat
+    ? (isTeamEventTournament ? teamStandingsRows(tournament) : calculateSwissStandings(tournament?.playersList, tournament?.matches))
+    : [];
   const standingsRoundCount = Math.max(1, Number(tournament?.rounds) || 5);
   const currentPlayerStanding = swissStandings.find((player) => (
     currentPlayerName && player.name?.trim().toLowerCase() === currentPlayerName.toLowerCase()
@@ -2661,7 +2699,9 @@ const isPredictionMatch = (match) => {
             ? "tournament-predictions"
             : sectionId === "tournament-participants"
               ? "tournament-participants"
-              : "tournament-standings");
+              : sectionId === "tournament-teams"
+                ? "tournament-teams"
+                : "tournament-standings");
     } else {
       setActiveSectionState(sectionId);
     }
@@ -3996,12 +4036,89 @@ const isPredictionMatch = (match) => {
                     </div>
                   </div>
 
+                  {/* ── TEAMS TAB ── Team Swiss only: one card per team, in the same shell as the rest */}
+                  {isTeamEventTournament && (
+                  <div style={{ display: activeTournamentTab === "tournament-teams" ? undefined : "none" }}>
+                    <div id="tournament-teams" className="tournament-section-anchor" style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "14px", flexWrap: "wrap", gap: "10px" }}>
+                      <div>
+                        <h2 className="section-title" style={{ margin: 0 }}>🛡️ Teams</h2>
+                        <p style={{ margin: "2px 0 0", color: "#a89f91", fontSize: "0.8rem" }}>
+                          {(tournament?.teams || []).length} teams, {teamBoardsPerTeam} players each — {Number(tournament?.rounds) > 0 ? `${tournament.rounds} rounds` : "rounds set once the teams are in"}.
+                          {myTeamName ? ` You are on ${myTeamName}.` : ""}
+                        </p>
+                      </div>
+                      {Number(tournament?.rounds) > 0 && (
+                        <span style={{ border: "1px solid rgba(243,193,68,0.4)", color: "#f3c144", borderRadius: "999px", padding: "4px 12px", fontSize: "0.72rem", fontWeight: 800, letterSpacing: "0.08em", textTransform: "uppercase" }}>
+                          {tournament.rounds} rounds
+                        </span>
+                      )}
+                    </div>
+
+                    {(tournament?.teams || []).length === 0 ? (
+                      <div style={{ textAlign: "center", padding: "40px 20px", color: "#6b6358", border: "1px solid rgba(243,193,68,0.16)", borderRadius: "12px", marginBottom: "40px" }}>
+                        <span style={{ fontSize: "2rem" }}>🛡️</span>
+                        <p style={{ fontWeight: 700, color: "#8e8677", margin: "10px 0 4px" }}>No teams yet</p>
+                        <p style={{ fontSize: "0.82rem", margin: 0 }}>Teams appear here as members create or join them.</p>
+                      </div>
+                    ) : (
+                      <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(290px, 1fr))", gap: "14px", marginBottom: "40px" }}>
+                        {(tournament?.teams || []).map((team) => {
+                          const isMine = Boolean(myTeamName && String(team.name || "").trim().toLowerCase() === myTeamName.trim().toLowerCase());
+                          const filled = boardsFilled(team, teamBoardsPerTeam);
+                          const playing = (team.members || []).filter((member) => Number(member.board) > 0).sort((a, b) => Number(a.board) - Number(b.board));
+                          const subs = (team.members || []).filter((member) => !(Number(member.board) > 0));
+                          return (
+                            <div key={team.name} style={{ border: isMine ? "1px solid rgba(243,193,68,0.65)" : "1px solid rgba(57,52,40,0.9)", background: isMine ? "rgba(243,193,68,0.06)" : "rgba(20,18,13,0.6)", borderRadius: "12px", padding: "14px", display: "flex", flexDirection: "column", gap: "10px" }}>
+                              <div style={{ display: "flex", alignItems: "center", gap: "10px" }}>
+                                <div style={{ width: "40px", height: "40px", borderRadius: "10px", background: "linear-gradient(140deg,#f3c144,#b98b1f)", color: "#141008", fontWeight: 800, fontSize: "0.8rem", display: "flex", alignItems: "center", justifyContent: "center", flex: "0 0 auto" }}>
+                                  {String(team.name || "?").split(" ").map((word) => word[0]).join("").slice(0, 2).toUpperCase()}
+                                </div>
+                                <div style={{ minWidth: 0 }}>
+                                  <div style={{ display: "flex", alignItems: "center", gap: "6px", flexWrap: "wrap" }}>
+                                    <span style={{ fontWeight: 800, color: "#fff", fontSize: "0.95rem" }}>{team.name}</span>
+                                    {isMine && (
+                                      <span style={{ fontSize: "0.62rem", padding: "1px 6px", borderRadius: "4px", background: "linear-gradient(135deg,#f7ce68,#f3c144)", color: "#12100d", fontWeight: 900, letterSpacing: "0.04em" }}>YOUR TEAM</span>
+                                    )}
+                                  </div>
+                                  <div style={{ fontSize: "0.72rem", color: "#a89f91" }}>Captain {team.captainName || "—"}</div>
+                                </div>
+                              </div>
+                              <div style={{ display: "flex", flexDirection: "column", gap: "6px" }}>
+                                {playing.map((member) => (
+                                  <div key={`${member.name}-${member.board}`} style={{ display: "flex", alignItems: "center", gap: "8px", fontSize: "0.8rem" }}>
+                                    <img loading="lazy" decoding="async" src={getPlayerAvatarUrl(member.name, tournament?.playerAvatars)} alt={member.name} className="player-avatar-mini" onError={(e) => { e.target.onerror = null; e.target.src = "/Icons/unknown.png"; }} />
+                                    <span style={{ color: "#e8e2d6", flex: 1, minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{member.name}</span>
+                                    <span style={{ fontFamily: "'JetBrains Mono',monospace", fontSize: "0.68rem", color: "#8e8677" }}>B{member.board}</span>
+                                  </div>
+                                ))}
+                                {subs.map((member) => (
+                                  <div key={`sub-${member.name}`} style={{ display: "flex", alignItems: "center", gap: "8px", fontSize: "0.8rem", opacity: 0.75 }}>
+                                    <img loading="lazy" decoding="async" src={getPlayerAvatarUrl(member.name, tournament?.playerAvatars)} alt={member.name} className="player-avatar-mini" onError={(e) => { e.target.onerror = null; e.target.src = "/Icons/unknown.png"; }} />
+                                    <span style={{ color: "#e8e2d6", flex: 1, minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{member.name}</span>
+                                    <span style={{ fontFamily: "'JetBrains Mono',monospace", fontSize: "0.68rem", color: "#8e8677" }}>SUB</span>
+                                  </div>
+                                ))}
+                              </div>
+                              <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", borderTop: "1px solid rgba(57,52,40,0.9)", paddingTop: "8px", fontSize: "0.72rem", color: "#a89f91" }}>
+                                <span>{filled} of {teamBoardsPerTeam} boards</span>
+                                {filled >= teamBoardsPerTeam && (
+                                  <span style={{ border: "1px solid rgba(243,193,68,0.45)", color: "#f3c144", borderRadius: "999px", padding: "1px 8px", fontSize: "0.62rem", fontWeight: 800, letterSpacing: "0.08em" }}>FULL</span>
+                                )}
+                              </div>
+                            </div>
+                          );
+                        })}
+                      </div>
+                    )}
+                  </div>
+                  )}
+
                   {/* ── STANDINGS TAB ── Always visible; empty state shown before tournament starts */}
                   <div style={{ display: activeTournamentTab === "tournament-standings" ? undefined : "none" }}>
 
                     <div id="tournament-standings" className="tournament-section-anchor" style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "14px", flexWrap: "wrap", gap: "10px" }}>
                       <div>
-                        <h2 className="section-title" style={{ margin: 0 }}>🏆 Swiss System Standings &amp; Honors</h2>
+                        <h2 className="section-title" style={{ margin: 0 }}>{isTeamEventTournament ? "🏆 Team Standings & Honors" : "🏆 Swiss System Standings & Honors"}</h2>
                         <p style={{ margin: "2px 0 0", color: "#a89f91", fontSize: "0.8rem" }}>
                           {isTournamentUpcoming
                             ? "Standings will populate here once the first round begins."
@@ -4053,7 +4170,7 @@ const isPredictionMatch = (match) => {
                         <thead>
                           <tr>
                             <th>Rank</th>
-                            <th>Player Name</th>
+                            <th>{isTeamEventTournament ? "Team" : "Player Name"}</th>
                             <th title="Buchholz Cut-1: FIDE-defined tie-break">BH-1</th>
                             <th title="Sonneborn-Berger: FIDE-defined tie-break">SB</th>
                             <th>Points</th>
@@ -4358,10 +4475,37 @@ const isPredictionMatch = (match) => {
                             <tbody>
                               {activeRoundMatches.map((m, idx) => {
                                 const isByeRow = m.black === "BYE";
-                                const byeReplacementCandidates = isByeRow ? getByeReplacementCandidates(m) : [];
+                                // A team bye is settled by the rules, not by finding an opponent.
+                                const byeReplacementCandidates = isByeRow && !isTeamEventTournament ? getByeReplacementCandidates(m) : [];
+                                // A team match is one header row over its boards. Only the boards
+                                // carry a result; the header carries the team score.
+                                const previousMatch = idx > 0 ? activeRoundMatches[idx - 1] : null;
+                                const startsTeamMatch = isTeamEventTournament && Boolean(m.teamMatchId) && Number(m.board) > 0
+                                  && (!previousMatch || previousMatch.teamMatchId !== m.teamMatchId);
+                                const teamMatchRows = startsTeamMatch
+                                  ? activeRoundMatches.filter((row) => row.teamMatchId === m.teamMatchId)
+                                  : [];
+                                const teamScore = startsTeamMatch ? teamMatchScore(teamMatchRows) : null;
+                                const teamHeaderRow = startsTeamMatch ? (
+                                  <tr key={`team-${m.teamMatchId}`} style={{ background: "rgba(243,193,68,0.07)" }}>
+                                    <td colSpan={4} style={{ padding: "10px 12px" }}>
+                                      <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: "12px", flexWrap: "wrap" }}>
+                                        <span style={{ display: "flex", alignItems: "center", gap: "8px", fontWeight: 800, color: "#fff", fontSize: "0.9rem" }}>
+                                          <span>{m.teamWhite}</span>
+                                          <span style={{ color: "#f3c144", fontFamily: "'JetBrains Mono',monospace" }}>{teamScore.white}-{teamScore.black}</span>
+                                          <span>{m.teamBlack}</span>
+                                          {teamScore.pending && <span style={{ color: "#8e8677", fontWeight: 600, fontSize: "0.72rem" }}>in play</span>}
+                                        </span>
+                                        <span style={{ color: "#8e8677", fontSize: "0.72rem", letterSpacing: "0.04em" }}>Team pairing · {teamMatchRows.length} board{teamMatchRows.length === 1 ? "" : "s"}</span>
+                                      </div>
+                                    </td>
+                                  </tr>
+                                ) : null;
                                 return (
-                                  <tr key={m._id || idx} style={{ background: isByeRow ? "rgba(243,193,68,0.05)" : "transparent", opacity: isByeRow ? 0.8 : 1 }}>
-                                    <td style={{ color: "#888" }}>Board {idx + 1}</td>
+                                  <React.Fragment key={m._id || idx}>
+                                  {teamHeaderRow}
+                                  <tr style={{ background: isByeRow ? "rgba(243,193,68,0.05)" : "transparent", opacity: isByeRow ? 0.8 : 1 }}>
+                                    <td style={{ color: "#888" }}>{isTeamEventTournament && Number(m.board) === 0 ? "Bye" : `Board ${isTeamEventTournament && Number(m.board) > 0 ? m.board : idx + 1}`}</td>
                                     <td style={{ fontWeight: (m.result === "1-0" || m.result === "1 - 0") ? "bold" : "normal", color: (m.result === "1-0" || m.result === "1 - 0") ? "#f3c144" : "#fff" }}>
                                       <div
                                         className="pairing-player-cell"
@@ -4381,7 +4525,7 @@ const isPredictionMatch = (match) => {
                                       {isByeRow ? (
                                         <div style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: "8px" }}>
                                           <span style={{ color: "#f3c144", fontWeight: "bold", fontSize: "0.9rem", background: "rgba(243,193,68,0.12)", padding: "2px 8px", borderRadius: "4px" }}>
-                                            BYE (+1 pt)
+                                            {isTeamEventTournament ? "BYE · +2 match points, no boards" : "BYE (+1 pt)"}
                                           </span>
                                           {byeReplacementCandidates.length > 0 && (
                                             <select
@@ -4431,6 +4575,7 @@ const isPredictionMatch = (match) => {
                                       )}
                                     </td>
                                   </tr>
+                                  </React.Fragment>
                                 );
                               })}
                             </tbody>
