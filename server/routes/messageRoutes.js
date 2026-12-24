@@ -10,7 +10,7 @@ const {
 } = require('../directMessages');
 
 function registerMessageRoutes(app, deps) {
-  const { User, DirectMessage, getVerifiedRequestUser, memberPhotoUrl, pushToMember } = deps;
+  const { User, DirectMessage, getVerifiedRequestUser, memberPhotoUrl } = deps;
 
   // The signed-in member, with the fields the rules actually read. The verified request user
   // carries only email, role and clubRoles, so following, followers and blockedEmails have to
@@ -192,20 +192,6 @@ function registerMessageRoutes(app, deps) {
         readAt: null,
         createdAt: new Date()
       });
-
-      // A push to the person who received it, when their device asked for notifications.
-      // Fire and forget: a push that fails must never fail the message.
-      if (typeof pushToMember === 'function') {
-        const { buildMessagePush } = require('../pushNotifications');
-        pushToMember({
-          email: recipient.email,
-          payload: buildMessagePush({
-            fromName: viewer.name || viewer.email,
-            body: cleaned.body,
-            url: `/messages?with=${encodeURIComponent(String(viewer.email || '').toLowerCase())}`
-          })
-        }).catch(() => {});
-      }
 
       res.status(201).json({
         message: {

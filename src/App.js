@@ -25,7 +25,6 @@ import TournamentDetails from './pages/TournamentDetails';
 // A team-tournament preview that ships its own sample data: no API, no database, no auth.
 import TeamPreview from './pages/TeamPreview';
 import Messages from './pages/Messages';
-import MessagesPushBanner from './components/MessagesPushBanner';
 import TournamentDetailsKnockout from './pages/TournamentDetailsKnockout';
 import CalendarEdit from './pages/CalendarEdit.jsx';
 import MultimediaForm from './pages/MultimediaForm';
@@ -57,25 +56,17 @@ function RequireSession({ children }) {
 }
 
 // The team-tournament preview is a page with its own sample data and no server at all, so
-// the online-presence widget and the notifications banner stay off it: nothing on that page
-// may call the API.
+// the online-presence widget stays off it: nothing on that page may call the API.
 function PresenceUnlessPreview() {
   const location = useLocation();
   if (location.pathname === '/team-preview') return null;
   return <OnlinePresenceWidget />;
 }
 
-function BannerUnlessPreview() {
-  const location = useLocation();
-  if (location.pathname === '/team-preview') return null;
-  return <MessagesPushBanner />;
-}
-
 function App() {
   return (
     <Router>
       <PresenceUnlessPreview />
-      <BannerUnlessPreview />
       <Routes>
         <Route path="/" element={<HomePage />} />
         <Route path="/community" element={<Community />} />

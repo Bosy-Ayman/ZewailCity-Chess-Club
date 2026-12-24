@@ -160,7 +160,6 @@ const { registerAdminBroadcastRoutes } = require('./routes/adminBroadcast');
 const { registerProfileReadRoutes, registerProfileWriteRoutes } = require('./routes/profileRoutes');
 const { registerAccountRoutes, scopeFromPreference } = require('./routes/accountRoutes');
 const { registerMessageRoutes } = require('./routes/messageRoutes');
-const { registerPushRoutes } = require('./routes/pushRoutes');
 const { registerTeamRegistrationRoutes } = require('./routes/teamRegistrationRoutes');
 const { registerAndroidAssetLinks } = require('./androidAssetLinks');
 const { registerHeadToHeadRoutes } = require('./routes/headToHead');
@@ -569,30 +568,6 @@ const DirectMessageSchema = new mongoose.Schema({
 DirectMessageSchema.index({ senderEmail: 1, recipientEmail: 1, createdAt: -1 });
 DirectMessageSchema.index({ recipientEmail: 1, readAt: 1 });
 const DirectMessage = mongoose.model('DirectMessage', DirectMessageSchema, 'direct_messages');
-
-// One row per device that has agreed to notifications, keyed by its push endpoint.
-const PushSubscriptionSchema = new mongoose.Schema({
-  email: { type: String, required: true },
-  endpoint: { type: String, required: true, unique: true },
-  keys: {
-    p256dh: { type: String, default: '' },
-    auth: { type: String, default: '' }
-  },
-  userAgent: { type: String, default: '' },
-  createdAt: { type: Date, default: Date.now },
-  updatedAt: { type: Date, default: null }
-});
-PushSubscriptionSchema.index({ email: 1 });
-const PushSubscription = mongoose.model('PushSubscription', PushSubscriptionSchema, 'push_subscriptions');
-
-// The VAPID key pair, generated once when the environment does not carry one.
-const PushKeySchema = new mongoose.Schema({
-  name: { type: String, required: true, unique: true },
-  publicKey: { type: String, default: '' },
-  privateKey: { type: String, default: '' },
-  createdAt: { type: Date, default: Date.now }
-});
-const PushKey = mongoose.model('PushKey', PushKeySchema, 'push_keys');
 
 const TournamentPredictionSchema = new mongoose.Schema({
   tournamentId: { type: mongoose.Schema.Types.ObjectId, ref: 'Tournament', required: true },
@@ -5109,15 +5084,8 @@ registerAccountRoutes(app, {
   userHasCapability
 });
 
-// Web Push: the public key, subscribing a device, and the test push. Registered before the
-// message routes so a new message can fire a push to the person who receives it.
-const pushApi = registerPushRoutes(app, { User, PushSubscription, PushKey, getVerifiedRequestUser });
-
 // Direct messages between members: the inbox, the unread count, sending, and blocking.
-registerMessageRoutes(app, {
-  User, DirectMessage, getVerifiedRequestUser, memberPhotoUrl,
-  pushToMember: pushApi.pushToMember
-});
+registerMessageRoutes(app, { User, DirectMessage, getVerifiedRequestUser, memberPhotoUrl });
 
 // Team Swiss registration: create a team, ask to join one, and the captain or admin decides.
 registerTeamRegistrationRoutes(app, {
