@@ -157,6 +157,30 @@
   color: #78716c;
 }
 
+/* A quiet credit: same grey as the copyright, no button, no gold. */
+.footer-credit {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin: 8px 0 20px;
+  font-size: 0.72rem;
+  line-height: 1;
+  color: #78716c;
+  text-decoration: none;
+  transition: color 0.2s ease;
+}
+
+.footer-credit:hover {
+  color: #a8a29e;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.footer-credit svg {
+  flex: none;
+  opacity: 0.85;
+}
+
 /* Responsive */
 @media (max-width: 900px) {
   .footer-inner {
