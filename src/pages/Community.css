@@ -2397,3 +2397,21 @@
     grid-template-columns: 1fr !important;
   }
 }
+
+/* The challenge is not built yet: a disabled control and a plain note, so nobody reads a
+   success message for something that never happened. */
+.challenge-submit-btn:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+.challenge-submit-btn:disabled:hover {
+  background: rgba(243, 193, 68, 0.18);
+  color: #f3c144;
+}
+
+.challenge-coming-soon {
+  margin: 8px 0 0;
+  font-size: 0.76rem;
+  color: #a89f91;
+}

@@ -1357,8 +1357,8 @@ const HomePage = () => {
                   <div className="challenge-sent-alert">
                     <CheckCircle2 size={24} className="challenge-check-icon" />
                     <div>
-                      <h5>Challenge Invitation Recorded!</h5>
-                      <p>An in-app invitation for a {challengeTimeControl} match at {challengeLocation} has been delivered to {selectedTactician.name}'s account.</p>
+                      <h5>Challenges are not live yet</h5>
+                      <p>Nothing was sent. Challenging a clubmate is still being built.</p>
                     </div>
                   </div>
                 ) : (
@@ -1402,11 +1402,12 @@ const HomePage = () => {
                         {copiedInvite ? <Check size={14} style={{ color: "#2ecc71" }} /> : <Copy size={14} />}
                         <span>{copiedInvite ? "Copied! 📋" : "Copy Invite Text"}</span>
                       </button>
-                      <button type="submit" className="challenge-submit-btn" style={{ flex: 1 }}>
+                      <button type="button" className="challenge-submit-btn" style={{ flex: 1 }} disabled title="Challenges are not live yet">
                         <Send size={15} />
-                        <span>Issue Campus Challenge</span>
+                        <span>Coming soon</span>
                       </button>
                     </div>
+                    <p className="challenge-coming-soon">Challenging a clubmate is not live yet. Nothing is sent or recorded from here.</p>
                   </form>
                 )}
               </div>

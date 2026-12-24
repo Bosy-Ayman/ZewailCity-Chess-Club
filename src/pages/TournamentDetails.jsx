@@ -7033,7 +7033,7 @@ const isPredictionMatch = (match) => {
             <div className="player-challenge-box">
               {challengeSent ? (
                 <div className="challenge-success-alert">
-                  <span>🎉 Challenge Invitation Sent to {selectedPlayerModal.name}! ({challengeTimeControl})</span>
+                  <span>Challenges are not live yet. Nothing was sent to {selectedPlayerModal.name}.</span>
                 </div>
               ) : (
                 <form onSubmit={handleSendChallenge} className="challenge-form">
@@ -7048,10 +7048,11 @@ const isPredictionMatch = (match) => {
                       <option value="10 min Rapid">⏱️ 10 min Rapid</option>
                       <option value="Campus Board Showdown">🏛️ Campus Palm Tree Board</option>
                     </select>
-                    <button type="submit" className="challenge-submit-btn">
-                      Send Challenge ⚔️
+                    <button type="button" className="challenge-submit-btn" disabled title="Challenges are not live yet">
+                      Coming soon
                     </button>
                   </div>
+                  <p className="challenge-coming-soon">Challenging a clubmate is not live yet. Nothing is sent or recorded from here.</p>
                 </form>
               )}
             </div>
