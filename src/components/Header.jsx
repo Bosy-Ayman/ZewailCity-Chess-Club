@@ -12,7 +12,7 @@ import { withAuthHeader } from "../utils/authHeaders";
 import { getAdminSectionLinks } from "../utils/adminAccess";
 import { SESSION_ENDED_EVENT, endSession, isTokenExpired, startIdleWatcher } from "../utils/session";
 import { notificationBody, notificationIcon, notificationTitle, relativeTime } from "../utils/notifications";
-import { enablePushNotifications, pushSupport, notificationPermission, pushServerReady } from "../utils/pushNotifications";
+import { enablePushNotifications, pushSupport, notificationPermission, pushServerReady, ensurePushSubscription, sendTestPush } from "../utils/pushNotifications";
 
 const API_BASE = process.env.REACT_APP_API_URL || (process.env.NODE_ENV === "production" ? "" : window.location.origin);
 
@@ -147,6 +147,9 @@ const Header = ({ sidebarOpen: externalSidebarOpen, toggleSidebar: externalToggl
   // Desktop notifications: the ask lives inside the notifications panel, one compact row, and
   // disappears once the browser has an answer.
   const [pushAvailable, setPushAvailable] = useState(false);
+  const [pushOn, setPushOn] = useState(false);
+  const [pushTesting, setPushTesting] = useState(false);
+  const [pushTestResult, setPushTestResult] = useState("");
   const [pushAsk, setPushAsk] = useState("");
   const [pushBusy, setPushBusy] = useState(false);
   const [totalUnread, setTotalUnread] = useState(0);
@@ -202,14 +205,49 @@ const Header = ({ sidebarOpen: externalSidebarOpen, toggleSidebar: externalToggl
   useEffect(() => {
     const support = pushSupport();
     if (!support.supported) return;
-    if (notificationPermission() !== "default") return;
     let cancelled = false;
-    // The row appears only when the server can really deliver a push.
-    pushServerReady().then((ready) => {
-      if (!cancelled && ready) setPushAvailable(true);
-    });
+
+    const permission = notificationPermission();
+    if (permission === "default") {
+      // The row appears only when the server can really deliver a push.
+      pushServerReady().then((ready) => {
+        if (!cancelled && ready) setPushAvailable(true);
+      });
+      return () => { cancelled = true; };
+    }
+
+    // Permission is already granted. That is exactly the state where nothing used to happen:
+    // the panel asked only while the permission was undecided, so a member who granted it
+    // elsewhere never got a subscription and the server had nothing to send to. Finish the
+    // subscription quietly instead, and say plainly whether this device is ready.
+    if (permission === "granted") {
+      ensurePushSubscription()
+        .then((subscription) => { if (!cancelled) setPushOn(Boolean(subscription)); })
+        .catch(() => { if (!cancelled) setPushOn(false); });
+    }
     return () => { cancelled = true; };
   }, []);
+
+  const sendTestNotification = async () => {
+    setPushTesting(true);
+    setPushTestResult("");
+    try {
+      const result = await sendTestPush();
+      const sent = Number(result.sent) || 0;
+      const failed = Number(result.failed) || 0;
+      setPushTestResult(
+        sent > 0 && failed === 0
+          ? "Sent. It should appear within a few seconds."
+          : sent > 0
+            ? `Sent to ${sent} device(s); ${failed} refused it.`
+            : "The server accepted it but no device took it. Try turning notifications off and on again."
+      );
+    } catch (error) {
+      setPushTestResult(error.message || "The server did not accept the test.");
+    } finally {
+      setPushTesting(false);
+    }
+  };
 
   const allowNotifications = async () => {
     setPushBusy(true);
@@ -662,6 +700,22 @@ const Header = ({ sidebarOpen: externalSidebarOpen, toggleSidebar: externalToggl
                       </button>
                     )}
                   </div>
+                  {pushOn && (
+                    <div style={{ display: "flex", flexDirection: "column", gap: "6px", padding: "8px 10px", marginBottom: "8px", borderRadius: "10px", border: "1px solid var(--border)", background: "var(--background)", fontSize: "0.78rem", color: "var(--muted-foreground)" }}>
+                      <div style={{ display: "flex", alignItems: "center", gap: "8px" }}>
+                        <span style={{ flex: 1, minWidth: 0 }}>Notifications are on for this device.</span>
+                        <button
+                          type="button"
+                          onClick={sendTestNotification}
+                          disabled={pushTesting}
+                          style={{ background: "transparent", color: "var(--accent)", border: "1px solid var(--border-hover)", borderRadius: "6px", padding: "4px 10px", fontWeight: 700, fontSize: "0.74rem", cursor: pushTesting ? "wait" : "pointer" }}
+                        >
+                          {pushTesting ? "Sending…" : "Send me a test notification"}
+                        </button>
+                      </div>
+                      {pushTestResult && <span style={{ fontSize: "0.72rem", color: "var(--muted-foreground)" }}>{pushTestResult}</span>}
+                    </div>
+                  )}
                   {pushAvailable && (
                     <div style={{ display: "flex", alignItems: "center", gap: "8px", padding: "8px 10px", marginBottom: "8px", borderRadius: "10px", border: "1px solid var(--border)", background: "var(--background)", fontSize: "0.78rem", color: "var(--muted-foreground)" }}>
                       <span style={{ flex: 1, minWidth: 0 }}>{pushAsk || "Get these on your desktop too."}</span>

@@ -96,6 +96,55 @@ export const enablePushNotifications = async () => {
   return subscription;
 };
 
+// A member who already granted permission should not have to press anything again. This
+// finishes the job on load, and it is what repairs a device whose permission was granted
+// outside the panel: browser site settings, or an earlier visit that was interrupted before
+// the subscription was sent. Without it, permission "granted" meant no subscription at all,
+// so the server had nothing to send to.
+export const ensurePushSubscription = async () => {
+  if (!pushSupport().supported) return null;
+  if (notificationPermission() !== "granted") return null;
+  if (!(await pushServerReady())) return null;
+
+  const registration = await registerPushWorker();
+  await navigator.serviceWorker.ready;
+
+  const keyRes = await fetch(`${API_BASE}/api/push/public-key`);
+  if (!keyRes.ok) return null;
+  const { publicKey } = await keyRes.json();
+  if (!publicKey) return null;
+
+  let subscription = await registration.pushManager.getSubscription();
+  if (!subscription) {
+    subscription = await registration.pushManager.subscribe({
+      userVisibleOnly: true,
+      applicationServerKey: urlBase64ToUint8Array(publicKey)
+    });
+  }
+
+  const res = await fetch(`${API_BASE}/api/push/subscribe`, {
+    method: "POST",
+    headers: withAuthHeader({ "Content-Type": "application/json" }),
+    body: JSON.stringify({ subscription: subscription.toJSON() })
+  });
+  if (!res.ok) return null;
+  return subscription;
+};
+
+// One real push to this member's own devices, so the feature can be checked in seconds
+// instead of waiting for someone to send a message.
+export const sendTestPush = async () => {
+  const res = await fetch(`${API_BASE}/api/push/test`, {
+    method: "POST",
+    headers: withAuthHeader({ "Content-Type": "application/json" }),
+    body: "{}"
+  });
+  let data = null;
+  try { data = await res.json(); } catch (error) { data = null; }
+  if (!res.ok) throw new Error((data && data.error) || `The server answered ${res.status}.`);
+  return data || { sent: 0, failed: 0 };
+};
+
 export const disablePushNotifications = async () => {
   const registration = await navigator.serviceWorker.getRegistration(SW_SCOPE);
   const subscription = await registration?.pushManager.getSubscription();
