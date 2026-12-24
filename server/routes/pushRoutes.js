@@ -62,7 +62,9 @@ function registerPushRoutes(app, deps) {
       // Push is an extra. If it cannot run here, say so plainly and leave the rest of the site
       // alone: nothing else depends on it.
       console.warn('Push unavailable:', error.message);
-      res.status(503).json({ error: 'Notifications are not available right now.', available: false });
+      // A short category, never the message: which stage stopped push from starting here.
+      const reason = error.code === 'push-unavailable' ? 'module' : String(error.name || 'error');
+      res.status(503).json({ error: 'Notifications are not available right now.', available: false, reason });
     }
   });
 
