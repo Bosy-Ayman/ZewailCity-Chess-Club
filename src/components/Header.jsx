@@ -13,6 +13,7 @@ import { getAdminSectionLinks } from "../utils/adminAccess";
 import { SESSION_ENDED_EVENT, endSession, isTokenExpired, startIdleWatcher } from "../utils/session";
 import { notificationBody, notificationIcon, notificationTitle, relativeTime } from "../utils/notifications";
 import { enablePushNotifications, pushSupport, notificationPermission, pushServerReady, ensurePushSubscription, sendTestPush } from "../utils/pushNotifications";
+import { alertIncomingMessage, primeMessageSound } from "../utils/messageAlerts";
 
 const API_BASE = process.env.REACT_APP_API_URL || (process.env.NODE_ENV === "production" ? "" : window.location.origin);
 
@@ -263,6 +264,26 @@ const Header = ({ sidebarOpen: externalSidebarOpen, toggleSidebar: externalToggl
     }
   };
 
+  // Which conversation has an unread count we have not seen yet. The first poll only records
+  // the counts: opening the site with unread messages must not chime at you.
+  const seenUnread = useRef(null);
+  const announceNewMessage = (conversations) => {
+    const counts = new Map();
+    let fresh = null;
+    for (const conversation of conversations) {
+      const email = String(conversation.email || '').toLowerCase();
+      const unread = Number(conversation.unread) || 0;
+      counts.set(email, unread);
+      if (!fresh && seenUnread.current && unread > (seenUnread.current.get(email) || 0)) {
+        if (!conversation.lastMessage || !conversation.lastMessage.fromMe) {
+          fresh = { email, name: conversation.name, body: conversation.lastMessage?.body || '' };
+        }
+      }
+    }
+    seenUnread.current = counts;
+    if (fresh) alertIncomingMessage(fresh);
+  };
+
   const fetchMessages = async () => {
     if (!localStorage.getItem('adminEmail') && !localStorage.getItem('userEmail')) return;
     try {
@@ -270,7 +291,9 @@ const Header = ({ sidebarOpen: externalSidebarOpen, toggleSidebar: externalToggl
       const res = await fetch(`${API_BASE}/api/messages/conversations`, { headers: withAuthHeader() });
       if (!res.ok) return;
       const data = await res.json();
-      setMessageConversations(Array.isArray(data.conversations) ? data.conversations : []);
+      const conversations = Array.isArray(data.conversations) ? data.conversations : [];
+      announceNewMessage(conversations);
+      setMessageConversations(conversations);
       setMessageUnread(Number(data.unread) || 0);
     } catch (error) {
       // silently ignore: the panel just stays as it was
@@ -521,16 +544,19 @@ const Header = ({ sidebarOpen: externalSidebarOpen, toggleSidebar: externalToggl
       window.history.replaceState({}, document.title, window.location.pathname);
     }
 
+    // The first tap or key press anywhere unlocks the message chime for this visit.
+    primeMessageSound();
+
     // Fetch notifications on mount and set up 60s polling
     const email = localStorage.getItem('adminEmail') || localStorage.getItem('userEmail');
     if (email) {
       fetchNotifications(email);
       fetchMessages();
+      // Messages are polled even with the tab in the background, otherwise a hidden tab can
+      // never know a message arrived. Notifications stay on the visible-tab cadence.
       const pollInterval = setInterval(() => {
-        if (!document.hidden) {
-          fetchNotifications(email);
-          fetchMessages();
-        }
+        if (!document.hidden) fetchNotifications(email);
+        fetchMessages();
       }, 60000);
       return () => {
         window.removeEventListener("userAvatarUpdated", handleAvatarUpdate);
