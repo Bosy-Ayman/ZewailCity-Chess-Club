@@ -4,9 +4,23 @@
 
 const express = require('express');
 
+// A broadcast used to send every email inside the request, one member at a time. For a club
+// of a hundred and thirty that is minutes of work behind a button that gives up long before
+// it finishes, so the request died while the send carried on. It now raises the in-app
+// notices (one insert), hands the emails to the existing queue, writes the log and answers:
+// the cron drains the queue with the daily cap and the unsubscribe rules applied.
+const preferenceBlocksBroadcast = (preference) => {
+  if (!preference) return false;
+  if (preference.invalidAt) return true;
+  if (preference.notificationsEnabled === false) return true;
+  const scope = String(preference.emailScope || 'all').toLowerCase();
+  // A broadcast is club news, not a match notice, so "matches only" excludes it too.
+  return scope === 'none' || scope === 'matches';
+};
+
 function registerAdminBroadcastRoutes(app, {
   Notification, BroadcastLog, User, Tournament, requireCapability,
-  getAppBaseUrl, generateClubEmailHtml, deliverDirectOrQueueEmail
+  getAppBaseUrl, generateClubEmailHtml, queueEmail, EmailPreference
 }) {
   app.post('/api/admin/broadcast-notification', requireCapability('broadcast.send'), async (req, res) => {
     try {
@@ -34,13 +48,13 @@ function registerAdminBroadcastRoutes(app, {
 
       let recipients = [];
       if (recipientType === 'all') {
-        const allUsers = await User.find({}, 'name email profileImage');
+        const allUsers = await User.find({ deactivatedAt: null }, 'name email profileImage').lean();
         recipients = allUsers;
       } else if (recipientType === 'specific') {
         if (!targetEmail) {
           return res.status(400).json({ error: 'Target email is required for direct player message.' });
         }
-        const user = await User.findOne({ email: targetEmail.toLowerCase().trim() });
+        const user = await User.findOne({ email: targetEmail.toLowerCase().trim() }, 'name email profileImage deactivatedAt').lean();
         if (user) {
           recipients = [user];
         } else {
@@ -60,7 +74,7 @@ function registerAdminBroadcastRoutes(app, {
           if (!registrationsByEmail.has(email)) registrationsByEmail.set(email, registration.name || email.split('@')[0]);
         });
         const emails = Array.from(registrationsByEmail.keys());
-        const users = emails.length ? await User.find({ email: { $in: emails } }, 'name email profileImage').lean() : [];
+        const users = emails.length ? await User.find({ email: { $in: emails } }, 'name email profileImage deactivatedAt').lean() : [];
         const usersByEmail = new Map(users.map(user => [user.email?.trim().toLowerCase(), user]));
         recipients = emails.map(email => {
           const user = usersByEmail.get(email);
@@ -68,12 +82,14 @@ function registerAdminBroadcastRoutes(app, {
         });
       }
 
+      // A deactivated account gets nothing: not the bell, not the email.
+      recipients = recipients.filter((recipient) => !recipient.deactivatedAt);
+
       if (recipients.length === 0) {
         return res.status(400).json({ error: 'No recipients found to dispatch notification.' });
       }
 
       let inAppCount = 0;
-      let emailSuccessCount = 0;
 
       // 1. In-App Notifications
       if (shouldSendInApp) {
@@ -96,11 +112,31 @@ function registerAdminBroadcastRoutes(app, {
         }
       }
 
-      // 2. Email Notifications
+      // 2. Email: queued, not sent here. One preference read covers every member, so an
+      // unsubscribe or a "no email" setting is honoured before anything is queued, and the
+      // drain re-checks it at send time.
+      let emailQueuedCount = 0;
+      let emailSkippedCount = 0;
       let lastEmailError = '';
-      if (shouldSendEmail) {
+      if (shouldSendEmail && recipients.length > 0) {
         const appBaseUrl = getAppBaseUrl();
+        const addresses = [...new Set(recipients.map((r) => String(r.email || '').trim().toLowerCase()).filter(Boolean))];
+        let preferences = new Map();
+        if (EmailPreference && addresses.length > 0) {
+          const rows = await EmailPreference.find({ email: { $in: addresses } }).lean();
+          preferences = new Map(rows.map((row) => [String(row.email || '').toLowerCase(), row]));
+        }
+
         for (const r of recipients) {
+          const email = String(r.email || '').trim().toLowerCase();
+          if (!email) {
+            emailSkippedCount += 1;
+            continue;
+          }
+          if (preferenceBlocksBroadcast(preferences.get(email))) {
+            emailSkippedCount += 1;
+            continue;
+          }
           const html = generateClubEmailHtml({
             title,
             recipientName: r.name,
@@ -110,17 +146,21 @@ function registerAdminBroadcastRoutes(app, {
             senderName: 'ZC Chess Club Administration'
           });
 
-          const mailResult = await deliverDirectOrQueueEmail({
-            to: r.email,
+          const queued = await queueEmail({
+            to: email,
             subject: `[ZC Chess Club] ${title}`,
             html,
-            text: `${title}\n\n${message}\n\nVisit: ${appBaseUrl}${link || '/'}`
+            text: `${title}\n\n${message}\n\nVisit: ${appBaseUrl}${link || '/'}`,
+            emailType: 'broadcast',
+            respectPreferences: true,
+            preferenceEmail: email
           });
 
-          if (mailResult.sent || mailResult.simulated) {
-            emailSuccessCount++;
-          } else if (mailResult.error) {
-            lastEmailError = mailResult.error;
+          if (queued && queued.success) {
+            emailQueuedCount += 1;
+          } else {
+            emailSkippedCount += 1;
+            lastEmailError = String((queued && queued.error) || 'Email could not be queued.');
           }
         }
       }
@@ -141,29 +181,32 @@ function registerAdminBroadcastRoutes(app, {
             email: shouldSendEmail
           },
           inAppCount,
-          emailCount: emailSuccessCount,
+          emailCount: emailQueuedCount,
           createdAt: new Date()
         });
       } catch (logErr) {
         console.warn('Could not save BroadcastLog:', logErr.message);
       }
 
-      if (inAppCount === 0 && emailSuccessCount === 0) {
+      if (inAppCount === 0 && emailQueuedCount === 0) {
         return res.status(502).json({
           error: lastEmailError
-            ? `No notifications were delivered: ${lastEmailError}`
-            : 'No notifications were delivered. Check email delivery configuration and retry.',
+            ? `Nothing could be dispatched: ${lastEmailError}`
+            : 'Nothing could be dispatched. Check email delivery configuration and retry.',
           inAppCount,
-          emailSuccessCount,
+          emailSuccessCount: 0,
+          emailSkippedCount,
           totalRecipients: recipients.length
         });
       }
 
       res.json({
         success: true,
-        message: `Dispatched successfully to ${recipients.length} ${recipientType === 'tournament' ? 'tournament player(s)' : 'tactician(s)'}! (${inAppCount} in-app notification(s), ${emailSuccessCount} email(s) sent)`,
+        message: `Dispatched to ${recipients.length} ${recipientType === 'tournament' ? 'tournament player(s)' : 'tactician(s)'}. ${inAppCount} in-app notification(s) raised, ${emailQueuedCount} email(s) queued to send${emailSkippedCount > 0 ? `, ${emailSkippedCount} skipped` : ''}.`,
         inAppCount,
-        emailSuccessCount,
+        emailSuccessCount: emailQueuedCount,
+        emailQueuedCount,
+        emailSkippedCount,
         totalRecipients: recipients.length
       });
     } catch (err) {
@@ -194,4 +237,4 @@ function registerAdminBroadcastRoutes(app, {
   });
 }
 
-module.exports = { registerAdminBroadcastRoutes };
+module.exports = { registerAdminBroadcastRoutes, preferenceBlocksBroadcast };

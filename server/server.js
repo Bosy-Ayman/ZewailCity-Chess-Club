@@ -9956,7 +9956,10 @@ registerNotificationRoutes(app, { Notification, getVerifiedRequestUser });
 // POST: Admin Broadcast / Direct Notification & Email Dispatch
 registerAdminBroadcastRoutes(app, {
   Notification, BroadcastLog, User, Tournament, requireCapability,
-  getAppBaseUrl, generateClubEmailHtml, deliverDirectOrQueueEmail
+  getAppBaseUrl, generateClubEmailHtml,
+  // The broadcast queues its email instead of sending it inside the request.
+  queueEmail: sendEmail,
+  EmailPreference
 });
 
 
