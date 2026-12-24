@@ -210,6 +210,7 @@ const teamStandings = (teams, matches, teamSettings = {}) => {
       boardPoints: 0,
       boardPointsAgainst: 0,
       buchholz: 0,
+      directEncounter: 0,
       opponents: [],
       // Used only as the last tie-break: before anyone has played, it is what puts the
       // stronger teams at the top of round 1, so the first round is 1 v 2, 3 v 4 and so on.
@@ -290,11 +291,42 @@ const teamStandings = (teams, matches, teamSettings = {}) => {
     row.buchholz = faced.reduce((total, name) => total + (byName.get(nameKey(name))?.matchPoints || 0), 0);
   });
 
+  // Article 14.2: match points, then game points, then the result of the match between the
+  // tied teams, then the number of matches won, then lots. The direct encounter is counted
+  // only inside the group of teams level on match points, which is what the article means.
+  const byMatchPoints = new Map();
+  rows.forEach((row) => {
+    const key = row.matchPoints;
+    if (!byMatchPoints.has(key)) byMatchPoints.set(key, []);
+    byMatchPoints.get(key).push(row);
+  });
+  byMatchPoints.forEach((group) => {
+    const keys = new Set(group.map((row) => nameKey(row.name)));
+    group.forEach((row) => {
+      let points = 0;
+      groups.forEach((matchGroup) => {
+        if (nameKey(matchGroup.teamBlack) === 'bye') return;
+        const inGroup = keys.has(nameKey(matchGroup.teamWhite)) && keys.has(nameKey(matchGroup.teamBlack));
+        if (!inGroup) return;
+        const score = scoreTeamMatch(matchGroup.rows);
+        if (score.pending) return;
+        if (nameKey(matchGroup.teamWhite) === nameKey(row.name)) {
+          points += score.winner === 'white' ? WIN_MATCH_POINTS : score.winner === 'draw' ? DRAW_MATCH_POINTS : 0;
+        } else {
+          points += score.winner === 'black' ? WIN_MATCH_POINTS : score.winner === 'draw' ? DRAW_MATCH_POINTS : 0;
+        }
+      });
+      row.directEncounter = points;
+    });
+  });
+
   rows.sort((a, b) =>
     b.matchPoints - a.matchPoints ||
     b.boardPoints - a.boardPoints ||
-    b.buchholz - a.buchholz ||
-    b.rating - a.rating ||
+    b.directEncounter - a.directEncounter ||
+    b.won - a.won ||
+    // Then lots; the TPN is the draw's own record of that order, so it stands in for the lots.
+    (a.pairingNumber || 0) - (b.pairingNumber || 0) ||
     normalizeName(a.name).localeCompare(normalizeName(b.name)));
 
   return rows.map((row, index) => ({ ...row, rank: index + 1 }));

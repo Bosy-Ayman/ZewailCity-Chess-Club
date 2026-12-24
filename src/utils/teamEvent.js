@@ -113,6 +113,8 @@ export const teamStandingsRows = (tournament) => {
       boardPoints: 0,
       boardPointsAgainst: 0,
       buchholz: 0,
+      directEncounter: 0,
+      pairingNumber: Number(team.pairingNumber) || 0,
       roundResults: {}
     });
   });
@@ -184,11 +186,39 @@ export const teamStandingsRows = (tournament) => {
     row.rating = ratings.length ? Math.round(ratings.reduce((total, value) => total + value, 0) / ratings.length) : 0;
   });
 
+  // Article 14.2 of the club's regulations: match points, then game points, then the result
+  // of the match between the tied teams, then matches won, then lots (the TPN order).
+  const byPoints = new Map();
+  rows.forEach((row) => {
+    if (!byPoints.has(row.points)) byPoints.set(row.points, []);
+    byPoints.get(row.points).push(row);
+  });
+  const allGroups = groupTeamMatches(matches);
+  byPoints.forEach((group) => {
+    const keys = new Set(group.map((row) => key(row.name)));
+    group.forEach((row) => {
+      let earned = 0;
+      allGroups.forEach((matchGroup) => {
+        if (key(matchGroup.teamBlack) === 'bye') return;
+        if (!keys.has(key(matchGroup.teamWhite)) || !keys.has(key(matchGroup.teamBlack))) return;
+        const score = teamMatchScore(matchGroup.rows);
+        if (score.pending) return;
+        if (key(matchGroup.teamWhite) === key(row.name)) {
+          earned += score.winner === 'white' ? TEAM_WIN_POINTS : score.winner === 'draw' ? TEAM_DRAW_POINTS : 0;
+        } else {
+          earned += score.winner === 'black' ? TEAM_WIN_POINTS : score.winner === 'draw' ? TEAM_DRAW_POINTS : 0;
+        }
+      });
+      row.directEncounter = earned;
+    });
+  });
+
   rows.sort((a, b) =>
     b.points - a.points ||
     b.boardPoints - a.boardPoints ||
-    b.buchholz - a.buchholz ||
-    b.rating - a.rating ||
+    b.directEncounter - a.directEncounter ||
+    b.wins - a.wins ||
+    a.pairingNumber - b.pairingNumber ||
     clean(a.name).localeCompare(clean(b.name)));
 
   return rows.map((row, index) => ({ ...row, rank: index + 1 }));
