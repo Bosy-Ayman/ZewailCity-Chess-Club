@@ -186,3 +186,35 @@ test('the pass rotates through members instead of always reading the first ones'
   assert.equal(first.members, 2);
   assert.equal(models.state.cursor, 0);
 });
+
+test('a pass that dies partway keeps the members it finished', async () => {
+  const models = makeModels();
+  // The first member's month records a live game and notifies; the second member's
+  // notification throws, standing in for the function being cut off mid-pass.
+  let calls = 0;
+  const run = createClubGamesSync({
+    ClubGame: models.ClubGame,
+    ClubGameSyncState: models.ClubGameSyncState,
+    User: models.User,
+    fetchMonth: async (username) => [game({
+      uuid: `uuid-${username}`,
+      end_time: Math.floor(Date.parse('2026-12-23T12:00:00Z') / 1000)
+    })],
+    createNotification: async () => {
+      calls += 1;
+      if (calls > 2) throw new Error('FUNCTION_INVOCATION_TIMEOUT');
+    },
+    now: () => new Date('2026-12-24T15:00:00Z'),
+    maxMembersPerRun: 2,
+    monthsPerMemberPerRun: 1,
+    backfillMonths: 1,
+    logger: { warn: () => {} }
+  });
+
+  await assert.rejects(() => run(), /FUNCTION_INVOCATION_TIMEOUT/);
+  // Two notifications per recorded game (one per player), so the first member finished.
+  assert.equal(models.saved.size, 2);
+  // The cursor moved past that member, so the next run starts with the one that failed.
+  assert.equal(models.state.cursor, 1);
+  assert.deepEqual(Object.keys(models.state.months), ['elkhodairy13']);
+});

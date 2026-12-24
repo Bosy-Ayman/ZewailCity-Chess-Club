@@ -79,7 +79,8 @@
   ],
   "functions": {
     "api/index.js": {
-      "includeFiles": "server/assets/**"
+      "includeFiles": "server/assets/**",
+      "maxDuration": 60
     }
   }
 }

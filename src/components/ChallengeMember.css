@@ -1,0 +1,69 @@
+/* One challenge control, used wherever a member is shown: a gold button when the member
+   has a linked Chess.com username, and a plain notice when they do not. */
+.challenge-member {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-top: 12px;
+}
+
+.challenge-member-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 11px 16px;
+  border-radius: 10px;
+  background: linear-gradient(135deg, #f3c144 0%, #d4a024 100%);
+  color: #14120e;
+  font-weight: 800;
+  font-size: 0.86rem;
+  text-decoration: none;
+  box-shadow: 0 3px 12px rgba(243, 193, 68, 0.3);
+  transition: transform 0.2s, box-shadow 0.2s;
+}
+
+.challenge-member-btn:hover {
+  transform: translateY(-1px);
+  box-shadow: 0 5px 16px rgba(243, 193, 68, 0.45);
+  color: #14120e;
+}
+
+.challenge-member-note {
+  margin: 0;
+  font-size: 0.76rem;
+  line-height: 1.45;
+  color: #a89f91;
+}
+
+.challenge-member-missing {
+  padding: 12px 14px;
+  border-radius: 10px;
+  border: 1px solid rgba(243, 193, 68, 0.28);
+  background: rgba(243, 193, 68, 0.06);
+}
+
+.challenge-member-title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0 0 6px;
+  font-size: 0.86rem;
+  font-weight: 800;
+  color: #f3c144;
+}
+
+.challenge-member-link {
+  align-self: flex-start;
+  margin-top: 8px;
+  font-size: 0.78rem;
+  font-weight: 700;
+  color: #f3c144;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.challenge-member-compact .challenge-member-btn {
+  padding: 8px 12px;
+  font-size: 0.78rem;
+}

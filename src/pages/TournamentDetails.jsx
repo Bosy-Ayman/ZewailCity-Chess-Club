@@ -23,6 +23,7 @@ import {
 } from "../utils/tournamentPredictionResults";
 import { renderPredictionResultsSocialPng } from "../utils/predictionSocialExport";
 import { LiveTournamentSkeleton, TableSkeleton, ListRowsSkeleton } from "../components/Skeleton";
+import ChallengeMember from "../components/ChallengeMember";
 import './TournamentDetails.css';
 
 export default function TournamentDetails() {
@@ -7029,32 +7030,16 @@ const isPredictionMatch = (match) => {
               </button>
             </div>
 
-            {/* Interactive Campus Challenge Mini-Form */}
+            {/* Challenge: a real game on Chess.com, recorded by the Hub sync */}
             <div className="player-challenge-box">
-              {challengeSent ? (
-                <div className="challenge-success-alert">
-                  <span>Challenges are not live yet. Nothing was sent to {selectedPlayerModal.name}.</span>
-                </div>
-              ) : (
-                <form onSubmit={handleSendChallenge} className="challenge-form">
-                  <div className="challenge-form-row">
-                    <label>Challenge Game:</label>
-                    <select
-                      value={challengeTimeControl}
-                      onChange={(e) => setChallengeTimeControl(e.target.value)}
-                    >
-                      <option value="3+2 Blitz">⚡ 3+2 Blitz</option>
-                      <option value="5+3 Blitz">⚡ 5+3 Blitz</option>
-                      <option value="10 min Rapid">⏱️ 10 min Rapid</option>
-                      <option value="Campus Board Showdown">🏛️ Campus Palm Tree Board</option>
-                    </select>
-                    <button type="button" className="challenge-submit-btn" disabled title="Challenges are not live yet">
-                      Coming soon
-                    </button>
-                  </div>
-                  <p className="challenge-coming-soon">Challenging a clubmate is not live yet. Nothing is sent or recorded from here.</p>
-                </form>
-              )}
+              <ChallengeMember
+                name={selectedPlayerModal.name}
+                username={
+                  chessHandleByName.get(String(selectedPlayerModal.name || "").trim().toLowerCase())
+                  || selectedPlayerModal.chessComUsername
+                }
+                compact
+              />
             </div>
           </div>
         </div>

@@ -23,6 +23,7 @@ import { useStoredSession } from "../utils/useStoredSession";
 import { withAuthHeader } from "../utils/authHeaders";
 import { TacticianGridSkeleton, LiveTournamentSkeleton } from "../components/Skeleton";
 import LazyImage from "../components/LazyImage";
+import ChallengeMember from "../components/ChallengeMember";
 import DataErrorBanner from "../components/DataErrorBanner";
 import "./HomePage.css";
 const canShowAnnouncementLink = (href, isSignedIn) => {
@@ -570,6 +571,7 @@ const HomePage = () => {
     return {
       name: u.name || emailKey.split("@")[0],
       _id: u._id,
+      chessComUsername: u.chessComUsername || "",
       isSelf: u.isSelf,
       isFollowing: u.isFollowing,
       role: u.role || "member",
@@ -1346,70 +1348,16 @@ const HomePage = () => {
                 <span className="cheer-hint">Cheer & connect with your campus friends!</span>
               </div>
 
-              {/* Challenge Form */}
+              {/* Challenge: a real game on Chess.com, recorded by the Hub sync */}
               <div className="tactician-challenge-form-wrapper">
                 <h4 className="challenge-form-title">
                   <Swords size={16} />
-                  <span>Send a Friendly Campus Challenge</span>
+                  <span>Challenge {selectedTactician.name} to a Game</span>
                 </h4>
-
-                {challengeSent ? (
-                  <div className="challenge-sent-alert">
-                    <CheckCircle2 size={24} className="challenge-check-icon" />
-                    <div>
-                      <h5>Challenges are not live yet</h5>
-                      <p>Nothing was sent. Challenging a clubmate is still being built.</p>
-                    </div>
-                  </div>
-                ) : (
-                  <form onSubmit={handleSendChallenge} className="campus-challenge-form">
-                    <div className="challenge-inputs-row">
-                      <div className="challenge-input-group">
-                        <label>Time Control</label>
-                        <select
-                          value={challengeTimeControl}
-                          onChange={(e) => setChallengeTimeControl(e.target.value)}
-                        >
-                          <option value="3+2 Blitz">⚡ 3+2 Blitz</option>
-                          <option value="5+3 Blitz">⚡ 5+3 Blitz</option>
-                          <option value="10+0 Rapid">⏱️ 10+0 Rapid</option>
-                          <option value="15+10 Rapid">⏱️ 15+10 Rapid</option>
-                          <option value="30+0 Classical">🏛️ 30+0 Classical</option>
-                        </select>
-                      </div>
-
-                      <div className="challenge-input-group">
-                        <label>Campus Venue</label>
-                        <select
-                          value={challengeLocation}
-                          onChange={(e) => setChallengeLocation(e.target.value)}
-                        >
-                          <option value="Academic Building Lounge">Academic Building Lounge</option>
-                          <option value="Zone E Chess Corner">Zone E Chess Corner</option>
-                          <option value="Student Union Courtyard">Student Union Courtyard</option>
-                          <option value="Online (Chess.com / Lichess)">Online (Chess.com / Lichess)</option>
-                        </select>
-                      </div>
-                    </div>
-
-                    <div style={{ display: "flex", gap: "10px", marginTop: "12px" }}>
-                      <button
-                        type="button"
-                        className="ppm-btn-message"
-                        onClick={() => handleCopyInviteText(selectedTactician)}
-                        style={{ flex: 1, display: "flex", alignItems: "center", justifyContent: "center", gap: "6px", padding: "10px", borderRadius: "10px", background: "rgba(255,255,255,0.06)", border: "1px solid rgba(255,255,255,0.12)", color: "#eee", cursor: "pointer", fontSize: "0.82rem", fontWeight: 700 }}
-                      >
-                        {copiedInvite ? <Check size={14} style={{ color: "#2ecc71" }} /> : <Copy size={14} />}
-                        <span>{copiedInvite ? "Copied! 📋" : "Copy Invite Text"}</span>
-                      </button>
-                      <button type="button" className="challenge-submit-btn" style={{ flex: 1 }} disabled title="Challenges are not live yet">
-                        <Send size={15} />
-                        <span>Coming soon</span>
-                      </button>
-                    </div>
-                    <p className="challenge-coming-soon">Challenging a clubmate is not live yet. Nothing is sent or recorded from here.</p>
-                  </form>
-                )}
+                <ChallengeMember
+                  name={selectedTactician.name}
+                  username={selectedTactician.chessComUsername}
+                />
               </div>
             </div>
           </div>

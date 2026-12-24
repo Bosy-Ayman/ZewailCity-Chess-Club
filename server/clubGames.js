@@ -192,6 +192,22 @@ const createClubGamesSync = (deps) => {
     const doneMonths = state.months && typeof state.months === 'object' ? state.months : {};
     const notifyAfter = new Date(now().getTime() - notifyWithinDays * 24 * 60 * 60 * 1000);
 
+    // Progress is saved after every member, not only at the end: a pass that runs out of
+    // function time keeps the members it finished and resumes after them next run,
+    // instead of retrying the same window forever.
+    let processed = 0;
+    const persist = async () => {
+      state.months = doneMonths;
+      state.cursor = (start + processed) % handles.length;
+      state.lastRunAt = now();
+      state.lastRunSummary = summary;
+      try {
+        await state.save();
+      } catch (error) {
+        logger.warn(`[Club games] progress could not be saved: ${error.message}`);
+      }
+    };
+
     for (const handle of window) {
       const member = memberByUsername.get(handle);
       if (!member) continue;
@@ -265,17 +281,12 @@ const createClubGamesSync = (deps) => {
       }
 
       doneMonths[handle] = [...done].sort().slice(-backfillMonths);
+      processed += 1;
+      await persist();
     }
 
-    state.months = doneMonths;
-    state.cursor = (start + window.length) % handles.length;
-    state.lastRunAt = now();
-    state.lastRunSummary = summary;
-    try {
-      await state.save();
-    } catch (error) {
-      logger.warn(`[Club games] progress could not be saved: ${error.message}`);
-    }
+    // Nothing was processed (no members in the window): still record that the pass ran.
+    if (processed === 0) await persist();
 
     return summary;
   };
