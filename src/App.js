@@ -17,6 +17,7 @@ import ClubRoles from './pages/ClubRoles';
 import Calendar from './pages/Calendar.jsx';
 import History from './pages/History';
 import Community from './pages/Community';
+import TopPlayers from './pages/TopPlayers';
 import NotFound from './pages/NotFound.jsx';
 import Notifications from './pages/Notifications';
 import PrivacyPolicy from './pages/PrivacyPolicy';
@@ -71,6 +72,7 @@ function App() {
       <Routes>
         <Route path="/" element={<HomePage />} />
         <Route path="/community" element={<Community />} />
+        <Route path="/top-players" element={<TopPlayers />} />
         <Route path="/trainingsessions" element={<Navigate to="/admin?tab=training-tracks" replace />} />
         <Route path="/signup" element={<Signup />} />
         <Route path="/login" element={<LoginPage />} />

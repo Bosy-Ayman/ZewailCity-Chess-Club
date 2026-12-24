@@ -1,4 +1,7 @@
 const { buildClubTopPlayers } = require('../topPlayers');
+
+// How many rows the full list may ask for. The club has tens of linked members, not thousands.
+const FULL_BOARD_LIMIT = 500;
 const { stripStudentIdFromName } = require('../emailDelivery');
 
 function registerCommunityReads(app, { User, CommunityPost, getCached, setCached, getVerifiedRequestUser }) {
@@ -32,9 +35,15 @@ function registerCommunityReads(app, { User, CommunityPost, getCached, setCached
   app.get('/api/community/top-players', async (req, res) => {
     try {
       const cacheKey = 'community_top_players_v1';
+      const requestedFromQuery = () => Math.min(Math.max(Number.parseInt(req.query.limit, 10) || 3, 1), FULL_BOARD_LIMIT);
       const cached = getCached(cacheKey);
-      if (cached) {
-        return res.json(cached);
+      if (cached && cached.boards) {
+        const limit = requestedFromQuery();
+        const boards = {};
+        for (const [key, rows] of Object.entries(cached.boards)) {
+          boards[key] = rows.slice(0, limit).map((entry, index) => ({ ...entry, rank: index + 1 }));
+        }
+        return res.json({ success: true, boards, counts: cached.counts || {}, total: cached.total || 0, cachedAt: cached.cachedAt });
       }
 
       const users = await User.find({
@@ -50,13 +59,28 @@ function registerCommunityReads(app, { User, CommunityPost, getCached, setCached
         )
         .lean();
 
-      const payload = {
+      // The section shows three per board; the full list asks for more. Both come from the
+      // same full ranking, so a "See all N" count can never disagree with the rows it opens.
+      const fullBoards = buildClubTopPlayers(users, { limit: FULL_BOARD_LIMIT });
+      const counts = {};
+      for (const key of Object.keys(fullBoards)) counts[key] = fullBoards[key].length;
+
+      const cachedFull = { boards: fullBoards, counts, total: users.length };
+      setCached(cacheKey, cachedFull, 60 * 1000);
+
+      const requested = Math.min(Math.max(Number.parseInt(req.query.limit, 10) || 3, 1), FULL_BOARD_LIMIT);
+      const boards = {};
+      for (const [key, rows] of Object.entries(fullBoards)) {
+        boards[key] = rows.slice(0, requested).map((entry, index) => ({ ...entry, rank: index + 1 }));
+      }
+
+      return res.json({
         success: true,
-        boards: buildClubTopPlayers(users, { limit: 3 }),
+        boards,
+        counts,
+        total: users.length,
         cachedAt: new Date().toISOString()
-      };
-      setCached(cacheKey, payload, 60 * 1000);
-      return res.json(payload);
+      });
     } catch (err) {
       return res.status(500).json({ error: 'Failed to load club top players' });
     }

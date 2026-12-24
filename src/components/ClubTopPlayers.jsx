@@ -29,6 +29,7 @@ export { formatSyncDate } from "../utils/syncDate";
 
 export default function ClubTopPlayers({
   boards = null,
+  counts = null,
   isLoading = false,
   error = null,
   isRetrying = false,
@@ -107,10 +108,20 @@ export default function ClubTopPlayers({
                         {boardDef.platform} <span className="ctp-card-tc">{boardDef.timeControl}</span>
                       </h3>
                     </div>
-                    <span className={`ctp-tc-pill ctp-tc-pill--${boardDef.icon}`}>
-                      <TimeControlIcon type={boardDef.icon} />
-                      <span>{boardDef.timeControl}</span>
-                    </span>
+                    <div className="ctp-card-header-right">
+                      <span className={`ctp-tc-pill ctp-tc-pill--${boardDef.icon}`}>
+                        <TimeControlIcon type={boardDef.icon} />
+                        <span>{boardDef.timeControl}</span>
+                      </span>
+                      {Number(counts?.[boardDef.key]) > 0 && (
+                        <Link
+                          to={`/top-players?platform=${boardDef.accent}&time=${boardDef.timeControl.toLowerCase()}`}
+                          className="ctp-see-all"
+                        >
+                          See all {counts[boardDef.key]}
+                        </Link>
+                      )}
+                    </div>
                   </header>
 
                   {entries.length === 0 ? (

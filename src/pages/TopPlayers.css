@@ -1,0 +1,277 @@
+/* The full ranked list behind the Club Top Players cards: same dark gold identity, a table
+   instead of cards. */
+.tp-page {
+  min-height: 100vh;
+  background: var(--background, #14120e);
+  color: var(--foreground, #f5f1e8);
+}
+
+.tp-main {
+  padding: 110px 0 60px;
+}
+
+.tp-container {
+  max-width: 1100px;
+  margin: 0 auto;
+  padding: 0 20px;
+}
+
+.tp-back {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-bottom: 18px;
+  font-size: 0.82rem;
+  font-weight: 700;
+  color: var(--muted-foreground, #a89f91);
+  text-decoration: none;
+}
+
+.tp-back:hover {
+  color: var(--accent, #f3c144);
+}
+
+.tp-heading {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 18px;
+}
+
+.tp-heading-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 38px;
+  height: 38px;
+  border-radius: 12px;
+  background: rgba(243, 193, 68, 0.12);
+  border: 1px solid rgba(243, 193, 68, 0.3);
+  color: var(--accent, #f3c144);
+}
+
+.tp-title {
+  margin: 0;
+  font-size: 1.5rem;
+  font-weight: 800;
+  letter-spacing: 0.01em;
+}
+
+.tp-subtitle {
+  margin: 3px 0 0;
+  font-size: 0.84rem;
+  color: var(--muted-foreground, #a89f91);
+}
+
+.tp-filters {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 18px;
+}
+
+.tp-filter-group {
+  display: inline-flex;
+  padding: 3px;
+  gap: 3px;
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.04);
+  border: 1px solid var(--border, rgba(57, 52, 40, 0.4));
+}
+
+.tp-tab {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 7px 13px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--muted-foreground, #a89f91);
+  font: inherit;
+  font-size: 0.8rem;
+  font-weight: 700;
+  cursor: pointer;
+  transition: background 0.2s, color 0.2s;
+}
+
+.tp-tab:hover {
+  color: var(--foreground, #f5f1e8);
+}
+
+.tp-tab.active {
+  background: rgba(243, 193, 68, 0.16);
+  color: var(--accent, #f3c144);
+}
+
+.tp-sort {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  margin-left: auto;
+  font-size: 0.78rem;
+  color: var(--muted-foreground, #a89f91);
+}
+
+.tp-sort select {
+  padding: 7px 10px;
+  border-radius: 8px;
+  border: 1px solid var(--border, rgba(57, 52, 40, 0.4));
+  background: var(--card-solid, #1f1d18);
+  color: var(--foreground, #f5f1e8);
+  font: inherit;
+  font-size: 0.8rem;
+}
+
+.tp-table-wrap {
+  border: 1px solid var(--border, rgba(57, 52, 40, 0.4));
+  border-radius: 14px;
+  overflow: hidden;
+  background: var(--card, rgba(31, 29, 24, 0.65));
+}
+
+.tp-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.88rem;
+}
+
+.tp-table thead th {
+  padding: 12px 16px;
+  text-align: left;
+  font-size: 0.68rem;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--muted-foreground, #a89f91);
+  border-bottom: 1px solid var(--border, rgba(57, 52, 40, 0.4));
+  background: rgba(0, 0, 0, 0.18);
+}
+
+.tp-table tbody tr {
+  border-bottom: 1px solid rgba(255, 255, 255, 0.04);
+}
+
+.tp-table tbody tr:last-child {
+  border-bottom: 0;
+}
+
+.tp-table tbody tr:hover {
+  background: rgba(243, 193, 68, 0.05);
+}
+
+.tp-table td {
+  padding: 11px 16px;
+  vertical-align: middle;
+}
+
+.tp-col-rank {
+  width: 64px;
+}
+
+.tp-col-rating {
+  width: 110px;
+  text-align: right;
+}
+
+.tp-col-sync {
+  width: 190px;
+  text-align: right;
+  color: var(--muted-foreground, #a89f91);
+  font-size: 0.78rem;
+}
+
+.tp-rank {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 26px;
+  height: 26px;
+  padding: 0 7px;
+  border-radius: 8px;
+  background: rgba(255, 255, 255, 0.05);
+  color: var(--muted-foreground, #a89f91);
+  font-size: 0.76rem;
+  font-weight: 800;
+}
+
+.tp-rank--first {
+  background: rgba(243, 193, 68, 0.2);
+  color: var(--accent, #f3c144);
+}
+
+.tp-member {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+
+.tp-avatar {
+  width: 30px;
+  height: 30px;
+  border-radius: 50%;
+  object-fit: cover;
+  border: 1px solid rgba(243, 193, 68, 0.25);
+  flex: none;
+}
+
+.tp-member-name {
+  font-weight: 700;
+  color: var(--foreground, #f5f1e8);
+  text-decoration: none;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.tp-member-name:hover {
+  color: var(--accent, #f3c144);
+}
+
+.tp-rating {
+  font-weight: 800;
+  color: var(--accent, #f3c144);
+  font-variant-numeric: tabular-nums;
+}
+
+.tp-empty {
+  padding: 26px;
+  border: 1px dashed var(--border, rgba(57, 52, 40, 0.4));
+  border-radius: 14px;
+  text-align: center;
+  color: var(--muted-foreground, #a89f91);
+  font-size: 0.86rem;
+}
+
+@media (max-width: 700px) {
+  .tp-main {
+    padding-top: 92px;
+  }
+
+  .tp-title {
+    font-size: 1.25rem;
+  }
+
+  .tp-sort {
+    margin-left: 0;
+  }
+
+  .tp-table thead th,
+  .tp-table td {
+    padding: 10px 10px;
+  }
+
+  .tp-col-sync {
+    width: auto;
+    font-size: 0.72rem;
+  }
+
+  .tp-col-rating {
+    width: 70px;
+  }
+
+  .tp-col-rank {
+    width: 46px;
+  }
+}

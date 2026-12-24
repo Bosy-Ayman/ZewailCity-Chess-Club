@@ -319,3 +319,28 @@
     padding: 12px;
   }
 }
+
+/* The small "See all N" link beside each card heading: text, not a button, so the gold
+   identity stays with the leaderboard itself. */
+.ctp-card-header-right {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+}
+
+.ctp-see-all {
+  font-size: 0.72rem;
+  font-weight: 700;
+  color: var(--muted-foreground, #a89f91);
+  text-decoration: none;
+  border-bottom: 1px solid rgba(243, 193, 68, 0.25);
+  padding-bottom: 1px;
+  white-space: nowrap;
+}
+
+.ctp-see-all:hover {
+  color: var(--accent, #f3c144);
+  border-bottom-color: var(--accent, #f3c144);
+}

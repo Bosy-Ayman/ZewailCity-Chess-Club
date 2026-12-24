@@ -645,6 +645,7 @@ const Community = () => {
         {/* Club Top Players (6 Platform/Time-Control Leaderboards) */}
         <ClubTopPlayers
           boards={topPlayersData?.boards || null}
+          counts={topPlayersData?.counts || null}
           isLoading={topPlayersLoading}
           error={topPlayersError}
           isRetrying={topPlayersValidating}
