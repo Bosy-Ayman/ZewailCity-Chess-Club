@@ -9,7 +9,6 @@ import "./Admin.css";
 import { safeFetchJson, compressImage } from "../utils/api";
 import AnnouncementAdmin from "../components/AnnouncementAdmin";
 import { withAuthHeader } from "../utils/authHeaders";
-import OnlineKnockoutCreate from "../components/OnlineKnockoutCreate";
 import { resolveMemberAvatar } from "../utils/memberAvatar";
 import TrainingTracksGraph, { inferTraineeSkillAssessment } from "../components/TrainingTracksGraph";
 import TraineeAttendanceTable from "../components/TraineeAttendanceTable";
@@ -337,8 +336,18 @@ export default function AdminDashboard() {
     rounds: 5,  // Swiss only — FIDE: N rounds needs ≥ N+1 players
     // Optional rating band. Empty means no gate, which is the default for every event.
     ratingMin: "",
-    ratingMax: ""
+    ratingMax: "",
+    // Online-only fields. Empty on every campus event, which never reads them.
+    registrationClosesAt: "",
+    roundDeadline1: "",
+    roundDeadline2: "",
+    roundDeadline3: "",
+    roundDeadline4: ""
   });
+
+  // One form for every kind of tournament: the chosen type decides which fields it shows
+  // and which endpoint it creates.
+  const isOnlineEvent = String(form.type || "").toLowerCase().includes("online");
 
   // Tournament Photo Modal state for managing/completed tournaments
   const [photoModal, setPhotoModal] = useState({
@@ -1430,15 +1439,38 @@ export default function AdminDashboard() {
     }
 
     try {
-      await safeFetchJson(`${API_BASE}/api/tournaments`, {
-        method: "POST",
-        headers: withAuthHeader({ "Content-Type": "application/json" }),
-        body: JSON.stringify({
-          ...form,
-          // The band travels as numbers or as nothing at all: two empty boxes are "no gate".
-          ratingBand: { min: form.ratingMin, max: form.ratingMax }
-        })
-      });
+      // The chosen type decides where it is created. An online knockout is created empty
+      // and joined by the members themselves; everything else keeps the campus flow.
+      if (isOnlineEvent) {
+        const roundDeadlines = [1, 2, 3, 4]
+          .map((round) => ({ round, deadline: form[`roundDeadline${round}`] }))
+          .filter((entry) => entry.deadline)
+          .map((entry) => ({ round: entry.round, deadline: new Date(entry.deadline).toISOString() }));
+        if (!form.registrationClosesAt) throw new Error("Set when registration closes: that is when the bracket is drawn.");
+        await safeFetchJson(`${API_BASE}/api/tournaments/online-knockout`, {
+          method: "POST",
+          headers: withAuthHeader({ "Content-Type": "application/json" }),
+          body: JSON.stringify({
+            title: form.title,
+            type: "Online Knockout",
+            time: form.time,
+            description: form.description,
+            registrationClosesAt: new Date(form.registrationClosesAt).toISOString(),
+            roundDeadlines,
+            ratingBand: { min: form.ratingMin, max: form.ratingMax }
+          })
+        });
+      } else {
+        await safeFetchJson(`${API_BASE}/api/tournaments`, {
+          method: "POST",
+          headers: withAuthHeader({ "Content-Type": "application/json" }),
+          body: JSON.stringify({
+            ...form,
+            // The band travels as numbers or as nothing at all: two empty boxes are "no gate".
+            ratingBand: { min: form.ratingMin, max: form.ratingMax }
+          })
+        });
+      }
 
       setSuccessMessage("Tournament created successfully!");
       // Reset form (except defaults)
@@ -1455,7 +1487,12 @@ export default function AdminDashboard() {
         detailsUrl: "",
         rounds: 5,
         ratingMin: "",
-        ratingMax: ""
+        ratingMax: "",
+        registrationClosesAt: "",
+        roundDeadline1: "",
+        roundDeadline2: "",
+        roundDeadline3: "",
+        roundDeadline4: ""
       });
       fetchData(); // Refresh list
     } catch (err) {
@@ -1861,10 +1898,6 @@ const PrettyRoleData = ({ data }) => {
 
           {/* Tab 1: Add Tournament */}
           {hasLoadedDashboard && activeTab === "add-tournament" && (
-            <OnlineKnockoutCreate onCreated={() => fetchData()} />
-          )}
-
-          {hasLoadedDashboard && activeTab === "add-tournament" && (
             <div className="form-card">
               <h2>Add New Tournament</h2>
               <form onSubmit={handleCreateTournament} className="admin-form">
@@ -1893,6 +1926,7 @@ const PrettyRoleData = ({ data }) => {
                       <option value="Swiss">Swiss</option>
                       <option value="Single Elimination">Single Elimination (Knockout)</option>
                       <option value="Double Elimination">Double Elimination (Knockout)</option>
+                      <option value="Online Knockout">Online Knockout (on Chess.com)</option>
                     </select>
                   </div>
 
@@ -1952,6 +1986,41 @@ const PrettyRoleData = ({ data }) => {
                     </small>
                   </div>
                 </div>
+
+                {isOnlineEvent && (
+                  <div className="form-group">
+                    <label htmlFor="registrationClosesAt">Registration closes *</label>
+                    <input
+                      type="datetime-local"
+                      id="registrationClosesAt"
+                      name="registrationClosesAt"
+                      value={form.registrationClosesAt}
+                      onChange={handleInputChange}
+                      required
+                    />
+                    <small style={{ color: "#888", fontSize: "0.78rem", marginTop: "5px", display: "block" }}>
+                      Members join themselves until this moment. The bracket is drawn from whoever joined, so there
+                      is nobody to pick here.
+                    </small>
+                  </div>
+                )}
+
+                {isOnlineEvent && (
+                  <div className="form-row">
+                    {[1, 2, 3, 4].map((round) => (
+                      <div className="form-group" key={round}>
+                        <label htmlFor={`roundDeadline${round}`}>Round {round} deadline</label>
+                        <input
+                          type="datetime-local"
+                          id={`roundDeadline${round}`}
+                          name={`roundDeadline${round}`}
+                          value={form[`roundDeadline${round}`] || ""}
+                          onChange={handleInputChange}
+                        />
+                      </div>
+                    ))}
+                  </div>
+                )}
 
                 {/* Swiss-only: Number of Rounds */}
                 {form.type === "Swiss" && (
@@ -2046,6 +2115,7 @@ const PrettyRoleData = ({ data }) => {
                     />
                   </div>
 
+                  {!isOnlineEvent && (
                   <div className="form-group">
                     <label htmlFor="location">Location</label>
                     <input
@@ -2057,6 +2127,7 @@ const PrettyRoleData = ({ data }) => {
                       placeholder="e.g. Zewail Chess Club Room"
                     />
                   </div>
+                  )}
                 </div>
 
 

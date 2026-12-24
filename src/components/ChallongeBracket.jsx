@@ -401,6 +401,7 @@ export default function ChallongeBracket({
   // round deadline has passed with no game. Campus knockouts pass nothing and render
   // exactly as they did before.
   onlineMeta = null,
+  onlineViewerName = "",
   onUpdateMatch,
   onSelectPlayer,
   onScheduleMatch
@@ -1322,7 +1323,7 @@ export default function ChallongeBracket({
                             <span className={`player-name ${match.p1.name === "BYE" ? "name-bye" : (isFeederP1 ? "name-feeder" : "")}`} title={match.p1.name}>
                               {match.p1.name === "BYE" ? "🚫 BYE (No Opponent)" : match.p1.name}
                             </span>
-                            {match.p1.playLink && (
+                            {match.p1.playLink && onlineViewerName && match.p1.name === onlineViewerName && match.status !== "Completed" && match.p1.name !== "BYE" && (
                               <a
                                 className="cb-play-link"
                                 href={match.p1.playLink}
@@ -1340,6 +1341,26 @@ export default function ChallongeBracket({
                             {match.p1.isWinner && <span className="winner-check">✓</span>}
                           </div>
                         </div>
+
+                        {/* One neutral link per pairing for anyone who is not in it: the
+                            organizer, staff, a visitor. A player in the pairing sees their own
+                            link next to their own name instead, never their opponent's. */}
+                        {onlineViewerName
+                          && match.status !== "Completed"
+                          && match.p1.name !== "BYE" && match.p2.name !== "BYE"
+                          && match.p1.name !== onlineViewerName && match.p2.name !== onlineViewerName
+                          && match.p1.playLink && (
+                          <a
+                            className="cb-play-link cb-play-link--pairing"
+                            href={match.p1.playLink}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            title={`Open a game between ${match.p1.name} and ${match.p2.name} on Chess.com`}
+                            onClick={(e) => e.stopPropagation()}
+                          >
+                            Play on Chess.com
+                          </a>
+                        )}
 
                         {/* Divider */}
                         <div className="match-vs-divider" />
@@ -1368,7 +1389,7 @@ export default function ChallongeBracket({
                             <span className={`player-name ${match.p2.name === "BYE" ? "name-bye" : (isFeederP2 ? "name-feeder" : "")}`} title={match.p2.name}>
                               {match.p2.name === "BYE" ? "🚫 BYE (No Opponent)" : match.p2.name}
                             </span>
-                            {match.p2.playLink && (
+                            {match.p2.playLink && onlineViewerName && match.p2.name === onlineViewerName && match.status !== "Completed" && match.p2.name !== "BYE" && (
                               <a
                                 className="cb-play-link"
                                 href={match.p2.playLink}

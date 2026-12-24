@@ -1291,3 +1291,12 @@
     max-width: calc(100vw - 44px);
   }
 }
+
+/* The one neutral link on a pairing nobody in the viewer's seat is playing. */
+.cb-play-link--pairing {
+  display: inline-flex;
+  align-self: center;
+  margin: 4px auto 2px;
+  font-size: 0.66rem;
+  padding: 2px 10px;
+}

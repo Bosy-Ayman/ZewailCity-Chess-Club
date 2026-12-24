@@ -4694,6 +4694,7 @@ const isPredictionMatch = (match) => {
                         onSelectPlayer={(pName) => openPlayerPreview(pName)}
                         onScheduleMatch={(matchId, matchTime, white, black) => handleSetMatchSchedule(matchId, matchTime, white, black)}
                         onlineMeta={onlineBracketMeta}
+                        onlineViewerName={loggedInUserName || ""}
                       />
 
                     </>
