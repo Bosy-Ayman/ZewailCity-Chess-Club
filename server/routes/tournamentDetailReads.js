@@ -203,15 +203,16 @@ function registerTournamentDetailReads(app, { Tournament, User, isMockId, getMoc
   });
 
   // The online knockout bracket as the page needs it: every pairing with both people,
-  // both Chess.com play links, the round deadline, and whether it is still open, decided,
-  // or past its deadline and waiting on the organizer. Public and read-only.
+  // both Chess.com play links, the tournament's end date, and whether each pairing is
+  // still open, decided, or left without a game past the end and so waiting on the
+  // organizer. Public and read-only.
   app.get('/api/tournaments/:id/online', async (req, res) => {
     try {
       if (isMockId(req.params.id) || !mongoose.Types.ObjectId.isValid(req.params.id)) {
         return res.status(404).json({ error: 'Tournament not found' });
       }
       const tournament = await Tournament.findById(req.params.id)
-        .select('title type status startDate time location rounds entrants roundDeadlines matches ratingBand registrationClosesAt bracketBuiltAt');
+        .select('title type status startDate endDate time location rounds entrants matches ratingBand registrationClosesAt bracketBuiltAt');
       if (!tournament) return res.status(404).json({ error: 'Tournament not found' });
       if (!isOnlineKnockout(tournament)) {
         return res.status(400).json({ error: 'This tournament is not an online knockout.' });
@@ -238,6 +239,9 @@ function registerTournamentDetailReads(app, { Tournament, User, isMockId, getMoc
         type: tournament.type,
         status: tournament.status,
         startDate: tournament.startDate,
+        // Rounds advance by themselves; this is the date that hands undecided pairings
+        // to the organizer.
+        endDate: tournament.endDate || '',
         time: tournament.time,
         location: tournament.location,
         rounds: Number(tournament.rounds) || 0,

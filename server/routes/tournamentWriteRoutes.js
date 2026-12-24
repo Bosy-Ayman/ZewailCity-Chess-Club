@@ -12,11 +12,16 @@ const { planFixtureNotice } = require('../matchNotices');
 const { tournamentCategory } = require('../hallOfFame');
 const { normalizeBand, ratingBandDecision } = require('../ratingBand');
 const {
-  ONLINE_TYPE, buildBracket, entrantFromUser, isOnlineKnockout, describeMatch, deadlineFor, pairingState, resultForGame, playLink,
-  resultNotificationText, organizerNotificationText
+  ONLINE_TYPE, buildBracket, entrantFromUser, isOnlineKnockout, describeMatch, resultForGame, playLink,
+  resultNotificationText, organizerNotificationText, createSingleFlight
 } = require('../onlineKnockout');
 const { createGameLookup } = require('../clubGameLookup');
 const { capabilitiesForUser, hasCapability } = require('../capabilities');
+
+// One online-knockout check per tournament at a time, for every request this instance
+// serves. Without it two people opening the bracket together can both read Chess.com and
+// both notify the same players.
+const runOnlineCheck = createSingleFlight();
 
 function registerTournamentAdminRoutes(app, deps) {
   const {
@@ -157,8 +162,8 @@ function registerTournamentAdminRoutes(app, deps) {
   app.post('/api/tournaments/online-knockout', requireCapability('tournament.manage'), async (req, res) => {
     try {
       const {
-        title, time, location, description, startDate, registrationClosesAt,
-        roundDeadlines, ratingBand
+        title, time, location, description, startDate, endDate, registrationClosesAt,
+        ratingBand
       } = req.body || {};
 
       const closesAt = registrationClosesAt ? new Date(registrationClosesAt) : null;
@@ -166,12 +171,13 @@ function registerTournamentAdminRoutes(app, deps) {
         return res.status(400).json({ error: 'Set when registration closes: that is when the bracket is drawn.' });
       }
 
-      const deadlines = (Array.isArray(roundDeadlines) ? roundDeadlines : [])
-        .map((entry) => ({
-          round: Number(entry && entry.round),
-          deadline: entry && entry.deadline ? new Date(entry.deadline) : null
-        }))
-        .filter((entry) => Number.isInteger(entry.round) && entry.round > 0 && entry.deadline && Number.isFinite(entry.deadline.getTime()));
+      // Rounds advance as games finish, so there are no per-round deadlines. The
+      // tournament's own end date is what turns a still-undecided pairing into the
+      // organizer's to settle, so it is required here.
+      const end = String(endDate || '').trim();
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(end)) {
+        return res.status(400).json({ error: 'Set the end date: after it, a pairing with no game is yours to settle.' });
+      }
 
       // The organizer is whoever is signed in, not a field the client can set.
       const creator = typeof getVerifiedRequestUser === 'function' ? await getVerifiedRequestUser(req) : null;
@@ -182,7 +188,7 @@ function registerTournamentAdminRoutes(app, deps) {
         type: ONLINE_TYPE,
         status: 'Upcoming',
         startDate: startDate || closesAt.toISOString().split('T')[0],
-        endDate: 'Unknown',
+        endDate: end,
         time: time || 'TBD',
         location: location || 'Chess.com',
         description: description || '',
@@ -191,7 +197,6 @@ function registerTournamentAdminRoutes(app, deps) {
         ratingBand: normalizeBand(ratingBand),
         organizerEmail,
         registrationClosesAt: closesAt,
-        roundDeadlines: deadlines,
         entrants: [],
         matches: []
       });
@@ -268,130 +273,140 @@ function registerTournamentAdminRoutes(app, deps) {
   });
 
   // The page-open check for an online knockout. A participant or the organizer opening
-  // the bracket is the trigger: for each pairing still open in the current round we ask
-  // Chess.com whether those two played since the round started, and if they did the game
-  // decides the pairing, the bracket advances, and both players hear about it.
+  // the bracket is the trigger: for each pairing still undecided we ask Chess.com whether
+  // those two played since the tournament started, and if they did the game decides the
+  // pairing, the bracket advances, and both players hear about it.
   //
-  // Nothing here runs on a schedule and nothing runs for a visitor who is not signed in.
-  app.post('/api/tournaments/:id/online/check', async (req, res) => {
-    try {
-      if (isMockId(req.params.id) || !mongoose.Types.ObjectId.isValid(req.params.id)) {
-        return res.status(404).json({ error: 'Tournament not found' });
-      }
-      const viewer = typeof getVerifiedRequestUser === 'function' ? await getVerifiedRequestUser(req) : null;
-      if (!viewer) return res.status(401).json({ error: 'Sign in to check results.' });
+  // Two people opening the bracket at the same moment must not both read Chess.com and
+  // both notify the same players, so one check per tournament runs at a time on this
+  // instance and the second caller is told a check is already running.
+  async function runOnlineKnockoutCheck(req) {
+    if (isMockId(req.params.id) || !mongoose.Types.ObjectId.isValid(req.params.id)) {
+      return { status: 404, body: { error: 'Tournament not found' } };
+    }
+    const viewer = typeof getVerifiedRequestUser === 'function' ? await getVerifiedRequestUser(req) : null;
+    if (!viewer) return { status: 401, body: { error: 'Sign in to check results.' } };
 
-      const tournament = await Tournament.findById(req.params.id);
-      if (!tournament) return res.status(404).json({ error: 'Tournament not found' });
-      if (!isOnlineKnockout(tournament)) {
-        return res.status(400).json({ error: 'This tournament is not an online knockout.' });
-      }
+    const tournament = await Tournament.findById(req.params.id);
+    if (!tournament) return { status: 404, body: { error: 'Tournament not found' } };
+    if (!isOnlineKnockout(tournament)) {
+      return { status: 400, body: { error: 'This tournament is not an online knockout.' } };
+    }
 
-      const viewerEmail = String(viewer.email || '').toLowerCase();
-      const viewerIsEntrant = (tournament.entrants || []).some((entry) => String(entry.email || '').toLowerCase() === viewerEmail);
-      const viewerIsOrganizer = String(tournament.organizerEmail || '').toLowerCase() === viewerEmail;
-      // Staff who run tournaments can also open the page; anyone else has no business
-      // asking Chess.com about other people's games.
-      const viewerCanManage = hasCapability(capabilitiesForUser(viewer), 'tournament.manage');
-      if (!viewerIsEntrant && !viewerIsOrganizer && !viewerCanManage) {
-        return res.status(403).json({ error: 'Only the players in this knockout can check its results.' });
-      }
+    const viewerEmail = String(viewer.email || '').toLowerCase();
+    const viewerIsEntrant = (tournament.entrants || []).some((entry) => String(entry.email || '').toLowerCase() === viewerEmail);
+    const viewerIsOrganizer = String(tournament.organizerEmail || '').toLowerCase() === viewerEmail;
+    // Staff who run tournaments can also open the page; anyone else has no business
+    // asking Chess.com about other people's games.
+    const viewerCanManage = hasCapability(capabilitiesForUser(viewer), 'tournament.manage');
+    if (!viewerIsEntrant && !viewerIsOrganizer && !viewerCanManage) {
+      return { status: 403, body: { error: 'Only the players in this knockout can check its results.' } };
+    }
 
-      const matches = Array.isArray(tournament.matches) ? tournament.matches : [];
-      const openRounds = matches
-        .filter((match) => String(match.result || 'Pending') === 'Pending' || String(match.result || '').toLowerCase() === 'pending')
-        .map((match) => Number(match.round) || 1);
-      const currentRound = openRounds.length ? Math.min(...openRounds) : 0;
+    const matches = Array.isArray(tournament.matches) ? tournament.matches : [];
+    const entrantsById = new Map((tournament.entrants || []).map((entry) => [String(entry.memberId || ''), entry]));
+    const findGameBetween = createGameLookup({ User }).findGameBetween;
 
-      const findGameBetween = createGameLookup({ User }).findGameBetween;
-      const entrantsById = new Map((tournament.entrants || []).map((entry) => [String(entry.memberId || ''), entry]));
+    // Rounds advance as games finish, so there is no per-round clock: a game counts if it
+    // was played after the tournament began.
+    const startedAt = tournament.startDate
+      ? new Date(`${tournament.startDate}T00:00:00Z`)
+      : new Date(Date.now() - 30 * 24 * 60 * 60 * 1000);
 
-      const roundDeadline = currentRound ? deadlineFor(tournament, currentRound) : null;
-      const previousDeadline = currentRound > 1 ? deadlineFor(tournament, currentRound - 1) : null;
-      const startedAt = previousDeadline
-        || (tournament.startDate ? new Date(`${tournament.startDate}T00:00:00Z`) : null)
-        || new Date(Date.now() - 30 * 24 * 60 * 60 * 1000);
+    const now = new Date();
+    const pendingPairings = matches.filter((match) => {
+      const result = String(match.result || 'Pending');
+      return (result === 'Pending' || result.toLowerCase() === 'pending')
+        && match.whiteMemberId && match.blackMemberId;
+    });
 
-      const resolved = [];
-      const now = new Date();
-      const openPairings = matches.filter((match) => Number(match.round) === currentRound
-        && pairingState({ match, deadline: roundDeadline, now }) === 'open'
-        && match.whiteMemberId && match.blackMemberId);
+    const resolved = [];
+    // Bounded on purpose: one page open checks at most this many pairings.
+    for (const match of pendingPairings.slice(0, 8)) {
+      const found = await findGameBetween(match.whiteMemberId, match.blackMemberId, startedAt);
+      if (!found) continue;
 
-      // Bounded on purpose: one page open checks at most this many pairings.
-      for (const match of openPairings.slice(0, 8)) {
-        const found = await findGameBetween(match.whiteMemberId, match.blackMemberId, startedAt);
-        if (!found) continue;
+      const whiteUsername = String((entrantsById.get(String(match.whiteMemberId)) || {}).chessComUsername || '');
+      match.result = resultForGame(found, whiteUsername);
+      match.resultSource = 'auto';
+      match.resolvedGameUrl = found.url || '';
+      match.resolvedAt = now;
 
-        const whiteUsername = String((entrantsById.get(String(match.whiteMemberId)) || {}).chessComUsername || '');
-        match.result = resultForGame(found, whiteUsername);
-        match.resultSource = 'auto';
-        match.resolvedGameUrl = found.url || '';
-        match.resolvedAt = now;
-        match.matchTime = match.matchTime || '';
+      // The same bracket maths the manual route uses, so the two cannot disagree.
+      advanceWinnerToNextRound({ tournament, match, isBye: false });
 
-        // The same bracket maths the manual route uses, so the two cannot disagree.
-        advanceWinnerToNextRound({ tournament, match, isBye: false });
-
-        if (ClubGame && found.uuid) {
-          try {
-            await ClubGame.updateOne({ uuid: found.uuid }, {
-              $setOnInsert: {
-                uuid: found.uuid,
-                url: found.url,
-                playedAt: found.playedAt,
-                timeClass: found.timeClass,
-                rated: found.rated,
-                winner: found.winner,
-                white: { ...found.white, memberProfileId: found.whiteMemberId, memberEmail: '', memberName: match.white },
-                black: { ...found.black, memberProfileId: found.blackMemberId, memberEmail: '', memberName: match.black }
-              }
-            }, { upsert: true });
-          } catch (error) {
-            console.warn('Online knockout could not record the club game:', error.message);
-          }
-        }
-
-        resolved.push({ matchCode: match.matchCode, result: match.result, url: found.url });
-      }
-
-      if (resolved.length) {
-        await tournament.save();
-        for (const entry of resolved) {
-          const match = matches.find((m) => m.matchCode === entry.matchCode);
-          if (!match) continue;
-          for (const [side, other] of [['white', 'black'], ['black', 'white']]) {
-            const me = entrantsById.get(String(match[`${side}MemberId`] || ''));
-            if (!me || !me.email) continue;
-            await createNotification({
-              recipientEmail: String(me.email).toLowerCase(),
-              type: 'tournament',
-              actorName: match[other] || 'Your opponent',
-              actorEmail: '',
-              message: resultNotificationText({ side, result: entry.result, opponent: match[other] }),
-              title: 'Knockout result recorded',
-              link: `/tournamentdetails?id=${tournament._id}`
-            });
-          }
-          if (tournament.organizerEmail) {
-            await createNotification({
-              recipientEmail: String(tournament.organizerEmail).toLowerCase(),
-              type: 'tournament',
-              actorName: match.white || 'A player',
-              message: organizerNotificationText({ white: match.white, black: match.black, result: entry.result }),
-              title: 'Knockout game found',
-              link: `/tournamentdetails?id=${tournament._id}`
-            });
-          }
+      if (ClubGame && found.uuid) {
+        try {
+          await ClubGame.updateOne({ uuid: found.uuid }, {
+            $setOnInsert: {
+              uuid: found.uuid,
+              url: found.url,
+              playedAt: found.playedAt,
+              timeClass: found.timeClass,
+              rated: found.rated,
+              winner: found.winner,
+              white: { ...found.white, memberProfileId: found.whiteMemberId, memberEmail: '', memberName: match.white },
+              black: { ...found.black, memberProfileId: found.blackMemberId, memberEmail: '', memberName: match.black }
+            }
+          }, { upsert: true });
+        } catch (error) {
+          console.warn('Online knockout could not record the club game:', error.message);
         }
       }
 
-      const entrantsByEmail = new Map((tournament.entrants || []).map((entry) => [String(entry.name || '').trim().toLowerCase(), entry]));
-      return res.json({
-        checked: openPairings.length,
+      resolved.push({ matchCode: match.matchCode, result: match.result, url: found.url });
+    }
+
+    if (resolved.length) {
+      await tournament.save();
+      for (const entry of resolved) {
+        const match = matches.find((m) => m.matchCode === entry.matchCode);
+        if (!match) continue;
+        for (const [side, other] of [['white', 'black'], ['black', 'white']]) {
+          const me = entrantsById.get(String(match[`${side}MemberId`] || ''));
+          if (!me || !me.email) continue;
+          await createNotification({
+            recipientEmail: String(me.email).toLowerCase(),
+            type: 'tournament',
+            actorName: match[other] || 'Your opponent',
+            actorEmail: '',
+            message: resultNotificationText({ side, result: entry.result, opponent: match[other] }),
+            title: 'Knockout result recorded',
+            link: `/tournamentdetails?id=${tournament._id}`
+          });
+        }
+        if (tournament.organizerEmail) {
+          await createNotification({
+            recipientEmail: String(tournament.organizerEmail).toLowerCase(),
+            type: 'tournament',
+            actorName: match.white || 'A player',
+            message: organizerNotificationText({ white: match.white, black: match.black, result: entry.result }),
+            title: 'Knockout game found',
+            link: `/tournamentdetails?id=${tournament._id}`
+          });
+        }
+      }
+    }
+
+    const entrantsByEmail = new Map((tournament.entrants || []).map((entry) => [String(entry.name || '').trim().toLowerCase(), entry]));
+    return {
+      status: 200,
+      body: {
+        checked: pendingPairings.length,
         resolved,
         matches: matches.map((match) => describeMatch({ match, tournament, entrantsById, entrantsByEmail, now }))
-      });
+      }
+    };
+  }
+
+  app.post('/api/tournaments/:id/online/check', async (req, res) => {
+    try {
+      const flight = await runOnlineCheck(req.params.id, () => runOnlineKnockoutCheck(req));
+      if (flight.skipped) {
+        return res.json({ checked: 0, resolved: [], skipped: 'already_running' });
+      }
+      const { status, body } = flight.value || { status: 500, body: { error: 'Could not check for results.' } };
+      return res.status(status).json(body);
     } catch (error) {
       console.error('Online knockout check error:', error.message);
       return res.status(500).json({ error: 'Could not check for results.' });

@@ -6,7 +6,7 @@ const test = require('node:test');
 const assert = require('node:assert');
 
 const {
-  buildBracket, seedOrder, bracketSize, playLink, deadlineFor, pairingState,
+  buildBracket, seedOrder, bracketSize, playLink, organizerAttentionFrom, pairingState,
   describeMatch, resultForGame, entrantFromUser, resultNotificationText, organizerNotificationText
 } = require('./onlineKnockout');
 
@@ -61,18 +61,22 @@ test('a play link is the same deep link the profile button uses', () => {
   assert.equal(playLink(''), '');
 });
 
-test('a pairing past its deadline is waiting on the organizer, not a loss', () => {
-  const tournament = { roundDeadlines: [{ round: 1, deadline: new Date('2026-12-20T00:00:00Z') }] };
+test('a pairing left undecided past the tournament end is waiting on the organizer, not a loss', () => {
+  // Rounds advance by themselves; the tournament's own end date is the only clock.
+  const past = { endDate: '2026-12-20' };
   const now = new Date('2026-12-24T00:00:00Z');
-  assert.equal(pairingState({ match: { result: 'Pending' }, deadline: deadlineFor(tournament, 1), now }), 'waiting-organizer');
-  assert.equal(pairingState({ match: { result: '1-0' }, deadline: deadlineFor(tournament, 1), now }), 'decided');
-  assert.equal(pairingState({ match: { result: 'Pending' }, deadline: new Date('2027-01-01T00:00:00Z'), now }), 'open');
+  assert.equal(pairingState({ match: { result: 'Pending' }, deadline: organizerAttentionFrom(past), now }), 'waiting-organizer');
+  assert.equal(pairingState({ match: { result: '1-0' }, deadline: organizerAttentionFrom(past), now }), 'decided');
+  // Before the end date, and with no end date at all, a pending pairing is just open.
+  assert.equal(pairingState({ match: { result: 'Pending' }, deadline: organizerAttentionFrom({ endDate: '2027-01-01' }), now }), 'open');
+  assert.equal(pairingState({ match: { result: 'Pending' }, deadline: organizerAttentionFrom({ endDate: 'Unknown' }), now }), 'open');
+  assert.equal(organizerAttentionFrom({}), null);
 });
 
-test('a described match carries both play links and the deadline', () => {
+test('a described match carries both play links and the date the organizer takes over', () => {
   const tournament = {
     type: 'Online Knockout',
-    roundDeadlines: [{ round: 1, deadline: new Date('2026-12-26T18:00:00Z') }]
+    endDate: '2026-12-26'
   };
   const entrants = [entrant('Ahmed Gamal', 1300, 'ahmedgamalil', 'm-1'), entrant('Omar Hafez', 1400, 'blackknight123xx', 'm-2')];
   const byId = new Map(entrants.map((e) => [e.memberId, e]));
@@ -84,7 +88,7 @@ test('a described match carries both play links and the deadline', () => {
   assert.equal(view.state, 'open');
   assert.equal(view.white.playLink, 'https://www.chess.com/play/online/new?opponent=ahmedgamalil');
   assert.equal(view.black.playLink, 'https://www.chess.com/play/online/new?opponent=blackknight123xx');
-  assert.equal(view.deadline, '2026-12-26T18:00:00.000Z');
+  assert.equal(view.deadline, '2026-12-26T23:59:59.000Z');
 });
 
 test('a found game becomes the right score for the pairing', () => {

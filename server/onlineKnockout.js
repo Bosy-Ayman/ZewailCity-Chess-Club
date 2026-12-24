@@ -119,12 +119,18 @@ const buildBracket = (entrants) => {
   return { matches, rounds, size };
 };
 
-// The deadline the organizer set for a round, as a Date or null.
-const deadlineFor = (tournament, round) => {
-  const entry = (Array.isArray(tournament && tournament.roundDeadlines) ? tournament.roundDeadlines : [])
-    .find((item) => Number(item && item.round) === Number(round));
-  const deadline = entry && entry.deadline ? new Date(entry.deadline) : null;
-  return deadline && Number.isFinite(deadline.getTime()) ? deadline : null;
+// Rounds advance as games finish, so there is no per-round clock. The one date that
+// matters is the tournament's own end date: after it, a pairing that still has no game is
+// the organizer's to settle, and before it the pairing is simply waiting to be played.
+// Accepts a plain YYYY-MM-DD (end of that day) or a full timestamp.
+const organizerAttentionFrom = (tournament) => {
+  const raw = String((tournament && tournament.endDate) || '').trim();
+  if (!raw || /^unknown$/i.test(raw)) return null;
+  // A date-only end date means the end of that day, read in UTC so the answer does not
+  // depend on the timezone the server happens to run in.
+  const iso = /^\d{4}-\d{2}-\d{2}$/.test(raw) ? `${raw}T23:59:59Z` : raw;
+  const date = new Date(iso);
+  return Number.isFinite(date.getTime()) ? date : null;
 };
 
 // Where a pairing stands: decided, open (waiting for the game), or past its deadline and
@@ -149,10 +155,10 @@ const sidesOf = (match, entrantsById, entrantsByEmail) => {
   return { white, black };
 };
 
-// What the bracket page needs for one match: both people, both play links, the deadline,
-// and the state. Nothing here writes anything.
+// What the bracket page needs for one match: both people, both play links, the date the
+// organizer takes over (the tournament's end), and the state. Nothing here writes anything.
 const describeMatch = ({ match, tournament, entrantsById, entrantsByEmail, now = new Date() }) => {
-  const deadline = deadlineFor(tournament, match && match.round);
+  const deadline = organizerAttentionFrom(tournament);
   const sides = sidesOf(match, entrantsById, entrantsByEmail);
   const sideView = (entry, name) => ({
     name: String(name || '').trim(),
@@ -243,7 +249,7 @@ module.exports = {
   bracketSize,
   seedOrder,
   buildBracket,
-  deadlineFor,
+  organizerAttentionFrom,
   pairingState,
   describeMatch,
   resultForGame,

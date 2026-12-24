@@ -149,8 +149,9 @@ export default function TournamentDetails() {
   const isOnlineKnockoutTournament = String(tournament?.type || "").trim().toLowerCase() === "online knockout";
 
   // What the shared bracket tree needs to render an online knockout: a Chess.com play
-  // link per player, and the pairings whose round deadline passed with no game. Campus
-  // knockouts get null here and the tree renders exactly as before.
+  // link per player, and the pairings left without a game past the tournament's end date.
+  // Rounds advance by themselves, so the end date is the only clock. Campus knockouts get
+  // null here and the tree renders exactly as before.
   const onlineBracketMeta = useMemo(() => {
     if (!isOnlineKnockoutTournament) return null;
     const playLinks = {};
@@ -160,16 +161,23 @@ export default function TournamentDetails() {
       if (name && handle) playLinks[name] = `https://www.chess.com/play/online/new?opponent=${encodeURIComponent(handle)}`;
     }
     const now = Date.now();
-    const deadlineByRound = new Map();
-    for (const item of tournament?.roundDeadlines || []) {
-      const time = item?.deadline ? new Date(item.deadline).getTime() : NaN;
-      if (Number.isFinite(time)) deadlineByRound.set(Number(item.round), time);
-    }
+    // Same rule the server uses: a date-only end date is the end of that day, in UTC.
+    const endRaw = String(tournament?.endDate || "").trim();
+    const endIso = /^\d{4}-\d{2}-\d{2}$/.test(endRaw) ? `${endRaw}T23:59:59Z` : endRaw;
+    const endAt = endIso && !/^unknown$/i.test(endIso) ? new Date(endIso).getTime() : NaN;
+    // Only a pairing whose two players are known can be played at all: a later round still
+    // showing "Winner of R1-M2" is waiting on that earlier pairing, not on the organizer.
+    const isRealPlayer = (name) => {
+      const key = String(name || "").trim();
+      return Boolean(key) && !/^(tbd|bye)$/i.test(key) && !/^winner of /i.test(key) && !/^loser of /i.test(key);
+    };
     const waitingMatchCodes = [];
-    for (const match of tournament?.matches || []) {
-      const pending = !match.result || String(match.result).toLowerCase() === "pending";
-      const deadline = deadlineByRound.get(Number(match.round));
-      if (pending && deadline && now > deadline && match.matchCode) waitingMatchCodes.push(match.matchCode);
+    if (Number.isFinite(endAt)) {
+      for (const match of tournament?.matches || []) {
+        const pending = !match.result || String(match.result).toLowerCase() === "pending";
+        const playable = isRealPlayer(match.white) && isRealPlayer(match.black);
+        if (pending && playable && now > endAt && match.matchCode) waitingMatchCodes.push(match.matchCode);
+      }
     }
     return { playLinks, waitingMatchCodes };
   }, [isOnlineKnockoutTournament, tournament]);

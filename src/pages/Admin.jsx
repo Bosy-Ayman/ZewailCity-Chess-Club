@@ -337,12 +337,8 @@ export default function AdminDashboard() {
     // Optional rating band. Empty means no gate, which is the default for every event.
     ratingMin: "",
     ratingMax: "",
-    // Online-only fields. Empty on every campus event, which never reads them.
-    registrationClosesAt: "",
-    roundDeadline1: "",
-    roundDeadline2: "",
-    roundDeadline3: "",
-    roundDeadline4: ""
+    // Online-only field. Empty on every campus event, which never reads it.
+    registrationClosesAt: ""
   });
 
   // One form for every kind of tournament: the chosen type decides which fields it shows
@@ -1442,11 +1438,10 @@ export default function AdminDashboard() {
       // The chosen type decides where it is created. An online knockout is created empty
       // and joined by the members themselves; everything else keeps the campus flow.
       if (isOnlineEvent) {
-        const roundDeadlines = [1, 2, 3, 4]
-          .map((round) => ({ round, deadline: form[`roundDeadline${round}`] }))
-          .filter((entry) => entry.deadline)
-          .map((entry) => ({ round: entry.round, deadline: new Date(entry.deadline).toISOString() }));
         if (!form.registrationClosesAt) throw new Error("Set when registration closes: that is when the bracket is drawn.");
+        if (!form.endDate) throw new Error("Set the end date: after it, a pairing with no game is yours to settle.");
+        // No per-round deadlines: rounds advance by themselves as games finish. The end
+        // date is the only clock, and it is what asks the organizer to step in.
         await safeFetchJson(`${API_BASE}/api/tournaments/online-knockout`, {
           method: "POST",
           headers: withAuthHeader({ "Content-Type": "application/json" }),
@@ -1455,8 +1450,9 @@ export default function AdminDashboard() {
             type: "Online Knockout",
             time: form.time,
             description: form.description,
+            startDate: form.startDate,
+            endDate: form.endDate,
             registrationClosesAt: new Date(form.registrationClosesAt).toISOString(),
-            roundDeadlines,
             ratingBand: { min: form.ratingMin, max: form.ratingMax }
           })
         });
@@ -1488,11 +1484,7 @@ export default function AdminDashboard() {
         rounds: 5,
         ratingMin: "",
         ratingMax: "",
-        registrationClosesAt: "",
-        roundDeadline1: "",
-        roundDeadline2: "",
-        roundDeadline3: "",
-        roundDeadline4: ""
+        registrationClosesAt: ""
       });
       fetchData(); // Refresh list
     } catch (err) {
@@ -2005,23 +1997,6 @@ const PrettyRoleData = ({ data }) => {
                   </div>
                 )}
 
-                {isOnlineEvent && (
-                  <div className="form-row">
-                    {[1, 2, 3, 4].map((round) => (
-                      <div className="form-group" key={round}>
-                        <label htmlFor={`roundDeadline${round}`}>Round {round} deadline</label>
-                        <input
-                          type="datetime-local"
-                          id={`roundDeadline${round}`}
-                          name={`roundDeadline${round}`}
-                          value={form[`roundDeadline${round}`] || ""}
-                          onChange={handleInputChange}
-                        />
-                      </div>
-                    ))}
-                  </div>
-                )}
-
                 {/* Swiss-only: Number of Rounds */}
                 {form.type === "Swiss" && (
                   <div className="form-row">
@@ -2068,14 +2043,21 @@ const PrettyRoleData = ({ data }) => {
                   </div>
 
                   <div className="form-group">
-                    <label htmlFor="endDate">End Date</label>
+                    <label htmlFor="endDate">End Date{isOnlineEvent ? " *" : ""}</label>
                     <input
                       type="date"
                       id="endDate"
                       name="endDate"
                       value={form.endDate}
                       onChange={handleInputChange}
+                      required={isOnlineEvent}
                     />
+                    {isOnlineEvent && (
+                      <small style={{ color: "#888", fontSize: "0.78rem", marginTop: "5px", display: "block" }}>
+                        Rounds advance as games finish. After this date, any pairing still without a game is
+                        yours to settle.
+                      </small>
+                    )}
                   </div>
                 </div>
 

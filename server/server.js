@@ -480,6 +480,8 @@ const TournamentSchema = new mongoose.Schema({
     ratingAtEntry: { type: Number, default: 0 },
     seed: { type: Number, default: 0 }
   }],
+  // Kept so older records still load, but nothing reads it any more: an online knockout's
+  // rounds advance as games finish, and its end date is the only clock.
   roundDeadlines: [{
     round: { type: Number, default: 1 },
     deadline: { type: Date, default: null }

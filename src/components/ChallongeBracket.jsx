@@ -145,7 +145,8 @@ function convertDBMatchesToBracket(dbMatches = [], dbPlayers = [], tournamentWin
         matchTime: m.matchTime || "",
         location: m.location || "",
         // Online only: where the result came from, the game it came from, and whether the
-        // round deadline passed with no game (which is not a loss for either player).
+        // tournament ended with no game played for this pairing (which is not a loss for
+        // either player).
         resultSource: m.resultSource || "",
         gameUrl: m.resolvedGameUrl || "",
         waitingOnOrganizer: Boolean(onlineMeta && Array.isArray(onlineMeta.waitingMatchCodes)
@@ -397,9 +398,9 @@ export default function ChallongeBracket({
   tournamentStartDate = "",
   tournamentTitle = "Knockout Championship Bracket",
   isStaff = false,
-  // Online knockouts only: the Chess.com play link per player, and the pairings whose
-  // round deadline has passed with no game. Campus knockouts pass nothing and render
-  // exactly as they did before.
+  // Online knockouts only: the Chess.com play link per player, and the pairings the
+  // tournament ended without a game. Campus knockouts pass nothing and render exactly as
+  // they did before.
   onlineMeta = null,
   onlineViewerName = "",
   onUpdateMatch,
@@ -1295,7 +1296,7 @@ export default function ChallongeBracket({
                             <a className="cb-game-link" href={match.gameUrl} target="_blank" rel="noopener noreferrer" onClick={(e) => e.stopPropagation()}>game</a>
                           )}
                           {match.waitingOnOrganizer && (
-                            <span className="cb-waiting-chip" title="The round deadline passed with no game; the organizer enters the result">waiting on organizer</span>
+                            <span className="cb-waiting-chip" title="The tournament ended with no game played for this pairing; the organizer enters the result">waiting on organizer</span>
                           )}
                         </div>
 
