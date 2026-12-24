@@ -3838,7 +3838,9 @@ const isPredictionMatch = (match) => {
                             Official FIDE Swiss System Match Format &amp; Rules
                           </h3>
                           <span className="format-rules-subtitle">
-                            Non-Elimination Championship • Dynamic Score-Group Dutch Pairings • FIDE Color Balance &amp; Tiebreaks
+                            {isTeamEventTournament
+                              ? `Team Swiss • Teams of ${teamBoardsPerTeam} boards • FIDE C.04.6 colour allocation`
+                              : "Non-Elimination Championship • Dynamic Score-Group Dutch Pairings • FIDE Color Balance & Tiebreaks"}
                           </span>
                         </div>
                       </div>
@@ -3849,6 +3851,80 @@ const isPredictionMatch = (match) => {
                       </div>
                     </div>
 
+                    {/* ── TEAM REGULATIONS ── Team Swiss only: the rules of the event, in the page */}
+                    {isTeamEventTournament && (
+                      <div className="format-rules-grid">
+                        <div className="rules-pillar-box">
+                          <div className="rules-pillar-title">
+                            <span>1.</span>
+                            <span>Format &amp; Rounds</span>
+                          </div>
+                          <ul className="rules-pillar-list">
+                            <li><strong>Team Swiss:</strong> teams of {teamBoardsPerTeam} play team against team on {teamBoardsPerTeam} boards, every round.</li>
+                            <li><strong>Rounds:</strong> {Number(tournament?.rounds) > 0 ? `${tournament.rounds} rounds` : "ceil(log2(teams)): 8 teams 3 rounds, 10 teams 4 rounds"}. Nobody is eliminated; every team plays every round.</li>
+                          </ul>
+                        </div>
+
+                        <div className="rules-pillar-box">
+                          <div className="rules-pillar-title">
+                            <span>2.</span>
+                            <span>Teams, Boards &amp; Pairing Numbers</span>
+                          </div>
+                          <ul className="rules-pillar-list">
+                            <li><strong>Board order:</strong> fixed by rating before round 1. The strongest player is board 1, then board 2, then board 3.</li>
+                            <li><strong>Pairing numbers:</strong> from the average rating of the three starters, the highest average taking number 1. An unrated player counts as zero. Teams level on average are separated by lot.</li>
+                          </ul>
+                        </div>
+
+                        <div className="rules-pillar-box">
+                          <div className="rules-pillar-title">
+                            <span>3.</span>
+                            <span>Colours</span>
+                          </div>
+                          <ul className="rules-pillar-list">
+                            <li><strong>A team's colour</strong> is the colour of its board 1. Inside the match the boards alternate: board 1 white, board 2 black, board 3 white for the team that has white on board 1, and the opponent mirrors.</li>
+                            <li><strong>Allocation</strong> follows FIDE C.04.6: each team's colour difference and its last two colours give its preference, and the pair is then decided down the priority ladder. Colours switch from round to round; they are not fixed.</li>
+                          </ul>
+                        </div>
+
+                        <div className="rules-pillar-box highlight">
+                          <div className="rules-pillar-title">
+                            <span>4.</span>
+                            <span>Scoring &amp; Tie-breaks</span>
+                          </div>
+                          <ul className="rules-pillar-list">
+                            <li><strong>Match points:</strong> win = <strong>2</strong>, draw = <strong>1</strong>, loss = <strong>0</strong>. Match points are the primary score.</li>
+                            <li><strong>Game points:</strong> the boards decide each game, and the game points won are the secondary score.</li>
+                            <li><strong>Short team:</strong> a team that fields fewer than two players loses the match; the opponent takes 2 match points and the full game points.</li>
+                            <li><strong>Tie-breaks:</strong> match points, then game points, then Buchholz (the match points of the teams faced).</li>
+                          </ul>
+                        </div>
+
+                        <div className="rules-pillar-box">
+                          <div className="rules-pillar-title">
+                            <span>5.</span>
+                            <span>The Bye</span>
+                          </div>
+                          <ul className="rules-pillar-list">
+                            <li><strong>Odd number of teams:</strong> one team sits out each round. The lowest-ranked team that has not yet had a bye takes it.</li>
+                            <li><strong>The bye scores as a draw:</strong> {byeScore(tournament).matchPoints} match point{byeScore(tournament).matchPoints === 1 ? "" : "s"} and {byeScore(tournament).gamePoints} game points, no boards played, and nobody is marked absent.{tournament?.teamSettings?.byeScoresWin ? " This competition scores it as a win instead." : ""}</li>
+                          </ul>
+                        </div>
+
+                        <div className="rules-pillar-box">
+                          <div className="rules-pillar-title">
+                            <span>6.</span>
+                            <span>Substitutes &amp; Results</span>
+                          </div>
+                          <ul className="rules-pillar-list">
+                            <li><strong>Substitutes:</strong> {tournament?.teamSettings?.substitutesAllowed ? `allowed, up to ${Number(tournament?.teamSettings?.maxSubstitutes) || 2} per team` : "none by default"}. A substitute plays only when a listed board is empty and does not change the board order.</li>
+                            <li><strong>Results:</strong> recorded board by board by the organisers. A team match is finished when all of its boards have a result, and the team score is the sum of its boards.</li>
+                          </ul>
+                        </div>
+                      </div>
+                    )}
+
+                    {!isTeamEventTournament && (
                     <div className="format-rules-grid">
                       {/* 1. Non-Elimination System */}
                       <div className="rules-pillar-box">
@@ -3898,6 +3974,7 @@ const isPredictionMatch = (match) => {
                         </ul>
                       </div>
                     </div>
+                    )}
                   </div>
 
                   {/* ── REGISTERED PLAYERS TAB ── Clean roster, no game stats */}
@@ -4467,9 +4544,9 @@ const isPredictionMatch = (match) => {
                             <thead>
                               <tr>
                                 <th>Board</th>
-                                <th>White Player</th>
+                                <th>{isTeamEventTournament ? "Team One" : "White Player"}</th>
                                 <th>Result / Toggle (Staff)</th>
-                                <th>Black Player</th>
+                                <th>{isTeamEventTournament ? "Team Two" : "Black Player"}</th>
                               </tr>
                             </thead>
                             <tbody>
@@ -4477,6 +4554,16 @@ const isPredictionMatch = (match) => {
                                 const isByeRow = m.black === "BYE";
                                 // A team bye is settled by the rules, not by finding an opponent.
                                 const byeReplacementCandidates = isByeRow && !isTeamEventTournament ? getByeReplacementCandidates(m) : [];
+                                // In a team match each team keeps its own column: the left column is the
+                                // team that has white on board 1, with all its boards stacked under each
+                                // other, and the right column is the other team. Colour is a badge, not a
+                                // column, because the boards alternate inside the match.
+                                const isTeamBoard = isTeamEventTournament && Number(m.board) > 0;
+                                const leftIsWhite = Number(m.board) % 2 === 1;
+                                const leftPlayerName = isTeamBoard ? (leftIsWhite ? m.white : m.black) : m.white;
+                                const rightPlayerName = isTeamBoard ? (leftIsWhite ? m.black : m.white) : m.black;
+                                const leftColour = leftIsWhite ? "W" : "B";
+                                const rightColour = leftIsWhite ? "B" : "W";
                                 // A team match is one header row over its boards. Only the boards
                                 // carry a result; the header carries the team score.
                                 const previousMatch = idx > 0 ? activeRoundMatches[idx - 1] : null;
@@ -4518,9 +4605,18 @@ const isPredictionMatch = (match) => {
                                           className="player-avatar-tiny"
                                           onError={(e) => { e.target.onerror = null; e.target.src = "/Icons/unknown.png"; }}
                                         />
-                                        <span>{m.white} {!isByeRow && (m.result === "1-0" || m.result === "1 - 0") ? "✓" : ""}</span>
-                                        {isTeamEventTournament && !isByeRow && (
-                                          <span title="Plays White" style={{ marginLeft: "6px", fontSize: "0.62rem", fontWeight: 900, padding: "1px 5px", borderRadius: "4px", background: "#f2efe6", color: "#141008", letterSpacing: "0.04em", flex: "0 0 auto" }}>W</span>
+                                        <span>{leftPlayerName} {!isByeRow && (m.result === "1-0" || m.result === "1 - 0") ? "✓" : ""}</span>
+                                        {isTeamBoard && !isByeRow && (
+                                          <span
+                                            title={leftColour === "W" ? "Plays White" : "Plays Black"}
+                                            style={{
+                                              marginLeft: "6px", fontSize: "0.62rem", fontWeight: 900, padding: "1px 5px",
+                                              borderRadius: "4px", letterSpacing: "0.04em", flex: "0 0 auto",
+                                              background: leftColour === "W" ? "#f2efe6" : "#1b1812",
+                                              color: leftColour === "W" ? "#141008" : "#f2efe6",
+                                              border: leftColour === "W" ? "1px solid #f2efe6" : "1px solid rgba(242,239,230,0.45)"
+                                            }}
+                                          >{leftColour}</span>
                                         )}
                                       </div>
                                     </td>
@@ -4573,9 +4669,18 @@ const isPredictionMatch = (match) => {
                                             className="player-avatar-tiny"
                                             onError={(e) => { e.target.onerror = null; e.target.src = "/Icons/unknown.png"; }}
                                           />
-                                          <span>{m.black} {(m.result === "0-1" || m.result === "0 - 1") ? "✓" : ""}</span>
-                                          {isTeamEventTournament && (
-                                            <span title="Plays Black" style={{ marginLeft: "6px", fontSize: "0.62rem", fontWeight: 900, padding: "1px 5px", borderRadius: "4px", background: "#1b1812", color: "#f2efe6", border: "1px solid rgba(242,239,230,0.45)", letterSpacing: "0.04em", flex: "0 0 auto" }}>B</span>
+                                          <span>{rightPlayerName} {(m.result === "0-1" || m.result === "0 - 1") ? "✓" : ""}</span>
+                                          {isTeamBoard && (
+                                            <span
+                                              title={rightColour === "W" ? "Plays White" : "Plays Black"}
+                                              style={{
+                                                marginLeft: "6px", fontSize: "0.62rem", fontWeight: 900, padding: "1px 5px",
+                                                borderRadius: "4px", letterSpacing: "0.04em", flex: "0 0 auto",
+                                                background: rightColour === "W" ? "#f2efe6" : "#1b1812",
+                                                color: rightColour === "W" ? "#141008" : "#f2efe6",
+                                                border: rightColour === "W" ? "1px solid #f2efe6" : "1px solid rgba(242,239,230,0.45)"
+                                              }}
+                                            >{rightColour}</span>
                                           )}
                                         </div>
                                       )}

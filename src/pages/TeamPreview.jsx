@@ -221,7 +221,7 @@ const TeamPreview = () => {
               </div>
             </div>
             <p style={{ margin: "0 0 12px", color: DIM, fontSize: "0.8rem" }}>
-              A team match is a header row over its boards. W and B are the colour each player actually has this round; change a result and the standings follow.
+              A team match is a header row over its boards, each team in its own column. The W and B badges are the colour each player actually has this round — the boards alternate inside the match — and the standings follow any result you change.
             </p>
 
             <div style={{ border: `1px solid ${LINE}`, borderRadius: "10px", overflow: "hidden" }}>
@@ -240,12 +240,27 @@ const TeamPreview = () => {
                       </span>
                       <span style={{ color: DIM, fontSize: "0.72rem" }}>{isBye ? "Sits this round out, nobody marked absent" : `Team pairing · ${group.rows.length} boards`}</span>
                     </div>
-                    {!isBye && group.rows.map((row) => (
+                    {!isBye && group.rows.map((row) => {
+                      // Each team keeps its own column: left is the team that has white on board 1,
+                      // right is the other team, and the colour is a badge because the boards
+                      // alternate inside the match.
+                      const leftIsWhite = Number(row.board) % 2 === 1;
+                      const leftName = leftIsWhite ? row.white : row.black;
+                      const rightName = leftIsWhite ? row.black : row.white;
+                      const leftColour = leftIsWhite ? "W" : "B";
+                      const rightColour = leftIsWhite ? "B" : "W";
+                      const badge = (colour) => ({
+                        fontSize: "0.62rem", fontWeight: 900, padding: "1px 5px", borderRadius: "4px",
+                        background: colour === "W" ? "#f2efe6" : "#1b1812",
+                        color: colour === "W" ? "#141008" : "#f2efe6",
+                        border: colour === "W" ? "1px solid #f2efe6" : "1px solid rgba(242,239,230,0.45)"
+                      });
+                      return (
                       <div key={row.id} style={{ display: "grid", gridTemplateColumns: "80px 1fr 210px 1fr", gap: "10px", alignItems: "center", padding: "9px 12px", borderTop: "1px solid rgba(255,255,255,0.05)", fontSize: "0.84rem" }}>
                         <span style={{ color: DIM, fontFamily: "'JetBrains Mono',monospace", fontSize: "0.72rem" }}>Board {row.board}</span>
                         <span style={{ display: "flex", alignItems: "center", gap: "6px", flexWrap: "wrap" }}>
-                          <span>{row.white}</span>
-                          <span title="Plays White" style={{ fontSize: "0.62rem", fontWeight: 900, padding: "1px 5px", borderRadius: "4px", background: "#f2efe6", color: "#141008" }}>W</span>
+                          <span>{leftName}</span>
+                          <span title={leftColour === "W" ? "Plays White" : "Plays Black"} style={badge(leftColour)}>{leftColour}</span>
                         </span>
                         <select
                           value={row.result || "Pending"}
@@ -257,11 +272,12 @@ const TeamPreview = () => {
                           ))}
                         </select>
                         <span style={{ display: "flex", alignItems: "center", gap: "6px", flexWrap: "wrap" }}>
-                          <span>{row.black}</span>
-                          <span title="Plays Black" style={{ fontSize: "0.62rem", fontWeight: 900, padding: "1px 5px", borderRadius: "4px", background: "#1b1812", color: "#f2efe6", border: "1px solid rgba(242,239,230,0.45)" }}>B</span>
+                          <span>{rightName}</span>
+                          <span title={rightColour === "W" ? "Plays White" : "Plays Black"} style={badge(rightColour)}>{rightColour}</span>
                         </span>
                       </div>
-                    ))}
+                      );
+                    })}
                   </div>
                 );
               })}
