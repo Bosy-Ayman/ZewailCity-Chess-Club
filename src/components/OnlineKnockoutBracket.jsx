@@ -1,7 +1,4 @@
 import React, { useCallback, useEffect, useMemo, useState } from "react";
-import { Link } from "react-router-dom";
-import Header from "../components/Header";
-import Footer from "../components/Footer";
 import { withAuthHeader } from "../utils/authHeaders";
 import "./OnlineKnockout.css";
 
@@ -67,14 +64,12 @@ const Pairing = ({ match, canEnterResults, onManualResult }) => (
   </div>
 );
 
-const OnlineKnockout = () => {
-  const tournamentId = new URLSearchParams(window.location.search).get("id");
+const OnlineKnockoutBracket = ({ tournamentId, isStaff = false, onUpdated }) => {
   const [bracket, setBracket] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
   const signedIn = Boolean((localStorage.getItem("userEmail") || "").trim());
-  const isStaff = Boolean(localStorage.getItem("adminToken"));
 
   const load = useCallback(async () => {
     if (!tournamentId) { setError("No tournament was named."); setLoading(false); return; }
@@ -84,17 +79,39 @@ const OnlineKnockout = () => {
       if (!res.ok) throw new Error(payload.error || "This bracket could not be loaded.");
       setBracket(payload);
       setError("");
+      return payload;
     } catch (err) {
       setError(err.message);
+      return null;
     } finally {
       setLoading(false);
     }
   }, [tournamentId]);
 
+  // Drawing the bracket is the page's job once registration has closed: whoever opens it
+  // first triggers the draw, the server refuses until the close time has actually passed.
+  const drawBracket = useCallback(async () => {
+    try {
+      const res = await fetch(`${API_BASE}/api/tournaments/${encodeURIComponent(tournamentId)}/online/start`, {
+        method: "POST",
+        headers: withAuthHeader({ "Content-Type": "application/json" })
+      });
+      const payload = await res.json().catch(() => ({}));
+      if (res.ok && payload.started) {
+        setNotice(`The bracket is drawn: ${payload.entrants} members, ${payload.rounds} rounds.`);
+        await load();
+      }
+      // Fewer than two joined is not an error state: the closed view says so plainly and
+      // leaves the organizer the choice to extend or cancel.
+    } catch (err) {
+      // Not being able to draw it is not a broken page; the note below explains why.
+    }
+  }, [tournamentId, load]);
+
   // One check per page open, for a signed-in member: the bracket asks Chess.com whether
   // any pairing has been played, and reloads if something came back.
   useEffect(() => {
-    load().then(async () => {
+    load().then(async (payload) => {
       if (!signedIn || !tournamentId) return;
       try {
         const res = await fetch(`${API_BASE}/api/tournaments/${encodeURIComponent(tournamentId)}/online/check`, {
@@ -110,6 +127,7 @@ const OnlineKnockout = () => {
       } catch (err) {
         // A failed check is not a broken page: the bracket still shows.
       }
+      if (signedIn && payload && payload.phase === "closed") await drawBracket();
     });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [load]);
@@ -142,55 +160,70 @@ const OnlineKnockout = () => {
   };
 
   return (
-    <>
-      <Header />
-      <main className="ok-page">
-        <div className="ok-shell">
-          <Link className="ok-back" to="/tournaments">← All tournaments</Link>
-          {loading ? (
-            <p className="ok-note">Loading the bracket…</p>
-          ) : error ? (
-            <p className="ok-error">{error}</p>
-          ) : (
-            <>
-              <header className="ok-header">
-                <span className="ok-eyebrow">Online knockout · Chess.com</span>
-                <h1>{bracket.title}</h1>
-                <p className="ok-note">
-                  Every pairing is a real game on Chess.com. The result comes back on its own when one of you opens this page.
-                </p>
-                {notice && <p className="ok-notice">{notice}</p>}
-              </header>
+    <div className="ok-embed">
+      {loading ? (
+        <p className="ok-note">Loading the bracket…</p>
+      ) : error ? (
+        <p className="ok-error">{error}</p>
+      ) : !bracket ? null : (
+        <>
+          <p className="ok-note">
+            Every pairing is a real game on Chess.com. The result comes back on its own when one of you opens this page.
+          </p>
+          {notice && <p className="ok-notice">{notice}</p>}
 
-              {byRound.map(([round, matches]) => (
-                <section className="ok-round" key={round}>
-                  <h2 className="ok-round-title">
-                    Round {round}
-                    {matches[0]?.deadline && <span className="ok-round-deadline">deadline {formatDeadline(matches[0].deadline)}</span>}
-                  </h2>
-                  <div className="ok-round-list">
-                    {matches.map((match) => (
-                      <Pairing
-                        key={match.id || match.matchCode}
-                        match={match}
-                        canEnterResults={isStaff}
-                        onManualResult={onManualResult}
-                      />
-                    ))}
-                  </div>
-                </section>
-              ))}
-
-              <p className="ok-note ok-footnote">
-                A pairing with no game by its deadline is not a loss: it waits for the organizer to enter the result.
+          {bracket.phase === "registering" && (
+            <section className="ok-round">
+              <h3 className="ok-round-title">Registration open</h3>
+              <p className="ok-note">
+                {bracket.entrants?.length || 0} joined so far.
+                {bracket.registrationClosesAt
+                  ? ` Joining closes ${formatDeadline(bracket.registrationClosesAt)}, and the bracket is drawn from whoever joined.`
+                  : " The bracket is drawn from whoever joined when registration closes."}
               </p>
-            </>
+            </section>
           )}
-        </div>
-      </main>
-      <Footer />
-    </>
+
+          {bracket.phase === "closed" && (
+            <section className="ok-round">
+              <h3 className="ok-round-title">Registration closed</h3>
+              <p className="ok-note">
+                {(bracket.entrants?.length || 0) < 2
+                  ? `Only ${bracket.entrants?.length || 0} member${(bracket.entrants?.length || 0) === 1 ? "" : "s"} joined. A bracket needs at least two, so the organizer can extend registration or cancel this one.`
+                  : "Drawing the bracket from the members who joined…"}
+              </p>
+              {isStaff && (
+                <button type="button" className="ok-join" onClick={drawBracket}>Draw the bracket now</button>
+              )}
+            </section>
+          )}
+
+          {bracket.phase === "running" && byRound.map(([round, matches]) => (
+            <section className="ok-round" key={round}>
+              <h3 className="ok-round-title">
+                Round {round}
+                {matches[0]?.deadline && <span className="ok-round-deadline">deadline {formatDeadline(matches[0].deadline)}</span>}
+              </h3>
+              <div className="ok-round-list">
+                {matches.map((match) => (
+                  <Pairing
+                    key={match.id || match.matchCode}
+                    match={match}
+                    canEnterResults={isStaff}
+                    onManualResult={onManualResult}
+                  />
+                ))}
+              </div>
+            </section>
+          ))}
+
+          <p className="ok-note ok-footnote">
+            A pairing with no game by its deadline is not a loss: it waits for the organizer to enter the result.
+          </p>
+        </>
+      )}
+    </div>
   );
 };
 
-export default OnlineKnockout;
+export default OnlineKnockoutBracket;

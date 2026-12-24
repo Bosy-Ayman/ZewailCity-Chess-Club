@@ -218,3 +218,17 @@
   background: transparent;
 }
 .ok-picker-row--on .ok-picker-check { background: #f3c144; border-color: #f3c144; }
+
+.ok-join {
+  display: inline-block;
+  margin-top: 10px;
+  background: linear-gradient(135deg, #f3c144, #e2b033);
+  color: #12100c;
+  border: none;
+  border-radius: 10px;
+  padding: 9px 16px;
+  font-weight: 800;
+  font-size: 0.9rem;
+  text-decoration: none;
+  cursor: pointer;
+}

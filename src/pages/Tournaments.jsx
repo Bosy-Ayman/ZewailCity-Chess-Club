@@ -294,14 +294,20 @@ export default function Tournaments() {
                     const showReg = t.status === "Upcoming";
                     const statusClass = getStatusClass(t.status);
 
-                    // Color accent per format type
-                    const accentColor = t.type?.includes('Swiss')
-                      ? '#16a34a'
-                      : t.type?.includes('Double')
-                        ? '#ea580c'
-                        : '#7c3aed';
+                    // Color accent per format type. An online event reads as its own kind:
+                    // same card, same fields, one marker saying it is played on Chess.com.
+                    const isOnlineEvent = String(t.type || '').toLowerCase().includes('online');
+                    const accentColor = isOnlineEvent
+                      ? '#0ea5e9'
+                      : t.type?.includes('Swiss')
+                        ? '#16a34a'
+                        : t.type?.includes('Double')
+                          ? '#ea580c'
+                          : '#7c3aed';
 
-                    const formatIcon = t.type?.includes('Swiss') ? '⚔️' : t.type?.includes('Double') ? '⚡' : '🏹';
+                    const formatIcon = isOnlineEvent
+                      ? '🌐'
+                      : t.type?.includes('Swiss') ? '⚔️' : t.type?.includes('Double') ? '⚡' : '🏹';
 
                     return (
                       <div key={t._id} className={`t-card t-card--${statusClass}`} style={{ '--accent': accentColor }}>
@@ -312,6 +318,7 @@ export default function Tournaments() {
                               {t.status === 'Ongoing' ? '🟢 LIVE' : t.status === 'Upcoming' ? '🕜 Upcoming' : '✓ Completed'}
                             </span>
                             <span className="t-format-badge">{formatIcon} {t.type || 'Swiss'}</span>
+                            {isOnlineEvent && <span className="t-online-chip">Online · Chess.com</span>}
                           </div>
                         </div>
 

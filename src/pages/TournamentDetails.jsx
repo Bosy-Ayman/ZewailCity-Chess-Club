@@ -5,6 +5,7 @@ import { X, Search, Users, UserPlus, Check, Download } from "lucide-react";
 import Header from "../components/Header";
 import Footer from "../components/Footer";
 import ChallongeBracket, { extractDateForPicker, extractTimeForPicker, formatPickerToSchedule } from "../components/ChallongeBracket";
+import OnlineKnockoutBracket from "../components/OnlineKnockoutBracket";
 import WinnerCelebrationModal from "../components/WinnerCelebrationModal";
 import { getPlayerAvatarUrl, compressImage } from "../utils/api";
 import { resolveMemberAvatar } from "../utils/memberAvatar";
@@ -143,6 +144,9 @@ export default function TournamentDetails() {
   const queryParams = new URLSearchParams(window.location.search);
   const tournamentId = queryParams.get("id");
   const isTournamentEnded = String(tournament?.status || "").toLowerCase() === "completed";
+  // An online knockout is an ordinary tournament everywhere except its bracket: the games
+  // are played on Chess.com and their results come back on their own.
+  const isOnlineKnockoutTournament = String(tournament?.type || "").trim().toLowerCase() === "online knockout";
 
   const API_BASE = process.env.REACT_APP_API_URL || (process.env.NODE_ENV === "production" ? "" : "http://localhost:5000");
   const feedbackDismissalKey = tournamentId && loggedInUserEmail
@@ -4569,11 +4573,23 @@ const isPredictionMatch = (match) => {
                     </div>
                   </div>
 
+                  {isOnlineKnockoutTournament && (
+                    <div
+                      id="tournament-online-bracket-panel"
+                      className="tournament-knockout-tab-panel"
+                      role="tabpanel"
+                      hidden={activeSectionId !== "tournament-bracket"}
+                    >
+                      <h2 id="tournament-online-bracket" className="section-title tournament-section-anchor">Bracket</h2>
+                      <OnlineKnockoutBracket tournamentId={tournamentId} isStaff={isStaff} />
+                    </div>
+                  )}
+
                   <div
                     id="tournament-bracket-panel"
                     className="tournament-knockout-tab-panel"
                     role="tabpanel"
-                    hidden={activeSectionId !== "tournament-bracket"}
+                    hidden={activeSectionId !== "tournament-bracket" || isOnlineKnockoutTournament}
                   >
                   <div className="knockout-section-heading">
                     <h2 id="tournament-bracket" className="section-title tournament-section-anchor">Knockout Matches &amp; Bracket</h2>

@@ -36,7 +36,6 @@ import Admin from './pages/Admin';
 import ChessHubPage, { ChessHubTournamentDetails } from './pages/ChessHub';
 import CclTeams from './pages/CclTeams';
 import ChessHubPlayerPage from './pages/ChessHubPlayer';
-import OnlineKnockout from './pages/OnlineKnockout';
 
 
 // API Base URL - works for both local and production
@@ -99,7 +98,6 @@ function App() {
         <Route path="/applicationtable" element={<Navigate to="/admin?tab=applications" replace />} />
         <Route path="/createtournament" element={<Navigate to="/admin?tab=add-tournament" replace />} />
         <Route path="/createchampionship" element={<Navigate to="/admin?tab=add-tournament" replace />} />
-        <Route path="/online-knockout" element={<OnlineKnockout />} />
         <Route path="/admin" element={<Admin />} />
         <Route path="/member-reviews/:id" element={<Navigate to="/profile?tab=reviews" replace />} />
 

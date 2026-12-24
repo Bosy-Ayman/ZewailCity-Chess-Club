@@ -466,6 +466,10 @@ const TournamentSchema = new mongoose.Schema({
   // only by that mode, so the tournament kinds that already exist are untouched.
   // Who created an online knockout, so a result that comes back on its own can tell them.
   organizerEmail: { type: String, default: '' },
+  // Online knockout: members join themselves through the normal Join button until this
+  // moment, and the bracket is drawn from whoever joined. Null on every other kind.
+  registrationClosesAt: { type: Date, default: null },
+  bracketBuiltAt: { type: Date, default: null },
   entrants: [{
     email: { type: String, default: '' },
     name: { type: String, default: '' },

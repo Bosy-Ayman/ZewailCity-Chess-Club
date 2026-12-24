@@ -1,20 +1,15 @@
-import React, { useEffect, useMemo, useState } from "react";
+import React, { useState } from "react";
 import { withAuthHeader } from "../utils/authHeaders";
 
 const API_BASE = process.env.REACT_APP_API_URL || (process.env.NODE_ENV === "production" ? "" : window.location.origin);
 
-// How many rounds a bracket of n players needs, so the deadline fields match the event.
-const roundsFor = (count) => (count < 2 ? 0 : Math.ceil(Math.log2(count)));
-
-// Create an online knockout: pick the members, set a deadline per round, and the bracket
-// is built and seeded on the server. Every entrant must have a linked Chess.com account,
-// which is what makes the results arrive on their own.
+// Create an online knockout: name it, set when registration closes and a deadline per
+// round. Nobody is picked here: members join themselves through the Join button, and the
+// bracket is drawn from whoever joined when registration closes.
 const OnlineKnockoutCreate = ({ onCreated }) => {
-  const [members, setMembers] = useState([]);
-  const [search, setSearch] = useState("");
-  const [selected, setSelected] = useState([]);
   const [title, setTitle] = useState("");
   const [time, setTime] = useState("5+3 Blitz");
+  const [closesAt, setClosesAt] = useState("");
   const [deadlines, setDeadlines] = useState({});
   const [ratingMin, setRatingMin] = useState("");
   const [ratingMax, setRatingMax] = useState("");
@@ -22,40 +17,15 @@ const OnlineKnockoutCreate = ({ onCreated }) => {
   const [error, setError] = useState("");
   const [done, setDone] = useState("");
 
-  useEffect(() => {
-    let cancelled = false;
-    (async () => {
-      try {
-        const res = await fetch(`${API_BASE}/api/users?limit=250`);
-        const payload = await res.json().catch(() => []);
-        if (!cancelled && Array.isArray(payload)) setMembers(payload);
-      } catch (err) {
-        if (!cancelled) setMembers([]);
-      }
-    })();
-    return () => { cancelled = true; };
-  }, []);
-
-  const eligible = useMemo(() => members.filter((member) => member.chessComProfileLinked
-    && String(member.chessComUsername || "").trim()), [members]);
-
-  const visible = useMemo(() => {
-    const term = search.trim().toLowerCase();
-    if (!term) return eligible;
-    return eligible.filter((member) => `${member.name || ""} ${member.chessComUsername || ""}`.toLowerCase().includes(term));
-  }, [eligible, search]);
-
-  const rounds = roundsFor(selected.length);
-
-  const toggle = (email) => {
-    setSelected((current) => (current.includes(email) ? current.filter((entry) => entry !== email) : [...current, email]));
-  };
+  // The bracket is drawn from whoever joined, so the round count is not known here: the
+  // deadline fields cover up to a sixteen-player bracket.
+  const rounds = 4;
 
   const submit = async (event) => {
     event.preventDefault();
     setError("");
     setDone("");
-    if (selected.length < 2) { setError("Pick at least two members."); return; }
+    if (!closesAt) { setError("Set when registration closes: that is when the bracket is drawn."); return; }
     setBusy(true);
     try {
       const roundDeadlines = Object.entries(deadlines)
@@ -67,17 +37,17 @@ const OnlineKnockoutCreate = ({ onCreated }) => {
         body: JSON.stringify({
           title: title.trim() || "Online Knockout",
           time,
-          entrantEmails: selected,
+          registrationClosesAt: new Date(closesAt).toISOString(),
           roundDeadlines,
           ratingBand: { min: ratingMin, max: ratingMax }
         })
       });
       const payload = await res.json().catch(() => ({}));
       if (!res.ok) throw new Error(payload.error || "The knockout could not be created.");
-      setDone(`Created: ${payload.entrants} entrants, ${payload.rounds} rounds, ${payload.byes} byes.`);
-      setSelected([]);
+      setDone("Created. Members can join until registration closes; the bracket is drawn from whoever joined.");
       setTitle("");
       setDeadlines({});
+      setClosesAt("");
       if (onCreated) onCreated(payload.data);
     } catch (err) {
       setError(err.message);
@@ -90,8 +60,9 @@ const OnlineKnockoutCreate = ({ onCreated }) => {
     <div className="form-card" style={{ marginBottom: "24px" }}>
       <h2>Create an Online Knockout</h2>
       <p style={{ color: "#a4aec0", fontSize: "0.9rem", maxWidth: "70ch" }}>
-        A single-elimination bracket played on Chess.com. Only members with a linked Chess.com account can enter,
-        because that is how each result comes back on its own.
+        A single-elimination bracket played on Chess.com. Members join themselves; the Join button decides who is
+        eligible (a linked Chess.com account, and the rating band if you set one). The bracket is drawn when
+        registration closes, from whoever joined.
       </p>
       <form onSubmit={submit} className="admin-form">
         <div className="form-row">
@@ -117,30 +88,18 @@ const OnlineKnockoutCreate = ({ onCreated }) => {
         </div>
 
         <div className="form-group">
-          <label htmlFor="ok-search">Entrants ({selected.length} selected, {eligible.length} eligible)</label>
-          <input id="ok-search" type="text" value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search a member or a Chess.com handle" />
-          <div className="ok-picker">
-            {visible.length === 0 ? (
-              <p className="ok-picker-empty">No member with a linked Chess.com account matches that.</p>
-            ) : visible.map((member) => {
-              const on = selected.includes(member.email);
-              return (
-                // A button, not a checkbox: the admin form styles every input as a full
-                // width field, which turned a checkbox into a bar.
-                <button
-                  type="button"
-                  key={member.email || member.name}
-                  className={`ok-picker-row${on ? " ok-picker-row--on" : ""}`}
-                  aria-pressed={on}
-                  onClick={() => toggle(member.email)}
-                >
-                  <span className="ok-picker-check" aria-hidden="true">{on ? "✓" : ""}</span>
-                  <span className="ok-picker-name">{member.name}</span>
-                  <span className="ok-picker-handle">{member.chessComUsername}</span>
-                </button>
-              );
-            })}
-          </div>
+          <label htmlFor="ok-closes">Registration closes *</label>
+          <input
+            id="ok-closes"
+            type="datetime-local"
+            value={closesAt}
+            onChange={(e) => setClosesAt(e.target.value)}
+            required
+          />
+          <small style={{ color: "#a4aec0", fontSize: "0.82rem", marginTop: "6px", display: "block" }}>
+            Members join themselves through the normal Join button until this moment. The bracket is drawn
+            from whoever joined, so there is nobody to pick here.
+          </small>
         </div>
 
         {rounds > 0 && (

@@ -211,7 +211,7 @@ function registerTournamentDetailReads(app, { Tournament, User, isMockId, getMoc
         return res.status(404).json({ error: 'Tournament not found' });
       }
       const tournament = await Tournament.findById(req.params.id)
-        .select('title type status startDate time location rounds entrants roundDeadlines matches ratingBand');
+        .select('title type status startDate time location rounds entrants roundDeadlines matches ratingBand registrationClosesAt bracketBuiltAt');
       if (!tournament) return res.status(404).json({ error: 'Tournament not found' });
       if (!isOnlineKnockout(tournament)) {
         return res.status(400).json({ error: 'This tournament is not an online knockout.' });
@@ -243,7 +243,14 @@ function registerTournamentDetailReads(app, { Tournament, User, isMockId, getMoc
         rounds: Number(tournament.rounds) || 0,
         entrants,
         matches,
-        ratingBand: tournament.ratingBand || null
+        ratingBand: tournament.ratingBand || null,
+        registrationClosesAt: tournament.registrationClosesAt ? new Date(tournament.registrationClosesAt).toISOString() : null,
+        bracketBuiltAt: tournament.bracketBuiltAt ? new Date(tournament.bracketBuiltAt).toISOString() : null,
+        // The page decides what to show from these two: registration open, ready to draw,
+        // or drawn. Nothing here writes.
+        phase: (Array.isArray(tournament.matches) && tournament.matches.length)
+          ? 'running'
+          : (tournament.registrationClosesAt && new Date() > new Date(tournament.registrationClosesAt) ? 'closed' : 'registering')
       });
     } catch (error) {
       console.error('Online knockout read error:', error.message);
