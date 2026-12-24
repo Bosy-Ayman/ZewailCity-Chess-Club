@@ -6,6 +6,7 @@
 const { validateEmailAddress, stripStudentIdFromName } = require('../emailDelivery');
 const { namesMatch } = require('../playerNameMatch');
 const { sanitizeTournamentNames } = require('../tournamentResponse');
+const { ratingBandDecision } = require('../ratingBand');
 
 function registerTournamentRegistrationRoutes(app, deps) {
   const { Tournament, User, createNotification, getLinkedChessComRating, getLinkedLichessRating } = deps;
@@ -84,6 +85,18 @@ function registerTournamentRegistrationRoutes(app, deps) {
             requiresChessIdentity: true
           });
         }
+      }
+
+      // An optional rating band is the condition for joining. With no band set this is a
+      // no-op, so every tournament that has none behaves exactly as before.
+      const bandDecision = ratingBandDecision({ tournament, user: joiningUser });
+      if (bandDecision.band && !bandDecision.allowed) {
+        return res.status(400).json({
+          error: bandDecision.reason,
+          ratingBand: bandDecision.bandLabel,
+          memberRating: bandDecision.rating || null,
+          memberRatingLabel: bandDecision.ratingLabel || ''
+        });
       }
 
       // Auto-approve and add to players list immediately

@@ -1,6 +1,6 @@
 {
   "generatedFrom": "server/server.js",
-  "routeCount": 211,
+  "routeCount": 212,
   "routes": [
     {
       "method": "GET",
@@ -889,6 +889,11 @@
       "method": "POST",
       "path": "/api/tournaments/:id/generate-swiss-round",
       "access": "session"
+    },
+    {
+      "method": "GET",
+      "path": "/api/tournaments/:id/join-gate",
+      "access": "public"
     },
     {
       "method": "GET",

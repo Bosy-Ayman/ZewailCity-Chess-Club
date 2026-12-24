@@ -10,6 +10,7 @@ const { getPairingIdentity } = require('../tournamentPairings');
 const { getMatchWinner, getMatchLoser, advanceWinnerToNextRound } = require('../knockoutAdvance');
 const { planFixtureNotice } = require('../matchNotices');
 const { tournamentCategory } = require('../hallOfFame');
+const { normalizeBand } = require('../ratingBand');
 
 function registerTournamentAdminRoutes(app, deps) {
   const {
@@ -19,7 +20,7 @@ function registerTournamentAdminRoutes(app, deps) {
   // POST: create a new tournament
   app.post('/api/tournaments', requireCapability('tournament.manage'), async (req, res) => {
     try {
-      const { title, type, status, startDate, endDate, time, location, description, image, players, detailsUrl, rounds, tieBreakOrder, isMock, _id } = req.body;
+      const { title, type, status, startDate, endDate, time, location, description, image, players, detailsUrl, rounds, tieBreakOrder, isMock, _id, ratingBand } = req.body;
     
       if (isMock || isMockId(_id)) {
         const mockDoc = new MockTournamentDoc({
@@ -55,7 +56,8 @@ function registerTournamentAdminRoutes(app, deps) {
         players: players || 0,
         detailsUrl: detailsUrl || '',
         rounds: rounds ? Number(rounds) : 0,
-        tieBreakOrder
+        tieBreakOrder,
+        ratingBand: normalizeBand(ratingBand)
       });
 
       const savedTournament = await newTournament.save();
@@ -156,9 +158,13 @@ function registerTournamentAdminRoutes(app, deps) {
         return res.json({ message: 'Mock Tournament updated in memory!', data: mockDoc });
       }
 
+      // A rating band is stored as numbers or as nothing at all, never as the empty
+      // strings a cleared form field sends.
+      const update = { ...req.body };
+      if (update.ratingBand !== undefined) update.ratingBand = normalizeBand(update.ratingBand);
       let updatedTournament = await Tournament.findByIdAndUpdate(
         req.params.id,
-        { $set: req.body },
+        { $set: update },
         { returnDocument: 'after' }
       );
       if (!updatedTournament) {

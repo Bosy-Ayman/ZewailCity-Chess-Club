@@ -3972,3 +3972,19 @@ textarea:focus-visible {
     min-height: 40px;
   }
 }
+
+/* A gated Join button: the reason sits under it, one line, with the member's own rating. */
+.join-gate-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  align-items: flex-start;
+}
+
+.join-gate-reason {
+  margin: 0;
+  font-size: 0.82rem;
+  line-height: 1.35;
+  color: #f3c144;
+  max-width: 320px;
+}

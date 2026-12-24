@@ -2,8 +2,9 @@ const mongoose = require('mongoose');
 const { sanitizeTournamentNames, applyTournamentImageUrl, decodeInlineImage } = require('../tournamentResponse');
 const { resolveMissingAvailability } = require('../availabilityJoin');
 const { buildPlayerAvatarMap } = require('../tournamentPlayerPhotos');
+const { ratingBandDecision } = require('../ratingBand');
 
-function registerTournamentDetailReads(app, { Tournament, User, isMockId, getMockTournament, getLinkedChessComRating, getLinkedLichessRating, memberPhotoUrl, namesMatch }) {
+function registerTournamentDetailReads(app, { Tournament, User, isMockId, getMockTournament, getLinkedChessComRating, getLinkedLichessRating, memberPhotoUrl, namesMatch, getVerifiedRequestUser }) {
   app.get('/api/tournaments/:id', async (req, res) => {
     try {
       let tournament;
@@ -171,6 +172,35 @@ function registerTournamentDetailReads(app, { Tournament, User, isMockId, getMoc
 
   // The image, once, with a year of cache. A record that still holds the base64 inline is
   // decoded here, so moving to a URL needed no data migration and nothing renders blank.
+  // The one place a Join button's state comes from: whether this member is inside the
+  // tournament's rating band, and the single line that says why not. With no band set
+  // the answer is always allowed, so the button is untouched for every existing event.
+  app.get('/api/tournaments/:id/join-gate', async (req, res) => {
+    try {
+      if (isMockId(req.params.id) || !mongoose.Types.ObjectId.isValid(req.params.id)) {
+        return res.json({ band: null, allowed: true, reason: '' });
+      }
+      const tournament = await Tournament.findById(req.params.id).select('ratingBand time type title');
+      if (!tournament) return res.status(404).json({ error: 'Tournament not found' });
+
+      const requestUser = getVerifiedRequestUser ? await getVerifiedRequestUser(req) : null;
+      const decision = ratingBandDecision({ tournament, user: requestUser });
+      res.set('Cache-Control', 'no-store');
+      return res.json({
+        band: decision.band,
+        bandLabel: decision.bandLabel,
+        allowed: decision.allowed,
+        reason: decision.reason,
+        rating: decision.rating || null,
+        ratingLabel: decision.ratingLabel || '',
+        linked: Boolean(requestUser && requestUser.chessComProfileLinked)
+      });
+    } catch (error) {
+      console.error('Tournament join gate error:', error.message);
+      return res.status(500).json({ error: 'Could not check the rating band.' });
+    }
+  });
+
   app.get('/api/tournaments/:id/image', async (req, res) => {
     try {
       let tournament = null;

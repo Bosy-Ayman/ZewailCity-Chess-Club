@@ -29,6 +29,9 @@ export default function TournamentDetails() {
   const toggleSidebar = () => setSidebarOpen(!sidebarOpen);
 
   const [tournament, setTournament] = useState(null);
+  // Whether this member may join: the server owns the answer (it knows the rating band
+  // and the synced rating), the button only renders it.
+  const [joinGate, setJoinGate] = useState(null);
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState(null);
   const [viewMode, setViewMode] = useState("bracket"); // "bracket" or "table"
@@ -113,6 +116,27 @@ export default function TournamentDetails() {
   const showSheetDownloads = isLoggedIn && canDownloadSheets();
   const loggedInUserName = (localStorage.getItem("userName") || "").trim();
   const loggedInUserEmail = (localStorage.getItem("userEmail") || localStorage.getItem("adminEmail") || "").trim().toLowerCase();
+
+  // A rating band, when the organizer set one, decides the Join button. Asked once per
+  // page load, only for a signed-in member, and only when the event actually has a band.
+  useEffect(() => {
+    const hasBand = tournament && tournament.ratingBand
+      && (Number(tournament.ratingBand.min) > 0 || Number(tournament.ratingBand.max) > 0);
+    if (!hasBand || !loggedInUserEmail || !tournamentId) { setJoinGate(null); return; }
+    let cancelled = false;
+    (async () => {
+      try {
+        const res = await fetch(`${API_BASE}/api/tournaments/${tournamentId}/join-gate`, { headers: withAuthHeader() });
+        const payload = await res.json().catch(() => null);
+        if (!cancelled && res.ok && payload) setJoinGate(payload);
+      } catch (err) {
+        if (!cancelled) setJoinGate(null);
+      }
+    })();
+    return () => { cancelled = true; };
+    // tournamentId and API_BASE are declared below this effect; the callback reads them
+    // after render, so only the values declared above belong in the dependency list.
+  }, [tournament, loggedInUserEmail]);
   const hasPredictionToken = Boolean(localStorage.getItem("adminToken"));
 
   // Parse ID
@@ -3106,21 +3130,41 @@ const isPredictionMatch = (match) => {
                         <span>Exit Tournament</span>
                       </button>
                     ) : (
-                      <button
-                        type="button"
-                        onClick={handleJoinTournament}
-                        className="export-tournament-btn tournament-action-btn join-tournament-btn"
-                        style={{
-                          background: "linear-gradient(135deg, #2ecc71, #27ae60)",
-                          color: "#fff",
-                          fontWeight: "800",
-                          boxShadow: "0 4px 15px rgba(46, 204, 113, 0.4)"
-                        }}
-                        title="Register for this tournament"
-                      >
-                        <span>♟️</span>
-                        <span>Join Tournament</span>
-                      </button>
+                      <div className="join-gate-wrap">
+                        <button
+                          type="button"
+                          onClick={handleJoinTournament}
+                          className="export-tournament-btn tournament-action-btn join-tournament-btn"
+                          style={joinGate && !joinGate.allowed ? {
+                            background: "rgba(255,255,255,0.06)",
+                            color: "#9aa3b2",
+                            fontWeight: "800",
+                            border: "1px solid rgba(255,255,255,0.14)",
+                            cursor: "not-allowed",
+                            boxShadow: "none"
+                          } : {
+                            background: "linear-gradient(135deg, #2ecc71, #27ae60)",
+                            color: "#fff",
+                            fontWeight: "800",
+                            boxShadow: "0 4px 15px rgba(46, 204, 113, 0.4)"
+                          }}
+                          disabled={Boolean(joinGate && !joinGate.allowed)}
+                          title={joinGate && !joinGate.allowed ? joinGate.reason : "Register for this tournament"}
+                        >
+                          <span>♟️</span>
+                          <span>Join Tournament</span>
+                        </button>
+                        {joinGate && !joinGate.allowed && (
+                          <p className="join-gate-reason">
+                            {joinGate.reason}
+                            {/* The reason already names their rating when we have one;
+                                only add it when it is not in the sentence. */}
+                            {joinGate.ratingLabel && !String(joinGate.reason || "").includes(joinGate.ratingLabel)
+                              ? ` (you: ${joinGate.ratingLabel})`
+                              : ""}
+                          </p>
+                        )}
+                      </div>
                     )
                   )}
                   {isStaff && (

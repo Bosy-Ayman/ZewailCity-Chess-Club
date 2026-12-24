@@ -333,7 +333,10 @@ export default function AdminDashboard() {
     description: "",
     image: "",
     detailsUrl: "",
-    rounds: 5  // Swiss only — FIDE: N rounds needs ≥ N+1 players
+    rounds: 5,  // Swiss only — FIDE: N rounds needs ≥ N+1 players
+    // Optional rating band. Empty means no gate, which is the default for every event.
+    ratingMin: "",
+    ratingMax: ""
   });
 
   // Tournament Photo Modal state for managing/completed tournaments
@@ -1429,7 +1432,11 @@ export default function AdminDashboard() {
       await safeFetchJson(`${API_BASE}/api/tournaments`, {
         method: "POST",
         headers: withAuthHeader({ "Content-Type": "application/json" }),
-        body: JSON.stringify(form)
+        body: JSON.stringify({
+          ...form,
+          // The band travels as numbers or as nothing at all: two empty boxes are "no gate".
+          ratingBand: { min: form.ratingMin, max: form.ratingMax }
+        })
       });
 
       setSuccessMessage("Tournament created successfully!");
@@ -1445,7 +1452,9 @@ export default function AdminDashboard() {
         description: "",
         image: "",
         detailsUrl: "",
-        rounds: 5
+        rounds: 5,
+        ratingMin: "",
+        ratingMax: ""
       });
       fetchData(); // Refresh list
     } catch (err) {
@@ -1894,6 +1903,48 @@ const PrettyRoleData = ({ data }) => {
                       <option value="Ongoing">Ongoing</option>
                       <option value="Completed">Completed</option>
                     </select>
+                  </div>
+                </div>
+
+                {/* Optional rating band: either side can be left empty, both empty is no gate */}
+                <div className="form-row">
+                  <div className="form-group">
+                    <label htmlFor="ratingMin">
+                      Minimum Chess.com rating
+                      <span style={{ fontWeight: "400", color: "#f3c144", marginLeft: "8px", fontSize: "0.82rem" }}>
+                        (optional)
+                      </span>
+                    </label>
+                    <input
+                      type="number"
+                      id="ratingMin"
+                      name="ratingMin"
+                      value={form.ratingMin}
+                      onChange={handleInputChange}
+                      min="0"
+                      placeholder="No minimum"
+                    />
+                  </div>
+                  <div className="form-group">
+                    <label htmlFor="ratingMax">
+                      Maximum Chess.com rating
+                      <span style={{ fontWeight: "400", color: "#f3c144", marginLeft: "8px", fontSize: "0.82rem" }}>
+                        (optional)
+                      </span>
+                    </label>
+                    <input
+                      type="number"
+                      id="ratingMax"
+                      name="ratingMax"
+                      value={form.ratingMax}
+                      onChange={handleInputChange}
+                      min="0"
+                      placeholder="No maximum"
+                    />
+                    <small style={{ color: "#888", fontSize: "0.78rem", marginTop: "5px", display: "block" }}>
+                      Leave both empty for an open event. With a band, the Join button is gated on the
+                      member's Chess.com rating for the event's time control.
+                    </small>
                   </div>
                 </div>
 

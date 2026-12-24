@@ -485,6 +485,12 @@ const TournamentSchema = new mongoose.Schema({
   predictionEmailNoticeKeys: { type: [String], default: [] },
   dailyPairingPngNoticeKeys: { type: [String], default: [] },
   rounds: { type: Number, default: 0 }, // Total planned rounds
+  // Optional rating band for joining: either side may be empty. With neither set there
+  // is no gate, which is what every tournament that already exists has.
+  ratingBand: {
+    min: { type: Number, default: null },
+    max: { type: Number, default: null }
+  },
   tieBreakOrder: { type: [String], default: ['DE', 'BH-C1', 'SB'] },
   winner: { type: String, default: '' },
   podium: [{
@@ -6420,7 +6426,7 @@ app.get('/api/homepage', async (req, res) => {
 });
 
 // GET: fetch a single tournament by ID (with dynamic player avatars and profiles)
-registerTournamentDetailReads(app, { Tournament, User, isMockId, getMockTournament, getLinkedChessComRating, getLinkedLichessRating, memberPhotoUrl, namesMatch });
+registerTournamentDetailReads(app, { Tournament, User, isMockId, getMockTournament, getLinkedChessComRating, getLinkedLichessRating, memberPhotoUrl, namesMatch, getVerifiedRequestUser });
 
 async function getTournamentPredictionSummaries(tournamentId, matches, voterEmail) {
   const matchIds = matches.map(match => String(match._id));
