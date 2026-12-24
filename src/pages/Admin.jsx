@@ -9,6 +9,7 @@ import "./Admin.css";
 import { safeFetchJson, compressImage } from "../utils/api";
 import AnnouncementAdmin from "../components/AnnouncementAdmin";
 import { withAuthHeader } from "../utils/authHeaders";
+import OnlineKnockoutCreate from "../components/OnlineKnockoutCreate";
 import { resolveMemberAvatar } from "../utils/memberAvatar";
 import TrainingTracksGraph, { inferTraineeSkillAssessment } from "../components/TrainingTracksGraph";
 import TraineeAttendanceTable from "../components/TraineeAttendanceTable";
@@ -1859,6 +1860,10 @@ const PrettyRoleData = ({ data }) => {
           )}
 
           {/* Tab 1: Add Tournament */}
+          {hasLoadedDashboard && activeTab === "add-tournament" && (
+            <OnlineKnockoutCreate onCreated={() => fetchData()} />
+          )}
+
           {hasLoadedDashboard && activeTab === "add-tournament" && (
             <div className="form-card">
               <h2>Add New Tournament</h2>
