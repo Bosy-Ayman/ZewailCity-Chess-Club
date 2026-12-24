@@ -5,7 +5,7 @@ import Footer from "../components/Footer";
 import ChessHubPgnReplay from "../components/ChessHubPgnReplay";
 import ChessHubAvatar from "../components/ChessHubAvatar";
 import { withAuthHeader } from "../utils/authHeaders";
-import { buildSeasonStandings, hasPoints, playerHref, playerKeyOf, rankRows } from "../utils/chessHubStandings";
+import { buildSeasonStandings, hasPoints, memberChessPath, playerHref, playerKeyOf, rankRows } from "../utils/chessHubStandings";
 import { buildWeeklyPuzzle, isoWeekKey } from "../utils/chessHubPuzzle";
 import AddPuzzleToChallenge from "../components/AddPuzzleToChallenge";
 import { TIERS, tierForPoints, tierProgress } from "../utils/chessHubTiers";
@@ -21,6 +21,7 @@ const TABS = [
   { id: "season", label: "Season" },
   { id: "puzzle", label: "Weekly Puzzle" },
   { id: "games", label: "Featured Games" },
+  { id: "club", label: "Club Games" },
   { id: "archive", label: "Archive" }
 ];
 
@@ -81,6 +82,13 @@ const chessComCardLink = (url) => url || null;
 
 // Every player name leads to that player's own page, whether they are a linked member
 // or a raw Chess.com handle. The player page says which of the two it is showing.
+// A club game's date, short enough for a row: the day it finished.
+const formatClubGameDate = (value) => {
+  const date = new Date(value);
+  if (!Number.isFinite(date.getTime())) return "";
+  return date.toLocaleDateString(undefined, { day: "numeric", month: "short" });
+};
+
 const PlayerName = ({ row }) => (
   <Link className="chub-player" to={playerHref(row)}>
     {/* A raw result row carries memberAvatarUrl; a season standings entry carries the
@@ -425,6 +433,9 @@ const StatTile = ({ value, label }) => (
 );
 const ChessHubPage = () => {
   const [data, setData] = useState(null);
+  // Member-vs-member games, kept apart from the tournament payload: they come from
+  // their own cached route, so the Hub page never waits on Chess.com to render.
+  const [clubGames, setClubGames] = useState(null);
   const [error, setError] = useState(null);
   const [loading, setLoading] = useState(true);
   const [activeTab, setActiveTab] = useState("upcoming");
@@ -443,6 +454,13 @@ const ChessHubPage = () => {
     } finally {
       setLoading(false);
     }
+    // A missing club-games response is not a page error: the tournament Hub still works.
+    try {
+      const clubRes = await fetch(`${API_BASE}/api/chesshub/club-games`);
+      if (clubRes.ok) setClubGames(await clubRes.json());
+    } catch (err) {
+      setClubGames(null);
+    }
   }, []);
 
   useEffect(() => { load(); }, [load]);
@@ -454,6 +472,7 @@ const ChessHubPage = () => {
     season: data?.completed?.length || 0,
     puzzle: data?.featuredGames?.length ? 1 : 0,
     games: data?.featuredGames?.length || 0,
+    club: clubGames?.count || 0,
     archive: data?.completed?.length || 0
   };
 
@@ -479,7 +498,10 @@ const ChessHubPage = () => {
 
   // The season table and a single player's page share one aggregation, so the two can
   // never disagree about a player's points.
-  const seasonStandings = useMemo(() => buildSeasonStandings(data?.completed), [data]);
+  const seasonStandings = useMemo(
+    () => buildSeasonStandings(data?.completed, clubGames?.tallies),
+    [data, clubGames]
+  );
 
   // Bars in the season table are drawn against the leader's score: the only scale on
   // the page every player can be compared to.
@@ -672,6 +694,77 @@ const ChessHubPage = () => {
                 </div>
               ) : (
                 <div className="chub-empty">The season table fills up as soon as a tournament has results.</div>
+              )
+            )}
+
+            {shownTab === "club" && (
+              (clubGames?.tallies?.length || clubGames?.games?.length) ? (
+                <div className="chub-club">
+                  <p className="chub-season-note">
+                    Every game two members played against each other on Chess.com, read from the accounts linked on their profiles.
+                    Rated and unrated both count: a win is one point and a draw half, the same scale as a tournament game.
+                  </p>
+                  {clubGames?.tallies?.length ? (
+                    <div className="chub-club-table" role="table" aria-label="Club game standings">
+                      <div className="chub-club-row chub-club-row--head" role="row">
+                        <span role="columnheader" className="chub-club-place">#</span>
+                        <span role="columnheader" className="chub-club-player">Player</span>
+                        <span role="columnheader" className="chub-club-num">Games</span>
+                        <span role="columnheader" className="chub-club-num">W</span>
+                        <span role="columnheader" className="chub-club-num">D</span>
+                        <span role="columnheader" className="chub-club-num">L</span>
+                        <span role="columnheader" className="chub-club-points">Pts</span>
+                      </div>
+                      {clubGames.tallies.slice(0, 20).map((tally, index) => (
+                        <div className="chub-club-row" role="row" key={tally.memberProfileId || tally.memberEmail || index}>
+                          <span role="cell" className="chub-club-place">{index + 1}</span>
+                          <span role="cell" className="chub-club-player">
+                            {tally.memberProfileId ? (
+                              <Link className="chub-club-name" to={memberChessPath(tally.memberProfileId)}>
+                                {tally.memberName || tally.username}
+                              </Link>
+                            ) : (
+                              <span className="chub-club-name">{tally.memberName || tally.username}</span>
+                            )}
+                          </span>
+                          <span role="cell" className="chub-club-num">{tally.games}</span>
+                          <span role="cell" className="chub-club-num">{tally.wins}</span>
+                          <span role="cell" className="chub-club-num">{tally.draws}</span>
+                          <span role="cell" className="chub-club-num">{tally.losses}</span>
+                          <span role="cell" className="chub-club-points">{tally.points}</span>
+                        </div>
+                      ))}
+                    </div>
+                  ) : null}
+                  {clubGames?.games?.length ? (
+                    <>
+                      <h3 className="chub-club-subhead">Recent club games</h3>
+                      <div className="chub-club-games">
+                        {clubGames.games.map((game) => (
+                          <div className="chub-club-game" key={game.url || `${game.playedAt}-${game.white?.username}`}>
+                            <span className="chub-club-game-players">
+                              <span className={game.winner === "white" ? "chub-club-game-winner" : ""}>{game.white?.memberName || game.white?.username}</span>
+                              <span className="chub-club-game-vs">vs</span>
+                              <span className={game.winner === "black" ? "chub-club-game-winner" : ""}>{game.black?.memberName || game.black?.username}</span>
+                            </span>
+                            <span className="chub-club-game-meta">
+                              {[game.timeClass, game.rated ? "rated" : "unrated"].filter(Boolean).join(" \u00b7 ")}
+                            </span>
+                            <span className="chub-club-game-date">{formatClubGameDate(game.playedAt)}</span>
+                            {game.url ? (
+                              <a className="chub-club-game-link" href={game.url} target="_blank" rel="noopener noreferrer">Game</a>
+                            ) : null}
+                          </div>
+                        ))}
+                      </div>
+                    </>
+                  ) : null}
+                  <p className="chub-list-note">
+                    Recorded automatically from Chess.com once a day. A game appears here the day after it is played.
+                  </p>
+                </div>
+              ) : (
+                <div className="chub-empty">No member-vs-member games recorded yet. They appear here once two linked members play each other on Chess.com.</div>
               )
             )}
 

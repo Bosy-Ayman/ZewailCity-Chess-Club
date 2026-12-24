@@ -38,31 +38,43 @@ export const playerHref = (row) =>
 
 export const playerDisplayName = (entry) => (entry && (entry.memberName || entry.username)) || "";
 
+// A member-vs-member club game scores on the same scale as a tournament game: a win
+// is one point, a draw half. Chess.com's arena standings are per-game scores too, so
+// the season column stays one unit rather than two added together.
+export const CLUB_GAME_POINTS = { win: 1, draw: 0.5, loss: 0 };
+
+const blankEntry = (key, row) => ({
+  key,
+  username: row.username,
+  memberName: row.memberName,
+  memberProfileId: row.memberProfileId || null,
+  avatarUrl: row.memberAvatarUrl || "",
+  chessComAvatarUrl: row.memberChessComAvatarUrl || "",
+  rapidRating: row.memberRapidRating || null,
+  blitzRating: row.memberBlitzRating || null,
+  bulletRating: row.memberBulletRating || null,
+  usernameSource: row.memberUsernameSource || "",
+  tournaments: 0,
+  points: 0,
+  hasPoints: false,
+  wins: 0,
+  bestPlace: null,
+  clubGames: 0,
+  clubWins: 0,
+  clubPoints: 0,
+  played: []
+});
+
 // One entry per player across every completed tournament, with the tournaments they
-// played listed underneath so a player page needs no second source.
-export const buildSeasonStandings = (completed) => {
+// played listed underneath so a player page needs no second source. Club games (a
+// second argument) add their own tally, so a member whose chess happens on a Tuesday
+// night with a friend still appears in the season table.
+export const buildSeasonStandings = (completed, clubTallies) => {
   const players = new Map();
   for (const tournament of completed || []) {
     for (const row of rankRows(tournament.results)) {
       const key = playerKeyOf(row);
-      const entry = players.get(key) || {
-        key,
-        username: row.username,
-        memberName: row.memberName,
-        memberProfileId: row.memberProfileId || null,
-        avatarUrl: row.memberAvatarUrl || "",
-        chessComAvatarUrl: row.memberChessComAvatarUrl || "",
-        rapidRating: row.memberRapidRating || null,
-        blitzRating: row.memberBlitzRating || null,
-        bulletRating: row.memberBulletRating || null,
-        usernameSource: row.memberUsernameSource || "",
-        tournaments: 0,
-        points: 0,
-        hasPoints: false,
-        wins: 0,
-        bestPlace: null,
-        played: []
-      };
+      const entry = players.get(key) || blankEntry(key, row);
       entry.tournaments += 1;
       if (hasPoints(row)) {
         entry.points += Number(row.points) || 0;
@@ -94,6 +106,29 @@ export const buildSeasonStandings = (completed) => {
       });
       players.set(key, entry);
     }
+  }
+
+  // Club games join by member profile id: a handle alone is not a person, and the
+  // club games are only ever recorded between members, so there is nothing to merge.
+  for (const tally of clubTallies || []) {
+    const memberProfileId = tally && tally.memberProfileId;
+    if (!memberProfileId) continue;
+    const key = `m:${memberProfileId}`;
+    const entry = players.get(key) || blankEntry(key, {
+      username: tally.username,
+      memberName: tally.memberName,
+      memberProfileId,
+      memberAvatarUrl: "",
+      memberChessComAvatarUrl: ""
+    });
+    entry.clubGames = Number(tally.games) || 0;
+    entry.clubWins = Number(tally.wins) || 0;
+    entry.clubPoints = Number(tally.points) || 0;
+    if (entry.clubPoints > 0) {
+      entry.points += entry.clubPoints;
+      entry.hasPoints = true;
+    }
+    players.set(key, entry);
   }
 
   const standings = [...players.values()].sort((a, b) =>

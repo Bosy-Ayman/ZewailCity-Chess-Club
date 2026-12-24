@@ -108,7 +108,7 @@ function registerCronRoutes(app, deps) {
   const {
     captureWeeklyRatingSnapshots, checkAndAutoBroadcastPuzzleTournaments,
     checkAndSendTomorrowPairingPngEmails, checkAndDispatchPredictionAnnouncements,
-    checkAndDispatch15MinuteReminders, syncConnectedProfileRatings, processEmailQueue
+    checkAndDispatch15MinuteReminders, syncConnectedProfileRatings, syncClubGames, processEmailQueue
   } = deps;
   app.get('/api/cron/puzzle-notifications', async (req, res) => {
     const cronSecret = process.env.CRON_SECRET;
@@ -186,7 +186,17 @@ function registerCronRoutes(app, deps) {
     try {
       const ratingSync = await syncConnectedProfileRatings();
       await captureWeeklyRatingSnapshots();
-      res.json({ success: true, checkedAt: new Date().toISOString(), ratingSync });
+      // Member-vs-member games ride along on the same daily pass: one cron, bounded
+      // requests, and the progress it saves lets a backfill finish over a few days.
+      let clubGames = null;
+      if (typeof syncClubGames === 'function') {
+        try {
+          clubGames = await syncClubGames();
+        } catch (error) {
+          console.error('[Club games] Sync failed:', error.message);
+        }
+      }
+      res.json({ success: true, checkedAt: new Date().toISOString(), ratingSync, clubGames });
     } catch (error) {
       res.status(500).json({ error: 'Failed to sync connected profile ratings' });
     }

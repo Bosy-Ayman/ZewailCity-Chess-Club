@@ -1,6 +1,6 @@
 {
   "generatedFrom": "server/server.js",
-  "routeCount": 210,
+  "routeCount": 211,
   "routes": [
     {
       "method": "GET",
@@ -320,6 +320,11 @@
     {
       "method": "GET",
       "path": "/api/chesshub",
+      "access": "public"
+    },
+    {
+      "method": "GET",
+      "path": "/api/chesshub/club-games",
       "access": "public"
     },
     {

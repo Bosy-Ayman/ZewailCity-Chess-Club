@@ -2259,3 +2259,155 @@
 }
 .chub-list-note-link:hover { text-decoration-thickness: 2px; }
 .chub-list-note-link:focus-visible { outline: 2px solid #f3c144; outline-offset: 2px; border-radius: 4px; }
+
+/* --- Club games: two members playing each other on Chess.com ---
+   Its own grid rather than the season table's, because this one has four counted
+   columns and must not inherit the leaderboard's responsive overrides. */
+.chub-club {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.chub-club-table {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.chub-club-row {
+  display: grid;
+  grid-template-columns: 34px minmax(140px, 1fr) 64px 44px 44px 44px 60px;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 12px;
+  border-radius: 8px;
+  background: rgba(255, 255, 255, 0.03);
+}
+
+.chub-club-row--head {
+  background: rgba(255, 255, 255, 0.02);
+  font-size: 0.72rem;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--text-muted, #a4aec0);
+}
+
+.chub-club-place {
+  text-align: right;
+  font-weight: 700;
+  color: var(--text-muted, #a4aec0);
+  font-variant-numeric: tabular-nums;
+}
+
+.chub-club-player {
+  min-width: 0;
+  font-weight: 600;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.chub-club-name {
+  color: inherit;
+  text-decoration: none;
+}
+
+.chub-club-name:hover { text-decoration: underline; }
+
+.chub-club-num {
+  text-align: right;
+  color: var(--text-muted, #a4aec0);
+  font-variant-numeric: tabular-nums;
+}
+
+.chub-club-points {
+  text-align: right;
+  font-weight: 700;
+  color: #f3c144;
+  font-variant-numeric: tabular-nums;
+}
+
+.chub-club-subhead {
+  margin: 6px 0 0;
+  font-size: 0.78rem;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--text-muted, #a4aec0);
+}
+
+.chub-club-games {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.chub-club-game {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto auto;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.03);
+  border: 1px solid rgba(255, 255, 255, 0.06);
+}
+
+.chub-club-game-players {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  min-width: 0;
+  flex-wrap: wrap;
+  font-weight: 600;
+}
+
+.chub-club-game-vs {
+  color: var(--text-muted, #a4aec0);
+  font-size: 0.74rem;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.chub-club-game-winner { color: #f3c144; }
+
+.chub-club-game-meta,
+.chub-club-game-date {
+  color: var(--text-muted, #a4aec0);
+  font-size: 0.8rem;
+  white-space: nowrap;
+}
+
+.chub-club-game-date { font-variant-numeric: tabular-nums; }
+
+.chub-club-game-link {
+  color: #f3c144;
+  font-size: 0.8rem;
+  font-weight: 600;
+  text-decoration: none;
+  border: 1px solid rgba(243, 193, 68, 0.4);
+  border-radius: 999px;
+  padding: 4px 10px;
+  white-space: nowrap;
+}
+
+.chub-club-game-link:hover { background: rgba(243, 193, 68, 0.12); }
+
+@media (max-width: 720px) {
+  /* On a phone the draws and losses columns are the first thing to go: games, wins
+     and points are what the ladder is read for. */
+  .chub-club-row {
+    grid-template-columns: 28px minmax(0, 1fr) 46px 40px 56px;
+    gap: 8px;
+    padding: 8px 10px;
+  }
+  .chub-club-row > :nth-child(5),
+  .chub-club-row > :nth-child(6) { display: none; }
+  .chub-club-game {
+    grid-template-columns: minmax(0, 1fr) auto;
+    row-gap: 6px;
+  }
+  .chub-club-game-meta { grid-column: 1; }
+  .chub-club-game-date { grid-column: 2; text-align: right; }
+  .chub-club-game-link { grid-column: 1 / -1; justify-self: start; }
+}

@@ -108,6 +108,7 @@ const { CLUB_HISTORY_SEED, validateClubHistorySeed, slug, filterSeedAgainstTombs
 const { findCardForName, recordAchievement, tournamentCategory } = require('./hallOfFame');
 const { createDiscoveryWorker } = require('./chessHubDiscoveryWorker');
 const { createResultsSyncWorker } = require('./chessHubResultsSync');
+const { createClubGamesSync } = require('./clubGames');
 const {
   normalizeChessComUsername,
   usernameSource,
@@ -1609,6 +1610,58 @@ async function createNotification({ recipientEmail, type, actorName, actorEmail,
     console.error('createNotification error:', err.message);
   }
 }
+
+// --- Club games: two members playing each other on Chess.com ---
+// One row per game, keyed by Chess.com's own game uuid so re-reading a month can
+// never duplicate it. The rated flag is kept so a leaderboard can weight unrated
+// friendlies differently later without touching the stored rows.
+const ClubGameSchema = new mongoose.Schema({
+  uuid: { type: String, required: true, unique: true },
+  url: { type: String, default: '' },
+  playedAt: { type: Date, required: true, index: true },
+  timeClass: { type: String, default: '' },
+  rated: { type: Boolean, default: false },
+  winner: { type: String, default: 'draw' },
+  white: {
+    username: { type: String, default: '' },
+    memberEmail: { type: String, default: '' },
+    memberName: { type: String, default: '' },
+    memberProfileId: { type: String, default: '' },
+    rating: { type: Number, default: 0 },
+    outcome: { type: String, default: '' }
+  },
+  black: {
+    username: { type: String, default: '' },
+    memberEmail: { type: String, default: '' },
+    memberName: { type: String, default: '' },
+    memberProfileId: { type: String, default: '' },
+    rating: { type: Number, default: 0 },
+    outcome: { type: String, default: '' }
+  },
+  createdAt: { type: Date, default: Date.now }
+});
+ClubGameSchema.index({ 'white.memberProfileId': 1, playedAt: -1 });
+ClubGameSchema.index({ 'black.memberProfileId': 1, playedAt: -1 });
+const ClubGame = mongoose.model('ClubGame', ClubGameSchema, 'club_games');
+
+// Where the bounded pass left off: which members and which months it has covered.
+// Durable progress is what lets one daily run drain a backfill over a few days
+// without a bigger function or a second cron.
+const ClubGameSyncStateSchema = new mongoose.Schema({
+  key: { type: String, required: true, unique: true },
+  cursor: { type: Number, default: 0 },
+  months: { type: mongoose.Schema.Types.Mixed, default: {} },
+  lastRunAt: { type: Date, default: null },
+  lastRunSummary: { type: mongoose.Schema.Types.Mixed, default: {} }
+});
+const ClubGameSyncState = mongoose.model('ClubGameSyncState', ClubGameSyncStateSchema, 'club_game_sync_state');
+
+const syncClubGames = createClubGamesSync({
+  ClubGame,
+  ClubGameSyncState,
+  User,
+  createNotification
+});
 
 // Dynamic resolution for application base URL in emails & notifications
 const getAppBaseUrl = () => {
@@ -3188,7 +3241,7 @@ if (!process.env.VERCEL) {
 registerCronRoutes(app, {
   captureWeeklyRatingSnapshots, checkAndAutoBroadcastPuzzleTournaments,
   checkAndSendTomorrowPairingPngEmails, checkAndDispatchPredictionAnnouncements,
-  checkAndDispatch15MinuteReminders, syncConnectedProfileRatings, processEmailQueue
+  checkAndDispatch15MinuteReminders, syncConnectedProfileRatings, syncClubGames, processEmailQueue
 });
 
 
@@ -7473,6 +7526,83 @@ const patchChessHubSnapshotTournament = async (slug) => {
     return false;
   }
 };
+
+// Member-vs-member games the daily pass has recorded, with the club-game tally over
+// the same window the season table covers. Public and cacheable: the Hub panel is
+// read on every visit, and it must never turn into a per-page Chess.com call.
+app.get('/api/chesshub/club-games', async (req, res) => {
+  try {
+    const snapshot = await readChessHubSnapshot();
+    const completed = Array.isArray(snapshot?.payload?.completed) ? snapshot.payload.completed : [];
+    // The season table is built from the completed tournaments on the page, so the
+    // club tally starts where they start. With no tournaments yet, it looks back a
+    // quarter rather than inventing a season start.
+    let earliest = 0;
+    for (const tournament of completed) {
+      const time = new Date(tournament?.startsAt || 0).getTime();
+      if (Number.isFinite(time) && time > 0 && (!earliest || time < earliest)) earliest = time;
+    }
+    const since = new Date(earliest || (Date.now() - 90 * 24 * 60 * 60 * 1000));
+
+    const docs = await ClubGame.find({ playedAt: { $gte: since } })
+      .select('uuid url playedAt timeClass rated winner white black')
+      .sort({ playedAt: -1 })
+      .limit(400)
+      .lean();
+
+    const tallies = new Map();
+    for (const doc of docs) {
+      for (const side of ['white', 'black']) {
+        const mine = doc[side] || {};
+        const key = mine.memberProfileId || mine.memberEmail;
+        if (!key) continue;
+        const entry = tallies.get(key) || {
+          memberProfileId: mine.memberProfileId || '',
+          memberEmail: mine.memberEmail || '',
+          memberName: mine.memberName || '',
+          username: mine.username || '',
+          games: 0,
+          wins: 0,
+          draws: 0,
+          losses: 0,
+          ratedGames: 0,
+          points: 0
+        };
+        entry.games += 1;
+        if (doc.rated) entry.ratedGames += 1;
+        if (mine.outcome === 'win') { entry.wins += 1; entry.points += 1; }
+        else if (mine.outcome === 'draw') { entry.draws += 1; entry.points += 0.5; }
+        else if (mine.outcome === 'loss') entry.losses += 1;
+        tallies.set(key, entry);
+      }
+    }
+
+    const rows = [...tallies.values()].sort((a, b) =>
+      b.points - a.points || b.wins - a.wins || b.games - a.games || String(a.memberName).localeCompare(String(b.memberName)));
+
+    if (!req.headers.authorization && !req.headers.cookie) {
+      res.set('Cache-Control', 'public, s-maxage=60, stale-while-revalidate=300');
+    }
+    return res.json({
+      since: since.toISOString(),
+      count: docs.length,
+      truncated: docs.length >= 400,
+      tallies: rows,
+      games: docs.slice(0, 20).map((doc) => ({
+        url: doc.url,
+        playedAt: doc.playedAt,
+        timeClass: doc.timeClass,
+        rated: Boolean(doc.rated),
+        winner: doc.winner,
+        white: doc.white,
+        black: doc.black
+      }))
+    });
+  } catch (err) {
+    console.error('Chess Hub club games error:', err.message);
+    return res.status(500).json({ error: 'Failed to load the club games.' });
+  }
+});
 
 app.get('/api/chesshub', async (req, res) => {
   try {
