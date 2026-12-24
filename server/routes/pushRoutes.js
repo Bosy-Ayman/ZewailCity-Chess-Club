@@ -6,7 +6,8 @@
 // database, so the feature works on the free tier with nothing for the club to paste anywhere.
 
 const {
-  buildMessagePush, buildNotificationPush, sendToSubscriptions, configureVapid, keysFromEnv, generateKeys
+  buildMessagePush, buildNotificationPush, sendToSubscriptions, configureVapid, keysFromEnv, generateKeys,
+  loadWebPush
 } = require('../pushNotifications');
 
 function registerPushRoutes(app, deps) {
@@ -15,6 +16,11 @@ function registerPushRoutes(app, deps) {
   let cachedKeys = null;
 
   const loadKeys = async () => {
+    if (!loadWebPush()) {
+      const error = new Error('push-unavailable');
+      error.statusCode = 503;
+      throw error;
+    }
     if (cachedKeys) return cachedKeys;
     const fromEnv = keysFromEnv();
     if (fromEnv) {
@@ -53,8 +59,10 @@ function registerPushRoutes(app, deps) {
       const keys = await loadKeys();
       res.json({ publicKey: keys.publicKey });
     } catch (error) {
-      console.error('Push key error:', error);
-      res.status(500).json({ error: 'Notifications are not available right now.' });
+      // Push is an extra. If it cannot run here, say so plainly and leave the rest of the site
+      // alone: nothing else depends on it.
+      console.warn('Push unavailable:', error.message);
+      res.status(503).json({ error: 'Notifications are not available right now.', available: false });
     }
   });
 

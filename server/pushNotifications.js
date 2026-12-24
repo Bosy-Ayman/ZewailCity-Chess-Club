@@ -5,7 +5,22 @@
 // 16.4 and later). On desktop Chrome, Edge and Firefox it works directly. Nothing here can
 // change that; the client checks for it and says so plainly instead of failing silently.
 
-const webpush = require('web-push');
+// web-push is loaded lazily and defensively. It is the only dependency this feature adds, and
+// a serverless bundle that fails to trace it must not be able to take the whole site down with
+// it: without the library the push routes answer 503 and every other route carries on.
+let webpush = null;
+let webpushLoadError = null;
+const loadWebPush = () => {
+  if (webpush || webpushLoadError) return webpush;
+  try {
+    // eslint-disable-next-line global-require
+    webpush = require('web-push');
+  } catch (error) {
+    webpushLoadError = error;
+    console.error('web-push could not be loaded; push notifications are off:', error.message);
+  }
+  return webpush;
+};
 
 const VAPID_SUBJECT = process.env.VAPID_SUBJECT || 'https://zc-chess-club.vercel.app';
 const MESSAGE_TAG = 'zc-message';
@@ -40,12 +55,14 @@ const isGoneStatus = (statusCode) => statusCode === 404 || statusCode === 410;
 
 // Send one payload to many subscriptions. Returns how many were delivered and which endpoints
 // are gone, so the caller can delete them.
-const sendToSubscriptions = async ({ subscriptions, payload, send = webpush.sendNotification }) => {
+const sendToSubscriptions = async ({ subscriptions, payload, send }) => {
+  const library = send || loadWebPush()?.sendNotification;
   const results = { sent: 0, failed: 0, gone: [] };
   const data = toPushPayload(payload);
   for (const subscription of subscriptions || []) {
     try {
-      await send(
+      if (!library) throw new Error('push-unavailable');
+      await library(
         { endpoint: subscription.endpoint, keys: subscription.keys },
         data
       );
@@ -61,9 +78,10 @@ const sendToSubscriptions = async ({ subscriptions, payload, send = webpush.send
 // VAPID keys come from the environment when they are set, and are generated once and kept in
 // the database when they are not. Either way the client only ever sees the public key.
 const configureVapid = ({ publicKey, privateKey }) => {
-  const subject = VAPID_SUBJECT;
-  webpush.setVapidDetails(subject, publicKey, privateKey);
-  return { subject, publicKey };
+  const library = loadWebPush();
+  if (!library) return { subject: VAPID_SUBJECT, publicKey, available: false };
+  library.setVapidDetails(VAPID_SUBJECT, publicKey, privateKey);
+  return { subject: VAPID_SUBJECT, publicKey, available: true };
 };
 
 const keysFromEnv = () => {
@@ -72,7 +90,11 @@ const keysFromEnv = () => {
   return publicKey && privateKey ? { publicKey, privateKey } : null;
 };
 
-const generateKeys = () => webpush.generateVAPIDKeys();
+const generateKeys = () => {
+  const library = loadWebPush();
+  if (!library) throw new Error('push-unavailable');
+  return library.generateVAPIDKeys();
+};
 
 module.exports = {
   VAPID_SUBJECT,
@@ -84,5 +106,5 @@ module.exports = {
   configureVapid,
   keysFromEnv,
   generateKeys,
-  webpush
+  loadWebPush
 };
