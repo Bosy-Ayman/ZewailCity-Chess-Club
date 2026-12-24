@@ -110,3 +110,30 @@ test('the result notification is written from the recipient\'s side', () => {
   assert.match(resultNotificationText({ side: 'white', result: '1/2-1/2', opponent: 'Ahmed' }), /drew with Ahmed/);
   assert.match(organizerNotificationText({ white: 'A', black: 'B', result: '0-1' }), /A vs B came back from Chess.com as 0-1/);
 });
+
+// One check per tournament at a time: the second caller is skipped, not queued, and the
+// key is free again as soon as the first one finishes (or throws).
+test('a second check for the same tournament is skipped while the first runs', async () => {
+  const { createSingleFlight } = require('./onlineKnockout');
+  const run = createSingleFlight();
+  let release;
+  const first = run('t-1', () => new Promise((resolve) => { release = () => resolve('first'); }));
+  const second = await run('t-1', async () => 'second');
+  assert.equal(second.skipped, true);
+  assert.equal(second.value, null);
+  release();
+  assert.equal((await first).value, 'first');
+  const third = await run('t-1', async () => 'third');
+  assert.equal(third.skipped, false);
+  assert.equal(third.value, 'third');
+});
+
+test('different tournaments do not block each other, and a throw frees the key', async () => {
+  const { createSingleFlight } = require('./onlineKnockout');
+  const run = createSingleFlight();
+  const a = await run('a', async () => 'a');
+  assert.equal(a.value, 'a');
+  await assert.rejects(run('b', async () => { throw new Error('boom'); }));
+  const again = await run('b', async () => 'b2');
+  assert.equal(again.value, 'b2');
+});

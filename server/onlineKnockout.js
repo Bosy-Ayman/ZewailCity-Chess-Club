@@ -185,6 +185,24 @@ const resultForGame = (found, whiteUsername) => {
   return whiteWon === whiteIsPairingWhite ? '1-0' : '0-1';
 };
 
+// One check per tournament at a time, inside one server instance. Two people opening the
+// bracket together must not both read Chess.com and both notify the same players: the
+// second caller is told a check is already running and gets the bracket it has.
+const createSingleFlight = () => {
+  const inFlight = new Set();
+  return async function run(key, work) {
+    const id = String(key || '');
+    if (!id) return { skipped: false, value: await work() };
+    if (inFlight.has(id)) return { skipped: true, value: null };
+    inFlight.add(id);
+    try {
+      return { skipped: false, value: await work() };
+    } finally {
+      inFlight.delete(id);
+    }
+  };
+};
+
 // The words a player reads when their game comes back. One template, so the script that
 // rehearses this and the route that runs it can never say different things.
 // `side` is the recipient's side of the pairing, so the sentence is written from their
@@ -217,6 +235,7 @@ const entrantFromUser = (user, tournament) => {
 
 module.exports = {
   ONLINE_TYPE,
+  createSingleFlight,
   resultNotificationText,
   organizerNotificationText,
   isOnlineKnockout,
