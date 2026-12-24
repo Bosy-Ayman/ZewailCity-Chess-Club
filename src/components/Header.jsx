@@ -12,6 +12,7 @@ import { withAuthHeader } from "../utils/authHeaders";
 import { getAdminSectionLinks } from "../utils/adminAccess";
 import { SESSION_ENDED_EVENT, endSession, isTokenExpired, startIdleWatcher } from "../utils/session";
 import { notificationBody, notificationIcon, notificationTitle, relativeTime } from "../utils/notifications";
+import { enablePushNotifications, pushSupport, notificationPermission } from "../utils/pushNotifications";
 
 const API_BASE = process.env.REACT_APP_API_URL || (process.env.NODE_ENV === "production" ? "" : window.location.origin);
 
@@ -143,6 +144,11 @@ const Header = ({ sidebarOpen: externalSidebarOpen, toggleSidebar: externalToggl
   const [messageConversations, setMessageConversations] = useState([]);
   const [messageUnread, setMessageUnread] = useState(0);
   const [messagesLoading, setMessagesLoading] = useState(false);
+  // Desktop notifications: the ask lives inside the notifications panel, one compact row, and
+  // disappears once the browser has an answer.
+  const [pushAvailable, setPushAvailable] = useState(false);
+  const [pushAsk, setPushAsk] = useState("");
+  const [pushBusy, setPushBusy] = useState(false);
   const [totalUnread, setTotalUnread] = useState(0);
   const [notifTotal, setNotifTotal] = useState(0);
   const [winnerCelebrationData, setWinnerCelebrationData] = useState(null);
@@ -190,6 +196,27 @@ const Header = ({ sidebarOpen: externalSidebarOpen, toggleSidebar: externalToggl
       // silently ignore
     } finally {
       setNotifLoading(false);
+    }
+  };
+
+  useEffect(() => {
+    const support = pushSupport();
+    if (!support.supported) return;
+    if (notificationPermission() !== "default") return;
+    setPushAvailable(true);
+  }, []);
+
+  const allowNotifications = async () => {
+    setPushBusy(true);
+    try {
+      await enablePushNotifications();
+      setPushAvailable(false);
+      setPushAsk("");
+    } catch (error) {
+      setPushAvailable(false);
+      setPushAsk("");
+    } finally {
+      setPushBusy(false);
     }
   };
 
@@ -630,6 +657,19 @@ const Header = ({ sidebarOpen: externalSidebarOpen, toggleSidebar: externalToggl
                       </button>
                     )}
                   </div>
+                  {pushAvailable && (
+                    <div style={{ display: "flex", alignItems: "center", gap: "8px", padding: "8px 10px", marginBottom: "8px", borderRadius: "10px", border: "1px solid var(--border)", background: "var(--background)", fontSize: "0.78rem", color: "var(--muted-foreground)" }}>
+                      <span style={{ flex: 1, minWidth: 0 }}>{pushAsk || "Get these on your desktop too."}</span>
+                      <button
+                        type="button"
+                        onClick={allowNotifications}
+                        disabled={pushBusy}
+                        style={{ background: "linear-gradient(135deg,#f7ce68,#f3c144)", color: "#12100d", border: "none", borderRadius: "6px", padding: "4px 10px", fontWeight: 800, fontSize: "0.74rem", cursor: pushBusy ? "wait" : "pointer" }}
+                      >
+                        {pushBusy ? "…" : "Allow"}
+                      </button>
+                    </div>
+                  )}
                   <div className="notifications-list">
                     {notifLoading && notifications.length === 0 ? (
                       <div style={{ padding: '8px 4px' }}>
