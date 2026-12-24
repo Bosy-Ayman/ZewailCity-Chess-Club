@@ -90,7 +90,7 @@ export function formatPickerToSchedule(dateStr, timeStr) {
 /**
  * Helper function to transform raw MongoDB matches into Challonge-style Round Columns
  */
-function convertDBMatchesToBracket(dbMatches = [], dbPlayers = [], tournamentWinner = null, tournamentStatus = "") {
+function convertDBMatchesToBracket(dbMatches = [], dbPlayers = [], tournamentWinner = null, tournamentStatus = "", onlineMeta = null) {
   if (!dbMatches || dbMatches.length === 0) {
     return { upper: [], lower: [], champion: null };
   }
@@ -131,17 +131,25 @@ function convertDBMatchesToBracket(dbMatches = [], dbPlayers = [], tournamentWin
           seed: playerSeedMap[m.white] || "-", 
           name: m.white || "TBD", 
           score: p1Score, 
-          isWinner: p1Winner 
+          isWinner: p1Winner,
+          playLink: (onlineMeta && onlineMeta.playLinks && onlineMeta.playLinks[m.white]) || ""
         },
         p2: { 
           seed: playerSeedMap[m.black] || "-", 
           name: m.black || "TBD", 
           score: p2Score, 
-          isWinner: p2Winner 
+          isWinner: p2Winner,
+          playLink: (onlineMeta && onlineMeta.playLinks && onlineMeta.playLinks[m.black]) || ""
         },
         status: (!m.result || m.result === "Pending") ? "Pending" : "Completed",
         matchTime: m.matchTime || "",
-        location: m.location || ""
+        location: m.location || "",
+        // Online only: where the result came from, the game it came from, and whether the
+        // round deadline passed with no game (which is not a loss for either player).
+        resultSource: m.resultSource || "",
+        gameUrl: m.resolvedGameUrl || "",
+        waitingOnOrganizer: Boolean(onlineMeta && Array.isArray(onlineMeta.waitingMatchCodes)
+          && onlineMeta.waitingMatchCodes.includes(m.matchCode || `R${m.round}-M${mIdx + 1}`))
       };
     });
   };
@@ -389,6 +397,10 @@ export default function ChallongeBracket({
   tournamentStartDate = "",
   tournamentTitle = "Knockout Championship Bracket",
   isStaff = false,
+  // Online knockouts only: the Chess.com play link per player, and the pairings whose
+  // round deadline has passed with no game. Campus knockouts pass nothing and render
+  // exactly as they did before.
+  onlineMeta = null,
   onUpdateMatch,
   onSelectPlayer,
   onScheduleMatch
@@ -451,7 +463,7 @@ export default function ChallongeBracket({
 
   // Convert raw DB matches into Challonge tree structure
   const bracketData = useMemo(() => {
-    return convertDBMatchesToBracket(dbMatches, dbPlayers, dbWinner || tournamentWinner, dbStatus || tournamentStatus);
+    return convertDBMatchesToBracket(dbMatches, dbPlayers, dbWinner || tournamentWinner, dbStatus || tournamentStatus, onlineMeta);
   }, [dbMatches, dbPlayers, dbWinner, tournamentWinner, dbStatus, tournamentStatus]);
 
   const currentRounds = activeTab === "upper" ? bracketData.upper : bracketData.lower;
@@ -1254,6 +1266,16 @@ export default function ChallongeBracket({
                           <span className={`match-status-badge ${isByeMatch ? "bye-advance" : (match.status ? match.status.toLowerCase() : "pending")}`}>
                             {isByeMatch ? "BYE ADVANCE" : match.status}
                           </span>
+                          {/* Online only. A manual result never claims to come from Chess.com. */}
+                          {match.resultSource === "auto" && (
+                            <span className="cb-source-chip" title="This result came back from the game on Chess.com">from Chess.com</span>
+                          )}
+                          {match.gameUrl && (
+                            <a className="cb-game-link" href={match.gameUrl} target="_blank" rel="noopener noreferrer" onClick={(e) => e.stopPropagation()}>game</a>
+                          )}
+                          {match.waitingOnOrganizer && (
+                            <span className="cb-waiting-chip" title="The round deadline passed with no game; the organizer enters the result">waiting on organizer</span>
+                          )}
                         </div>
 
                         {/* Player 1 Row */}
@@ -1280,6 +1302,18 @@ export default function ChallongeBracket({
                             <span className={`player-name ${match.p1.name === "BYE" ? "name-bye" : (isFeederP1 ? "name-feeder" : "")}`} title={match.p1.name}>
                               {match.p1.name === "BYE" ? "🚫 BYE (No Opponent)" : match.p1.name}
                             </span>
+                            {match.p1.playLink && (
+                              <a
+                                className="cb-play-link"
+                                href={match.p1.playLink}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                title={`Open a game against ${match.p1.name} on Chess.com`}
+                                onClick={(e) => e.stopPropagation()}
+                              >
+                                Play
+                              </a>
+                            )}
                           </div>
                           <div className="player-score">
                             {match.p1.name === "BYE" ? "—" : match.p1.score}
@@ -1314,6 +1348,18 @@ export default function ChallongeBracket({
                             <span className={`player-name ${match.p2.name === "BYE" ? "name-bye" : (isFeederP2 ? "name-feeder" : "")}`} title={match.p2.name}>
                               {match.p2.name === "BYE" ? "🚫 BYE (No Opponent)" : match.p2.name}
                             </span>
+                            {match.p2.playLink && (
+                              <a
+                                className="cb-play-link"
+                                href={match.p2.playLink}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                title={`Open a game against ${match.p2.name} on Chess.com`}
+                                onClick={(e) => e.stopPropagation()}
+                              >
+                                Play
+                              </a>
+                            )}
                           </div>
                           <div className="player-score">
                             {match.p2.name === "BYE" ? "—" : match.p2.score}

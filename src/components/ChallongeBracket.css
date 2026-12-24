@@ -1225,3 +1225,47 @@
     padding: 6px 10px;
   }
 }
+
+/* --- Online knockout additions ---
+   A play link per player, and a result that says where it came from. Campus knockouts
+   pass no onlineMeta, so none of these elements exist on their bracket. */
+.cb-play-link {
+  flex: 0 0 auto;
+  margin-left: 6px;
+  border: 1px solid rgba(243, 193, 68, 0.55);
+  color: #f3c144;
+  border-radius: 999px;
+  padding: 1px 8px;
+  font-size: 0.68rem;
+  font-weight: 700;
+  text-decoration: none;
+  line-height: 1.4;
+  white-space: nowrap;
+}
+.cb-play-link:hover { background: rgba(243, 193, 68, 0.16); }
+
+.cb-source-chip,
+.cb-waiting-chip {
+  font-size: 0.6rem;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  border-radius: 999px;
+  padding: 1px 7px;
+  white-space: nowrap;
+}
+.cb-source-chip { color: #7ee2a8; border: 1px solid rgba(126, 226, 168, 0.45); }
+.cb-waiting-chip { color: #f3c144; border: 1px solid rgba(243, 193, 68, 0.55); background: rgba(243, 193, 68, 0.1); }
+
+.cb-game-link { color: #f3c144; font-size: 0.66rem; font-weight: 700; text-decoration: none; }
+.cb-game-link:hover { text-decoration: underline; }
+
+/* The name must never slide under the score: the score keeps its width, the name takes
+   what is left and truncates with an ellipsis. This is what clipped names at 390px. */
+.match-player-row .player-meta { min-width: 0; flex: 1 1 auto; overflow: hidden; }
+.match-player-row .player-name { min-width: 0; flex: 1 1 auto; }
+.match-player-row .player-score { flex: 0 0 auto; }
+
+@media (max-width: 720px) {
+  .player-name { max-width: none; }
+  .cb-play-link { font-size: 0.64rem; padding: 1px 6px; margin-left: 4px; }
+}

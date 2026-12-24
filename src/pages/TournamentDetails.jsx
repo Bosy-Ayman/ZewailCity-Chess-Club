@@ -146,6 +146,34 @@ export default function TournamentDetails() {
   const isTournamentEnded = String(tournament?.status || "").toLowerCase() === "completed";
   // For an online knockout the useful identifier on the roster is the Chess.com handle,
   // because that is who each person is when the game is played.
+  const isOnlineKnockoutTournament = String(tournament?.type || "").trim().toLowerCase() === "online knockout";
+
+  // What the shared bracket tree needs to render an online knockout: a Chess.com play
+  // link per player, and the pairings whose round deadline passed with no game. Campus
+  // knockouts get null here and the tree renders exactly as before.
+  const onlineBracketMeta = useMemo(() => {
+    if (!isOnlineKnockoutTournament) return null;
+    const playLinks = {};
+    for (const entry of tournament?.entrants || []) {
+      const name = String(entry.name || "").trim();
+      const handle = String(entry.chessComUsername || "").trim();
+      if (name && handle) playLinks[name] = `https://www.chess.com/play/online/new?opponent=${encodeURIComponent(handle)}`;
+    }
+    const now = Date.now();
+    const deadlineByRound = new Map();
+    for (const item of tournament?.roundDeadlines || []) {
+      const time = item?.deadline ? new Date(item.deadline).getTime() : NaN;
+      if (Number.isFinite(time)) deadlineByRound.set(Number(item.round), time);
+    }
+    const waitingMatchCodes = [];
+    for (const match of tournament?.matches || []) {
+      const pending = !match.result || String(match.result).toLowerCase() === "pending";
+      const deadline = deadlineByRound.get(Number(match.round));
+      if (pending && deadline && now > deadline && match.matchCode) waitingMatchCodes.push(match.matchCode);
+    }
+    return { playLinks, waitingMatchCodes };
+  }, [isOnlineKnockoutTournament, tournament]);
+
   const chessHandleByName = useMemo(() => {
     const map = new Map();
     for (const entry of tournament?.entrants || []) {
@@ -158,7 +186,6 @@ export default function TournamentDetails() {
 
   // An online knockout is an ordinary tournament everywhere except its bracket: the games
   // are played on Chess.com and their results come back on their own.
-  const isOnlineKnockoutTournament = String(tournament?.type || "").trim().toLowerCase() === "online knockout";
 
   const API_BASE = process.env.REACT_APP_API_URL || (process.env.NODE_ENV === "production" ? "" : "http://localhost:5000");
   const feedbackDismissalKey = tournamentId && loggedInUserEmail
@@ -4666,6 +4693,7 @@ const isPredictionMatch = (match) => {
                         onUpdateMatch={handleUpdateMatch}
                         onSelectPlayer={(pName) => openPlayerPreview(pName)}
                         onScheduleMatch={(matchId, matchTime, white, black) => handleSetMatchSchedule(matchId, matchTime, white, black)}
+                        onlineMeta={onlineBracketMeta}
                       />
 
                     </>
