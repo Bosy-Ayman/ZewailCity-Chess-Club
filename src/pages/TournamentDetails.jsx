@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef } from "react";
+import React, { useState, useEffect, useRef, useMemo } from "react";
 import { PDFDocument } from "pdf-lib";
 import { Link, useNavigate } from "react-router-dom";
 import { X, Search, Users, UserPlus, Check, Download } from "lucide-react";
@@ -144,6 +144,18 @@ export default function TournamentDetails() {
   const queryParams = new URLSearchParams(window.location.search);
   const tournamentId = queryParams.get("id");
   const isTournamentEnded = String(tournament?.status || "").toLowerCase() === "completed";
+  // For an online knockout the useful identifier on the roster is the Chess.com handle,
+  // because that is who each person is when the game is played.
+  const chessHandleByName = useMemo(() => {
+    const map = new Map();
+    for (const entry of tournament?.entrants || []) {
+      const key = String(entry.name || "").trim().toLowerCase();
+      if (key && entry.chessComUsername) map.set(key, entry.chessComUsername);
+    }
+    return map;
+  }, [tournament]);
+
+
   // An online knockout is an ordinary tournament everywhere except its bracket: the games
   // are played on Chess.com and their results come back on their own.
   const isOnlineKnockoutTournament = String(tournament?.type || "").trim().toLowerCase() === "online knockout";
@@ -3836,6 +3848,7 @@ const isPredictionMatch = (match) => {
                           <tr>
                             <th style={{ width: "48px" }}>#</th>
                             <th>Player Name</th>
+                            {isOnlineKnockoutTournament && <th>Chess.com</th>}
                             <th>Rating</th>
                             <th>Major</th>
                             {isStaff && <th>Actions</th>}
@@ -3873,6 +3886,11 @@ const isPredictionMatch = (match) => {
                                     )}
                                   </div>
                                 </td>
+                                {isOnlineKnockoutTournament && (
+                                  <td style={{ color: "#7dd3fc", fontWeight: "600" }}>
+                                    {chessHandleByName.get(String(p.name || "").trim().toLowerCase()) || "—"}
+                                  </td>
+                                )}
                                 <td>{(!displayRating || displayRating === 0 || displayRating === 1500) ? <span style={{ color: "#8e8677", fontStyle: "italic" }}>Unrated</span> : displayRating}</td>
                                 <td style={{ color: "#bab19c" }}>{p.major || profile?.major || "—"}</td>
                                 {isStaff && (
@@ -4573,24 +4591,15 @@ const isPredictionMatch = (match) => {
                     </div>
                   </div>
 
-                  {isOnlineKnockoutTournament && (
-                    <div
-                      id="tournament-online-bracket-panel"
-                      className="tournament-knockout-tab-panel"
-                      role="tabpanel"
-                      hidden={activeSectionId !== "tournament-bracket"}
-                    >
-                      <h2 id="tournament-online-bracket" className="section-title tournament-section-anchor">Bracket</h2>
-                      <OnlineKnockoutBracket tournamentId={tournamentId} isStaff={isStaff} />
-                    </div>
-                  )}
-
                   <div
                     id="tournament-bracket-panel"
                     className="tournament-knockout-tab-panel"
                     role="tabpanel"
-                    hidden={activeSectionId !== "tournament-bracket" || isOnlineKnockoutTournament}
+                    hidden={activeSectionId !== "tournament-bracket"}
                   >
+                  {/* Online knockouts use this same bracket tree below; this line only adds
+                      what the online mode needs (registration, the draw, the result check). */}
+                  {isOnlineKnockoutTournament && <OnlineKnockoutBracket tournamentId={tournamentId} isStaff={isStaff} />}
                   <div className="knockout-section-heading">
                     <h2 id="tournament-bracket" className="section-title tournament-section-anchor">Knockout Matches &amp; Bracket</h2>
 
@@ -5140,6 +5149,7 @@ const isPredictionMatch = (match) => {
                           <tr>
                             <th style={{ width: "48px" }}>#</th>
                             <th>Player Name</th>
+                            {isOnlineKnockoutTournament && <th>Chess.com</th>}
                             <th>Rating</th>
                             <th>Major</th>
                             {isStaff && <th>Actions</th>}
@@ -5174,6 +5184,11 @@ const isPredictionMatch = (match) => {
                                     )}
                                   </div>
                                 </td>
+                                {isOnlineKnockoutTournament && (
+                                  <td style={{ color: "#7dd3fc", fontWeight: "600" }}>
+                                    {chessHandleByName.get(String(p.name || "").trim().toLowerCase()) || "—"}
+                                  </td>
+                                )}
                                 <td>{(!displayRating || displayRating === 0 || displayRating === 1500) ? <span style={{ color: "#8e8677", fontStyle: "italic" }}>Unrated</span> : displayRating}</td>
                                 <td style={{ color: "#bab19c" }}>{p.major || profile?.major || "—"}</td>
                                 {isStaff && (
