@@ -133,6 +133,8 @@
 
 .tp-table {
   width: 100%;
+  /* A global rule gives every table min-width: 700px; this table is meant to fit a phone. */
+  min-width: 0;
   border-collapse: collapse;
   font-size: 0.88rem;
 }
