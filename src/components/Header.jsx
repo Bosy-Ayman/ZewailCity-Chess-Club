@@ -11,6 +11,7 @@ import { chessAudio } from "../utils/chessAudio";
 import { withAuthHeader } from "../utils/authHeaders";
 import { getAdminSectionLinks } from "../utils/adminAccess";
 import { SESSION_ENDED_EVENT, endSession, isTokenExpired, startIdleWatcher } from "../utils/session";
+import { notificationBody, notificationIcon, notificationTitle, relativeTime } from "../utils/notifications";
 
 const API_BASE = process.env.REACT_APP_API_URL || (process.env.NODE_ENV === "production" ? "" : window.location.origin);
 
@@ -136,7 +137,8 @@ const Header = ({ sidebarOpen: externalSidebarOpen, toggleSidebar: externalToggl
   const [userDrawerOpen, setUserDrawerOpen] = useState(false);
   const [showNotifications, setShowNotifications] = useState(false);
   const [notifications, setNotifications] = useState([]);
-  const [selectedNotif, setSelectedNotif] = useState(null);
+  const [totalUnread, setTotalUnread] = useState(0);
+  const [notifTotal, setNotifTotal] = useState(0);
   const [winnerCelebrationData, setWinnerCelebrationData] = useState(null);
   const [notifLoading, setNotifLoading] = useState(false);
   const [activeTacticians, setActiveTacticians] = useState(12);
@@ -145,22 +147,7 @@ const Header = ({ sidebarOpen: externalSidebarOpen, toggleSidebar: externalToggl
   const location = useLocation();
 
 
-  const getDestinationLabel = (link) => {
-    if (!link || link === '/' || link === '#' || link.trim() === '') return null;
-    const l = link.toLowerCase();
-    if (l.includes('tournament')) return '🏆 View Tournaments ➔';
-    if (l.includes('puzzle')) return '🧩 Solve Puzzles ➔';
-    if (l.includes('profile')) return '👤 View Player Dossier ➔';
-    if (l.includes('community')) return '👥 View Community ➔';
-    if (l.includes('calendar')) return '📅 View Calendar ➔';
-    if (l.includes('history')) return '📜 View History ➔';
-    if (l.includes('clubroles')) return '✨ View Club Roles ➔';
-    if (l.includes('contact') || l.includes('inquiries')) return '📬 View Inquiries ➔';
-    return '🚀 Open Related Page ➔';
-  };
-
   const handleNavigateToDestination = (link) => {
-    setSelectedNotif(null);
     if (!link || link === '/' || link === '#' || link.trim() === '') return;
     let target = link.trim();
     if (target.startsWith('http://') || target.startsWith('https://')) {
@@ -171,19 +158,7 @@ const Header = ({ sidebarOpen: externalSidebarOpen, toggleSidebar: externalToggl
     }
   };
 
-  // Relative time helper
-  const relativeTime = (dateStr) => {
-    const diff = Date.now() - new Date(dateStr).getTime();
-    const mins = Math.floor(diff / 60000);
-    if (mins < 1) return 'Just now';
-    if (mins < 60) return `${mins}m ago`;
-    const hrs = Math.floor(mins / 60);
-    if (hrs < 24) return `${hrs}h ago`;
-    const days = Math.floor(hrs / 24);
-    return `${days}d ago`;
-  };
-
-  const unreadCount = notifications.filter(n => !n.read).length;
+  const unreadCount = totalUnread;
 
   const fetchNotifications = async (email) => {
     const targetEmail = email || userEmail || localStorage.getItem('adminEmail') || localStorage.getItem('userEmail');
@@ -191,17 +166,19 @@ const Header = ({ sidebarOpen: externalSidebarOpen, toggleSidebar: externalToggl
     try {
       setNotifLoading(true);
       const data = await safeFetchJson(
-        `${API_BASE}/api/notifications`,
+        `${API_BASE}/api/notifications?limit=6`,
         { headers: withAuthHeader() },
         { retries: 1, retryDelayMs: 350 }
       );
-      if (Array.isArray(data)) {
-        const count = data.filter(n => !n.read).length;
+      if (data && Array.isArray(data.items)) {
+        const count = data.totalUnread || 0;
         if (prevUnreadRef.current !== -1 && count > prevUnreadRef.current) {
           chessAudio.playNotification();
         }
         prevUnreadRef.current = count;
-        setNotifications(data);
+        setNotifications(data.items);
+        setTotalUnread(count);
+        setNotifTotal(data.total || data.items.length);
       }
     } catch (e) {
       // silently ignore
@@ -215,6 +192,7 @@ const Header = ({ sidebarOpen: externalSidebarOpen, toggleSidebar: externalToggl
     if (!email) return;
     // Optimistic update
     setNotifications(prev => prev.map(n => ({ ...n, read: true })));
+    setTotalUnread(0);
     try {
       await fetch(`${API_BASE}/api/notifications/mark-read`, {
         method: 'POST',
@@ -226,24 +204,12 @@ const Header = ({ sidebarOpen: externalSidebarOpen, toggleSidebar: externalToggl
 
   const handleMarkSingleRead = async (id) => {
     setNotifications(prev => prev.map(n => n._id === id ? { ...n, read: true } : n));
+    setTotalUnread(prev => Math.max(0, prev - 1));
     try {
       await fetch(`${API_BASE}/api/notifications/mark-one-read`, {
         method: 'POST',
         headers: withAuthHeader({ 'Content-Type': 'application/json' }),
         body: JSON.stringify({ id })
-      });
-    } catch (e) {}
-  };
-
-  const handleDeleteNotification = async (id) => {
-    setNotifications(prev => prev.filter(n => n._id !== id));
-    if (selectedNotif && selectedNotif._id === id) {
-      setSelectedNotif(null);
-    }
-    try {
-      await fetch(`${API_BASE}/api/notifications/${id}`, {
-        method: 'DELETE',
-        headers: withAuthHeader()
       });
     } catch (e) {}
   };
@@ -305,8 +271,8 @@ const Header = ({ sidebarOpen: externalSidebarOpen, toggleSidebar: externalToggl
       }
       return;
     }
-    setSelectedNotif(n);
     setShowNotifications(false);
+    handleNavigateToDestination(n.link);
   };
 
   useEffect(() => {
@@ -570,59 +536,32 @@ const Header = ({ sidebarOpen: externalSidebarOpen, toggleSidebar: externalToggl
                         No notifications yet. Follow players to see their activity here!
                       </div>
                     ) : (
-                      notifications.map((n) => {
+                      notifications.slice(0, 6).map((n) => {
                         const isWinnerNotif = n.type === 'winner' || (n.message && (n.message.includes('CHAMPION CROWNED') || n.message.includes('won the')));
-                        const typeIcon = isWinnerNotif ? '👑'
-                          : n.type === 'follow' ? '🤝'
-                          : n.type === 'tournament_join' ? '🏆'
-                          : n.type === 'tournament_start' ? '🚀'
-                          : '♟️';
-                        const initials = n.actorName
-                          ? n.actorName.split(' ').map(w => w[0]).join('').slice(0, 2).toUpperCase()
-                          : '?';
+                        const body = notificationBody(n);
                         return (
                           <div
                             key={n._id}
                             className={`notification-item ${n.read ? 'read' : 'unread'} ${isWinnerNotif ? 'winner-notif-row' : ''}`}
                             onClick={() => handleNotifClick(n)}
-                            style={{ cursor: 'pointer' }}
+                            role="button"
+                            tabIndex={0}
+                            onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); handleNotifClick(n); } }}
                           >
-                            {/* Actor avatar or type icon */}
-                            <div className="notification-icon" style={{ position: 'relative', flexShrink: 0 }}>
+                            <div className="notification-icon">
                               {n.actorAvatar ? (
-                                <img loading="lazy" decoding="async"
-                                  src={n.actorAvatar}
-                                  alt={n.actorName}
-                                  style={{
-                                    width: 36,
-                                    height: 36,
-                                    borderRadius: '50%',
-                                    objectFit: 'cover',
-                                    border: isWinnerNotif ? '2px solid #f3c144' : '2px solid rgba(243,193,68,0.3)',
-                                    boxShadow: isWinnerNotif ? '0 0 10px rgba(243,193,68,0.5)' : 'none'
-                                  }}
-                                />
+                                <img loading="lazy" decoding="async" src={n.actorAvatar} alt={n.actorName || ''} className="notification-avatar" />
                               ) : (
-                                <div style={{
-                                  width: 36,
-                                  height: 36,
-                                  borderRadius: '50%',
-                                  background: isWinnerNotif ? 'linear-gradient(135deg, #423518, #201a0d)' : 'linear-gradient(135deg,#3a3220,#2a2416)',
-                                  border: isWinnerNotif ? '2px solid #f3c144' : '2px solid rgba(243,193,68,0.3)',
-                                  display: 'flex',
-                                  alignItems: 'center',
-                                  justifyContent: 'center',
-                                  fontSize: '0.7rem',
-                                  fontWeight: 800,
-                                  color: '#f3c144'
-                                }}>
-                                  {initials}
-                                </div>
+                                <span className="notification-emoji" aria-hidden="true">{notificationIcon(n.type)}</span>
                               )}
-                              <span style={{ position: 'absolute', bottom: -2, right: -2, fontSize: isWinnerNotif ? '0.85rem' : '0.7rem', lineHeight: 1 }}>{typeIcon}</span>
+                              {n.actorAvatar && <span className="notification-emoji-badge" aria-hidden="true">{notificationIcon(n.type)}</span>}
                             </div>
                             <div className="notification-content">
-                              <p className={`notification-text ${isWinnerNotif ? 'winner-notif-text' : ''}`}>{n.message}</p>
+                              <div className="notification-title-row">
+                                <span className="notification-title">{notificationTitle(n)}</span>
+                                {!n.read && <span className="notification-dot" aria-label="Unread" />}
+                              </div>
+                              {body && <p className="notification-body">{body}</p>}
                               <span className="notification-time">{relativeTime(n.createdAt)}</span>
                             </div>
                           </div>
@@ -631,10 +570,12 @@ const Header = ({ sidebarOpen: externalSidebarOpen, toggleSidebar: externalToggl
                     )}
                   </div>
                   {unreadCount === 0 && notifications.length > 0 && (
-                    <div style={{ textAlign: "center", fontSize: "0.78rem", color: "var(--muted-foreground)", paddingTop: "8px", borderTop: "1px solid var(--border)" }}>
-                      ✨ You're all caught up!
-                    </div>
+                    <div className="notifications-caught-up">✨ You're all caught up!</div>
                   )}
+                  <Link to="/notifications" className="notifications-see-all" onClick={() => setShowNotifications(false)}>
+                    See all updates
+                    {notifTotal > 0 && <span className="notifications-see-all-count">{notifTotal}</span>}
+                  </Link>
                 </div>
               )}
             </div>
@@ -988,109 +929,6 @@ const Header = ({ sidebarOpen: externalSidebarOpen, toggleSidebar: externalToggl
           )}
           <LoginModal onClose={() => { setShowLoginModal(false); setSessionMessage(""); }} />
         </>
-      )}
-
-      {/* ============================================================
-          NOTIFICATION DETAIL MODAL
-      ============================================================ */}
-      {selectedNotif && (
-        <div className="notif-modal-overlay" onClick={() => setSelectedNotif(null)}>
-          <div className="notif-modal-card" onClick={(e) => e.stopPropagation()}>
-            <div className="notif-modal-header">
-              <div className="notif-modal-type-wrap">
-                <span className="notif-modal-icon">
-                  {selectedNotif.type === 'broadcast' ? '📢'
-                    : selectedNotif.type === 'follow' ? '🤝'
-                    : selectedNotif.type === 'tournament_join' ? '🏆'
-                    : selectedNotif.type === 'tournament_start' ? '🚀'
-                    : selectedNotif.type === 'direct_message' ? '✉️'
-                    : '♟️'}
-                </span>
-                <div>
-                  <h3 className="notif-modal-title">
-                    {selectedNotif.type === 'broadcast' ? 'Club Announcement'
-                      : selectedNotif.type === 'follow' ? 'Player Connection'
-                      : selectedNotif.type === 'tournament_join' || selectedNotif.type === 'tournament_start' ? 'Tournament Alert'
-                      : 'Notification Details'}
-                  </h3>
-                  <span className="notif-modal-time">
-                    {new Date(selectedNotif.createdAt).toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric', year: 'numeric', hour: '2-digit', minute: '2-digit' })} ({relativeTime(selectedNotif.createdAt)})
-                  </span>
-                </div>
-              </div>
-              <button 
-                type="button" 
-                className="notif-modal-close-btn" 
-                onClick={() => setSelectedNotif(null)}
-                aria-label="Close"
-              >
-                <X size={18} />
-              </button>
-            </div>
-
-            <div className="notif-modal-body">
-              {/* Sender Info */}
-              <div className="notif-modal-sender-bar">
-                {selectedNotif.actorAvatar ? (
-                  <img loading="lazy" decoding="async"
-                    src={selectedNotif.actorAvatar}
-                    alt={selectedNotif.actorName || 'Sender'}
-                    className="notif-modal-sender-avatar"
-                  />
-                ) : (
-                  <div className="notif-modal-sender-initials">
-                    {(selectedNotif.actorName || 'ZC').slice(0, 2).toUpperCase()}
-                  </div>
-                )}
-                <div className="notif-modal-sender-info">
-                  <span className="notif-modal-sender-name">
-                    {selectedNotif.actorName || 'Zewail City Chess Club'}
-                  </span>
-                  <span className="notif-modal-sender-sub">
-                    {selectedNotif.actorEmail || 'chesszc@zewailcity.edu.eg'}
-                  </span>
-                </div>
-              </div>
-
-              {/* Message Content */}
-              <div className="notif-modal-message-box">
-                {selectedNotif.message}
-              </div>
-            </div>
-
-            <div className="notif-modal-actions">
-              <button
-                type="button"
-                className="notif-modal-delete-btn"
-                onClick={() => handleDeleteNotification(selectedNotif._id)}
-              >
-                🗑️ Delete
-              </button>
-
-              <div className="notif-modal-right-actions">
-                <button
-                  type="button"
-                  className="notif-modal-cancel-btn"
-                  onClick={() => setSelectedNotif(null)}
-                >
-                  Close
-                </button>
-                {(() => {
-                  const destLabel = getDestinationLabel(selectedNotif.link);
-                  return destLabel ? (
-                    <button
-                      type="button"
-                      className="notif-modal-cta-btn"
-                      onClick={() => handleNavigateToDestination(selectedNotif.link)}
-                    >
-                      {destLabel}
-                    </button>
-                  ) : null;
-                })()}
-              </div>
-            </div>
-          </div>
-        </div>
       )}
 
       {/* Global Floating Winner Announcement Banner */}

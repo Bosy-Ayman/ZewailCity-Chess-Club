@@ -6,6 +6,7 @@ const cors = require('cors');
 const path = require('path');
 const dns = require('dns');
 const crypto = require('crypto');
+const { splitNotificationText } = require('./notificationsText');
 const {
   buildPuzzleAccuracyHistory,
   getUtcWeekStart,
@@ -1545,6 +1546,10 @@ const NotificationSchema = new mongoose.Schema({
   actorEmail: { type: String, default: '' },
   actorAvatar: { type: String, default: '' },
   message: { type: String, required: true },
+  // The row's own short title and body. Older rows only carry `message`, so a read falls
+  // back to splitting it; see notificationsText.js.
+  title: { type: String, default: '' },
+  body: { type: String, default: '' },
   link: { type: String, default: '/' },
   metadata: { type: mongoose.Schema.Types.Mixed, default: {} },
   read: { type: Boolean, default: false },
@@ -1589,12 +1594,17 @@ const OnlineSessionSchema = new mongoose.Schema({
 const OnlineSession = mongoose.model('OnlineSession', OnlineSessionSchema, 'online_sessions');
 
 // Helper: create a notification record
-async function createNotification({ recipientEmail, type, actorName, actorEmail, actorAvatar, message, link }) {
+async function createNotification({ recipientEmail, type, actorName, actorEmail, actorAvatar, message, link, title, body }) {
   try {
     if (!recipientEmail || !message) return;
     // Avoid self-notifications
     if (recipientEmail.toLowerCase() === actorEmail?.toLowerCase()) return;
-    await Notification.create({ recipientEmail: recipientEmail.toLowerCase(), type, actorName, actorEmail, actorAvatar, message, link });
+    const split = splitNotificationText(message);
+    await Notification.create({
+      recipientEmail: recipientEmail.toLowerCase(), type, actorName, actorEmail, actorAvatar, message, link,
+      title: title || split.title,
+      body: body || split.body
+    });
   } catch (err) {
     console.error('createNotification error:', err.message);
   }
@@ -1852,6 +1862,8 @@ async function broadcastWinnerNotification({
       actorEmail: winnerEmail || 'chesszc@zewailcity.edu.eg',
       actorAvatar: finalAvatar,
       message: notifMessage,
+      title: splitNotificationText(notifMessage).title,
+      body: splitNotificationText(notifMessage).body,
       link: targetLink,
       metadata: podiumData,
       read: false,

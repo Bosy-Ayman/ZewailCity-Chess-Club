@@ -18,6 +18,7 @@ import Calendar from './pages/Calendar.jsx';
 import History from './pages/History';
 import Community from './pages/Community';
 import NotFound from './pages/NotFound.jsx';
+import Notifications from './pages/Notifications';
 import PrivacyPolicy from './pages/PrivacyPolicy';
 import TermsOfService from './pages/TermsOfService';
 import TournamentDetails from './pages/TournamentDetails';
@@ -65,6 +66,7 @@ function App() {
         <Route path="/about" element={<AboutUs />} />
         <Route path="/tournaments" element={<Tournaments />} />
         <Route path="/profile" element={<RequireSession><Profile /></RequireSession>} />
+        <Route path="/notifications" element={<RequireSession><Notifications /></RequireSession>} />
         <Route path="/puzzlechallenge" element={<PuzzleChallenge />} />
         <Route path="/clubroles" element={<ClubRoles />} />
         <Route path="/tournamentdetails" element={<TournamentDetails />} />

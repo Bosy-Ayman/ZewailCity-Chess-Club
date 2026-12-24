@@ -6,6 +6,7 @@
 
 const express = require('express');
 const { stripStudentIdFromName } = require('../emailDelivery');
+const { splitNotificationText } = require('../notificationsText');
 
 function registerCommunityWriteRoutes(app, { User, CommunityPost, getVerifiedRequestUser }) {
   app.post('/api/community/posts', async (req, res) => {
@@ -66,12 +67,30 @@ function registerNotificationRoutes(app, { Notification, getVerifiedRequestUser 
     try {
       const user = await getVerifiedRequestUser(req);
       if (!user) return res.status(401).json({ error: 'Sign in to view notifications.' });
-      const email = user.email;
-      const notifications = await Notification.find({ recipientEmail: email.toLowerCase() })
-        .select('type actorName actorAvatar message link read createdAt metadata')
-        .sort({ createdAt: -1 })
-        .limit(30);
-      res.json(notifications);
+      const email = user.email.toLowerCase();
+      const filter = String(req.query.filter || 'all').toLowerCase() === 'unread' ? { recipientEmail: email, read: false } : { recipientEmail: email };
+      const limit = Math.min(Math.max(parseInt(req.query.limit, 10) || 30, 1), 50);
+      const offset = Math.max(parseInt(req.query.offset, 10) || 0, 0);
+
+      const [rows, total, totalUnread] = await Promise.all([
+        Notification.find(filter)
+          .select('type actorName actorAvatar message title body link read createdAt metadata')
+          .sort({ createdAt: -1 })
+          .skip(offset)
+          .limit(limit)
+          .lean(),
+        Notification.countDocuments(filter),
+        Notification.countDocuments({ recipientEmail: email, read: false })
+      ]);
+
+      // Rows written before the title/body fields existed still read correctly.
+      const items = rows.map((row) => {
+        if (row.title || !row.message) return row;
+        const split = splitNotificationText(row.message);
+        return { ...row, title: split.title, body: split.body };
+      });
+
+      res.json({ items, total, totalUnread, hasMore: offset + items.length < total, nextOffset: offset + items.length });
     } catch (err) {
       res.status(500).json({ error: 'Failed to fetch notifications' });
     }

@@ -83,6 +83,8 @@ function registerAdminBroadcastRoutes(app, {
           actorName: 'ZC Chess Administration',
           actorEmail: adminEmail,
           message: `📢 ${title}: ${message.length > 90 ? message.substring(0, 90) + '...' : message}`,
+          title: title,
+          body: message.length > 240 ? message.substring(0, 240) + '...' : message,
           link: link || '/community',
           read: false,
           createdAt: new Date()
