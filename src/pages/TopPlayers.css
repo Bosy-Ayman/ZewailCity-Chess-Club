@@ -216,6 +216,19 @@
   flex: none;
 }
 
+.tp-member-text {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.tp-member-sync {
+  display: none;
+  font-size: 0.7rem;
+  color: var(--muted-foreground, #a89f91);
+  margin-top: 2px;
+}
+
 .tp-member-name {
   font-weight: 700;
   color: var(--foreground, #f5f1e8);
@@ -262,9 +275,15 @@
     padding: 10px 10px;
   }
 
-  .tp-col-sync {
-    width: auto;
-    font-size: 0.72rem;
+  /* Four columns do not fit a phone: the date moves under the name and the
+     column goes, so rank, member and rating stay readable. */
+  .tp-table thead th.tp-col-sync,
+  .tp-table td.tp-col-sync {
+    display: none;
+  }
+
+  .tp-member-sync {
+    display: block;
   }
 
   .tp-col-rating {

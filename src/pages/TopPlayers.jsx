@@ -192,11 +192,16 @@ export default function TopPlayers() {
                                 if (!e.currentTarget.src.endsWith("/Icons/unknown.png")) e.currentTarget.src = "/Icons/unknown.png";
                               }}
                             />
-                            {profilePath ? (
-                              <Link to={profilePath} className="tp-member-name">{entry.name || "Club Member"}</Link>
-                            ) : (
-                              <span className="tp-member-name">{entry.name || "Club Member"}</span>
-                            )}
+                            <div className="tp-member-text">
+                              {profilePath ? (
+                                <Link to={profilePath} className="tp-member-name">{entry.name || "Club Member"}</Link>
+                              ) : (
+                                <span className="tp-member-name">{entry.name || "Club Member"}</span>
+                              )}
+                              {/* On a phone the sync column would push the rating off screen, so
+                                  the date moves under the name instead of disappearing. */}
+                              <span className="tp-member-sync">{formatSyncDate(entry.lastSyncedAt) || "Not synced yet"}</span>
+                            </div>
                           </div>
                         </td>
                         <td className="tp-col-rating"><span className="tp-rating">{entry.rating}</span></td>
