@@ -12,7 +12,27 @@ const {
 } = require('./tournamentBracketMirrorImage');
 
 const FONT_PATH = path.join(__dirname, 'assets', 'fonts', 'NotoSansArabic.ttf');
-const { GOLD, MUTED, INK, CARD, CARD_EDGE } = palette;
+// The poster is drawn in the club's gold, and can be drawn in the club's violet instead. The
+// colour is a choice at download time: the noon email always asks for the default, gold.
+let { GOLD, MUTED, INK, CARD, CARD_EDGE } = palette;
+let CHIP_INK = '#191307';
+let RULE = 'rgba(243,193,68,0.45)';
+
+const GOLD_COLOURS = { GOLD, MUTED, INK, CARD, CARD_EDGE, CHIP_INK: '#191307', RULE: 'rgba(243,193,68,0.45)' };
+const VIOLET_COLOURS = {
+  GOLD: '#7c3aed',
+  MUTED: '#a99bb8',
+  INK,
+  CARD: '#1b1430',
+  CARD_EDGE: 'rgba(124,58,237,0.40)',
+  CHIP_INK: '#ffffff',
+  RULE: 'rgba(196,181,253,0.55)'
+};
+
+// The helpers below read the colour names directly, so a render swaps the set in, draws, and
+// puts gold back. Drawing is synchronous, so nothing else can render in between.
+const applyColours = (set) => { ({ GOLD, MUTED, INK, CARD, CARD_EDGE, CHIP_INK, RULE } = set); };
+const coloursFor = (name) => (String(name || '').toLowerCase() === 'violet' ? VIOLET_COLOURS : GOLD_COLOURS);
 
 const DESIGN_W = 1080;
 const DESIGN_H = 1350;
@@ -50,7 +70,7 @@ const pairingCard = ({ match, index, x, y, width, height, photos, placeholder, l
   const chipW = Math.round(textWidth(timeText, timeFont, 700) + 44);
   const chipX = x + width - 26 - chipW;
   parts.push(`<rect x="${chipX}" y="${labelY - chipH * 0.72}" width="${chipW}" height="${chipH}" rx="${Math.round(chipH * 0.28)}" fill="${GOLD}"/>`);
-  parts.push(`<text x="${chipX + chipW / 2}" y="${labelY - chipH * 0.72 + chipH * 0.68}" text-anchor="middle" fill="#191307" font-family="Noto Sans Arabic, sans-serif" font-size="${timeFont}" font-weight="700">${escapeXml(timeText)}</text>`);
+  parts.push(`<text x="${chipX + chipW / 2}" y="${labelY - chipH * 0.72 + chipH * 0.68}" text-anchor="middle" fill="${CHIP_INK}" font-family="Noto Sans Arabic, sans-serif" font-size="${timeFont}" font-weight="700">${escapeXml(timeText)}</text>`);
 
   parts.push(avatar(photos.get(match.white), placeholder, `pw-${index}`, leftX, cy, avatarSize));
   parts.push(avatar(photos.get(match.black), placeholder, `pb-${index}`, rightX, cy, avatarSize));
@@ -59,8 +79,8 @@ const pairingCard = ({ match, index, x, y, width, height, photos, placeholder, l
   const vsFont = Math.round(Math.min(height * 0.10, avatarSize * 0.34));
   parts.push(`<text x="${cx}" y="${cy + vsFont * 0.35}" text-anchor="middle" fill="${GOLD}" font-family="Noto Sans Arabic, sans-serif" font-size="${vsFont}" font-weight="700" letter-spacing="2">VS</text>`);
   const ruleW = Math.round(width * 0.055);
-  parts.push(`<line x1="${cx - ruleW - vsFont * 0.9}" y1="${cy}" x2="${cx - vsFont * 0.8}" y2="${cy}" stroke="rgba(243,193,68,0.45)" stroke-width="2"/>`);
-  parts.push(`<line x1="${cx + vsFont * 0.8}" y1="${cy}" x2="${cx + ruleW + vsFont * 0.9}" y2="${cy}" stroke="rgba(243,193,68,0.45)" stroke-width="2"/>`);
+  parts.push(`<line x1="${cx - ruleW - vsFont * 0.9}" y1="${cy}" x2="${cx - vsFont * 0.8}" y2="${cy}" stroke="${RULE}" stroke-width="2"/>`);
+  parts.push(`<line x1="${cx + vsFont * 0.8}" y1="${cy}" x2="${cx + ruleW + vsFont * 0.9}" y2="${cy}" stroke="${RULE}" stroke-width="2"/>`);
 
   [['white', leftX], ['black', rightX]].forEach(([side, nameCX]) => {
     const raw = String((side === 'white' ? match.white : match.black) || '').trim();
@@ -76,7 +96,7 @@ const pairingCard = ({ match, index, x, y, width, height, photos, placeholder, l
   return parts.join('');
 };
 
-const buildPairingsPosterSvg = ({
+const buildPairingsPosterSvgInColours = ({
   tournamentTitle = 'Tournament', dateLabel = '', matches = [], photos = new Map(), placeholder = '', width = DESIGN_W
 } = {}) => {
   const height = Math.round((width * DESIGN_H) / DESIGN_W);
@@ -150,6 +170,17 @@ const buildPairingsPosterSvg = ({
   };
 };
 
+// The public entry point: draw in the asked-for colour, then leave gold in place for the next
+// caller, whatever happens.
+const buildPairingsPosterSvg = (options = {}) => {
+  applyColours(coloursFor(options.colours));
+  try {
+    return buildPairingsPosterSvgInColours(options);
+  } finally {
+    applyColours(GOLD_COLOURS);
+  }
+};
+
 const renderPairingsPosterPng = (options = {}) => {
   const { svg, metrics } = buildPairingsPosterSvg(options);
   const png = new Resvg(svg, {
@@ -158,4 +189,4 @@ const renderPairingsPosterPng = (options = {}) => {
   return { png, metrics };
 };
 
-module.exports = { buildPairingsPosterSvg, renderPairingsPosterPng };
+module.exports = { buildPairingsPosterSvg, renderPairingsPosterPng, coloursFor };

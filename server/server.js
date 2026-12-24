@@ -3094,7 +3094,7 @@ async function checkAndSendTomorrowPairingPngEmails(now = new Date()) {
       const filenameTitle = String(tournament.title || 'Tournament')
         .replace(/[^\w-]+/g, '_')
         .replace(/^_+|_+$/g, '') || 'Tournament';
-      const filename = `${filenameTitle}_Pairings_${schedule.dateKey}.png`;
+      const filename = `${filenameTitle}_Pairings_${schedule.dateKey}${posterColour === 'violet' ? '_violet' : ''}.png`;
       const emailPairings = schedule.matches.map(match => ({
         ...match,
         white: stripStudentIdFromName(match.white),
@@ -6887,13 +6887,16 @@ app.get('/api/tournaments/:id/pairings/tomorrow.png', requireCapability('exports
       tournament.registrations || []
     );
 
+    // Gold is what the noon email sends; violet is a choice the downloader can make.
+    const posterColour = String(req.query.colour || '').toLowerCase() === 'violet' ? 'violet' : 'gold';
     const { png } = renderPairingsPosterPng({
       tournamentTitle: tournament.title || 'Tournament',
       dateLabel: schedule.dateLabel,
       matches: pairings,
       photos,
       placeholder: placeholderDataUri(),
-      width: PAIRINGS_POSTER_WIDTH
+      width: PAIRINGS_POSTER_WIDTH,
+      colours: posterColour
     });
     const filenameTitle = String(tournament.title || 'Tournament')
       .replace(/[^\w-]+/g, '_')

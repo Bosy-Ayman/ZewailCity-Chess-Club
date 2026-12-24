@@ -75,6 +75,8 @@ export default function TournamentDetails() {
   const [predictionExporting, setPredictionExporting] = useState(false);
   const [predictionSocialExporting, setPredictionSocialExporting] = useState("");
   const [tomorrowPairingsExporting, setTomorrowPairingsExporting] = useState(false);
+  // The pairings poster downloads in the club's gold unless the downloader asks for violet.
+  const [pairingsPosterColour, setPairingsPosterColour] = useState("gold");
   const [bracketExporting, setBracketExporting] = useState(false);
   const [splitExporting, setSplitExporting] = useState("");
   const [predictionLeaderboard, setPredictionLeaderboard] = useState([]);
@@ -1715,7 +1717,7 @@ const isPredictionMatch = (match) => {
     if (!tournament || !tournamentId) return;
     setTomorrowPairingsExporting(true);
     try {
-      const response = await fetch(`${API_BASE}/api/tournaments/${tournamentId}/pairings/tomorrow.png`, { headers: withAuthHeader() });
+      const response = await fetch(`${API_BASE}/api/tournaments/${tournamentId}/pairings/tomorrow.png?colour=${pairingsPosterColour}`, { headers: withAuthHeader() });
       if (!response.ok) {
         const data = await response.json();
         throw new Error(data.error || "Could not download tomorrow's pairings.");
@@ -3319,12 +3321,48 @@ const isPredictionMatch = (match) => {
                     </button>
                   )}
                   {showSheetDownloads && (
+                    <span
+                      role="group"
+                      aria-label="Pairings poster colour"
+                      style={{ display: "inline-flex", alignItems: "center", gap: "4px", padding: "3px", borderRadius: "10px", border: "1px solid rgba(243,193,68,0.32)", background: "rgba(20,18,13,0.6)" }}
+                    >
+                      {[["gold", "Gold"], ["violet", "Violet"]].map(([value, label]) => {
+                        const active = pairingsPosterColour === value;
+                        return (
+                          <button
+                            key={value}
+                            type="button"
+                            onClick={() => setPairingsPosterColour(value)}
+                            aria-pressed={active}
+                            title={`Download the pairings poster in ${label.toLowerCase()}`}
+                            style={{
+                              display: "inline-flex",
+                              alignItems: "center",
+                              gap: "5px",
+                              border: active ? "1px solid rgba(243,193,68,0.6)" : "1px solid transparent",
+                              background: active ? "linear-gradient(135deg,#f7ce68,#f3c144)" : "transparent",
+                              color: active ? "#12100d" : "#a89f91",
+                              borderRadius: "7px",
+                              padding: "5px 9px",
+                              fontSize: "0.72rem",
+                              fontWeight: 800,
+                              cursor: "pointer"
+                            }}
+                          >
+                            <span aria-hidden="true" style={{ width: "9px", height: "9px", borderRadius: "50%", background: value === "gold" ? "#f3c144" : "#7c3aed", border: active ? "1px solid rgba(0,0,0,0.35)" : "1px solid rgba(255,255,255,0.25)" }} />
+                            {label}
+                          </button>
+                        );
+                      })}
+                    </span>
+                  )}
+                  {showSheetDownloads && (
                     <button
                       type="button"
                       onClick={handleDownloadTomorrowPairingsPNG}
                       className="export-tournament-btn png-btn"
                       disabled={tomorrowPairingsExporting}
-                      title="Download tomorrow's scheduled pairings and times as a PNG (Cairo local time)"
+                      title={`Download tomorrow's scheduled pairings and times as a PNG (Cairo local time), in ${pairingsPosterColour}`}
                     >
                       <Download size={15} aria-hidden="true" />
                       <span>{tomorrowPairingsExporting ? "Preparing pairings PNG…" : "Tomorrow's Pairings PNG"}</span>
