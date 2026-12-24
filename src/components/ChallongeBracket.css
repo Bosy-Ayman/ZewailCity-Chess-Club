@@ -1269,3 +1269,25 @@
   .player-name { max-width: none; }
   .cb-play-link { font-size: 0.64rem; padding: 1px 6px; margin-left: 4px; }
 }
+
+/* The phone affordance: the tree stays full size there and the chips move between rounds,
+   so say so rather than leaving a first-time viewer to guess it pans. */
+.jump-bar-hint { display: none; }
+
+@media (max-width: 720px) {
+  .jump-bar-hint {
+    display: inline-block;
+    font-size: 0.68rem;
+    color: #8c867a;
+    letter-spacing: 0.02em;
+  }
+}
+
+@media (max-width: 720px) {
+  /* On a phone a node must fit the screen, so nothing is cut at the viewport edge: the
+     card is the column width, and the column is what the phone shows. */
+  .match-card {
+    width: min(340px, calc(100vw - 44px));
+    max-width: calc(100vw - 44px);
+  }
+}

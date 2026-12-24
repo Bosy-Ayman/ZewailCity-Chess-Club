@@ -467,6 +467,25 @@ export default function ChallongeBracket({
   }, [dbMatches, dbPlayers, dbWinner, tournamentWinner, dbStatus, tournamentStatus]);
 
   const currentRounds = activeTab === "upper" ? bracketData.upper : bracketData.lower;
+
+  // A bracket that opens with its last round off-screen is a bracket nobody trusts, so the
+  // first render fits the whole tree to the width available. On a phone it is deliberately
+  // not shrunk: a three-round tree squeezed into 390px is unreadable, so the phone keeps
+  // full-size nodes and the round chips above the canvas move between them.
+  const fittedOnceRef = useRef(false);
+  useEffect(() => {
+    if (fittedOnceRef.current) return;
+    const el = containerRef.current;
+    if (!el || !currentRounds.length) return;
+    const isPhone = typeof window !== "undefined" && window.innerWidth < 720;
+    if (isPhone) { fittedOnceRef.current = true; return; }
+    const colCount = currentRounds.length + (activeTab === "upper" && bracketData.champion ? 1 : 0);
+    const canvasWidth = colCount * (CARD_WIDTH + COL_GAP) + 60;
+    const available = el.clientWidth || window.innerWidth;
+    const fit = Math.min(1, Math.max(0.55, (available - 12) / canvasWidth));
+    setZoomLevel(Number(fit.toFixed(2)));
+    fittedOnceRef.current = true;
+  }, [currentRounds.length, activeTab, bracketData.champion]);
   const typeStr = (dbType || tournamentType || "").toLowerCase();
   const isDoubleElimination = typeStr.includes("double") || bracketData.lower.length > 0;
 
@@ -1083,6 +1102,7 @@ export default function ChallongeBracket({
       {currentRounds.length > 0 && (
         <div className="round-jump-bar">
           <span className="jump-bar-label">⚡ Rounds:</span>
+          <span className="jump-bar-hint">swipe, or tap a round</span>
           <div className="round-jump-chips">
             {currentRounds.map((r, idx) => (
               <button
