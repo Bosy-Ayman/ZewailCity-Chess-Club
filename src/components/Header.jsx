@@ -12,7 +12,7 @@ import { withAuthHeader } from "../utils/authHeaders";
 import { getAdminSectionLinks } from "../utils/adminAccess";
 import { SESSION_ENDED_EVENT, endSession, isTokenExpired, startIdleWatcher } from "../utils/session";
 import { notificationBody, notificationIcon, notificationTitle, relativeTime } from "../utils/notifications";
-import { enablePushNotifications, pushSupport, notificationPermission } from "../utils/pushNotifications";
+import { enablePushNotifications, pushSupport, notificationPermission, pushServerReady } from "../utils/pushNotifications";
 
 const API_BASE = process.env.REACT_APP_API_URL || (process.env.NODE_ENV === "production" ? "" : window.location.origin);
 
@@ -203,7 +203,12 @@ const Header = ({ sidebarOpen: externalSidebarOpen, toggleSidebar: externalToggl
     const support = pushSupport();
     if (!support.supported) return;
     if (notificationPermission() !== "default") return;
-    setPushAvailable(true);
+    let cancelled = false;
+    // The row appears only when the server can really deliver a push.
+    pushServerReady().then((ready) => {
+      if (!cancelled && ready) setPushAvailable(true);
+    });
+    return () => { cancelled = true; };
   }, []);
 
   const allowNotifications = async () => {

@@ -38,6 +38,26 @@ const urlBase64ToUint8Array = (base64String) => {
   return output;
 };
 
+// Whether this server can actually deliver a push right now. Cached for the page's lifetime,
+// so the header asks once and not on every route change. A 503 means push is off server-side,
+// and then nobody is offered a button that cannot work.
+let serverReady = null;
+export const pushServerReady = async () => {
+  if (serverReady !== null) return serverReady;
+  try {
+    const res = await fetch(`${API_BASE}/api/push/public-key`);
+    if (!res.ok) {
+      serverReady = false;
+      return false;
+    }
+    const data = await res.json();
+    serverReady = Boolean(data && data.publicKey);
+  } catch (error) {
+    serverReady = false;
+  }
+  return serverReady;
+};
+
 export const registerPushWorker = async () => {
   const existing = await navigator.serviceWorker.getRegistration(SW_SCOPE);
   if (existing) return existing;
