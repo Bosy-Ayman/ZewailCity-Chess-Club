@@ -318,6 +318,12 @@ export default function Profile() {
   const profileLoaded = Boolean(profile?.id);
   useEffect(() => { chessIdentitySavedRef.current = Boolean(savedChessIdentity); }, [savedChessIdentity]);
 
+  // The Chess.com handle a game can be opened against. Only a linked account counts: an
+  // address typed into the profile but never confirmed is not proof the account is theirs.
+  const chessGameUsername = profile?.chessComProfileLinked && profile?.chessComUsername
+    ? String(profile.chessComUsername).trim()
+    : "";
+
   const [tournaments, setTournaments] = useState([]);
   const [progressHistory, setProgressHistory] = useState(null);
   const [progressLoading, setProgressLoading] = useState(false);
@@ -2115,6 +2121,34 @@ const deriveAuthorityRoleFromClubRoles = (roles) => {
                       <Swords size={16} />
                       <span>Challenge ⚔️</span>
                     </button>
+
+                    {/* Open a real game against this member on Chess.com. The address is the
+                        one Chess.com itself uses for a new game with a named opponent, so it
+                        lands on the create-game screen with them already in the seat. A member
+                        with no linked account gets the reason instead of a link that would go
+                        nowhere. */}
+                    {chessGameUsername ? (
+                      <a
+                        className="btn-hero-action chesscom-play-btn"
+                        href={`https://www.chess.com/play/online/new?opponent=${encodeURIComponent(chessGameUsername)}`}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        title={`Start a game against ${profile?.name || "this member"} on Chess.com`}
+                      >
+                        <Swords size={16} />
+                        <span>Play on Chess.com</span>
+                      </a>
+                    ) : (
+                      <button
+                        type="button"
+                        className="btn-hero-action secondary chesscom-play-btn is-unavailable"
+                        disabled
+                        title="This member has not linked a Chess.com account, so there is no one to open a game against."
+                      >
+                        <Swords size={16} />
+                        <span>No Chess.com account linked</span>
+                      </button>
+                    )}
 
                     {/* Cheer Button */}
                     <button 

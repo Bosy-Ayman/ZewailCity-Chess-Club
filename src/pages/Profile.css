@@ -2855,6 +2855,22 @@
   border: 1px solid rgba(234, 179, 8, 0.35);
 }
 
+/* The Chess.com game button: an anchor, so it opens in its own tab like a link. */
+.btn-hero-action.chesscom-play-btn {
+  text-decoration: none;
+}
+
+.btn-hero-action.chesscom-play-btn:hover {
+  text-decoration: none;
+}
+
+.btn-hero-action.chesscom-play-btn.is-unavailable {
+  opacity: 0.6;
+  cursor: not-allowed;
+  transform: none;
+  box-shadow: none;
+}
+
 .btn-hero-action.challenge-btn:hover {
   background: rgba(234, 179, 8, 0.22);
   border-color: #facc15;
