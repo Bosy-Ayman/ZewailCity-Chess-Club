@@ -123,6 +123,10 @@ export default function TournamentDetails() {
   const showSheetDownloads = isLoggedIn && canDownloadSheets();
   const loggedInUserName = (localStorage.getItem("userName") || "").trim();
   const loggedInUserEmail = (localStorage.getItem("userEmail") || localStorage.getItem("adminEmail") || "").trim().toLowerCase();
+  // A browser can carry both a member email and an admin email; a team is recognised by either.
+  const loggedInUserEmails = [localStorage.getItem("userEmail"), localStorage.getItem("adminEmail")]
+    .map((value) => String(value || "").trim().toLowerCase())
+    .filter(Boolean);
 
   // A rating band, when the organizer set one, decides the Join button. Asked once per
   // page load, only for a signed-in member, and only when the event actually has a band.
@@ -2592,9 +2596,11 @@ const isPredictionMatch = (match) => {
   // The club's regulations cap the field at sixteen teams.
   const TEAM_FIELD_MAX = 16;
   const teamFieldFull = (tournament?.teams || []).length >= TEAM_FIELD_MAX;
-  const myTeam = (tournament?.teams || []).find((team) =>
-    (loggedInUserEmail && String(team.captainEmail || "").trim().toLowerCase() === loggedInUserEmail)
-    || (team.members || []).some((member) => String(member.email || "").trim().toLowerCase() === loggedInUserEmail));
+  const myTeam = (tournament?.teams || []).find((team) => {
+    const captain = String(team.captainEmail || "").trim().toLowerCase();
+    if (captain && loggedInUserEmails.includes(captain)) return true;
+    return (team.members || []).some((member) => loggedInUserEmails.includes(String(member.email || "").trim().toLowerCase()));
+  });
   const myTeamName = myTeam?.name || "";
   const isDoubleElimination = Boolean(
     (tournament?.type && tournament.type.toLowerCase().includes("double")) ||
@@ -4202,7 +4208,7 @@ const isPredictionMatch = (match) => {
                                   <span style={{ border: "1px solid rgba(243,193,68,0.45)", color: "#f3c144", borderRadius: "999px", padding: "1px 8px", fontSize: "0.62rem", fontWeight: 800, letterSpacing: "0.08em" }}>FULL</span>
                                 )}
                               </div>
-                              {loggedInUserEmail && !myTeamName && !isMine && isTournamentUpcoming && !teamFieldFull && (
+                              {loggedInUserEmail && !isAdminOrTournamentOC && !myTeamName && !isMine && isTournamentUpcoming && !teamFieldFull && (
                                 <button
                                   type="button"
                                   disabled={Boolean(teamBusy)}
