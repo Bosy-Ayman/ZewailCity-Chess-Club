@@ -2589,6 +2589,9 @@ const isPredictionMatch = (match) => {
   // pairing read this, so every other tournament renders exactly as before.
   const isTeamEventTournament = isTeamEventOf(tournament);
   const teamBoardsPerTeam = boardsPerTeamOf(tournament);
+  // The club's regulations cap the field at sixteen teams.
+  const TEAM_FIELD_MAX = 16;
+  const teamFieldFull = (tournament?.teams || []).length >= TEAM_FIELD_MAX;
   const myTeam = (tournament?.teams || []).find((team) =>
     (loggedInUserEmail && String(team.captainEmail || "").trim().toLowerCase() === loggedInUserEmail)
     || (team.members || []).some((member) => String(member.email || "").trim().toLowerCase() === loggedInUserEmail));
@@ -4107,7 +4110,7 @@ const isPredictionMatch = (match) => {
                       <div>
                         <h2 className="section-title" style={{ margin: 0 }}>🛡️ Teams</h2>
                         <p style={{ margin: "2px 0 0", color: "#a89f91", fontSize: "0.8rem" }}>
-                          {(tournament?.teams || []).length} teams, {teamBoardsPerTeam} players each — {Number(tournament?.rounds) > 0 ? `${tournament.rounds} rounds` : "rounds set once the teams are in"}.
+                          {(tournament?.teams || []).length} of {TEAM_FIELD_MAX} teams, {teamBoardsPerTeam} players each — {Number(tournament?.rounds) > 0 ? `${tournament.rounds} rounds` : "rounds set once the teams are in"}.
                           {myTeamName ? ` You are on ${myTeamName}.` : ""}
                         </p>
                       </div>
@@ -4122,7 +4125,13 @@ const isPredictionMatch = (match) => {
                       <p style={{ margin: "0 0 12px", padding: "8px 12px", borderRadius: "8px", fontSize: "0.8rem", background: "rgba(243,193,68,0.10)", border: "1px solid rgba(243,193,68,0.35)", color: "#e8e2d6" }}>{teamNotice}</p>
                     )}
 
-                    {loggedInUserEmail && !myTeamName && isTournamentUpcoming && (
+                    {teamFieldFull && (
+                      <p style={{ margin: "0 0 14px", padding: "8px 12px", borderRadius: "8px", fontSize: "0.8rem", background: "rgba(243,193,68,0.10)", border: "1px solid rgba(243,193,68,0.35)", color: "#e8e2d6" }}>
+                        The field is full: {TEAM_FIELD_MAX} teams, the maximum for a team tournament.
+                      </p>
+                    )}
+
+                    {loggedInUserEmail && !myTeamName && isTournamentUpcoming && !teamFieldFull && (
                       <div style={{ display: "flex", gap: "8px", alignItems: "center", flexWrap: "wrap", marginBottom: "14px" }}>
                         {teamFormOpen ? (
                           <>
@@ -4193,7 +4202,7 @@ const isPredictionMatch = (match) => {
                                   <span style={{ border: "1px solid rgba(243,193,68,0.45)", color: "#f3c144", borderRadius: "999px", padding: "1px 8px", fontSize: "0.62rem", fontWeight: 800, letterSpacing: "0.08em" }}>FULL</span>
                                 )}
                               </div>
-                              {loggedInUserEmail && !myTeamName && !isMine && isTournamentUpcoming && (
+                              {loggedInUserEmail && !myTeamName && !isMine && isTournamentUpcoming && !teamFieldFull && (
                                 <button
                                   type="button"
                                   disabled={Boolean(teamBusy)}
@@ -4212,13 +4221,21 @@ const isPredictionMatch = (match) => {
                     {/* The captain, or the club admin, decides who joins */}
                     {(() => {
                       const captainTeams = (tournament?.teams || []).filter((team) => (
-                        String(team.captainEmail || "").trim().toLowerCase() === loggedInUserEmail
+                        (isAdminOrTournamentOC || String(team.captainEmail || "").trim().toLowerCase() === loggedInUserEmail)
                         && (team.requests || []).length > 0
                       ));
                       if (!loggedInUserEmail || captainTeams.length === 0) return null;
+                      const iAmCaptain = captainTeams.some((team) => (
+                        String(team.captainEmail || "").trim().toLowerCase() === loggedInUserEmail
+                      ));
                       return (
                         <div style={{ border: "1px solid rgba(243,193,68,0.35)", borderRadius: "12px", padding: "14px", marginBottom: "40px", background: "rgba(20,18,13,0.7)" }}>
-                          <h3 style={{ margin: "0 0 10px", fontSize: "0.95rem" }}>Requests to join your team</h3>
+                          <h3 style={{ margin: "0 0 10px", fontSize: "0.95rem" }}>
+                            {iAmCaptain ? "Requests to join your team" : "Requests to join a team"}
+                            <span style={{ marginLeft: "8px", fontSize: "0.72rem", fontWeight: 800, color: "#f3c144" }}>
+                              {captainTeams.reduce((total, team) => total + (team.requests || []).length, 0)} waiting
+                            </span>
+                          </h3>
                           {captainTeams.map((team) => (
                             <div key={team.name} style={{ marginBottom: "10px" }}>
                               <div style={{ fontSize: "0.78rem", color: "#a89f91", marginBottom: "6px" }}>{team.name}</div>

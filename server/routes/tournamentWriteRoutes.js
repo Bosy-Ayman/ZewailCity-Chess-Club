@@ -20,6 +20,8 @@ const { capabilitiesForUser, hasCapability } = require('../capabilities');
 // Team Swiss: the pairing, the bye and the team standings rules live in their own module so
 // the rules can be tested without a database. Individual Swiss is untouched.
 const { isTeamSwiss, TEAM_TYPE, roundsForTeams, lockBoards, boardsFilled, groupTeamMatches, teamStandings, generateTeamRound } = require('../teamSwiss');
+// The field size is a rule of the club's regulations, not a suggestion: 16 teams at most.
+const { MAX_TEAMS } = require('../teamRegistration');
 
 // One online-knockout check per tournament at a time, for every request this instance
 // serves. Without it two people opening the bracket together can both read Chess.com and
@@ -467,6 +469,11 @@ function registerTournamentAdminRoutes(app, deps) {
 
   app.put('/api/tournaments/:id', requireCapability('tournament.manage'), async (req, res) => {
     try {
+      // Whatever path the teams arrive by, the field cannot grow past the maximum. This is the
+      // one write that could otherwise put a 17th team in a tournament.
+      if (Array.isArray(req.body?.teams) && req.body.teams.length > MAX_TEAMS) {
+        return res.status(400).json({ error: `A team tournament can have at most ${MAX_TEAMS} teams.` });
+      }
       if (isMockId(req.params.id)) {
         const mockDoc = getMockTournament(req.params.id);
         if (!mockDoc) return res.status(404).json({ error: 'Mock Tournament not found' });

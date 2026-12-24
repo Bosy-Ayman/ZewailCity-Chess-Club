@@ -61,7 +61,12 @@ function registerTeamRegistrationRoutes(app, deps) {
       if (!result.ok) return res.status(400).json({ error: result.reason });
 
       const team = { ...result.team, members: [{ ...result.team.members[0], rating: ratingFor(user) }] };
-      tournament.teams = [...(tournament.teams || []), team];
+      const nextTeams = [...(tournament.teams || []), team];
+      // Two members can press Create at the same moment; the second one must not make a 17th.
+      if (nextTeams.length > MAX_TEAMS) {
+        return res.status(400).json({ error: `This tournament is full: the maximum is ${MAX_TEAMS} teams.` });
+      }
+      tournament.teams = nextTeams;
       await tournament.save();
       clearCache('tournaments_all');
       res.status(201).json({ message: `${team.name} created. You are its captain.`, team });
