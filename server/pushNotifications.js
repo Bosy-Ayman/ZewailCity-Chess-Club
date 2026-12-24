@@ -21,6 +21,9 @@ try {
 
 const loadWebPush = () => webpush;
 
+// The category of a load failure, for a one-word reason in the 503 body.
+const webpushLoadCode = () => (webpushLoadError ? String(webpushLoadError.code || webpushLoadError.name || 'load') : null);
+
 const VAPID_SUBJECT = process.env.VAPID_SUBJECT || 'https://zc-chess-club.vercel.app';
 const MESSAGE_TAG = 'zc-message';
 
@@ -105,5 +108,6 @@ module.exports = {
   configureVapid,
   keysFromEnv,
   generateKeys,
-  loadWebPush
+  loadWebPush,
+  webpushLoadCode
 };

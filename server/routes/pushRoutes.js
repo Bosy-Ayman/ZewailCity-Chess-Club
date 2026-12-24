@@ -7,7 +7,7 @@
 
 const {
   buildMessagePush, buildNotificationPush, sendToSubscriptions, configureVapid, keysFromEnv, generateKeys,
-  loadWebPush
+  loadWebPush, webpushLoadCode
 } = require('../pushNotifications');
 
 function registerPushRoutes(app, deps) {
@@ -63,7 +63,7 @@ function registerPushRoutes(app, deps) {
       // alone: nothing else depends on it.
       console.warn('Push unavailable:', error.message);
       // A short category, never the message: which stage stopped push from starting here.
-      const reason = error.code === 'push-unavailable' ? 'module' : String(error.name || 'error');
+      const reason = error.code === 'push-unavailable' ? (webpushLoadCode() || 'module') : String(error.name || 'error');
       res.status(503).json({ error: 'Notifications are not available right now.', available: false, reason });
     }
   });
