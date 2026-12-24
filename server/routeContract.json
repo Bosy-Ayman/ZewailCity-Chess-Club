@@ -1,6 +1,6 @@
 {
   "generatedFrom": "server/server.js",
-  "routeCount": 215,
+  "routeCount": 216,
   "routes": [
     {
       "method": "GET",
@@ -908,6 +908,11 @@
     {
       "method": "POST",
       "path": "/api/tournaments/:id/online/check",
+      "access": "session"
+    },
+    {
+      "method": "POST",
+      "path": "/api/tournaments/:id/online/result",
       "access": "session"
     },
     {

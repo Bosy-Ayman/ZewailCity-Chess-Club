@@ -1,0 +1,128 @@
+/* The online knockout bracket: its own page, so the tournament pages are untouched. */
+.ok-page {
+  min-height: 100vh;
+  background: radial-gradient(1200px 600px at 50% -10%, rgba(243, 193, 68, 0.12), transparent 60%), #0b0b0d;
+  color: #f4f1e8;
+  padding: 32px 20px 64px;
+}
+
+.ok-shell { max-width: 1040px; margin: 0 auto; }
+
+.ok-back {
+  display: inline-block;
+  color: #f3c144;
+  text-decoration: none;
+  font-size: 0.85rem;
+  margin-bottom: 18px;
+}
+.ok-back:hover { text-decoration: underline; }
+
+.ok-header h1 { margin: 6px 0 10px; font-size: clamp(1.6rem, 3vw, 2.2rem); }
+
+.ok-eyebrow {
+  font-size: 0.74rem;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: #f3c144;
+}
+
+.ok-note { color: #a4aec0; font-size: 0.92rem; line-height: 1.5; max-width: 68ch; margin: 0 0 8px; }
+.ok-footnote { margin-top: 26px; }
+.ok-error { color: #ff8b8b; }
+.ok-notice { color: #7ee2a8; font-size: 0.9rem; margin: 4px 0 0; }
+
+.ok-round { margin-top: 26px; }
+
+.ok-round-title {
+  display: flex;
+  align-items: baseline;
+  gap: 12px;
+  font-size: 0.8rem;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: #a4aec0;
+  margin: 0 0 10px;
+}
+
+.ok-round-deadline { color: #6f7a8c; letter-spacing: 0.04em; text-transform: none; font-size: 0.78rem; }
+
+.ok-round-list { display: grid; gap: 10px; }
+
+.ok-pairing {
+  background: rgba(255, 255, 255, 0.035);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  border-radius: 12px;
+  padding: 12px 14px;
+}
+
+.ok-pairing--waiting-organizer { border-color: rgba(243, 193, 68, 0.45); }
+.ok-pairing--decided { border-color: rgba(126, 226, 168, 0.35); }
+
+.ok-pairing-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 0.74rem;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: #6f7a8c;
+  margin-bottom: 8px;
+}
+
+.ok-state { border-radius: 999px; padding: 2px 9px; border: 1px solid rgba(255, 255, 255, 0.14); }
+.ok-state--open { color: #a4aec0; }
+.ok-state--waiting-organizer { color: #f3c144; border-color: rgba(243, 193, 68, 0.5); }
+.ok-state--decided { color: #7ee2a8; border-color: rgba(126, 226, 168, 0.45); }
+
+.ok-deadline { margin-left: auto; letter-spacing: 0.04em; text-transform: none; }
+
+.ok-sides { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+
+.ok-side { display: inline-flex; align-items: center; gap: 10px; min-width: 0; }
+.ok-side-name { font-weight: 700; }
+
+.ok-vs { color: #6f7a8c; font-size: 0.76rem; letter-spacing: 0.1em; text-transform: uppercase; }
+
+.ok-play {
+  border: 1px solid rgba(243, 193, 68, 0.55);
+  color: #f3c144;
+  border-radius: 999px;
+  padding: 3px 12px;
+  font-size: 0.78rem;
+  font-weight: 700;
+  text-decoration: none;
+  white-space: nowrap;
+}
+.ok-play:hover { background: rgba(243, 193, 68, 0.14); }
+.ok-play--unavailable { border-color: rgba(255, 255, 255, 0.12); color: #6f7a8c; }
+
+.ok-result { margin: 10px 0 0; font-weight: 700; display: flex; align-items: center; gap: 10px; }
+.ok-result-tag {
+  font-size: 0.7rem;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: #7ee2a8;
+  border: 1px solid rgba(126, 226, 168, 0.4);
+  border-radius: 999px;
+  padding: 2px 8px;
+  font-weight: 600;
+}
+.ok-result-link { color: #f3c144; font-size: 0.8rem; font-weight: 600; }
+
+.ok-manual { display: flex; gap: 8px; margin-top: 10px; flex-wrap: wrap; }
+.ok-manual button {
+  background: rgba(255, 255, 255, 0.05);
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  color: inherit;
+  border-radius: 8px;
+  padding: 5px 11px;
+  font-size: 0.8rem;
+  cursor: pointer;
+}
+.ok-manual button:hover { background: rgba(243, 193, 68, 0.14); border-color: rgba(243, 193, 68, 0.5); }
+
+@media (max-width: 640px) {
+  .ok-sides { gap: 8px; }
+  .ok-side { width: 100%; justify-content: space-between; }
+  .ok-vs { display: none; }
+}

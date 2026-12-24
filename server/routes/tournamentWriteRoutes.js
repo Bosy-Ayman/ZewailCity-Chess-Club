@@ -385,6 +385,39 @@ function registerTournamentAdminRoutes(app, deps) {
     }
   });
 
+  // A result the organizer types in. The bracket must never stall because Chess.com has
+  // nothing to show, so this is the fallback for every pairing.
+  app.post('/api/tournaments/:id/online/result', requireCapability('tournament.manage'), async (req, res) => {
+    try {
+      const { matchCode, result } = req.body || {};
+      const allowed = ['1-0', '0-1', '1/2-1/2'];
+      if (!allowed.includes(String(result || ''))) {
+        return res.status(400).json({ error: 'A result must be 1-0, 0-1 or 1/2-1/2.' });
+      }
+      if (isMockId(req.params.id) || !mongoose.Types.ObjectId.isValid(req.params.id)) {
+        return res.status(404).json({ error: 'Tournament not found' });
+      }
+      const tournament = await Tournament.findById(req.params.id);
+      if (!tournament) return res.status(404).json({ error: 'Tournament not found' });
+      if (!isOnlineKnockout(tournament)) {
+        return res.status(400).json({ error: 'This tournament is not an online knockout.' });
+      }
+      const match = (tournament.matches || []).find((entry) => String(entry.matchCode) === String(matchCode));
+      if (!match) return res.status(404).json({ error: 'That pairing is not in this bracket.' });
+
+      match.result = String(result);
+      match.resultSource = 'manual';
+      match.resolvedAt = new Date();
+      advanceWinnerToNextRound({ tournament, match, isBye: false });
+      await tournament.save();
+      clearCache('tournaments_all');
+      return res.json({ message: 'Result saved.', matchCode, result: match.result });
+    } catch (error) {
+      console.error('Online knockout manual result error:', error.message);
+      return res.status(500).json({ error: 'Server error' });
+    }
+  });
+
   app.put('/api/tournaments/:id', requireCapability('tournament.manage'), async (req, res) => {
     try {
       if (isMockId(req.params.id)) {
