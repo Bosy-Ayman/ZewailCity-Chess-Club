@@ -5,22 +5,21 @@
 // 16.4 and later). On desktop Chrome, Edge and Firefox it works directly. Nothing here can
 // change that; the client checks for it and says so plainly instead of failing silently.
 
-// web-push is loaded lazily and defensively. It is the only dependency this feature adds, and
-// a serverless bundle that fails to trace it must not be able to take the whole site down with
-// it: without the library the push routes answer 503 and every other route carries on.
+// web-push is required here, at the top of the module, inside a try/catch. The position
+// matters: a static require at module scope is what a serverless bundler traces and includes,
+// while a require inside a function body is not traced at all and the library is then missing at
+// runtime. Wrapping it keeps a failure harmless - push answers 503, everything else carries on.
 let webpush = null;
 let webpushLoadError = null;
-const loadWebPush = () => {
-  if (webpush || webpushLoadError) return webpush;
-  try {
-    // eslint-disable-next-line global-require
-    webpush = require('web-push');
-  } catch (error) {
-    webpushLoadError = error;
-    console.error('web-push could not be loaded; push notifications are off:', error.message);
-  }
-  return webpush;
-};
+try {
+  // eslint-disable-next-line global-require
+  webpush = require('web-push');
+} catch (error) {
+  webpushLoadError = error;
+  console.error('web-push could not be loaded; push notifications are off:', error.message);
+}
+
+const loadWebPush = () => webpush;
 
 const VAPID_SUBJECT = process.env.VAPID_SUBJECT || 'https://zc-chess-club.vercel.app';
 const MESSAGE_TAG = 'zc-message';
