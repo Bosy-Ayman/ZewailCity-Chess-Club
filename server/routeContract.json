@@ -1,6 +1,6 @@
 {
   "generatedFrom": "server/server.js",
-  "routeCount": 212,
+  "routeCount": 215,
   "routes": [
     {
       "method": "GET",
@@ -827,6 +827,11 @@
     },
     {
       "method": "POST",
+      "path": "/api/tournaments/online-knockout",
+      "access": "session"
+    },
+    {
+      "method": "POST",
       "path": "/api/tournaments",
       "access": "session"
     },
@@ -894,6 +899,16 @@
       "method": "GET",
       "path": "/api/tournaments/:id/join-gate",
       "access": "public"
+    },
+    {
+      "method": "GET",
+      "path": "/api/tournaments/:id/online",
+      "access": "public"
+    },
+    {
+      "method": "POST",
+      "path": "/api/tournaments/:id/online/check",
+      "access": "session"
     },
     {
       "method": "GET",

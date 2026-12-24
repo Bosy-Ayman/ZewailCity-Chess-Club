@@ -1,0 +1,213 @@
+'use strict';
+
+// Online knockout: a single-elimination bracket whose games are played on Chess.com and
+// whose results come back on their own.
+//
+// The bracket itself is the tournament model the club already has: matches with a round,
+// a match code, two names and a result string, plus the placeholders that pre-generated
+// later rounds carry. What this module adds is everything specific to playing it online:
+// a seeded first round from members with linked accounts, the Chess.com deep link for
+// each side of a pairing, a deadline per round, and the one line that says whether a
+// pairing is still open or waiting on the organizer.
+const { ratingForBand } = require('./ratingBand');
+
+const ONLINE_TYPE = 'Online Knockout';
+
+const isOnlineKnockout = (tournament) =>
+  String((tournament && tournament.type) || '').trim().toLowerCase() === ONLINE_TYPE.toLowerCase();
+
+// The link that opens a real game against one member. Same format the profile button
+// ships, kept in one place so the two can never drift apart.
+const playLink = (username) => {
+  const handle = String(username || '').trim();
+  if (!handle) return '';
+  return `https://www.chess.com/play/online/new?opponent=${encodeURIComponent(handle)}`;
+};
+
+const bracketSize = (count) => {
+  const n = Math.max(2, Number(count) || 0);
+  return 2 ** Math.ceil(Math.log2(n));
+};
+
+// Standard bracket seeding: 1 meets the lowest seed, and the top seeds cannot meet
+// until the latest possible round.
+const seedOrder = (size) => {
+  let order = [1];
+  while (order.length < size) {
+    const next = [];
+    const total = order.length * 2 + 1;
+    for (const seed of order) {
+      next.push(seed);
+      next.push(total - seed);
+    }
+    order = next;
+  }
+  return order;
+};
+
+const placeholderFor = (round, matchIndex) => `Winner of R${round}-M${matchIndex + 1}`;
+
+// The whole tree, built up front: round one from the entrants (with byes for the top
+// seeds when the count is not a power of two) and every later round as the same
+// "Winner of R1-M1" placeholders the existing bracket uses.
+const buildBracket = (entrants) => {
+  const list = (Array.isArray(entrants) ? entrants : [])
+    .filter((entry) => entry && String(entry.name || '').trim())
+    .sort((a, b) => (Number(b.ratingAtEntry) || 0) - (Number(a.ratingAtEntry) || 0));
+  if (list.length < 2) return { matches: [], rounds: 0, size: 0 };
+
+  const size = bracketSize(list.length);
+  const order = seedOrder(size);
+  const bySeed = new Map();
+  list.forEach((entry, index) => bySeed.set(index + 1, entry));
+
+  const matches = [];
+  let round1Count = size / 2;
+  for (let i = 0; i < round1Count; i += 1) {
+    const seedA = order[i * 2];
+    const seedB = order[i * 2 + 1];
+    const a = bySeed.get(seedA) || null;
+    const b = bySeed.get(seedB) || null;
+    const white = a ? String(a.name).trim() : 'BYE';
+    const black = b ? String(b.name).trim() : 'BYE';
+    // A bye is decided the way the existing bracket decides it: the present player wins.
+    let result = 'Pending';
+    if (!a && b) result = '0-1';
+    else if (a && !b) result = '1-0';
+    matches.push({
+      round: 1,
+      matchCode: `R1-M${i + 1}`,
+      white,
+      black,
+      whiteMemberId: a ? String(a.memberId || '') : '',
+      blackMemberId: b ? String(b.memberId || '') : '',
+      result,
+      bracket: 'upper'
+    });
+  }
+
+  const rounds = Math.log2(size);
+  let previous = matches.filter((m) => m.round === 1);
+  for (let round = 2; round <= rounds; round += 1) {
+    const count = previous.length / 2;
+    const current = [];
+    for (let i = 0; i < count; i += 1) {
+      const feederA = previous[i * 2];
+      const feederB = previous[i * 2 + 1];
+      // A bye already decided the slot, so the name is known before the round is played.
+      const winnerA = feederA && feederA.result !== 'Pending' && feederA.result !== 'pending'
+        ? (feederA.result === '1-0' ? feederA.white : feederA.result === '0-1' ? feederA.black : '')
+        : '';
+      const winnerB = feederB && feederB.result !== 'Pending' && feederB.result !== 'pending'
+        ? (feederB.result === '1-0' ? feederB.white : feederB.result === '0-1' ? feederB.black : '')
+        : '';
+      current.push({
+        round,
+        matchCode: `R${round}-M${i + 1}`,
+        white: winnerA && winnerA !== 'BYE' ? winnerA : placeholderFor(round - 1, i * 2),
+        black: winnerB && winnerB !== 'BYE' ? winnerB : placeholderFor(round - 1, i * 2 + 1),
+        whiteMemberId: '',
+        blackMemberId: '',
+        result: 'Pending',
+        bracket: 'upper'
+      });
+    }
+    matches.push(...current);
+    previous = current;
+  }
+
+  return { matches, rounds, size };
+};
+
+// The deadline the organizer set for a round, as a Date or null.
+const deadlineFor = (tournament, round) => {
+  const entry = (Array.isArray(tournament && tournament.roundDeadlines) ? tournament.roundDeadlines : [])
+    .find((item) => Number(item && item.round) === Number(round));
+  const deadline = entry && entry.deadline ? new Date(entry.deadline) : null;
+  return deadline && Number.isFinite(deadline.getTime()) ? deadline : null;
+};
+
+// Where a pairing stands: decided, open (waiting for the game), or past its deadline and
+// therefore waiting on the organizer rather than quietly becoming a loss for someone.
+const pairingState = ({ match, deadline, now = new Date() }) => {
+  const result = String((match && match.result) || '');
+  if (result && result !== 'Pending' && result !== 'pending') return 'decided';
+  if (deadline && now > deadline) return 'waiting-organizer';
+  return 'open';
+};
+
+// The member behind each side of a pairing, for the play links and for the lookup.
+const sidesOf = (match, entrantsById, entrantsByEmail) => {
+  const resolve = (memberId, name) => {
+    const byId = memberId ? entrantsById.get(String(memberId)) : null;
+    if (byId) return byId;
+    const key = String(name || '').trim().toLowerCase();
+    return key ? entrantsByEmail.get(key) || null : null;
+  };
+  const white = resolve(match && match.whiteMemberId, match && match.white);
+  const black = resolve(match && match.blackMemberId, match && match.black);
+  return { white, black };
+};
+
+// What the bracket page needs for one match: both people, both play links, the deadline,
+// and the state. Nothing here writes anything.
+const describeMatch = ({ match, tournament, entrantsById, entrantsByEmail, now = new Date() }) => {
+  const deadline = deadlineFor(tournament, match && match.round);
+  const sides = sidesOf(match, entrantsById, entrantsByEmail);
+  const sideView = (entry, name) => ({
+    name: String(name || '').trim(),
+    memberId: entry ? String(entry.memberId || '') : '',
+    username: entry ? String(entry.chessComUsername || '') : '',
+    playLink: entry ? playLink(entry.chessComUsername) : '',
+    canPlay: Boolean(entry && entry.chessComUsername)
+  });
+  return {
+    id: String((match && match._id) || ''),
+    round: Number(match && match.round) || 1,
+    matchCode: String((match && match.matchCode) || ''),
+    result: String((match && match.result) || 'Pending'),
+    resultSource: String((match && match.resultSource) || ''),
+    gameUrl: String((match && match.resolvedGameUrl) || ''),
+    deadline: deadline ? deadline.toISOString() : null,
+    state: pairingState({ match, deadline, now }),
+    white: sideView(sides.white, match && match.white),
+    black: sideView(sides.black, match && match.black)
+  };
+};
+
+// The result string a found game produces, from white's side of the pairing.
+const resultForGame = (found, whiteUsername) => {
+  if (!found) return '';
+  if (found.winner === 'draw') return '1/2-1/2';
+  const whiteIsPairingWhite = String(found.white && found.white.username || '').toLowerCase()
+    === String(whiteUsername || '').toLowerCase();
+  const whiteWon = found.winner === 'white';
+  return whiteWon === whiteIsPairingWhite ? '1-0' : '0-1';
+};
+
+// A member's entry for this event, with the rating the band will be judged on recorded
+// at the moment they entered.
+const entrantFromUser = (user, tournament) => {
+  const { rating } = ratingForBand(user, tournament);
+  return {
+    email: String(user.email || '').toLowerCase(),
+    name: String(user.name || '').trim(),
+    memberId: String(user._id || ''),
+    chessComUsername: String(user.chessComUsername || '').trim(),
+    ratingAtEntry: rating || 0
+  };
+};
+
+module.exports = {
+  ONLINE_TYPE,
+  isOnlineKnockout,
+  playLink,
+  bracketSize,
+  seedOrder,
+  buildBracket,
+  deadlineFor,
+  pairingState,
+  describeMatch,
+  resultForGame,
+  entrantFromUser
+};

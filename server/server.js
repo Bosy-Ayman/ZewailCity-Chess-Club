@@ -464,6 +464,8 @@ const TournamentSchema = new mongoose.Schema({
   }],
   // Online knockout: the Chess.com-hosted mode. Everything below is additive and read
   // only by that mode, so the tournament kinds that already exist are untouched.
+  // Who created an online knockout, so a result that comes back on its own can tell them.
+  organizerEmail: { type: String, default: '' },
   entrants: [{
     email: { type: String, default: '' },
     name: { type: String, default: '' },
@@ -9045,7 +9047,7 @@ registerTournamentMatchRoutes(app, {
 
 // Handlers live in routes/tournamentWriteRoutes.js; registered here to keep the original order.
 registerTournamentWriteRoutes(app, {
-  Tournament, TournamentPrediction, User, requireCapability, clearCache, isMockId, getMockTournament,
+  Tournament, TournamentPrediction, User, ClubGame, getVerifiedRequestUser, requireCapability, clearCache, isMockId, getMockTournament,
   namesMatch, findClosestName, notifyTournamentPairings,
   send15MinuteMatchReminder, broadcastWinnerNotification, createNotification, findPlayerContact,
   formatKnockoutSeriesDetails, generateClubEmailHtml, isRealMatchPlayerName, isValidEmail,

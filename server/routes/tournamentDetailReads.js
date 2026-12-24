@@ -3,6 +3,7 @@ const { sanitizeTournamentNames, applyTournamentImageUrl, decodeInlineImage } = 
 const { resolveMissingAvailability } = require('../availabilityJoin');
 const { buildPlayerAvatarMap } = require('../tournamentPlayerPhotos');
 const { ratingBandDecision } = require('../ratingBand');
+const { isOnlineKnockout, describeMatch, playLink } = require('../onlineKnockout');
 
 function registerTournamentDetailReads(app, { Tournament, User, isMockId, getMockTournament, getLinkedChessComRating, getLinkedLichessRating, memberPhotoUrl, namesMatch, getVerifiedRequestUser }) {
   app.get('/api/tournaments/:id', async (req, res) => {
@@ -198,6 +199,55 @@ function registerTournamentDetailReads(app, { Tournament, User, isMockId, getMoc
     } catch (error) {
       console.error('Tournament join gate error:', error.message);
       return res.status(500).json({ error: 'Could not check the rating band.' });
+    }
+  });
+
+  // The online knockout bracket as the page needs it: every pairing with both people,
+  // both Chess.com play links, the round deadline, and whether it is still open, decided,
+  // or past its deadline and waiting on the organizer. Public and read-only.
+  app.get('/api/tournaments/:id/online', async (req, res) => {
+    try {
+      if (isMockId(req.params.id) || !mongoose.Types.ObjectId.isValid(req.params.id)) {
+        return res.status(404).json({ error: 'Tournament not found' });
+      }
+      const tournament = await Tournament.findById(req.params.id)
+        .select('title type status startDate time location rounds entrants roundDeadlines matches ratingBand');
+      if (!tournament) return res.status(404).json({ error: 'Tournament not found' });
+      if (!isOnlineKnockout(tournament)) {
+        return res.status(400).json({ error: 'This tournament is not an online knockout.' });
+      }
+
+      const entrants = (tournament.entrants || []).map((entry) => ({
+        name: entry.name,
+        memberId: String(entry.memberId || ''),
+        username: entry.chessComUsername,
+        playLink: playLink(entry.chessComUsername),
+        ratingAtEntry: Number(entry.ratingAtEntry) || 0
+      }));
+      const entrantsById = new Map((tournament.entrants || []).map((entry) => [String(entry.memberId || ''), entry]));
+      const entrantsByEmail = new Map((tournament.entrants || []).map((entry) => [String(entry.name || '').trim().toLowerCase(), entry]));
+
+      const matches = (tournament.matches || []).map((match) => describeMatch({
+        match, tournament, entrantsById, entrantsByEmail
+      }));
+
+      res.set('Cache-Control', 'no-store');
+      return res.json({
+        id: String(tournament._id),
+        title: tournament.title,
+        type: tournament.type,
+        status: tournament.status,
+        startDate: tournament.startDate,
+        time: tournament.time,
+        location: tournament.location,
+        rounds: Number(tournament.rounds) || 0,
+        entrants,
+        matches,
+        ratingBand: tournament.ratingBand || null
+      });
+    } catch (error) {
+      console.error('Online knockout read error:', error.message);
+      return res.status(500).json({ error: 'Could not load the online knockout.' });
     }
   });
 
