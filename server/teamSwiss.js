@@ -48,11 +48,14 @@ const roundsForTeams = (teamCount) => {
 // The tournament pairing number (TPN) comes from the average rating of the team's starters,
 // the strongest average getting TPN 1. An unrated player counts as zero. Teams level on
 // average are separated by lot: the order they were handed in stands in for the draw.
-const tpnOrder = (teams) => {
+const tpnOrder = (teams, boardsPerTeam = 3) => {
+  // The average is over the players who actually take a board, so it follows the tournament's
+  // board count rather than a fixed three.
+  const boards = Math.max(1, Number(boardsPerTeam) || 3);
   const rated = (teams || []).map((team, index) => {
     const starters = (team.members || [])
       .filter((member) => !member.substitute)
-      .slice(0, 3);
+      .slice(0, boards);
     const total = starters.reduce((sum, member) => sum + (Number(member.rating) || 0), 0);
     return { team, index, average: starters.length ? total / starters.length : 0 };
   });
@@ -64,7 +67,7 @@ const tpnOrder = (teams) => {
 
 const lockBoards = (teams, boardsPerTeam = 3) => {
   const boards = Math.max(1, Number(boardsPerTeam) || 3);
-  const numbers = tpnOrder(teams);
+  const numbers = tpnOrder(teams, boards);
   return (teams || []).map((team) => {
     const members = (team.members || []).map((member) => ({ ...member }));
     const playing = members

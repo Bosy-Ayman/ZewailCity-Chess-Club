@@ -1962,7 +1962,7 @@ const PrettyRoleData = ({ data }) => {
                 {isTeamEventForm && (
                   <div className="form-row">
                     <div className="form-group">
-                      <label htmlFor="boardsPerTeam">Boards per team</label>
+                      <label htmlFor="boardsPerTeam">Boards per team (3, 4, 5 or more)</label>
                       <input
                         type="number"
                         id="boardsPerTeam"

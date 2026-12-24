@@ -77,3 +77,30 @@ test('a roster is ready when the starters are filled', () => {
   assert.equal(rosterReady({ members: [{ substitute: false }, { substitute: false }] }, settings), false);
   assert.equal(rosterReady({ members: [{ substitute: false }, { substitute: false }, { substitute: false }] }, settings), true);
 });
+
+test('capacity follows the tournament board count, and a roster may run past it', () => {
+  const four = { boardsPerTeam: 4, substitutesAllowed: true, maxSubstitutes: 2 };
+  assert.deepEqual(teamCapacity(four), { starters: 4, substitutes: 2 });
+  assert.deepEqual(teamCapacity({ boardsPerTeam: 5, substitutesAllowed: false }), { starters: 5, substitutes: 0 });
+
+  // A team on four boards with two substitutes allowed takes six people: four play, two wait.
+  let team = { name: 'Four board team', captainEmail: 'c@x.edu', members: [{ email: 'c@x.edu', name: 'C' }], requests: [] };
+  const starters = ['a@x.edu', 'b@x.edu', 'd@x.edu'];
+  starters.forEach((email) => {
+    const request = { email, name: email };
+    const approved = approveRequest({ team, request, teamSettings: four });
+    assert.equal(approved.ok, true);
+    assert.equal(approved.member.substitute, false, `${email} takes a board`);
+    team = { ...team, members: [...team.members, approved.member] };
+  });
+  assert.equal(rosterReady(team, four), true, 'four starters fill the boards');
+
+  for (const email of ['s1@x.edu', 's2@x.edu']) {
+    const approved = approveRequest({ team, request: { email, name: email }, teamSettings: four });
+    assert.equal(approved.ok, true);
+    assert.equal(approved.member.substitute, true, `${email} is a substitute`);
+    team = { ...team, members: [...team.members, approved.member] };
+  }
+  const refused = approveRequest({ team, request: { email: 's3@x.edu', name: 'S3' }, teamSettings: four });
+  assert.equal(refused.ok, false, 'the two substitute places are the limit');
+});

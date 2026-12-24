@@ -301,3 +301,34 @@ test('a team that fields fewer than two players loses the match and the opponent
   assert.equal(short.matchPoints, 0);
   assert.equal(short.boardPoints, 0);
 });
+
+// ---- The board count is the tournament's, not a fixed three ----
+
+test('a four-board tournament ranks teams by the average of their four starters', () => {
+  const locked = lockBoards([
+    // Three strong starters and a weak fourth: best on three boards, second best on four.
+    { name: 'Top three', members: [{ name: 'A', rating: 2000 }, { name: 'B', rating: 1900 }, { name: 'C', rating: 1800 }, { name: 'D', rating: 400 }] },
+    // Even but solid: second on three boards, best on four.
+    { name: 'Solid four', members: [{ name: 'E', rating: 1600 }, { name: 'F', rating: 1600 }, { name: 'G', rating: 1600 }, { name: 'H', rating: 1600 }] }
+  ], 4);
+  const numbers = Object.fromEntries(locked.map((team) => [team.name, team.pairingNumber]));
+  assert.equal(numbers['Solid four'], 1, 'four starters of 1600 average 1600, above 1525');
+  assert.equal(numbers['Top three'], 2);
+  assert.deepEqual(locked.find((team) => team.name === 'Solid four').members.map((m) => m.board), [1, 2, 3, 4]);
+});
+
+test('a round on four boards draws four boards per team match', () => {
+  const teams = lockBoards([
+    { name: 'Alpha', members: [{ name: 'A1', rating: 2000 }, { name: 'A2', rating: 1900 }, { name: 'A3', rating: 1800 }, { name: 'A4', rating: 1700 }] },
+    { name: 'Beta', members: [{ name: 'B1', rating: 1950 }, { name: 'B2', rating: 1850 }, { name: 'B3', rating: 1750 }, { name: 'B4', rating: 1650 }] }
+  ], 4);
+  const { rows } = generateTeamRound({ teams, matches: [], round: 1, boardsPerTeam: 4, teamSettings: { boardsPerTeam: 4 } });
+  assert.equal(rows.length, 4);
+  assert.deepEqual(rows.map((row) => row.board).sort((a, b) => a - b), [1, 2, 3, 4]);
+});
+
+test('the bye is worth the tournament\'s board count, not three', () => {
+  assert.deepEqual(byeScoreFor({ boardsPerTeam: 4 }), { matchPoints: 1, gamePoints: 2 });
+  assert.deepEqual(byeScoreFor({ boardsPerTeam: 4, byeScoresWin: true }), { matchPoints: 2, gamePoints: 4 });
+  assert.deepEqual(byeScoreFor({ boardsPerTeam: 5, byeScoresWin: true }), { matchPoints: 2, gamePoints: 5 });
+});
