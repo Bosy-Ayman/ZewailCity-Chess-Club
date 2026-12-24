@@ -185,6 +185,23 @@ const resultForGame = (found, whiteUsername) => {
   return whiteWon === whiteIsPairingWhite ? '1-0' : '0-1';
 };
 
+// The words a player reads when their game comes back. One template, so the script that
+// rehearses this and the route that runs it can never say different things.
+// `side` is the recipient's side of the pairing, so the sentence is written from their
+// point of view: a 0-1 is a win for black and a loss for white, and saying it the other
+// way round is the one mistake a player would notice immediately.
+const resultNotificationText = ({ side, result, opponent }) => {
+  if (result === '1/2-1/2') return `You drew with ${opponent} in your online knockout game. The bracket has moved on.`;
+  const winner = result === '1-0' ? 'white' : result === '0-1' ? 'black' : '';
+  if (!winner) return `Your online knockout game against ${opponent} is in: ${result}. The bracket has moved on.`;
+  return winner === side
+    ? `You beat ${opponent} in your online knockout game. The bracket has moved on.`
+    : `${opponent} beat you in your online knockout game. The bracket has moved on.`;
+};
+
+const organizerNotificationText = ({ white, black, result }) =>
+  `${white} vs ${black} came back from Chess.com as ${result}.`;
+
 // A member's entry for this event, with the rating the band will be judged on recorded
 // at the moment they entered.
 const entrantFromUser = (user, tournament) => {
@@ -200,6 +217,8 @@ const entrantFromUser = (user, tournament) => {
 
 module.exports = {
   ONLINE_TYPE,
+  resultNotificationText,
+  organizerNotificationText,
   isOnlineKnockout,
   playLink,
   bracketSize,

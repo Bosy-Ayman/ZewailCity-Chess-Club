@@ -7,7 +7,7 @@ const assert = require('node:assert');
 
 const {
   buildBracket, seedOrder, bracketSize, playLink, deadlineFor, pairingState,
-  describeMatch, resultForGame, entrantFromUser
+  describeMatch, resultForGame, entrantFromUser, resultNotificationText, organizerNotificationText
 } = require('./onlineKnockout');
 
 const entrant = (name, rating, username, memberId) => ({
@@ -100,4 +100,13 @@ test('an entrant records the rating the band will judge, for the event format', 
   assert.equal(entry.email, 'a@club.test');
   assert.equal(entry.ratingAtEntry, 1300);
   assert.equal(entry.memberId, 'm-1');
+});
+
+test('the result notification is written from the recipient\'s side', () => {
+  assert.equal(resultNotificationText({ side: 'black', result: '0-1', opponent: 'Ahmed' }), 'You beat Ahmed in your online knockout game. The bracket has moved on.');
+  assert.equal(resultNotificationText({ side: 'white', result: '0-1', opponent: 'Ahmed' }), 'Ahmed beat you in your online knockout game. The bracket has moved on.');
+  assert.equal(resultNotificationText({ side: 'white', result: '1-0', opponent: 'Ahmed' }), 'You beat Ahmed in your online knockout game. The bracket has moved on.');
+  assert.equal(resultNotificationText({ side: 'black', result: '1-0', opponent: 'Ahmed' }), 'Ahmed beat you in your online knockout game. The bracket has moved on.');
+  assert.match(resultNotificationText({ side: 'white', result: '1/2-1/2', opponent: 'Ahmed' }), /drew with Ahmed/);
+  assert.match(organizerNotificationText({ white: 'A', black: 'B', result: '0-1' }), /A vs B came back from Chess.com as 0-1/);
 });

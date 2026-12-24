@@ -12,7 +12,8 @@ const { planFixtureNotice } = require('../matchNotices');
 const { tournamentCategory } = require('../hallOfFame');
 const { normalizeBand, ratingBandDecision } = require('../ratingBand');
 const {
-  ONLINE_TYPE, buildBracket, entrantFromUser, isOnlineKnockout, describeMatch, deadlineFor, pairingState, resultForGame, playLink
+  ONLINE_TYPE, buildBracket, entrantFromUser, isOnlineKnockout, describeMatch, deadlineFor, pairingState, resultForGame, playLink,
+  resultNotificationText, organizerNotificationText
 } = require('../onlineKnockout');
 const { createGameLookup } = require('../clubGameLookup');
 const { capabilitiesForUser, hasCapability } = require('../capabilities');
@@ -355,7 +356,7 @@ function registerTournamentAdminRoutes(app, deps) {
               type: 'tournament',
               actorName: match[other] || 'Your opponent',
               actorEmail: '',
-              message: `Your online knockout game against ${match[other]} is in: ${entry.result}. The bracket has moved on.`,
+              message: resultNotificationText({ side, result: entry.result, opponent: match[other] }),
               title: 'Knockout result recorded',
               link: `/online-knockout?id=${tournament._id}`
             });
@@ -365,7 +366,7 @@ function registerTournamentAdminRoutes(app, deps) {
               recipientEmail: String(tournament.organizerEmail).toLowerCase(),
               type: 'tournament',
               actorName: match.white || 'A player',
-              message: `${match.white} vs ${match.black} came back from Chess.com as ${entry.result}.`,
+              message: organizerNotificationText({ white: match.white, black: match.black, result: entry.result }),
               title: 'Knockout game found',
               link: `/online-knockout?id=${tournament._id}`
             });
