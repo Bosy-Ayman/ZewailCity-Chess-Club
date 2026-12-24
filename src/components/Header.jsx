@@ -532,7 +532,7 @@ const Header = ({ sidebarOpen: externalSidebarOpen, toggleSidebar: externalToggl
               {showMessages && (
                 <div className="notifications-dropdown">
                   <div className="notifications-header">
-                    <span>Messages</span>
+                    <h3>Messages</h3>
                   </div>
                   <div className="notifications-list">
                     {messagesLoading && messageConversations.length === 0 ? (
@@ -548,25 +548,27 @@ const Header = ({ sidebarOpen: externalSidebarOpen, toggleSidebar: externalToggl
                           to={`/messages?with=${encodeURIComponent(conversation.email)}`}
                           className="notification-item"
                           onClick={() => setShowMessages(false)}
-                          style={{ display: "block", textDecoration: "none", color: "inherit" }}
                         >
-                          <div style={{ display: "flex", justifyContent: "space-between", gap: "8px", alignItems: "center" }}>
-                            <strong style={{ fontSize: "0.82rem" }}>{conversation.name}</strong>
-                            <span style={{ fontSize: "0.68rem", color: "#8e8677", whiteSpace: "nowrap" }}>{relativeTime(conversation.lastMessage.sentAt)}</span>
+                          <div className="notification-icon">
+                            {String(conversation.name || "?").trim().charAt(0).toUpperCase()}
                           </div>
-                          <div style={{ fontSize: "0.76rem", color: "#a89f91", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
-                            {conversation.lastMessage.fromMe ? "You: " : ""}{conversation.lastMessage.body}
+                          <div className="notification-content">
+                            <div className="notification-title-row">
+                              <span className="notification-title">{conversation.name}</span>
+                              {conversation.unread > 0 && <span className="notification-dot" aria-label="Unread" />}
+                            </div>
+                            <p className="notification-body">
+                              {conversation.lastMessage.fromMe ? "You: " : ""}{conversation.lastMessage.body}
+                            </p>
+                            <span className="notification-time">{relativeTime(conversation.lastMessage.sentAt)}</span>
                           </div>
                         </Link>
                       ))
                     )}
                   </div>
-                  <Link
-                    to="/messages"
-                    onClick={() => setShowMessages(false)}
-                    style={{ display: "block", textAlign: "center", padding: "10px", borderTop: "1px solid rgba(243,193,68,0.2)", color: "#f3c144", fontSize: "0.8rem", fontWeight: 800, textDecoration: "none" }}
-                  >
+                  <Link to="/messages" className="notifications-see-all" onClick={() => setShowMessages(false)}>
                     See all messages
+                    {messageUnread > 0 && <span className="notifications-see-all-count">{messageUnread}</span>}
                   </Link>
                 </div>
               )}

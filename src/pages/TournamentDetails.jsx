@@ -34,6 +34,11 @@ export default function TournamentDetails() {
   // Whether this member may join: the server owns the answer (it knows the rating band
   // and the synced rating), the button only renders it.
   const [joinGate, setJoinGate] = useState(null);
+  // Team Swiss registration: creating a team, asking to join one, and the captain's decisions.
+  const [teamFormOpen, setTeamFormOpen] = useState(false);
+  const [teamName, setTeamName] = useState("");
+  const [teamBusy, setTeamBusy] = useState("");
+  const [teamNotice, setTeamNotice] = useState("");
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState(null);
   const [viewMode, setViewMode] = useState("bracket"); // "bracket" or "table"
@@ -957,6 +962,41 @@ const isPredictionMatch = (match) => {
       notify(`BYE for "${match.white}" replaced with ${opponentName}. The match is now pending.`, "success");
     }
   };
+
+  // One place for the team registration calls, so every button reports the server's answer.
+  const callTeamApi = async (path, options = {}) => {
+    setTeamBusy(path);
+    setTeamNotice("");
+    try {
+      const res = await fetch(`${API_BASE}${path}`, {
+        method: options.method || "POST",
+        headers: withAuthHeader({ "Content-Type": "application/json" }),
+        body: options.body ? JSON.stringify(options.body) : undefined
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data.error || "That did not work.");
+      setTeamNotice(data.message || "Done.");
+      fetchTournamentDetails();
+      return data;
+    } catch (err) {
+      setTeamNotice(err.message);
+      return null;
+    } finally {
+      setTeamBusy("");
+    }
+  };
+
+  const handleCreateTeam = async () => {
+    if (!teamName.trim()) { setTeamNotice("Give the team a name."); return; }
+    const created = await callTeamApi(`/api/tournaments/${tournamentId}/teams`, { body: { name: teamName.trim() } });
+    if (created) { setTeamName(""); setTeamFormOpen(false); }
+  };
+
+  const handleAskToJoinTeam = (name) => callTeamApi(`/api/tournaments/${tournamentId}/teams/${encodeURIComponent(name)}/join`);
+
+  const handleTeamRequestDecision = (name, email, decision) => callTeamApi(
+    `/api/tournaments/${tournamentId}/teams/${encodeURIComponent(name)}/requests/${encodeURIComponent(email)}/${decision}`
+  );
 
   const handleGenerateNextRound = async () => {
     // Check for pending matches in frontend first
@@ -4078,6 +4118,30 @@ const isPredictionMatch = (match) => {
                       )}
                     </div>
 
+                    {teamNotice && (
+                      <p style={{ margin: "0 0 12px", padding: "8px 12px", borderRadius: "8px", fontSize: "0.8rem", background: "rgba(243,193,68,0.10)", border: "1px solid rgba(243,193,68,0.35)", color: "#e8e2d6" }}>{teamNotice}</p>
+                    )}
+
+                    {loggedInUserEmail && !myTeamName && isTournamentUpcoming && (
+                      <div style={{ display: "flex", gap: "8px", alignItems: "center", flexWrap: "wrap", marginBottom: "14px" }}>
+                        {teamFormOpen ? (
+                          <>
+                            <input
+                              value={teamName}
+                              onChange={(event) => setTeamName(event.target.value)}
+                              placeholder="Team name"
+                              maxLength={40}
+                              style={{ background: "#15120c", color: "#efe9dd", border: "1px solid rgba(255,255,255,0.16)", borderRadius: "8px", padding: "8px 10px", fontSize: "0.85rem", minWidth: "220px" }}
+                            />
+                            <button type="button" className="add-btn" disabled={Boolean(teamBusy)} onClick={handleCreateTeam}>Create team</button>
+                            <button type="button" onClick={() => { setTeamFormOpen(false); setTeamName(""); }} style={{ background: "transparent", border: "1px solid rgba(255,255,255,0.16)", color: "#a89f91", borderRadius: "8px", padding: "8px 12px", fontSize: "0.82rem", cursor: "pointer" }}>Cancel</button>
+                          </>
+                        ) : (
+                          <button type="button" className="add-btn" onClick={() => setTeamFormOpen(true)}>+ Create a team</button>
+                        )}
+                      </div>
+                    )}
+
                     {(tournament?.teams || []).length === 0 ? (
                       <div style={{ textAlign: "center", padding: "40px 20px", color: "#6b6358", border: "1px solid rgba(243,193,68,0.16)", borderRadius: "12px", marginBottom: "40px" }}>
                         <span style={{ fontSize: "2rem" }}>🛡️</span>
@@ -4129,6 +4193,16 @@ const isPredictionMatch = (match) => {
                                   <span style={{ border: "1px solid rgba(243,193,68,0.45)", color: "#f3c144", borderRadius: "999px", padding: "1px 8px", fontSize: "0.62rem", fontWeight: 800, letterSpacing: "0.08em" }}>FULL</span>
                                 )}
                               </div>
+                              {loggedInUserEmail && !myTeamName && !isMine && isTournamentUpcoming && (
+                                <button
+                                  type="button"
+                                  disabled={Boolean(teamBusy)}
+                                  onClick={() => handleAskToJoinTeam(team.name)}
+                                  style={{ background: "transparent", border: "1px solid rgba(243,193,68,0.5)", color: "#f3c144", borderRadius: "8px", padding: "5px 10px", fontSize: "0.74rem", fontWeight: 800, cursor: "pointer" }}
+                                >
+                                  Ask to join
+                                </button>
+                              )}
                             </div>
                           );
                         })}

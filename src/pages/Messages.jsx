@@ -163,7 +163,7 @@ const Messages = () => {
   const totalUnread = useMemo(() => conversations.reduce((sum, row) => sum + (row.unread || 0), 0), [conversations]);
 
   return (
-    <div className="messages-page" style={{ minHeight: "100vh", background: "#070605", color: "#efe9dd", fontFamily: "Inter, sans-serif" }}>
+    <div className="messages-page" style={{ minHeight: "100vh", background: "var(--background)", color: "var(--foreground)" }}>
       <Header />
       <main style={{ maxWidth: "1120px", margin: "0 auto", padding: "22px 16px 60px" }}>
         <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-end", gap: "12px", flexWrap: "wrap", marginBottom: "14px" }}>
@@ -194,7 +194,7 @@ const Messages = () => {
                     key={contact.email}
                     type="button"
                     onClick={() => startConversation(contact.email)}
-                    style={{ display: "flex", alignItems: "center", gap: "8px", background: "rgba(255,255,255,0.04)", border: "1px solid rgba(255,255,255,0.12)", color: "#efe9dd", borderRadius: "999px", padding: "5px 12px 5px 5px", cursor: "pointer", fontSize: "0.8rem" }}
+                    style={{ display: "flex", alignItems: "center", gap: "8px", background: "rgba(255,255,255,0.04)", border: "1px solid rgba(255,255,255,0.12)", color: "var(--foreground)", borderRadius: "999px", padding: "5px 12px 5px 5px", cursor: "pointer", fontSize: "0.8rem" }}
                   >
                     <span style={{ width: "24px", height: "24px", borderRadius: "50%", background: "#2a251b", display: "flex", alignItems: "center", justifyContent: "center", fontSize: "0.7rem", fontWeight: 800 }}>{avatar(contact.name)}</span>
                     {contact.name}
@@ -298,7 +298,7 @@ const Messages = () => {
                     placeholder="Write a message"
                     rows={2}
                     maxLength={2000}
-                    style={{ flex: 1, background: "#15120c", color: "#efe9dd", border: "1px solid rgba(255,255,255,0.14)", borderRadius: "8px", padding: "8px 10px", font: "inherit", fontSize: "0.85rem", resize: "vertical" }}
+                    style={{ flex: 1, background: "var(--background-alt)", color: "var(--foreground)", border: "1px solid rgba(255,255,255,0.14)", borderRadius: "8px", padding: "8px 10px", font: "inherit", fontSize: "0.85rem", resize: "vertical" }}
                   />
                   <button
                     type="button"
