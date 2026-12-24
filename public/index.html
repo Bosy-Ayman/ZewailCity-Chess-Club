@@ -48,5 +48,23 @@
   <body>
     <noscript>You need to enable JavaScript to run this app.</noscript>
     <div id="root"></div>
+    <script>
+      // If the app never mounts, say so instead of leaving a white page. This runs as plain
+      // JavaScript in the page itself, so it still works when the bundle fails to load, which
+      // is exactly the case a white screen leaves a member staring at with nothing to read.
+      window.setTimeout(function () {
+        try {
+          var root = document.getElementById('root');
+          if (!root || root.childElementCount > 0) return;
+          root.innerHTML = '<div style="min-height:100vh;display:flex;align-items:center;justify-content:center;background:#14120e;color:#f5f1e8;font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;padding:24px;text-align:center">'
+            + '<div style="max-width:420px">'
+            + '<h1 style="margin:0 0 10px;font-size:1.15rem;color:#f3c144">The club site did not finish loading</h1>'
+            + '<p style="margin:0 0 16px;font-size:0.9rem;line-height:1.55;color:#a89f91">This is usually an old copy of the site kept by the browser. Reload once; if it comes back the same, open the site in a private window or clear this site\u2019s data in your browser settings.</p>'
+            + '<button onclick="window.location.reload(true)" style="background:#f3c144;color:#14120e;border:0;border-radius:8px;padding:11px 20px;font-weight:800;font-size:0.9rem;cursor:pointer">Reload</button>'
+            + '<p style="margin:16px 0 0;font-size:0.75rem;color:#6b6358">Zewail City Chess Club</p>'
+            + '</div></div>';
+        } catch (error) { /* nothing more to do */ }
+      }, 8000);
+    </script>
   </body>
 </html>

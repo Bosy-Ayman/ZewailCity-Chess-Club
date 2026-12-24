@@ -24,6 +24,10 @@ const SHELL_FILES = [
 ];
 
 self.addEventListener('install', (event) => {
+  // Take over as soon as the new build is installed. Without this the old worker keeps
+  // serving until every tab of the site is closed, which is how a member stays pinned to an
+  // older build after a deploy.
+  self.skipWaiting();
   event.waitUntil(
     caches.open(SHELL_CACHE)
       .then((cache) => cache.addAll(SHELL_FILES.map((file) => new Request(file, { cache: 'reload' }))))

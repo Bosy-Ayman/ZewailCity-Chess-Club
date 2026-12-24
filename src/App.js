@@ -17,6 +17,7 @@ import ClubRoles from './pages/ClubRoles';
 import Calendar from './pages/Calendar.jsx';
 import History from './pages/History';
 import Community from './pages/Community';
+import ErrorBoundary from './components/ErrorBoundary';
 import TopPlayers from './pages/TopPlayers';
 import NotFound from './pages/NotFound.jsx';
 import Notifications from './pages/Notifications';
@@ -69,6 +70,7 @@ function App() {
   return (
     <Router>
       <PresenceUnlessPreview />
+      <ErrorBoundary>
       <Routes>
         <Route path="/" element={<HomePage />} />
         <Route path="/community" element={<Community />} />
@@ -120,6 +122,7 @@ function App() {
         {/* 404 Catch-all */}
         <Route path="*" element={<NotFound />} />
       </Routes>
+      </ErrorBoundary>
       <InstallPrompt />
     </Router>
   );
