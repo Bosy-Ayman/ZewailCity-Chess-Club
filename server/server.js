@@ -451,7 +451,32 @@ const TournamentSchema = new mongoose.Schema({
     bracket: { type: String, default: 'upper' },
     matchTime: { type: String, default: '' },
     location: { type: String, default: '' },
-    reminderSent15Min: { type: Boolean, default: false }
+    reminderSent15Min: { type: Boolean, default: false },
+    // Online knockout only: the member behind each side, so a result can be found on
+    // Chess.com instead of typed, and so a bracket can be read back to a person.
+    whiteMemberId: { type: String, default: '' },
+    blackMemberId: { type: String, default: '' },
+    // 'auto' when Chess.com's archive decided the game, 'manual' when the organizer
+    // entered it. Empty on every match that predates the online mode.
+    resultSource: { type: String, default: '' },
+    resolvedGameUrl: { type: String, default: '' },
+    resolvedAt: { type: Date, default: null }
+  }],
+  // Online knockout: the Chess.com-hosted mode. Everything below is additive and read
+  // only by that mode, so the tournament kinds that already exist are untouched.
+  entrants: [{
+    email: { type: String, default: '' },
+    name: { type: String, default: '' },
+    memberId: { type: String, default: '' },
+    chessComUsername: { type: String, default: '' },
+    // The rating at the moment of entry. A rating-banded event is judged on this, not on
+    // a rating that moved after the bracket was drawn.
+    ratingAtEntry: { type: Number, default: 0 },
+    seed: { type: Number, default: 0 }
+  }],
+  roundDeadlines: [{
+    round: { type: Number, default: 1 },
+    deadline: { type: Date, default: null }
   }],
   // Players a staff member removed. The roster rebuild below recreates any registration
   // that has no matching row, so without this a removed player reappears on reload.
