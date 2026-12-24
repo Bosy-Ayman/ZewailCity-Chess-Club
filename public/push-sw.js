@@ -16,8 +16,10 @@ self.addEventListener('push', (event) => {
   const title = payload.title || 'ZC Chess Club';
   const options = {
     body: payload.body || '',
-    icon: '/logo192.png',
-    badge: '/logo192.png',
+    // The club's own icon: /logo192.png was never in public/, so the notification
+    // fell back to a grey placeholder.
+    icon: '/Icons/pwa-192.png',
+    badge: '/Icons/pwa-192.png',
     tag: payload.tag || 'zc-push',
     data: { url: payload.url || '/' },
     renotify: false
