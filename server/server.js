@@ -160,6 +160,7 @@ const { registerAdminBroadcastRoutes } = require('./routes/adminBroadcast');
 const { registerProfileReadRoutes, registerProfileWriteRoutes } = require('./routes/profileRoutes');
 const { registerAccountRoutes, scopeFromPreference } = require('./routes/accountRoutes');
 const { registerMessageRoutes } = require('./routes/messageRoutes');
+const { registerTeamRegistrationRoutes } = require('./routes/teamRegistrationRoutes');
 const { registerAndroidAssetLinks } = require('./androidAssetLinks');
 const { registerHeadToHeadRoutes } = require('./routes/headToHead');
 const { registerTournamentRegistrationRoutes } = require('./routes/tournamentRegistrationRoutes');
@@ -5085,6 +5086,11 @@ registerAccountRoutes(app, {
 
 // Direct messages between members: the inbox, the unread count, sending, and blocking.
 registerMessageRoutes(app, { User, DirectMessage, getVerifiedRequestUser, memberPhotoUrl });
+
+// Team Swiss registration: create a team, ask to join one, and the captain or admin decides.
+registerTeamRegistrationRoutes(app, {
+  Tournament, User, getVerifiedRequestUser, isMockId, getMockTournament, clearCache
+});
 
 
 // POST: Send a friendly campus challenge
