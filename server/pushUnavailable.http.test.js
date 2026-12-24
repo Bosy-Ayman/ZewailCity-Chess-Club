@@ -4,9 +4,11 @@
 const test = require('node:test');
 const assert = require('node:assert');
 
-// Make the library look absent before anything requires it.
-const webpushPath = require.resolve('/home/sandbox/zc/node_modules/web-push');
-require.cache[webpushPath] = { id: webpushPath, filename: webpushPath, loaded: true, exports: null };
+// Make the library look absent before anything requires it. It is loaded with a dynamic
+// import (web-push ships as an ES module), so the seam swaps the importer instead of the
+// require cache.
+const pushLibrary = require('/home/sandbox/zc/server/pushNotifications.js');
+pushLibrary.__setWebPushImporter(async () => { throw new Error('library missing'); });
 
 const { registerPushRoutes } = require('/home/sandbox/zc/server/routes/pushRoutes.js');
 

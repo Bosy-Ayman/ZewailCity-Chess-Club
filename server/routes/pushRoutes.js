@@ -7,7 +7,7 @@
 
 const {
   buildMessagePush, buildNotificationPush, sendToSubscriptions, configureVapid, keysFromEnv, generateKeys,
-  loadWebPush, webpushLoadCode, webpushLoadMessage
+  loadWebPush, ensureWebPush, webpushLoadCode, webpushLoadMessage
 } = require('../pushNotifications');
 
 function registerPushRoutes(app, deps) {
@@ -16,7 +16,7 @@ function registerPushRoutes(app, deps) {
   let cachedKeys = null;
 
   const loadKeys = async () => {
-    if (!loadWebPush()) {
+    if (!loadWebPush() && !(await ensureWebPush())) {
       const error = new Error('push-unavailable');
       error.statusCode = 503;
       throw error;

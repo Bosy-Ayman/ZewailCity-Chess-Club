@@ -5,25 +5,49 @@
 // 16.4 and later). On desktop Chrome, Edge and Firefox it works directly. Nothing here can
 // change that; the client checks for it and says so plainly instead of failing silently.
 
-// web-push is required here, at the top of the module, inside a try/catch. The position
-// matters: a static require at module scope is what a serverless bundler traces and includes,
-// while a require inside a function body is not traced at all and the library is then missing at
-// runtime. Wrapping it keeps a failure harmless - push answers 503, everything else carries on.
+// web-push 4 ships as an ES module ("type": "module" in its package.json), so a plain
+// require() of it throws ERR_REQUIRE_ESM on the Node versions Vercel runs, even though the
+// package is installed. A dynamic import() loads it on every Node version. It is imported once
+// and remembered; everything below uses the sync view, and the routes await ensureWebPush()
+// before they need the library.
 let webpush = null;
 let webpushLoadError = null;
-try {
-  // eslint-disable-next-line global-require
-  webpush = require('web-push');
-} catch (error) {
-  webpushLoadError = error;
-  console.error('web-push could not be loaded; push notifications are off:', error.message);
-}
+let webpushLoading = null;
 
+let webpushImporter = () => import('web-push');
+
+// Test seam: pretend the library is missing, so the guarded path can be pinned.
+const __setWebPushImporter = (importer) => {
+  webpushImporter = importer;
+  webpush = null;
+  webpushLoadError = null;
+  webpushLoading = null;
+};
+
+const importWebPush = () => {
+  if (webpush) return Promise.resolve(webpush);
+  if (!webpushLoading) {
+    webpushLoading = webpushImporter()
+      .then((mod) => {
+        webpush = mod && mod.default ? mod.default : mod;
+        webpushLoadError = null;
+        return webpush;
+      })
+      .catch((error) => {
+        webpushLoadError = error;
+        webpushLoading = null;
+        console.error('web-push could not be loaded; push notifications are off:', error.message);
+        return null;
+      });
+  }
+  return webpushLoading;
+};
+
+const ensureWebPush = () => importWebPush();
 const loadWebPush = () => webpush;
 
-// The category of a load failure, for a one-word reason in the 503 body.
+// The category of a load failure, and (temporarily) its own words, for the 503 body.
 const webpushLoadCode = () => (webpushLoadError ? String(webpushLoadError.code || webpushLoadError.name || 'load') : null);
-// TEMPORARY: the load error's own words, so the failure can be named from outside.
 const webpushLoadMessage = () => (webpushLoadError ? String(webpushLoadError.message || '').slice(0, 300) : null);
 
 const VAPID_SUBJECT = process.env.VAPID_SUBJECT || 'https://zc-chess-club.vercel.app';
@@ -60,7 +84,7 @@ const isGoneStatus = (statusCode) => statusCode === 404 || statusCode === 410;
 // Send one payload to many subscriptions. Returns how many were delivered and which endpoints
 // are gone, so the caller can delete them.
 const sendToSubscriptions = async ({ subscriptions, payload, send }) => {
-  const library = send || loadWebPush()?.sendNotification;
+  const library = send || (await ensureWebPush() || {}).sendNotification;
   const results = { sent: 0, failed: 0, gone: [] };
   const data = toPushPayload(payload);
   for (const subscription of subscriptions || []) {
@@ -111,6 +135,8 @@ module.exports = {
   keysFromEnv,
   generateKeys,
   loadWebPush,
+  ensureWebPush,
+  __setWebPushImporter,
   webpushLoadCode,
   webpushLoadMessage
 };
