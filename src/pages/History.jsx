@@ -8,7 +8,7 @@ import { resolveMemberAvatar } from "../utils/memberAvatar";
 import { defaultHistoricalEvents } from "../utils/historyArchive";
 import { mergeCompletedTournamentHistory } from "../utils/completedTournamentHistory";
 import { HistoryArchiveSkeleton } from "../components/Skeleton";
-import PastSeasonCard from "../components/CclPastSeasonCard";
+import PastSeasonCard, { placementLineOf } from "../components/CclPastSeasonCard";
 import "./History.css";
 
 const API_BASE = process.env.REACT_APP_API_URL || (process.env.NODE_ENV === "production" ? "" : "http://localhost:5000");
@@ -1900,7 +1900,14 @@ export default function EventHistory() {
                   <span>📍 {selectedEventModal.location}</span>
                 </div>
 
-                <p className="modal-desc">{selectedEventModal.description}</p>
+                {/* A season event's description was written as the same line the card prints
+                    under the title (team, placement, division). Printing both repeats it. */}
+                {(() => {
+                  const placement = selectedEventModal.season ? placementLineOf(selectedEventModal.season) : "";
+                  const flat = (text) => String(text || "").replace(/\s+/g, " ").trim().toLowerCase();
+                  if (placement && flat(placement) === flat(selectedEventModal.description)) return null;
+                  return <p className="modal-desc">{selectedEventModal.description}</p>;
+                })()}
 
                 {/* A Collegiate League season opens to its whole record: placement, captain, the
                     squad with each player's rating and photo, the matches and the archive link.

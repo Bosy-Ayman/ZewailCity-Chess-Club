@@ -1504,6 +1504,9 @@ img.ccl-banner {
   min-height: 34px;
   padding: 4px 0;
   border-bottom: 1px solid rgba(255, 255, 255, 0.06);
+  /* A grid cell defaults to its content's minimum width, so without this a long name widens the
+     cell past the column and draws over the row beside it. */
+  min-width: 0;
 }
 
 /* One box for either marker: the photo and the initials occupy exactly the same space. */
@@ -1530,6 +1533,13 @@ img.ccl-banner {
 .ccl-squad-name {
   font-weight: 700;
   font-size: 1.02rem;
+  /* One line per name, ending in an ellipsis when the column is too narrow for it. Never a
+     second line, and never a name written over its neighbour. */
+  display: block;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .ccl-squad-rating {
@@ -1548,6 +1558,7 @@ a.ccl-squad-name {
 .ccl-squad-rating {
   color: rgba(255, 255, 255, 0.6);
   font-variant-numeric: tabular-nums;
+  flex: 0 0 auto;
 }
 
 .ccl-past-archive-line {
@@ -1588,8 +1599,15 @@ a.ccl-squad-name {
     gap: 4px 14px;
   }
 
-  .ccl-squad-name {
-    white-space: nowrap;
+  /* The same card also opens inside the event modal on the history page, where the card is about
+     700px wide, not a page. There the photo column has nothing to put in it (the modal shows the
+     picture as its own banner) and would eat 285px of the card, leaving two 135px name columns.
+     Inside the modal the card stacks instead, so the names get the width of the card. */
+  .modal-content-body .ccl-past-item {
+    display: flex;
+    flex-direction: column;
+    align-items: stretch;
+    gap: 14px;
   }
 
   .ccl-past-matches {
@@ -1658,7 +1676,10 @@ a.ccl-squad-name {
   display: inline-flex;
   align-items: center;
   gap: 9px;
+  /* Takes the room that is left after the rating, and gives the name permission to shrink. */
+  flex: 1 1 auto;
   min-width: 0;
+  overflow: hidden;
 }
 
 .ccl-squad-initials {

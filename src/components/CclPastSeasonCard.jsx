@@ -93,6 +93,18 @@ const PastSquad = ({ entry }) => {
   );
 };
 
+// The one line that says what a season did: the team it is about, where it finished, the division
+// it played in. The card prints it, and the history modal uses it to tell whether the event's own
+// description is already saying the same thing.
+export const placementLineOf = (entry) => {
+  const teams = entry?.teams || [];
+  const onlyTeam = teams.length === 1 ? teams[0] : null;
+  const placement = onlyTeam?.placement || entry?.result?.placement || "";
+  const division = onlyTeam?.division ?? entry?.result?.division ?? null;
+  if (!onlyTeam && !placement && !division) return "";
+  return `${onlyTeam?.name ? `${onlyTeam.name} · ` : ""}${placement || "Played"}${division ? ` · Division ${division}` : ""}`;
+};
+
 // One past season: the squad's picture, where the club finished, the division, the squad names and
 // the archive link. Every season's card has this same shape.
 const PastSeasonCard = ({ entry }) => {
@@ -117,18 +129,9 @@ const PastSeasonCard = ({ entry }) => {
             <h3>{entry.name}</h3>
             {/* A season with one team reads as that team: its name, where it placed and the division
                 it played in - the whole of what she records at the end of a tournament. */}
-            {(() => {
-              const placement = onlyTeam?.placement || entry.result?.placement || "";
-              const division = onlyTeam?.division ?? entry.result?.division ?? null;
-              if (!onlyTeam && !placement && !division) return null;
-              return (
-                <p className="ccl-past-placement">
-                  {onlyTeam?.name ? `${onlyTeam.name} · ` : ""}
-                  {placement || "Played"}
-                  {division ? ` · Division ${division}` : ""}
-                </p>
-              );
-            })()}
+            {placementLineOf(entry) && (
+              <p className="ccl-past-placement">{placementLineOf(entry)}</p>
+            )}
             <PastSquad entry={entry} />
             {archiveUrl && (
               <p className="ccl-past-archive-line">
