@@ -91,6 +91,29 @@ export const byeScore = (tournament) => {
   return { matchPoints: TEAM_DRAW_POINTS, gamePoints: boards / 2 };
 };
 
+const TEAM_LADDER = ['DE', 'BH-C1', 'BH', 'WIN', 'TPN'];
+
+const teamLadder = (order) => {
+  const codes = (Array.isArray(order) ? order : [])
+    .map((code) => String(code || '').trim().toUpperCase())
+    .filter((code) => ['DE', 'BH', 'BH-C1', 'BH-C2', 'WIN', 'WON', 'TPN', 'MPvGP'].includes(code));
+  return codes.length ? codes : TEAM_LADDER;
+};
+
+const teamValue = (code, row) => {
+  switch (code) {
+    case 'DE': return row.directEncounter;
+    case 'BH': return row.buchholz;
+    case 'BH-C1': return row.buchholzCut1;
+    case 'BH-C2': return row.buchholzCut2;
+    case 'WIN':
+    case 'WON': return row.wins;
+    case 'TPN': return -(row.pairingNumber || 0);
+    case 'MPvGP': return row.boardPoints;
+    default: return 0;
+  }
+};
+
 export const teamStandingsRows = (tournament) => {
   const teams = Array.isArray(tournament?.teams) ? tournament.teams : [];
   const matches = Array.isArray(tournament?.matches) ? tournament.matches : [];
@@ -179,8 +202,12 @@ export const teamStandingsRows = (tournament) => {
   const byName = new Map(rows.map((row) => [key(row.name), row]));
   rows.forEach((row) => {
     const opponents = faced.get(key(row.name)) || [];
-    row.buchholz = opponents.reduce((total, name) => total + (byName.get(key(name))?.points || 0), 0);
-    row.buchholzCut1 = row.buchholz;
+    const opponentPoints = opponents
+      .map((name) => byName.get(key(name))?.points || 0)
+      .sort((a, b) => a - b);
+    row.buchholz = opponentPoints.reduce((total, value) => total + value, 0);
+    row.buchholzCut1 = opponentPoints.length > 1 ? row.buchholz - opponentPoints[0] : row.buchholz;
+    row.buchholzCut2 = opponentPoints.length > 2 ? row.buchholz - opponentPoints[0] - opponentPoints[1] : row.buchholzCut1;
     row.sonnebornBerger = 0;
     const ratings = (row.members || []).map((member) => Number(member.rating) || 0).filter((value) => value > 0);
     row.rating = ratings.length ? Math.round(ratings.reduce((total, value) => total + value, 0) / ratings.length) : 0;
@@ -213,13 +240,25 @@ export const teamStandingsRows = (tournament) => {
     });
   });
 
-  rows.sort((a, b) =>
-    b.points - a.points ||
-    b.boardPoints - a.boardPoints ||
-    b.directEncounter - a.directEncounter ||
-    b.wins - a.wins ||
-    a.pairingNumber - b.pairingNumber ||
-    clean(a.name).localeCompare(clean(b.name)));
+  // Match points, then the board points, then the organiser's published tie-break order
+  // (Article 13 applies the individual tie-breaks to teams). Teams still level on every
+  // criterion share the place instead of being ordered by name.
+  const ladder = teamLadder(tournament?.tieBreakOrder);
+  const compare = (a, b) => {
+    if (b.points !== a.points) return b.points - a.points;
+    if (b.boardPoints !== a.boardPoints) return b.boardPoints - a.boardPoints;
+    for (const code of ladder) {
+      const difference = teamValue(code, b) - teamValue(code, a);
+      if (difference) return difference;
+    }
+    return 0;
+  };
+  const levelOn = (a, b) => compare(a, b) === 0;
+  rows.sort((a, b) => compare(a, b) || a.pairingNumber - b.pairingNumber);
 
-  return rows.map((row, index) => ({ ...row, rank: index + 1 }));
+  let place = 0;
+  return rows.map((row, index) => {
+    if (index === 0 || !levelOn(rows[index - 1], row)) place = index + 1;
+    return { ...row, rank: place, tied: index + 1 < rows.length ? levelOn(row, rows[index + 1]) : false };
+  });
 };
