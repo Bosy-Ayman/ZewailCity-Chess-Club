@@ -35,7 +35,7 @@ function registerTournamentAdminRoutes(app, deps) {
   // POST: create a new tournament
   app.post('/api/tournaments', requireCapability('tournament.manage'), async (req, res) => {
     try {
-      const { title, type, status, startDate, endDate, time, location, description, image, players, detailsUrl, rounds, tieBreakOrder, isMock, _id, ratingBand, teamSettings } = req.body;
+      const { title, type, status, startDate, endDate, time, location, description, image, players, detailsUrl, rounds, tieBreakOrder, isMock, _id, ratingBand, teamSettings, organisers } = req.body;
       // A team event is a Swiss event whose entrants are teams. Everything else about the
       // document is the same, so the only extra is the flag and the board count.
       const teamsMode = String(type || '').trim().toLowerCase() === TEAM_TYPE.toLowerCase();
@@ -65,6 +65,7 @@ function registerTournamentAdminRoutes(app, deps) {
           detailsUrl: detailsUrl || '',
           rounds: rounds ? Number(rounds) : 0,
           tieBreakOrder,
+          organisers: Array.isArray(organisers) ? organisers : [],
           teamsMode,
           teamSettings: teamSettingsFor()
         });
@@ -86,6 +87,7 @@ function registerTournamentAdminRoutes(app, deps) {
         detailsUrl: detailsUrl || '',
         rounds: rounds ? Number(rounds) : 0,
         tieBreakOrder,
+        organisers: Array.isArray(organisers) ? organisers : [],
         ratingBand: normalizeBand(ratingBand),
         teamsMode,
         teamSettings: teamSettingsFor()

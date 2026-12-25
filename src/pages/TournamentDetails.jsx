@@ -715,6 +715,7 @@ const isPredictionMatch = (match) => {
     location: "",
     rounds: 5,
     tieBreakOrder: ["DE", "BH-C1", "SB"],
+    organisers: [],
     description: "",
     image: ""
   });
@@ -746,6 +747,7 @@ const isPredictionMatch = (match) => {
       endDate: tournament.endDate && tournament.endDate !== "Unknown" ? tournament.endDate : "",
       time: tournament.time || "",
       location: tournament.location || "Zewail Chess Club",
+      organisers: (tournament.organisers || []).map((person) => ({ email: person.email || '', role: person.role || '' })),
       rounds: tournament.rounds || 5,
       tieBreakOrder: Array.isArray(tournament.tieBreakOrder) ? tournament.tieBreakOrder : ["DE", "BH-C1", "SB"],
       description: tournament.description || "",
@@ -3134,6 +3136,31 @@ const isPredictionMatch = (match) => {
                     </div>
                   </div>
                 </div>
+
+                {(tournament.organisers || []).length > 0 && (
+                  <div className="tournament-organisers">
+                    <span className="organisers-label">Organised by</span>
+                    <div className="organisers-list">
+                      {(tournament.organisers || []).map((person) => {
+                        const profileHref = `/profile?id=${encodeURIComponent(person.memberId || '')}${person.name ? `&name=${encodeURIComponent(person.name)}` : ''}`;
+                        return (
+                          <a key={person.email || person.name} className="organiser-chip" href={profileHref}>
+                            <img
+                              src={person.avatarUrl || "/Icons/unknown.png"}
+                              alt=""
+                              className="organiser-avatar"
+                              onError={(event) => { if (!event.currentTarget.src.endsWith('/Icons/unknown.png')) event.currentTarget.src = '/Icons/unknown.png'; }}
+                            />
+                            <span className="organiser-text">
+                              <span className="organiser-name">{person.name || person.email}</span>
+                              {person.role && <span className="organiser-role">{person.role}</span>}
+                            </span>
+                          </a>
+                        );
+                      })}
+                    </div>
+                  </div>
+                )}
 
                 {tournament.description && (
                   <p className="tournament-hero-desc">
@@ -6409,6 +6436,61 @@ const isPredictionMatch = (match) => {
                   })}
                 </div>
               )}
+
+              {/* Who is organising: the OC members a player should go to. Set here, in the
+                  form that already edits the tournament, rather than on a screen of its own. */}
+              <div style={{ marginTop: "14px" }}>
+                <label style={{ display: "block", marginBottom: "6px" }}>Organisers (the OC members to ask for help)</label>
+                <p style={{ margin: "0 0 8px", color: "#a89f91", fontSize: "0.78rem" }}>
+                  Shown on the tournament page with their photo, name and role. Clicking one opens their profile.
+                </p>
+                {(editForm.organisers || []).map((person, index) => (
+                  <div key={`organiser-${index}`} style={{ display: "flex", gap: "8px", alignItems: "center", marginBottom: "6px", flexWrap: "wrap" }}>
+                    <select
+                      aria-label={`Organiser ${index + 1}`}
+                      value={person.email || ""}
+                      onChange={(event) => {
+                        const next = [...(editForm.organisers || [])];
+                        next[index] = { ...next[index], email: event.target.value };
+                        setEditForm({ ...editForm, organisers: next });
+                      }}
+                      style={{ background: "#15120c", color: "#fff", border: "1px solid #36332b", padding: "7px", borderRadius: "7px", flex: "1 1 200px" }}
+                    >
+                      <option value="">Pick a member</option>
+                      {(dbUsers || []).map((member) => (
+                        <option key={member._id || member.email} value={String(member.email || "").toLowerCase()}>
+                          {member.name || member.email}
+                        </option>
+                      ))}
+                    </select>
+                    <input
+                      aria-label={`Organiser ${index + 1} role`}
+                      value={person.role || ""}
+                      onChange={(event) => {
+                        const next = [...(editForm.organisers || [])];
+                        next[index] = { ...next[index], role: event.target.value };
+                        setEditForm({ ...editForm, organisers: next });
+                      }}
+                      placeholder="Role, e.g. Tournament Director"
+                      style={{ background: "#15120c", color: "#fff", border: "1px solid #36332b", padding: "7px", borderRadius: "7px", flex: "1 1 180px" }}
+                    />
+                    <button
+                      type="button"
+                      onClick={() => setEditForm({ ...editForm, organisers: (editForm.organisers || []).filter((_, i) => i !== index) })}
+                      style={{ background: "transparent", color: "#f87171", border: "1px solid #f87171", borderRadius: "7px", padding: "6px 10px", cursor: "pointer", fontSize: "0.75rem", fontWeight: "800" }}
+                    >
+                      Remove
+                    </button>
+                  </div>
+                ))}
+                <button
+                  type="button"
+                  onClick={() => setEditForm({ ...editForm, organisers: [...(editForm.organisers || []), { email: "", role: "" }] })}
+                  style={{ background: "transparent", color: "#f3c144", border: "1px dashed rgba(243,193,68,0.5)", borderRadius: "7px", padding: "6px 12px", cursor: "pointer", fontSize: "0.78rem", fontWeight: "800" }}
+                >
+                  + Add organiser
+                </button>
+              </div>
 
               <div>
                 <label>Description &amp; Rules</label>

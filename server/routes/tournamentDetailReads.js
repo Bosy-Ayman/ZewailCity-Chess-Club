@@ -160,6 +160,31 @@ function registerTournamentDetailReads(app, { Tournament, User, isMockId, getMoc
         playersAvailability[name.toLowerCase()] = avail;
       }
 
+      // Who to go to for help: the OC members on this tournament, resolved to a name, a face
+      // and the role they hold here. Stored as emails so the member record stays the source.
+      const organiserEntries = (Array.isArray(obj.organisers) ? obj.organisers : [])
+        .map((row) => ({ email: String((row && row.email) || '').trim().toLowerCase(), role: String((row && row.role) || '').trim() }))
+        .filter((row) => row.email);
+      if (organiserEntries.length > 0) {
+        const organiserUsers = await User.find({ email: { $in: organiserEntries.map((row) => row.email) } })
+          .select('name email profileImage photoUpdatedAt')
+          .lean()
+          .catch(() => []);
+        const organiserByEmail = new Map(organiserUsers.map((u) => [String(u.email || '').trim().toLowerCase(), u]));
+        obj.organisers = organiserEntries.map((row) => {
+          const member = organiserByEmail.get(row.email);
+          return {
+            email: row.email,
+            role: row.role,
+            name: member ? String(member.name || '') : '',
+            memberId: member ? String(member._id || '') : '',
+            avatarUrl: member ? memberPhotoUrl(member) : ''
+          };
+        });
+      } else {
+        obj.organisers = [];
+      }
+
       obj.playerAvatars = playerAvatars;
       obj.playerProfiles = playerProfiles;
       obj.playersAvailability = playersAvailability;

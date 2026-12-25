@@ -4006,3 +4006,85 @@ textarea:focus-visible {
   font-size: 0.76rem;
   color: #a89f91;
 }
+
+/* Who to go to for help: the OC members on this tournament, with their face and the role
+   they hold here. Sits under the tournament meta so a player sees it without hunting. */
+.tournament-organisers {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  margin: 14px 0 4px;
+}
+
+.organisers-label {
+  font-size: 0.68rem;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: #a89f91;
+  font-weight: 800;
+}
+
+.organisers-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.organiser-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 5px 12px 5px 5px;
+  border-radius: 999px;
+  border: 1px solid rgba(243, 193, 68, 0.28);
+  background: rgba(243, 193, 68, 0.06);
+  text-decoration: none;
+  transition: border-color 0.2s, background 0.2s;
+}
+
+.organiser-chip:hover {
+  border-color: rgba(243, 193, 68, 0.6);
+  background: rgba(243, 193, 68, 0.12);
+}
+
+.organiser-avatar {
+  width: 30px;
+  height: 30px;
+  border-radius: 50%;
+  object-fit: cover;
+  border: 1px solid rgba(243, 193, 68, 0.35);
+  flex: none;
+}
+
+.organiser-text {
+  display: flex;
+  flex-direction: column;
+  line-height: 1.15;
+}
+
+.organiser-name {
+  font-size: 0.82rem;
+  font-weight: 700;
+  color: #f5f1e8;
+}
+
+.organiser-role {
+  font-size: 0.68rem;
+  color: #f3c144;
+  font-weight: 600;
+}
+
+@media (max-width: 600px) {
+  .tournament-organisers {
+    align-items: flex-start;
+  }
+
+  .organiser-chip {
+    padding: 4px 10px 4px 4px;
+  }
+
+  .organiser-name {
+    font-size: 0.78rem;
+  }
+}

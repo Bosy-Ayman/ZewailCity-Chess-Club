@@ -435,6 +435,13 @@ const TournamentSchema = new mongoose.Schema({
   image: { type: String, default: '' },
   players: { type: Number, default: 0 },
   detailsUrl: { type: String, default: '' },
+  // The OC members working on this tournament, so a player knows who to go to for help.
+  // Stored as an email plus the role held for this event; the name and the face are read
+  // from the member record, so a rename or a new photo shows up by itself.
+  organisers: [{
+    email: { type: String, default: '' },
+    role: { type: String, default: '' }
+  }],
   playersList: [{
     name: { type: String, default: 'Player' },
     rating: { type: Number, default: 1200 },
