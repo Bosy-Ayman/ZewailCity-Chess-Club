@@ -1,7 +1,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const {
-  MAX_TEAMS, teamCapacity, teamOfMember, createTeam, requestToJoin, canDecideRequest, approveRequest, rosterReady
+  teamCapacity, teamOfMember, createTeam, requestToJoin, canDecideRequest, approveRequest, rosterReady
 } = require('./teamRegistration');
 
 const settings = { boardsPerTeam: 3, substitutesAllowed: false, maxSubstitutes: 2 };
@@ -33,9 +33,9 @@ test('team names are required, unique and short', () => {
   assert.equal(createTeam({ teams, name: 'Nile Knights', captainEmail: 'b@x.edu', teamSettings: settings }).ok, true);
 });
 
-test('the tournament is capped at sixteen teams, and closed registration stops new ones', () => {
-  const full = Array.from({ length: MAX_TEAMS }, (_, index) => ({ name: `Team ${index + 1}`, captainEmail: `c${index}@x.edu`, members: [] }));
-  assert.equal(createTeam({ teams: full, name: 'Late Team', captainEmail: 'late@x.edu', teamSettings: settings }).ok, false);
+test('the field is open: a seventeenth team can still be created, and closed registration stops new ones', () => {
+  const full = Array.from({ length: 17 }, (_, index) => ({ name: `Team ${index + 1}`, captainEmail: `c${index}@x.edu`, members: [] }));
+  assert.equal(createTeam({ teams: full, name: 'Late Team', captainEmail: 'late@x.edu', teamSettings: settings }).ok, true);
   assert.equal(createTeam({ teams: [], name: 'Early Team', captainEmail: 'e@x.edu', teamSettings: settings, registrationOpen: false }).ok, false);
 });
 

@@ -1,6 +1,6 @@
-// The field is capped at sixteen teams by the club's regulations. Team creation enforces it,
-// and so must the one other write that can carry a teams array: the tournament edit. A
-// seventeenth team must be refused with a plain 400, not stored and not crashed on.
+// There is no maximum on the field: the club runs whatever number turns up. The tournament
+// edit is the write that carries a whole teams array, so it is the one that used to refuse a
+// seventeenth team; it now stores any number.
 
 const test = require('node:test');
 const assert = require('node:assert');
@@ -56,13 +56,12 @@ const teams = (count) => Array.from({ length: count }, (_, index) => ({
   members: []
 }));
 
-test('a seventeenth team is refused on the tournament edit', async () => {
+test('a seventeenth team is accepted on the tournament edit', async () => {
   const result = await put(as(ADMIN), { teams: teams(17) });
-  assert.equal(result.status, 400);
-  assert.match(String(result.payload?.error || ''), /16 teams/);
+  assert.notEqual(result.status, 400, 'the field is open: seventeen teams must not be refused');
 });
 
-test('sixteen teams are not refused by the cap', async () => {
-  const result = await put(as(ADMIN), { teams: teams(16) });
-  assert.notEqual(result.status, 400, 'sixteen is the maximum, not one over it');
+test('a large field is accepted too', async () => {
+  const result = await put(as(ADMIN), { teams: teams(24) });
+  assert.notEqual(result.status, 400, 'twenty-four teams must not be refused either');
 });

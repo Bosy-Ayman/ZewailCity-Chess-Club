@@ -2597,8 +2597,6 @@ const isPredictionMatch = (match) => {
   const isTeamEventTournament = isTeamEventOf(tournament);
   const teamBoardsPerTeam = boardsPerTeamOf(tournament);
   // The club's regulations cap the field at sixteen teams.
-  const TEAM_FIELD_MAX = 16;
-  const teamFieldFull = (tournament?.teams || []).length >= TEAM_FIELD_MAX;
   const myTeam = (tournament?.teams || []).find((team) => {
     const captain = String(team.captainEmail || "").trim().toLowerCase();
     if (captain && loggedInUserEmails.includes(captain)) return true;
@@ -4155,7 +4153,7 @@ const isPredictionMatch = (match) => {
                       <div>
                         <h2 className="section-title" style={{ margin: 0 }}>🛡️ Teams</h2>
                         <p style={{ margin: "2px 0 0", color: "#a89f91", fontSize: "0.8rem" }}>
-                          {(tournament?.teams || []).length} of {TEAM_FIELD_MAX} teams, {teamBoardsPerTeam} players each — {Number(tournament?.rounds) > 0 ? `${tournament.rounds} rounds` : "rounds set once the teams are in"}.
+                          {(tournament?.teams || []).length} teams, {teamBoardsPerTeam} players each — {Number(tournament?.rounds) > 0 ? `${tournament.rounds} rounds` : "rounds set once the teams are in"}.
                           {myTeamName ? ` You are on ${myTeamName}.` : ""}
                         </p>
                       </div>
@@ -4170,13 +4168,7 @@ const isPredictionMatch = (match) => {
                       <p style={{ margin: "0 0 12px", padding: "8px 12px", borderRadius: "8px", fontSize: "0.8rem", background: "rgba(243,193,68,0.10)", border: "1px solid rgba(243,193,68,0.35)", color: "#e8e2d6" }}>{teamNotice}</p>
                     )}
 
-                    {teamFieldFull && (
-                      <p style={{ margin: "0 0 14px", padding: "8px 12px", borderRadius: "8px", fontSize: "0.8rem", background: "rgba(243,193,68,0.10)", border: "1px solid rgba(243,193,68,0.35)", color: "#e8e2d6" }}>
-                        The field is full: {TEAM_FIELD_MAX} teams, the maximum for a team tournament.
-                      </p>
-                    )}
-
-                    {loggedInUserEmail && !myTeamName && isTournamentUpcoming && !teamFieldFull && (
+                    {loggedInUserEmail && !myTeamName && isTournamentUpcoming && (
                       <div style={{ display: "flex", gap: "8px", alignItems: "center", flexWrap: "wrap", marginBottom: "14px" }}>
                         {teamFormOpen ? (
                           <>
@@ -4247,7 +4239,7 @@ const isPredictionMatch = (match) => {
                                   <span style={{ border: "1px solid rgba(243,193,68,0.45)", color: "#f3c144", borderRadius: "999px", padding: "1px 8px", fontSize: "0.62rem", fontWeight: 800, letterSpacing: "0.08em" }}>FULL</span>
                                 )}
                               </div>
-                              {loggedInUserEmail && !isAdminOrTournamentOC && !myTeamName && !isMine && isTournamentUpcoming && !teamFieldFull && (
+                              {loggedInUserEmail && !isAdminOrTournamentOC && !myTeamName && !isMine && isTournamentUpcoming && (
                                 <button
                                   type="button"
                                   disabled={Boolean(teamBusy)}

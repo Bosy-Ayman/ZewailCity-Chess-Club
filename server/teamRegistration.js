@@ -8,9 +8,8 @@
 //   - a team needs three players on its roster when registration closes;
 //   - substitutes are allowed only if the announcement says so, up to the number it states,
 //     and the club default is none with a maximum of two per team;
-//   - the field is 8 to 10 teams usually, and the maximum is 16 teams.
+//   - the field is 8 to 10 teams usually, and it is open: there is no maximum.
 
-const MAX_TEAMS = 16;
 const MAX_SUBSTITUTES = 2;
 const STARTERS = 3;
 
@@ -45,7 +44,6 @@ const validateTeamName = (teams, name, ignoreTeamName = '') => {
 const createTeam = ({ teams, name, captainEmail, captainName, teamSettings, registrationOpen = true }) => {
   const list = Array.isArray(teams) ? teams : [];
   if (!registrationOpen) return { ok: false, reason: 'Registration is closed for this tournament.' };
-  if (list.length >= MAX_TEAMS) return { ok: false, reason: `This tournament is full: the maximum is ${MAX_TEAMS} teams.` };
   const email = key(captainEmail);
   if (!email) return { ok: false, reason: 'Sign in to create a team.' };
   const existing = teamOfMember(list, email);
@@ -120,7 +118,6 @@ const approveRequest = ({ team, request, teamSettings }) => {
 const rosterReady = (team, teamSettings) => startersOn(team).length >= teamCapacity(teamSettings).starters;
 
 module.exports = {
-  MAX_TEAMS,
   MAX_SUBSTITUTES,
   teamCapacity,
   teamOfMember,
