@@ -4,6 +4,7 @@ const { resolveMissingAvailability } = require('../availabilityJoin');
 const { buildPlayerAvatarMap } = require('../tournamentPlayerPhotos');
 const { ratingBandDecision } = require('../ratingBand');
 const { isOnlineKnockout, describeMatch, playLink } = require('../onlineKnockout');
+const { standingsFor } = require('../tournamentStandings');
 
 function registerTournamentDetailReads(app, { Tournament, User, isMockId, getMockTournament, getLinkedChessComRating, getLinkedLichessRating, memberPhotoUrl, namesMatch, getVerifiedRequestUser }) {
   app.get('/api/tournaments/:id', async (req, res) => {
@@ -164,7 +165,12 @@ function registerTournamentDetailReads(app, { Tournament, User, isMockId, getMoc
       obj.playerProfiles = playerProfiles;
       obj.playersAvailability = playersAvailability;
 
-      res.json(applyTournamentImageUrl(sanitizeTournamentNames(obj)));
+      // The standings are computed once, here, from the same tie-break engine the tests
+      // check against the FIDE regulations. The page draws them; it does not recalculate
+      // them, so the table, the CSV export and the poster cannot disagree.
+      const sanitized = sanitizeTournamentNames(obj);
+      sanitized.standings = standingsFor(obj);
+      res.json(applyTournamentImageUrl(sanitized));
     } catch (error) {
       console.error('[GET /api/tournaments/:id] Error:', error.message);
       res.status(500).json({ error: 'Failed to fetch tournament details' });
@@ -306,7 +312,9 @@ function registerTournamentDetailReads(app, { Tournament, User, isMockId, getMoc
         if (full[key] !== undefined) board[key] = full[key];
       }
       board.players = Array.isArray(full.playersList) ? full.playersList.length : (full.players || 0);
-      return res.json(sanitizeTournamentNames(board));
+      const sanitizedBoard = sanitizeTournamentNames(board);
+      sanitizedBoard.standings = standingsFor(full);
+      return res.json(sanitizedBoard);
     } catch (error) {
       console.error('[GET /api/tournaments/:id/board] Error:', error.message);
       return res.status(500).json({ error: 'Failed to fetch the tournament board' });

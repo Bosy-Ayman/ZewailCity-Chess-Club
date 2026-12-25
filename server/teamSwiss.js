@@ -191,6 +191,34 @@ const byeScoreFor = (teamSettings = {}) => {
   return { matchPoints: DRAW_MATCH_POINTS, gamePoints: boards / 2 };
 };
 
+// Which tie-break decides two teams level on match points and game points. Article 13 of
+// the FIDE tie-break regulations applies the individual tie-breaks to teams as well, with
+// match points (or game points) as the reference score, so the organiser's published order
+// is what runs here. Codes the team engine does not know yet (the extended Sonneborn-Berger
+// family) are skipped rather than silently treated as equal.
+const TEAM_LADDER = ['DE', 'BH-C1', 'BH', 'WIN', 'TPN'];
+
+const teamLadder = (order) => {
+  const codes = (Array.isArray(order) ? order : [])
+    .map((code) => String(code || '').trim().toUpperCase())
+    .filter((code) => ['DE', 'BH', 'BH-C1', 'BH-C2', 'WIN', 'WON', 'TPN', 'MPvGP'].includes(code));
+  return codes.length ? codes : TEAM_LADDER;
+};
+
+const teamValue = (code, row) => {
+  switch (code) {
+    case 'DE': return row.directEncounter;
+    case 'BH': return row.buchholz;
+    case 'BH-C1': return row.buchholzCut1;
+    case 'BH-C2': return row.buchholzCut2;
+    case 'WIN':
+    case 'WON': return row.won;
+    case 'TPN': return -(row.pairingNumber || 0);
+    case 'MPvGP': return row.boardPoints;
+    default: return 0;
+  }
+};
+
 // Team standings: match points first, then game points (the boards), then Buchholz (the sum
 // of the match points of the teams actually faced). A bye adds its bye score and no board
 // points of its own, and is left out of Buchholz because there was no opponent.
@@ -291,7 +319,13 @@ const teamStandings = (teams, matches, teamSettings = {}) => {
   rows.forEach((row) => {
     const faced = opponentsOf.get(nameKey(row.name)) || [];
     row.opponents = faced.slice();
-    row.buchholz = faced.reduce((total, name) => total + (byName.get(nameKey(name))?.matchPoints || 0), 0);
+    const opponentPoints = faced
+      .map((name) => byName.get(nameKey(name))?.matchPoints || 0)
+      .sort((a, b) => a - b);
+    row.buchholz = opponentPoints.reduce((total, value) => total + value, 0);
+    // The Cut modifiers drop the weakest match points first, exactly as they do for players.
+    row.buchholzCut1 = opponentPoints.length > 1 ? row.buchholz - opponentPoints[0] : row.buchholz;
+    row.buchholzCut2 = opponentPoints.length > 2 ? row.buchholz - opponentPoints[0] - opponentPoints[1] : row.buchholzCut1;
   });
 
   // Article 14.2: match points, then game points, then the result of the match between the
@@ -323,16 +357,27 @@ const teamStandings = (teams, matches, teamSettings = {}) => {
     });
   });
 
-  rows.sort((a, b) =>
-    b.matchPoints - a.matchPoints ||
-    b.boardPoints - a.boardPoints ||
-    b.directEncounter - a.directEncounter ||
-    b.won - a.won ||
-    // Then lots; the TPN is the draw's own record of that order, so it stands in for the lots.
-    (a.pairingNumber || 0) - (b.pairingNumber || 0) ||
-    normalizeName(a.name).localeCompare(normalizeName(b.name)));
+  // Match points, then the game points the boards earned, then the published tie-break
+  // order. Two teams still level on every one of those share a place: the regulations
+  // leave that to the drawing of lots (Article 4.2), not to the alphabet.
+  const ladder = teamLadder(teamSettings.tieBreakOrder);
+  const compare = (a, b) => {
+    if (b.matchPoints !== a.matchPoints) return b.matchPoints - a.matchPoints;
+    if (b.boardPoints !== a.boardPoints) return b.boardPoints - a.boardPoints;
+    for (const code of ladder) {
+      const difference = teamValue(code, b) - teamValue(code, a);
+      if (difference) return difference;
+    }
+    return 0;
+  };
+  const levelOn = (a, b) => compare(a, b) === 0;
+  rows.sort((a, b) => compare(a, b) || (a.pairingNumber || 0) - (b.pairingNumber || 0));
 
-  return rows.map((row, index) => ({ ...row, rank: index + 1 }));
+  let place = 0;
+  return rows.map((row, index) => {
+    if (index === 0 || !levelOn(rows[index - 1], row)) place = index + 1;
+    return { ...row, rank: place, tied: index + 1 < rows.length ? levelOn(row, rows[index + 1]) : false };
+  });
 };
 
 const defaultMatchId = () => {

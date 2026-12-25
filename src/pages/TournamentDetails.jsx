@@ -13,6 +13,7 @@ import { findCommonFreeSlots, findNearOverlapSlots, UNIVERSAL_CAMPUS_SLOTS } fro
 import { createKnockoutAvailabilityWalkthroughUrl } from "../utils/availabilityGuidance";
 import { isKnockoutTournament } from "../utils/tournamentRegistration";
 import { isTeamEvent as isTeamEventOf, teamStandingsRows, boardsFilled, boardsPerTeamOf, teamMatchScore, byeScore } from "../utils/teamEvent";
+import { TIEBREAK_LABELS, TIEBREAK_SHORT, TIEBREAK_CHOICES, TIEBREAK_CHOICES_RATED, tieBreakOrderOf, tieBreakCellValue, applyServerStandings } from "../utils/fideStandings";
 import { computeKnockoutStandings } from "../utils/knockoutStandings";
 import { withAuthHeader } from "../utils/authHeaders";
 import { canDownloadExports, canDownloadSheets } from "../utils/adminAccess";
@@ -246,14 +247,9 @@ const SWISS_RESULT_OPTIONS = [
   { value: "1/2-1/2", label: "½ - ½ (Draw)" },
   { value: "0-0", label: "0 - 0 (Double forfeit)" },
 ];
-const SWISS_TIEBREAK_LABELS = {
-  DE: "Direct Encounter",
-  "BH-C1": "Buchholz Cut-1",
-  BH: "Buchholz",
-  SB: "Sonneborn-Berger",
-  WIN: "Number of Wins",
-  TPN: "Tournament Pairing Number",
-};
+// The full FIDE list lives in utils/fideStandings so the header, the CSV and the picker
+// read the same names as the server's engine.
+const SWISS_TIEBREAK_LABELS = TIEBREAK_LABELS;
 
 const normalizeSwissResult = (result) => {
   if (!result) return "Pending";
@@ -2643,9 +2639,22 @@ const isPredictionMatch = (match) => {
   )?.name || "";
   // In a team event the standings table ranks teams: match points first, then board points,
   // then Buchholz. Same table, same columns, different entrants.
+  // The server computes the standings with the FIDE tie-break engine (server/fide) and
+  // ships them with the tournament, so the table, the CSV export and the poster all read
+  // one ranking. The local build still draws the per-round grid; the server decides the
+  // score, the tie-break values and the order. Team events keep their own team ranking.
   const swissStandings = isSwissFormat
-    ? (isTeamEventTournament ? teamStandingsRows(tournament) : calculateSwissStandings(tournament?.playersList, tournament?.matches))
+    ? (isTeamEventTournament
+      ? teamStandingsRows(tournament)
+      : applyServerStandings(
+        calculateSwissStandings(tournament?.playersList, tournament?.matches),
+        tournament?.standings
+      ))
     : [];
+  // Which tie-break columns the table shows: the organiser's published order.
+  const standingsTieBreakColumns = isTeamEventTournament
+    ? ["BH-C1", "SB"]
+    : tieBreakOrderOf(tournament).slice(0, 4);
   const standingsRoundCount = Math.max(1, Number(tournament?.rounds) || 5);
   const currentPlayerStanding = swissStandings.find((player) => (
     currentPlayerName && player.name?.trim().toLowerCase() === currentPlayerName.toLowerCase()
@@ -4355,8 +4364,9 @@ const isPredictionMatch = (match) => {
                           <tr>
                             <th>Rank</th>
                             <th>{isTeamEventTournament ? "Team" : "Player Name"}</th>
-                            <th title="Buchholz Cut-1: FIDE-defined tie-break">BH-1</th>
-                            <th title="Sonneborn-Berger: FIDE-defined tie-break">SB</th>
+                            {standingsTieBreakColumns.map((code) => (
+                              <th key={`tb-head-${code}`} title={`${TIEBREAK_LABELS[code] || code}: a FIDE tie-break`}>{TIEBREAK_SHORT[code] || code}</th>
+                            ))}
                             <th>Points</th>
                             {Array.from({ length: standingsRoundCount }, (_, roundIndex) => (
                               <th key={`round-header-${roundIndex + 1}`} className="standing-round-column">R{roundIndex + 1}</th>
@@ -4390,7 +4400,17 @@ const isPredictionMatch = (match) => {
                             return (
                               <tr key={idx} style={{ background: (idx === 0 && (tournament?.status === "Completed" || ((tournament?.matches || []).length > 0 && (tournament?.matches || []).every(m => m.result && m.result !== "Pending") && sortedRounds.length >= (Number(tournament?.rounds) || 5)))) ? "rgba(243,193,68,0.08)" : "transparent" }}>
                                 <td style={{ fontWeight: "bold", color: idx === 0 ? "#f3c144" : idx === 1 ? "#d0d0d0" : idx === 2 ? "#cd7f32" : "#e8e8e8" }}>
-                                  {(() => { const isLastRoundDone = tournament?.status === "Completed" || ((tournament?.matches || []).length > 0 && (tournament?.matches || []).every(m => m.result && m.result !== "Pending") && sortedRounds.length >= (Number(tournament?.rounds) || 5)); if (idx === 0) return isLastRoundDone ? "🥇 1st" : "#1"; if (idx === 1) return isLastRoundDone ? "🥈 2nd" : "#2"; if (idx === 2) return isLastRoundDone ? "🥉 3rd" : "#3"; return `#${idx + 1}`; })()}
+                                  {(() => {
+                                    const isLastRoundDone = tournament?.status === "Completed" || ((tournament?.matches || []).length > 0 && (tournament?.matches || []).every(m => m.result && m.result !== "Pending") && sortedRounds.length >= (Number(tournament?.rounds) || 5));
+                                    // The server's place, so players level on every published tie-break
+                                    // share a place and the "=" says so (FIDE leaves it to the drawing of lots).
+                                    const place = p.place != null ? p.place : idx + 1;
+                                    const tieMark = p.tied ? "=" : "";
+                                    if (place === 1) return isLastRoundDone ? "🥇 1st" : `#1${tieMark}`;
+                                    if (place === 2) return isLastRoundDone ? "🥈 2nd" : `#2${tieMark}`;
+                                    if (place === 3) return isLastRoundDone ? "🥉 3rd" : `#3${tieMark}`;
+                                    return `#${place}${tieMark}`;
+                                  })()}
                                 </td>
                                 <td style={{ fontWeight: "600", color: "#fff" }}>
                                   <div className="tournament-player-cell" onClick={() => openPlayerPreview(p.name, p)} title={`Click to view ${p.name}'s Profile Card`}>
@@ -4401,8 +4421,11 @@ const isPredictionMatch = (match) => {
                                     {isMe && <span style={{ marginLeft: "6px", fontSize: "0.7rem", padding: "1px 6px", borderRadius: "4px", background: "linear-gradient(135deg,#f7ce68,#f3c144)", color: "#12100d", fontWeight: "900" }}>YOU</span>}
                                   </div>
                                 </td>
-                                <td style={{ color: "#e2d9cc", fontWeight: "700" }} title="Buchholz Cut-1">{p.buchholzCut1 != null ? p.buchholzCut1 : "—"}</td>
-                                <td style={{ color: "#f3c144", fontWeight: "700" }} title="Sonneborn-Berger">{p.sonnebornBerger != null ? p.sonnebornBerger : "—"}</td>
+                                {standingsTieBreakColumns.map((code) => (
+                                  <td key={`tb-${p.name}-${code}`} style={{ color: "#e2d9cc", fontWeight: "700" }} title={TIEBREAK_LABELS[code] || code}>
+                                    {tieBreakCellValue(p, code)}
+                                  </td>
+                                ))}
                                 <td style={{ color: "#f3c144", fontWeight: "800", fontSize: "1.05rem" }}>{p.points} pts</td>
                                 {Array.from({ length: standingsRoundCount }, (_, roundIndex) => {
                                   const result = p.roundResults?.[roundIndex + 1] || { value: "—", label: "Not played", tone: "pending" };
@@ -6380,11 +6403,8 @@ const isPredictionMatch = (match) => {
                   <p style={{ margin: "0 0 8px", color: "#a89f91", fontSize: "0.78rem" }}>
                     FIDE requires the event regulations to state the order. Unselected criteria are skipped; unresolved ties remain tied for the arbiter to resolve under the published rules.
                   </p>
-                  {[0, 1, 2, 3, 4].map((position) => {
-                    const choices = [
-                      ["DE", "Direct Encounter"], ["BH-C1", "Buchholz Cut-1"], ["BH", "Buchholz"],
-                      ["SB", "Sonneborn-Berger"], ["WIN", "Number of Wins"], ["TPN", "Tournament Pairing Number"]
-                    ];
+                  {[0, 1, 2, 3, 4, 5].map((position) => {
+                    const choices = [...TIEBREAK_CHOICES, ...TIEBREAK_CHOICES_RATED];
                     const currentOrder = editForm.tieBreakOrder || [];
                     return (
                       <div key={`tiebreak-${position}`} style={{ display: "flex", alignItems: "center", gap: "8px", marginBottom: "6px" }}>

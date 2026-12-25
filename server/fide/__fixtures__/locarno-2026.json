@@ -1,0 +1,1101 @@
+{
+ "source": "https://s1.chess-results.com/tnr1195570.aspx?SNode=S0&art=1&flag=30&lan=1&rd=5",
+ "event": "LOCARNO Swiss Lake Open - 2026",
+ "rounds": 5,
+ "tieBreakOrder": [
+  "BH-C1",
+  "BH"
+ ],
+ "publishedOrder": "TB1 Buchholz Cut-1, TB2 Buchholz, TB3 ARO",
+ "players": [
+  {
+   "name": "Belezky Alexander",
+   "rating": 2311
+  },
+  {
+   "name": "Lorman Pierre",
+   "rating": 1815
+  },
+  {
+   "name": "Tedone Francesco",
+   "rating": 1813
+  },
+  {
+   "name": "Podetti Davide",
+   "rating": 2255
+  },
+  {
+   "name": "Arsenie Cristian Marc",
+   "rating": 2241
+  },
+  {
+   "name": "Camagna Alessandro",
+   "rating": 1789
+  },
+  {
+   "name": "Paholok Igor",
+   "rating": 1784
+  },
+  {
+   "name": "Chennaoui Yasin",
+   "rating": 2194
+  },
+  {
+   "name": "Vianin Pascal",
+   "rating": 2128
+  },
+  {
+   "name": "Kononiuk Yaroslav",
+   "rating": 1755
+  },
+  {
+   "name": "Gibson Owen",
+   "rating": 1746
+  },
+  {
+   "name": "Regez Markus",
+   "rating": 2078
+  },
+  {
+   "name": "Boschetti Claudio",
+   "rating": 2040
+  },
+  {
+   "name": "Raimondi Francesco",
+   "rating": 1719
+  },
+  {
+   "name": "Amsellem Daniel",
+   "rating": 1700
+  },
+  {
+   "name": "Faraone Ettore",
+   "rating": 1944
+  },
+  {
+   "name": "Wilhelm Serge",
+   "rating": 1929
+  },
+  {
+   "name": "Trivic Zoran",
+   "rating": 1655
+  },
+  {
+   "name": "Stalder Daniel",
+   "rating": 1627
+  },
+  {
+   "name": "Mrad Anahid",
+   "rating": 1886
+  },
+  {
+   "name": "Loberti Tommaso",
+   "rating": 1884
+  },
+  {
+   "name": "Nikolic Lazar",
+   "rating": 1582
+  },
+  {
+   "name": "Cattomio Roberto",
+   "rating": 1581
+  },
+  {
+   "name": "Ramella Stefano",
+   "rating": 1876
+  },
+  {
+   "name": "Donauer Daniel",
+   "rating": 1869
+  },
+  {
+   "name": "Speerli Carmen",
+   "rating": 1544
+  },
+  {
+   "name": "Capitanio Giulio",
+   "rating": 1528
+  },
+  {
+   "name": "Rymar Andrey",
+   "rating": 1861
+  },
+  {
+   "name": "Gianinazzi Alberto",
+   "rating": 1400
+  },
+  {
+   "name": "De Maria Samuele",
+   "rating": 1719
+  },
+  {
+   "name": "Tuor Elena",
+   "rating": 1475
+  },
+  {
+   "name": "Veroner David",
+   "rating": 1467
+  },
+  {
+   "name": "Voi Giona",
+   "rating": 0
+  }
+ ],
+ "matches": [
+  {
+   "round": 1,
+   "white": "Belezky Alexander",
+   "black": "Lorman Pierre",
+   "result": "1-0",
+   "board": 1
+  },
+  {
+   "round": 1,
+   "white": "Tedone Francesco",
+   "black": "Podetti Davide",
+   "result": "0-1",
+   "board": 2
+  },
+  {
+   "round": 1,
+   "white": "Arsenie Cristian Marc",
+   "black": "Camagna Alessandro",
+   "result": "1-0",
+   "board": 3
+  },
+  {
+   "round": 1,
+   "white": "Paholok Igor",
+   "black": "Chennaoui Yasin",
+   "result": "1-0",
+   "board": 4
+  },
+  {
+   "round": 1,
+   "white": "Vianin Pascal",
+   "black": "Kononiuk Yaroslav",
+   "result": "1-0",
+   "board": 5
+  },
+  {
+   "round": 1,
+   "white": "Gibson Owen",
+   "black": "Regez Markus",
+   "result": "0-1",
+   "board": 6
+  },
+  {
+   "round": 1,
+   "white": "Boschetti Claudio",
+   "black": "Raimondi Francesco",
+   "result": "1-0",
+   "board": 7
+  },
+  {
+   "round": 1,
+   "white": "Amsellem Daniel",
+   "black": "Faraone Ettore",
+   "result": "1/2-1/2",
+   "board": 8
+  },
+  {
+   "round": 1,
+   "white": "Wilhelm Serge",
+   "black": "Trivic Zoran",
+   "result": "1-0",
+   "board": 9
+  },
+  {
+   "round": 1,
+   "white": "Stalder Daniel",
+   "black": "Mrad Anahid",
+   "result": "0-1",
+   "board": 10
+  },
+  {
+   "round": 1,
+   "white": "Loberti Tommaso",
+   "black": "Nikolic Lazar",
+   "result": "1/2-1/2",
+   "board": 11
+  },
+  {
+   "round": 1,
+   "white": "Cattomio Roberto",
+   "black": "Ramella Stefano",
+   "result": "0-1",
+   "board": 12
+  },
+  {
+   "round": 1,
+   "white": "Donauer Daniel",
+   "black": "Speerli Carmen",
+   "result": "1-0",
+   "board": 13
+  },
+  {
+   "round": 1,
+   "white": "Capitanio Giulio",
+   "black": "Rymar Andrey",
+   "result": "0-1",
+   "board": 14
+  },
+  {
+   "round": 1,
+   "white": "Gianinazzi Alberto",
+   "black": "BYE",
+   "result": "1-0",
+   "board": 15
+  },
+  {
+   "round": 1,
+   "white": "De Maria Samuele",
+   "black": "BYE",
+   "result": "1/2-1/2",
+   "board": 16
+  },
+  {
+   "round": 1,
+   "white": "Tuor Elena",
+   "black": "BYE",
+   "result": "1/2-1/2",
+   "board": 17
+  },
+  {
+   "round": 1,
+   "white": "Veroner David",
+   "black": "BYE",
+   "result": "1/2-1/2",
+   "board": 18
+  },
+  {
+   "round": 1,
+   "white": "Voi Giona",
+   "black": "BYE",
+   "result": "1/2-1/2",
+   "board": 19
+  },
+  {
+   "round": 2,
+   "white": "Mrad Anahid",
+   "black": "Belezky Alexander",
+   "result": "0-1",
+   "board": 1
+  },
+  {
+   "round": 2,
+   "white": "Podetti Davide",
+   "black": "Donauer Daniel",
+   "result": "1-0",
+   "board": 2
+  },
+  {
+   "round": 2,
+   "white": "Ramella Stefano",
+   "black": "Arsenie Cristian Marc",
+   "result": "0-1",
+   "board": 3
+  },
+  {
+   "round": 2,
+   "white": "Rymar Andrey",
+   "black": "Vianin Pascal",
+   "result": "1-0",
+   "board": 4
+  },
+  {
+   "round": 2,
+   "white": "Regez Markus",
+   "black": "Paholok Igor",
+   "result": "1-0",
+   "board": 5
+  },
+  {
+   "round": 2,
+   "white": "Gianinazzi Alberto",
+   "black": "Wilhelm Serge",
+   "result": "0-1",
+   "board": 6
+  },
+  {
+   "round": 2,
+   "white": "Faraone Ettore",
+   "black": "Tuor Elena",
+   "result": "1-0",
+   "board": 7
+  },
+  {
+   "round": 2,
+   "white": "Veroner David",
+   "black": "Loberti Tommaso",
+   "result": "0-1",
+   "board": 8
+  },
+  {
+   "round": 2,
+   "white": "Nikolic Lazar",
+   "black": "De Maria Samuele",
+   "result": "1/2-1/2",
+   "board": 9
+  },
+  {
+   "round": 2,
+   "white": "Voi Giona",
+   "black": "Amsellem Daniel",
+   "result": "0-1",
+   "board": 10
+  },
+  {
+   "round": 2,
+   "white": "Chennaoui Yasin",
+   "black": "Gibson Owen",
+   "result": "1-0",
+   "board": 11
+  },
+  {
+   "round": 2,
+   "white": "Lorman Pierre",
+   "black": "Raimondi Francesco",
+   "result": "1/2-1/2",
+   "board": 12
+  },
+  {
+   "round": 2,
+   "white": "Trivic Zoran",
+   "black": "Tedone Francesco",
+   "result": "0-1",
+   "board": 13
+  },
+  {
+   "round": 2,
+   "white": "Camagna Alessandro",
+   "black": "Stalder Daniel",
+   "result": "1-0",
+   "board": 14
+  },
+  {
+   "round": 2,
+   "white": "Kononiuk Yaroslav",
+   "black": "Capitanio Giulio",
+   "result": "1-0",
+   "board": 15
+  },
+  {
+   "round": 2,
+   "white": "Speerli Carmen",
+   "black": "BYE",
+   "result": "1-0",
+   "board": 16
+  },
+  {
+   "round": 2,
+   "white": "Boschetti Claudio",
+   "black": "BYE",
+   "result": "1/2-1/2",
+   "board": 17
+  },
+  {
+   "round": 2,
+   "white": "Cattomio Roberto",
+   "black": "BYE",
+   "result": "1/2-1/2",
+   "board": 18
+  },
+  {
+   "round": 3,
+   "white": "Belezky Alexander",
+   "black": "Regez Markus",
+   "result": "1-0",
+   "board": 1
+  },
+  {
+   "round": 3,
+   "white": "Wilhelm Serge",
+   "black": "Podetti Davide",
+   "result": "0-1",
+   "board": 2
+  },
+  {
+   "round": 3,
+   "white": "Arsenie Cristian Marc",
+   "black": "Rymar Andrey",
+   "result": "1-0",
+   "board": 3
+  },
+  {
+   "round": 3,
+   "white": "Loberti Tommaso",
+   "black": "Boschetti Claudio",
+   "result": "1/2-1/2",
+   "board": 4
+  },
+  {
+   "round": 3,
+   "white": "Amsellem Daniel",
+   "black": "Chennaoui Yasin",
+   "result": "0-1",
+   "board": 5
+  },
+  {
+   "round": 3,
+   "white": "Vianin Pascal",
+   "black": "Nikolic Lazar",
+   "result": "0-1",
+   "board": 6
+  },
+  {
+   "round": 3,
+   "white": "Paholok Igor",
+   "black": "Mrad Anahid",
+   "result": "0-1",
+   "board": 7
+  },
+  {
+   "round": 3,
+   "white": "De Maria Samuele",
+   "black": "Ramella Stefano",
+   "result": "0-1",
+   "board": 8
+  },
+  {
+   "round": 3,
+   "white": "Donauer Daniel",
+   "black": "Kononiuk Yaroslav",
+   "result": "1/2-1/2",
+   "board": 9
+  },
+  {
+   "round": 3,
+   "white": "Tedone Francesco",
+   "black": "Gianinazzi Alberto",
+   "result": "1-0",
+   "board": 10
+  },
+  {
+   "round": 3,
+   "white": "Speerli Carmen",
+   "black": "Camagna Alessandro",
+   "result": "0-1",
+   "board": 11
+  },
+  {
+   "round": 3,
+   "white": "Lorman Pierre",
+   "black": "Veroner David",
+   "result": "1/2-1/2",
+   "board": 12
+  },
+  {
+   "round": 3,
+   "white": "Tuor Elena",
+   "black": "Cattomio Roberto",
+   "result": "0-1",
+   "board": 13
+  },
+  {
+   "round": 3,
+   "white": "Gibson Owen",
+   "black": "Voi Giona",
+   "result": "1-0",
+   "board": 14
+  },
+  {
+   "round": 3,
+   "white": "Stalder Daniel",
+   "black": "Trivic Zoran",
+   "result": "1-0",
+   "board": 15
+  },
+  {
+   "round": 3,
+   "white": "Capitanio Giulio",
+   "black": "BYE",
+   "result": "1-0",
+   "board": 16
+  },
+  {
+   "round": 3,
+   "white": "Faraone Ettore",
+   "black": "BYE",
+   "result": "1/2-1/2",
+   "board": 17
+  },
+  {
+   "round": 3,
+   "white": "Raimondi Francesco",
+   "black": "BYE",
+   "result": "1/2-1/2",
+   "board": 18
+  },
+  {
+   "round": 4,
+   "white": "Podetti Davide",
+   "black": "Belezky Alexander",
+   "result": "1/2-1/2",
+   "board": 1
+  },
+  {
+   "round": 4,
+   "white": "Regez Markus",
+   "black": "Arsenie Cristian Marc",
+   "result": "0-1",
+   "board": 2
+  },
+  {
+   "round": 4,
+   "white": "Chennaoui Yasin",
+   "black": "Loberti Tommaso",
+   "result": "1-0",
+   "board": 3
+  },
+  {
+   "round": 4,
+   "white": "Ramella Stefano",
+   "black": "Boschetti Claudio",
+   "result": "0-1",
+   "board": 4
+  },
+  {
+   "round": 4,
+   "white": "Rymar Andrey",
+   "black": "Faraone Ettore",
+   "result": "1/2-1/2",
+   "board": 5
+  },
+  {
+   "round": 4,
+   "white": "Camagna Alessandro",
+   "black": "Wilhelm Serge",
+   "result": "1/2-1/2",
+   "board": 6
+  },
+  {
+   "round": 4,
+   "white": "Mrad Anahid",
+   "black": "Tedone Francesco",
+   "result": "1/2-1/2",
+   "board": 7
+  },
+  {
+   "round": 4,
+   "white": "Nikolic Lazar",
+   "black": "Donauer Daniel",
+   "result": "0-1",
+   "board": 8
+  },
+  {
+   "round": 4,
+   "white": "Cattomio Roberto",
+   "black": "Amsellem Daniel",
+   "result": "1/2-1/2",
+   "board": 9
+  },
+  {
+   "round": 4,
+   "white": "Kononiuk Yaroslav",
+   "black": "Lorman Pierre",
+   "result": "1-0",
+   "board": 10
+  },
+  {
+   "round": 4,
+   "white": "Speerli Carmen",
+   "black": "Vianin Pascal",
+   "result": "0-1",
+   "board": 11
+  },
+  {
+   "round": 4,
+   "white": "Capitanio Giulio",
+   "black": "Paholok Igor",
+   "result": "0-1",
+   "board": 12
+  },
+  {
+   "round": 4,
+   "white": "Veroner David",
+   "black": "Gibson Owen",
+   "result": "0-1",
+   "board": 13
+  },
+  {
+   "round": 4,
+   "white": "Gianinazzi Alberto",
+   "black": "De Maria Samuele",
+   "result": "0-1",
+   "board": 14
+  },
+  {
+   "round": 4,
+   "white": "Raimondi Francesco",
+   "black": "Stalder Daniel",
+   "result": "1/2-1/2",
+   "board": 15
+  },
+  {
+   "round": 4,
+   "white": "Voi Giona",
+   "black": "Tuor Elena",
+   "result": "1-0",
+   "board": 16
+  },
+  {
+   "round": 4,
+   "white": "Trivic Zoran",
+   "black": "BYE",
+   "result": "1-0",
+   "board": 17
+  },
+  {
+   "round": 5,
+   "white": "Arsenie Cristian Marc",
+   "black": "Podetti Davide",
+   "result": "1/2-1/2",
+   "board": 1
+  },
+  {
+   "round": 5,
+   "white": "Belezky Alexander",
+   "black": "Chennaoui Yasin",
+   "result": "1-0",
+   "board": 2
+  },
+  {
+   "round": 5,
+   "white": "Boschetti Claudio",
+   "black": "Mrad Anahid",
+   "result": "1-0",
+   "board": 3
+  },
+  {
+   "round": 5,
+   "white": "Faraone Ettore",
+   "black": "Camagna Alessandro",
+   "result": "1-0",
+   "board": 4
+  },
+  {
+   "round": 5,
+   "white": "Wilhelm Serge",
+   "black": "Kononiuk Yaroslav",
+   "result": "1-0",
+   "board": 5
+  },
+  {
+   "round": 5,
+   "white": "Donauer Daniel",
+   "black": "Rymar Andrey",
+   "result": "1/2-1/2",
+   "board": 6
+  },
+  {
+   "round": 5,
+   "white": "Tedone Francesco",
+   "black": "Vianin Pascal",
+   "result": "0-1",
+   "board": 7
+  },
+  {
+   "round": 5,
+   "white": "De Maria Samuele",
+   "black": "Regez Markus",
+   "result": "0-1",
+   "board": 8
+  },
+  {
+   "round": 5,
+   "white": "Loberti Tommaso",
+   "black": "Cattomio Roberto",
+   "result": "1/2-1/2",
+   "board": 9
+  },
+  {
+   "round": 5,
+   "white": "Amsellem Daniel",
+   "black": "Ramella Stefano",
+   "result": "0-1",
+   "board": 10
+  },
+  {
+   "round": 5,
+   "white": "Paholok Igor",
+   "black": "Nikolic Lazar",
+   "result": "1/2-1/2",
+   "board": 11
+  },
+  {
+   "round": 5,
+   "white": "Raimondi Francesco",
+   "black": "Gibson Owen",
+   "result": "1/2-1/2",
+   "board": 12
+  },
+  {
+   "round": 5,
+   "white": "Stalder Daniel",
+   "black": "Voi Giona",
+   "result": "1-0",
+   "board": 13
+  },
+  {
+   "round": 5,
+   "white": "Lorman Pierre",
+   "black": "Capitanio Giulio",
+   "result": "1-0",
+   "board": 14
+  },
+  {
+   "round": 5,
+   "white": "Trivic Zoran",
+   "black": "Veroner David",
+   "result": "1-0",
+   "board": 15
+  },
+  {
+   "round": 5,
+   "white": "Gianinazzi Alberto",
+   "black": "Speerli Carmen",
+   "result": "0-1",
+   "board": 16
+  },
+  {
+   "round": 5,
+   "white": "Tuor Elena",
+   "black": "BYE",
+   "result": "1-0",
+   "board": 17
+  }
+ ],
+ "published": [
+  {
+   "rank": 1,
+   "sno": 3,
+   "name": "Arsenie Cristian Marc",
+   "rating": "2241",
+   "points": "4.5",
+   "bhCut1": "13",
+   "bh": "15.5",
+   "aro": "1972"
+  },
+  {
+   "rank": 2,
+   "sno": 1,
+   "name": "Belezky Alexander",
+   "rating": "2311",
+   "points": "4.5",
+   "bhCut1": "12.5",
+   "bh": "14.5",
+   "aro": "2046"
+  },
+  {
+   "rank": 3,
+   "sno": 2,
+   "name": "Podetti Davide",
+   "rating": "2255",
+   "points": "4",
+   "bhCut1": "15.5",
+   "bh": "18",
+   "aro": "2033"
+  },
+  {
+   "rank": 4,
+   "sno": 7,
+   "name": "Boschetti Claudio",
+   "rating": "2040",
+   "points": "4",
+   "bhCut1": "10",
+   "bh": "12.5",
+   "aro": "1841"
+  },
+  {
+   "rank": 5,
+   "sno": 9,
+   "name": "Wilhelm Serge",
+   "rating": "1929",
+   "points": "3.5",
+   "bhCut1": "11",
+   "bh": "12",
+   "aro": "1771"
+  },
+  {
+   "rank": 6,
+   "sno": 8,
+   "name": "Faraone Ettore",
+   "rating": "1944",
+   "points": "3.5",
+   "bhCut1": "9",
+   "bh": "11.5",
+   "aro": "1706"
+  },
+  {
+   "rank": 7,
+   "sno": 6,
+   "name": "Regez Markus",
+   "rating": "2078",
+   "points": "3",
+   "bhCut1": "14",
+   "bh": "16",
+   "aro": "1960"
+  },
+  {
+   "rank": 8,
+   "sno": 14,
+   "name": "Rymar Andrey",
+   "rating": "1861",
+   "points": "3",
+   "bhCut1": "14",
+   "bh": "15",
+   "aro": "1942"
+  },
+  {
+   "rank": 9,
+   "sno": 12,
+   "name": "Ramella Stefano",
+   "rating": "1876",
+   "points": "3",
+   "bhCut1": "13",
+   "bh": "15",
+   "aro": "1856"
+  },
+  {
+   "rank": 10,
+   "sno": 4,
+   "name": "Chennaoui Yasin",
+   "rating": "2194",
+   "points": "3",
+   "bhCut1": "12",
+   "bh": "14",
+   "aro": "1885"
+  },
+  {
+   "rank": 11,
+   "sno": 13,
+   "name": "Donauer Daniel",
+   "rating": "1869",
+   "points": "3",
+   "bhCut1": "12",
+   "bh": "14",
+   "aro": "1799"
+  },
+  {
+   "rank": 12,
+   "sno": 5,
+   "name": "Vianin Pascal",
+   "rating": "2128",
+   "points": "3",
+   "bhCut1": "10.5",
+   "bh": "12.5",
+   "aro": "1711"
+  },
+  {
+   "rank": 13,
+   "sno": 17,
+   "name": "Camagna Alessandro",
+   "rating": "1789",
+   "points": "2.5",
+   "bhCut1": "14",
+   "bh": "16",
+   "aro": "1857"
+  },
+  {
+   "rank": 14,
+   "sno": 10,
+   "name": "Mrad Anahid",
+   "rating": "1886",
+   "points": "2.5",
+   "bhCut1": "13.5",
+   "bh": "16",
+   "aro": "1915"
+  },
+  {
+   "rank": 15,
+   "sno": 11,
+   "name": "Loberti Tommaso",
+   "rating": "1884",
+   "points": "2.5",
+   "bhCut1": "12",
+   "bh": "13",
+   "aro": "1773"
+  },
+  {
+   "rank": 16,
+   "sno": 16,
+   "name": "Tedone Francesco",
+   "rating": "1813",
+   "points": "2.5",
+   "bhCut1": "11.5",
+   "bh": "12.5",
+   "aro": "1865"
+  },
+  {
+   "rank": 17,
+   "sno": 19,
+   "name": "Kononiuk Yaroslav",
+   "rating": "1755",
+   "points": "2.5",
+   "bhCut1": "11.5",
+   "bh": "12.5",
+   "aro": "1854"
+  },
+  {
+   "rank": 18,
+   "sno": 26,
+   "name": "Nikolic Lazar",
+   "rating": "1582",
+   "points": "2.5",
+   "bhCut1": "11",
+   "bh": "13",
+   "aro": "1877"
+  },
+  {
+   "rank": 19,
+   "sno": 18,
+   "name": "Paholok Igor",
+   "rating": "1784",
+   "points": "2.5",
+   "bhCut1": "11",
+   "bh": "12",
+   "aro": "1854"
+  },
+  {
+   "rank": 20,
+   "sno": 20,
+   "name": "Gibson Owen",
+   "rating": "1746",
+   "points": "2.5",
+   "bhCut1": "9.5",
+   "bh": "10.5",
+   "aro": "1772"
+  },
+  {
+   "rank": 21,
+   "sno": 27,
+   "name": "Cattomio Roberto",
+   "rating": "1581",
+   "points": "2.5",
+   "bhCut1": "9",
+   "bh": "11.5",
+   "aro": "1734"
+  },
+  {
+   "rank": 22,
+   "sno": 25,
+   "name": "Stalder Daniel",
+   "rating": "1627",
+   "points": "2.5",
+   "bhCut1": "9",
+   "bh": "10.5",
+   "aro": "1690"
+  },
+  {
+   "rank": 23,
+   "sno": 23,
+   "name": "Amsellem Daniel",
+   "rating": "1700",
+   "points": "2",
+   "bhCut1": "12",
+   "bh": "13.5",
+   "aro": "1799"
+  },
+  {
+   "rank": 24,
+   "sno": 22,
+   "name": "Raimondi Francesco",
+   "rating": "1719",
+   "points": "2",
+   "bhCut1": "11",
+   "bh": "13",
+   "aro": "1807"
+  },
+  {
+   "rank": 25,
+   "sno": 28,
+   "name": "Speerli Carmen",
+   "rating": "1544",
+   "points": "2",
+   "bhCut1": "10.5",
+   "bh": "11.5",
+   "aro": "1797"
+  },
+  {
+   "rank": 26,
+   "sno": 24,
+   "name": "Trivic Zoran",
+   "rating": "1655",
+   "points": "2",
+   "bhCut1": "10.5",
+   "bh": "11.5",
+   "aro": "1709"
+  },
+  {
+   "rank": 27,
+   "sno": 15,
+   "name": "Lorman Pierre",
+   "rating": "1815",
+   "points": "2",
+   "bhCut1": "10",
+   "bh": "11",
+   "aro": "1756"
+  },
+  {
+   "rank": 28,
+   "sno": 21,
+   "name": "De Maria Samuele",
+   "rating": "1719",
+   "points": "2",
+   "bhCut1": "9.5",
+   "bh": "11.5",
+   "aro": "1734"
+  },
+  {
+   "rank": 29,
+   "sno": 30,
+   "name": "Tuor Elena",
+   "rating": "1475",
+   "points": "1.5",
+   "bhCut1": "9",
+   "bh": "10.5",
+   "aro": "1642"
+  },
+  {
+   "rank": 30,
+   "sno": 33,
+   "name": "Voi Giona",
+   "rating": "0",
+   "points": "1.5",
+   "bhCut1": "8.5",
+   "bh": "10",
+   "aro": "1637"
+  },
+  {
+   "rank": 31,
+   "sno": 29,
+   "name": "Capitanio Giulio",
+   "rating": "1528",
+   "points": "1",
+   "bhCut1": "10",
+   "bh": "11",
+   "aro": "1804"
+  },
+  {
+   "rank": 32,
+   "sno": 32,
+   "name": "Gianinazzi Alberto",
+   "rating": "0",
+   "points": "1",
+   "bhCut1": "10",
+   "bh": "11",
+   "aro": "1751"
+  },
+  {
+   "rank": 33,
+   "sno": 31,
+   "name": "Veroner David",
+   "rating": "1467",
+   "points": "1",
+   "bhCut1": "9",
+   "bh": "10",
+   "aro": "1775"
+  }
+ ]
+}

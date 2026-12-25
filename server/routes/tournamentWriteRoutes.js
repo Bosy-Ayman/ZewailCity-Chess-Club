@@ -1400,7 +1400,9 @@ function registerTournamentWriteRoutes(app, deps) {
         substitutesAllowed: Boolean(tournament.teamSettings?.substitutesAllowed),
         maxSubstitutes: Number(tournament.teamSettings?.maxSubstitutes) || 0,
         initialColour: tournament.teamSettings?.initialColour === 'black' ? 'black' : 'white',
-        byeScoresWin: tournament.teamSettings?.byeScoresWin === true
+        byeScoresWin: tournament.teamSettings?.byeScoresWin === true,
+        // The published tie-break order also ranks the teams (Article 13).
+        tieBreakOrder: tournament.tieBreakOrder
       };
       const { rows, byeTeam } = generateTeamRound({
         teams: teamsToPair,
