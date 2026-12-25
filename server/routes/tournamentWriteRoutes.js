@@ -184,7 +184,7 @@ function registerTournamentAdminRoutes(app, deps) {
     try {
       const {
         title, time, location, description, startDate, endDate, registrationClosesAt,
-        ratingBand
+        ratingBand, organisers
       } = req.body || {};
 
       const closesAt = registrationClosesAt ? new Date(registrationClosesAt) : null;
@@ -217,6 +217,7 @@ function registerTournamentAdminRoutes(app, deps) {
         rounds: 0,
         ratingBand: normalizeBand(ratingBand),
         organizerEmail,
+        organisers: Array.isArray(organisers) ? organisers : [],
         registrationClosesAt: closesAt,
         entrants: [],
         matches: []

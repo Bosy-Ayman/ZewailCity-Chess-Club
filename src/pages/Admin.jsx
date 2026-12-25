@@ -334,6 +334,9 @@ export default function AdminDashboard() {
     image: "",
     detailsUrl: "",
     rounds: 5,  // Swiss only — FIDE: N rounds needs ≥ N+1 players
+    // Who runs the event: picked by name when the tournament is created, then shown on
+    // the tournament page with their photo, name and role.
+    organisers: [],
     // Optional rating band. Empty means no gate, which is the default for every event.
     ratingMin: "",
     ratingMax: "",
@@ -345,6 +348,10 @@ export default function AdminDashboard() {
     maxSubstitutes: 0,
     byeScoresWin: false
   });
+
+  // What has been typed into each organiser search box on the create form, so an admin
+  // finds the person by name rather than scrolling the whole member list.
+  const [organiserQuery, setOrganiserQuery] = useState({});
 
   // One form for every kind of tournament: the chosen type decides which fields it shows
   // and which endpoint it creates.
@@ -1459,7 +1466,8 @@ export default function AdminDashboard() {
             startDate: form.startDate,
             endDate: form.endDate,
             registrationClosesAt: new Date(form.registrationClosesAt).toISOString(),
-            ratingBand: { min: form.ratingMin, max: form.ratingMax }
+            ratingBand: { min: form.ratingMin, max: form.ratingMax },
+            organisers: form.organisers || []
           })
         });
       } else {
@@ -1504,8 +1512,10 @@ export default function AdminDashboard() {
         maxSubstitutes: 0,
         byeScoresWin: false,
         ratingMax: "",
-        registrationClosesAt: ""
+        registrationClosesAt: "",
+        organisers: []
       });
+      setOrganiserQuery({});
       fetchData(); // Refresh list
     } catch (err) {
       setErrorMessage(err.message || "Something went wrong.");
@@ -2202,6 +2212,114 @@ const PrettyRoleData = ({ data }) => {
                     placeholder="Provide details about the tournament rounds, rules, or prizes."
                     rows="4"
                   />
+                </div>
+
+                {/* Who is organising. Set here, while creating the event, and shown on the
+                    tournament page with each person's photo, name and role. */}
+                <div className="form-group">
+                  <label>Organisers (optional)</label>
+                  <p style={{ margin: "0 0 8px", color: "#bab19c", fontSize: "0.82rem" }}>
+                    Search a member by name. Pick as many as run the event, and give each one the role they hold for it.
+                  </p>
+                  {(form.organisers || []).map((person, index) => {
+                                        const pickedLabel = person.name || person.email || "";
+                    const personKey = String(person.memberId || person.email || "").toLowerCase();
+                    const query = organiserQuery[index] !== undefined ? organiserQuery[index] : pickedLabel;
+                    const needle = String(query || "").trim().toLowerCase();
+                    const alreadyPicked = Boolean(personKey) && query === pickedLabel;
+                    const takenElsewhere = (form.organisers || [])
+                      .filter((_, i) => i !== index)
+                      .flatMap((other) => [String(other.memberId || "").toLowerCase(), String(other.email || "").toLowerCase()])
+                      .filter(Boolean);
+                    const matches = needle && !alreadyPicked
+                      ? (users || []).filter((member) => {
+                          const id = String(member._id || "").toLowerCase();
+                          const email = String(member.email || "").toLowerCase();
+                          if (!id && !email) return false;
+                          if (takenElsewhere.includes(id) || (email && takenElsewhere.includes(email))) return false;
+                          return String(member.name || "").toLowerCase().includes(needle) || email.includes(needle);
+                        }).slice(0, 6)
+                      : [];
+                    const pick = (member) => {
+                      const next = [...(form.organisers || [])];
+                      next[index] = { ...next[index], email: String(member.email || "").toLowerCase(), memberId: String(member._id || ""), name: member.name || member.email || "" };
+                      setForm({ ...form, organisers: next });
+                      setOrganiserQuery({ ...organiserQuery, [index]: member.name || member.email || "" });
+                    };
+                    return (
+                      <div key={`create-organiser-${index}`} style={{ display: "flex", gap: "8px", alignItems: "flex-start", marginBottom: "8px", flexWrap: "wrap" }}>
+                        <div style={{ position: "relative", flex: "1 1 200px" }}>
+                          <input
+                            aria-label={`Organiser ${index + 1} search`}
+                            value={query}
+                            onChange={(event) => {
+                              const value = event.target.value;
+                              setOrganiserQuery({ ...organiserQuery, [index]: value });
+                              const next = [...(form.organisers || [])];
+                              const typed = value.trim().toLowerCase();
+                              const stillPicked = personKey && (typed === String(person.name || "").toLowerCase() || typed === String(person.email || "").toLowerCase());
+                              if (!stillPicked) next[index] = { ...next[index], email: "", memberId: "", name: "" };
+                              setForm({ ...form, organisers: next });
+                            }}
+                            onKeyDown={(event) => {
+                              if (event.key === "Enter" && matches.length > 0) {
+                                event.preventDefault();
+                                pick(matches[0]);
+                              }
+                            }}
+                            placeholder="Search a member by name"
+                            style={{ background: "rgba(255,255,255,0.04)", color: "#fff", border: `1px solid ${personKey ? "rgba(243,193,68,0.55)" : "#36332b"}`, padding: "9px", borderRadius: "7px", width: "100%" }}
+                          />
+                          {matches.length > 0 && (
+                            <div style={{ position: "absolute", top: "calc(100% + 4px)", left: 0, right: 0, background: "#1b170f", border: "1px solid #36332b", borderRadius: "7px", zIndex: 20, overflow: "hidden", boxShadow: "0 10px 24px rgba(0,0,0,0.5)" }}>
+                              {matches.map((member) => (
+                                <button
+                                  key={member._id || member.email}
+                                  type="button"
+                                  onClick={() => pick(member)}
+                                  style={{ display: "block", width: "100%", textAlign: "left", background: "transparent", color: "#fff", border: "none", borderBottom: "1px solid rgba(255,255,255,0.06)", padding: "8px 10px", cursor: "pointer", fontSize: "0.85rem" }}
+                                >
+                                  {member.name || member.email}
+                                  {member.name && member.email && <span style={{ color: "#a89f91", fontSize: "0.72rem" }}> · {member.email}</span>}
+                                </button>
+                              ))}
+                            </div>
+                          )}
+                        </div>
+                        <input
+                          aria-label={`Organiser ${index + 1} role`}
+                          value={person.role || ""}
+                          onChange={(event) => {
+                            const next = [...(form.organisers || [])];
+                            next[index] = { ...next[index], role: event.target.value };
+                            setForm({ ...form, organisers: next });
+                          }}
+                          placeholder="Role, e.g. Tournament Director"
+                          style={{ background: "rgba(255,255,255,0.04)", color: "#fff", border: "1px solid #36332b", padding: "9px", borderRadius: "7px", flex: "1 1 180px" }}
+                        />
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setForm({ ...form, organisers: (form.organisers || []).filter((_, i) => i !== index) });
+                            setOrganiserQuery({});
+                          }}
+                          style={{ background: "transparent", color: "#f87171", border: "1px solid #f87171", borderRadius: "7px", padding: "8px 10px", cursor: "pointer", fontSize: "0.75rem", fontWeight: "800" }}
+                        >
+                          Remove
+                        </button>
+                      </div>
+                    );
+                  })}
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setForm({ ...form, organisers: [...(form.organisers || []), { email: "", role: "", name: "" }] });
+                      setOrganiserQuery({});
+                    }}
+                    style={{ background: "transparent", color: "#f3c144", border: "1px dashed rgba(243,193,68,0.5)", borderRadius: "7px", padding: "6px 12px", cursor: "pointer", fontSize: "0.78rem", fontWeight: "800" }}
+                  >
+                    + Add organiser
+                  </button>
                 </div>
 
                 <div className="form-group">

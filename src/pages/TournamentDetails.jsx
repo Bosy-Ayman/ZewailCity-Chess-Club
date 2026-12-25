@@ -737,6 +737,10 @@ const isPredictionMatch = (match) => {
     return () => document.removeEventListener("keydown", handleEscape);
   }, [playerModalOpen, matchModalOpen, editModalOpen, scheduleModalOpen, selectedPlayerModal]);
 
+  // What has been typed into each organiser search box, so the list can be filtered by
+  // name instead of scrolling every member in the club.
+  const [organiserQuery, setOrganiserQuery] = useState({});
+
   const handleOpenEditModal = () => {
     if (!tournament) return;
     setEditForm({
@@ -747,13 +751,16 @@ const isPredictionMatch = (match) => {
       endDate: tournament.endDate && tournament.endDate !== "Unknown" ? tournament.endDate : "",
       time: tournament.time || "",
       location: tournament.location || "Zewail Chess Club",
-      organisers: (tournament.organisers || []).map((person) => ({ email: person.email || '', role: person.role || '' })),
+      organisers: (tournament.organisers || []).map((person) => ({ email: person.email || '', role: person.role || '', name: person.name || '' })),
       rounds: tournament.rounds || 5,
       tieBreakOrder: Array.isArray(tournament.tieBreakOrder) ? tournament.tieBreakOrder : ["DE", "BH-C1", "SB"],
       description: tournament.description || "",
       image: tournament.image || "",
       imageUrl: tournament.imageUrl || ""
     });
+    // The organiser search needs the member list, which otherwise only loads for the
+    // add-player modal.
+    fetchDbUsers();
     setEditModalOpen(true);
   };
 
@@ -2598,7 +2605,6 @@ const isPredictionMatch = (match) => {
   // pairing read this, so every other tournament renders exactly as before.
   const isTeamEventTournament = isTeamEventOf(tournament);
   const teamBoardsPerTeam = boardsPerTeamOf(tournament);
-  // The club's regulations cap the field at sixteen teams.
   const myTeam = (tournament?.teams || []).find((team) => {
     const captain = String(team.captainEmail || "").trim().toLowerCase();
     if (captain && loggedInUserEmails.includes(captain)) return true;
@@ -6444,48 +6450,101 @@ const isPredictionMatch = (match) => {
                 <p style={{ margin: "0 0 8px", color: "#a89f91", fontSize: "0.78rem" }}>
                   Shown on the tournament page with their photo, name and role. Clicking one opens their profile.
                 </p>
-                {(editForm.organisers || []).map((person, index) => (
-                  <div key={`organiser-${index}`} style={{ display: "flex", gap: "8px", alignItems: "center", marginBottom: "6px", flexWrap: "wrap" }}>
-                    <select
-                      aria-label={`Organiser ${index + 1}`}
-                      value={person.email || ""}
-                      onChange={(event) => {
-                        const next = [...(editForm.organisers || [])];
-                        next[index] = { ...next[index], email: event.target.value };
-                        setEditForm({ ...editForm, organisers: next });
-                      }}
-                      style={{ background: "#15120c", color: "#fff", border: "1px solid #36332b", padding: "7px", borderRadius: "7px", flex: "1 1 200px" }}
-                    >
-                      <option value="">Pick a member</option>
-                      {(dbUsers || []).map((member) => (
-                        <option key={member._id || member.email} value={String(member.email || "").toLowerCase()}>
-                          {member.name || member.email}
-                        </option>
-                      ))}
-                    </select>
-                    <input
-                      aria-label={`Organiser ${index + 1} role`}
-                      value={person.role || ""}
-                      onChange={(event) => {
-                        const next = [...(editForm.organisers || [])];
-                        next[index] = { ...next[index], role: event.target.value };
-                        setEditForm({ ...editForm, organisers: next });
-                      }}
-                      placeholder="Role, e.g. Tournament Director"
-                      style={{ background: "#15120c", color: "#fff", border: "1px solid #36332b", padding: "7px", borderRadius: "7px", flex: "1 1 180px" }}
-                    />
-                    <button
-                      type="button"
-                      onClick={() => setEditForm({ ...editForm, organisers: (editForm.organisers || []).filter((_, i) => i !== index) })}
-                      style={{ background: "transparent", color: "#f87171", border: "1px solid #f87171", borderRadius: "7px", padding: "6px 10px", cursor: "pointer", fontSize: "0.75rem", fontWeight: "800" }}
-                    >
-                      Remove
-                    </button>
-                  </div>
-                ))}
+                {(editForm.organisers || []).map((person, index) => {
+                                    const pickedLabel = person.name || person.email || "";
+                  const personKey = String(person.memberId || person.email || "").toLowerCase();
+                  const query = organiserQuery[index] !== undefined ? organiserQuery[index] : pickedLabel;
+                  const needle = String(query || "").trim().toLowerCase();
+                  const alreadyPicked = Boolean(personKey) && query === pickedLabel;
+                  const takenElsewhere = (editForm.organisers || [])
+                    .filter((_, i) => i !== index)
+                    .flatMap((other) => [String(other.memberId || "").toLowerCase(), String(other.email || "").toLowerCase()])
+                    .filter(Boolean);
+                  const matches = needle && !alreadyPicked
+                    ? (dbUsers || []).filter((member) => {
+                        const id = String(member._id || "").toLowerCase();
+                        const email = String(member.email || "").toLowerCase();
+                        if (!id && !email) return false;
+                        if (takenElsewhere.includes(id) || (email && takenElsewhere.includes(email))) return false;
+                        return String(member.name || "").toLowerCase().includes(needle) || email.includes(needle);
+                      }).slice(0, 6)
+                    : [];
+                  const pick = (member) => {
+                    const next = [...(editForm.organisers || [])];
+                    next[index] = { ...next[index], email: String(member.email || "").toLowerCase(), memberId: String(member._id || ""), name: member.name || member.email || "" };
+                    setEditForm({ ...editForm, organisers: next });
+                    setOrganiserQuery({ ...organiserQuery, [index]: member.name || member.email || "" });
+                  };
+                  return (
+                    <div key={`organiser-${index}`} style={{ display: "flex", gap: "8px", alignItems: "flex-start", marginBottom: "8px", flexWrap: "wrap" }}>
+                      <div style={{ position: "relative", flex: "1 1 200px" }}>
+                        <input
+                          aria-label={`Organiser ${index + 1} search`}
+                          value={query}
+                          onChange={(event) => {
+                            const value = event.target.value;
+                            setOrganiserQuery({ ...organiserQuery, [index]: value });
+                            const next = [...(editForm.organisers || [])];
+                            const typed = value.trim().toLowerCase();
+                            const stillPicked = personKey && (typed === String(person.name || "").toLowerCase() || typed === String(person.email || "").toLowerCase());
+                            if (!stillPicked) next[index] = { ...next[index], email: "", memberId: "", name: "" };
+                            setEditForm({ ...editForm, organisers: next });
+                          }}
+                          onKeyDown={(event) => {
+                            if (event.key === "Enter" && matches.length > 0) {
+                              event.preventDefault();
+                              pick(matches[0]);
+                            }
+                          }}
+                          placeholder="Search a member by name"
+                          style={{ background: "#15120c", color: "#fff", border: `1px solid ${personKey ? "rgba(243,193,68,0.55)" : "#36332b"}`, padding: "7px", borderRadius: "7px", width: "100%" }}
+                        />
+                        {matches.length > 0 && (
+                          <div style={{ position: "absolute", top: "calc(100% + 4px)", left: 0, right: 0, background: "#1b170f", border: "1px solid #36332b", borderRadius: "7px", zIndex: 20, overflow: "hidden", boxShadow: "0 10px 24px rgba(0,0,0,0.5)" }}>
+                            {matches.map((member) => (
+                              <button
+                                key={member._id || member.email}
+                                type="button"
+                                onClick={() => pick(member)}
+                                style={{ display: "block", width: "100%", textAlign: "left", background: "transparent", color: "#fff", border: "none", borderBottom: "1px solid rgba(255,255,255,0.06)", padding: "8px 10px", cursor: "pointer", fontSize: "0.85rem" }}
+                              >
+                                {member.name || member.email}
+                                {member.name && member.email && <span style={{ color: "#a89f91", fontSize: "0.72rem" }}> · {member.email}</span>}
+                              </button>
+                            ))}
+                          </div>
+                        )}
+                      </div>
+                      <input
+                        aria-label={`Organiser ${index + 1} role`}
+                        value={person.role || ""}
+                        onChange={(event) => {
+                          const next = [...(editForm.organisers || [])];
+                          next[index] = { ...next[index], role: event.target.value };
+                          setEditForm({ ...editForm, organisers: next });
+                        }}
+                        placeholder="Role, e.g. Tournament Director"
+                        style={{ background: "#15120c", color: "#fff", border: "1px solid #36332b", padding: "7px", borderRadius: "7px", flex: "1 1 180px" }}
+                      />
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setEditForm({ ...editForm, organisers: (editForm.organisers || []).filter((_, i) => i !== index) });
+                          setOrganiserQuery({});
+                        }}
+                        style={{ background: "transparent", color: "#f87171", border: "1px solid #f87171", borderRadius: "7px", padding: "6px 10px", cursor: "pointer", fontSize: "0.75rem", fontWeight: "800" }}
+                      >
+                        Remove
+                      </button>
+                    </div>
+                  );
+                })}
                 <button
                   type="button"
-                  onClick={() => setEditForm({ ...editForm, organisers: [...(editForm.organisers || []), { email: "", role: "" }] })}
+                  onClick={() => {
+                    setEditForm({ ...editForm, organisers: [...(editForm.organisers || []), { email: "", role: "", name: "" }] });
+                    setOrganiserQuery({});
+                  }}
                   style={{ background: "transparent", color: "#f3c144", border: "1px dashed rgba(243,193,68,0.5)", borderRadius: "7px", padding: "6px 12px", cursor: "pointer", fontSize: "0.78rem", fontWeight: "800" }}
                 >
                   + Add organiser

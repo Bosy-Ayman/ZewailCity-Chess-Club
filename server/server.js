@@ -440,6 +440,7 @@ const TournamentSchema = new mongoose.Schema({
   // from the member record, so a rename or a new photo shows up by itself.
   organisers: [{
     email: { type: String, default: '' },
+    memberId: { type: String, default: '' },
     role: { type: String, default: '' }
   }],
   playersList: [{

@@ -162,19 +162,34 @@ function registerTournamentDetailReads(app, { Tournament, User, isMockId, getMoc
 
       // Who to go to for help: the OC members on this tournament, resolved to a name, a face
       // and the role they hold here. Stored as emails so the member record stays the source.
+      // Organisers are stored as a member reference plus the role held for this event. The
+      // reference is the member id, with the email kept beside it for older rows and for
+      // anything that reads the document directly; either one finds the person.
       const organiserEntries = (Array.isArray(obj.organisers) ? obj.organisers : [])
-        .map((row) => ({ email: String((row && row.email) || '').trim().toLowerCase(), role: String((row && row.role) || '').trim() }))
-        .filter((row) => row.email);
+        .map((row) => ({
+          email: String((row && row.email) || '').trim().toLowerCase(),
+          memberId: String((row && row.memberId) || '').trim(),
+          role: String((row && row.role) || '').trim()
+        }))
+        .filter((row) => row.email || row.memberId);
       if (organiserEntries.length > 0) {
-        const organiserUsers = await User.find({ email: { $in: organiserEntries.map((row) => row.email) } })
+        const wantedIds = organiserEntries.map((row) => row.memberId).filter((id) => /^[0-9a-fA-F]{24}$/.test(id));
+        const wantedEmails = organiserEntries.map((row) => row.email).filter(Boolean);
+        const organiserUsers = await User.find({
+          $or: [
+            ...(wantedIds.length ? [{ _id: { $in: wantedIds } }] : []),
+            ...(wantedEmails.length ? [{ email: { $in: wantedEmails } }] : [])
+          ]
+        })
           .select('name email profileImage photoUpdatedAt')
           .lean()
           .catch(() => []);
+        const organiserById = new Map(organiserUsers.map((u) => [String(u._id || ''), u]));
         const organiserByEmail = new Map(organiserUsers.map((u) => [String(u.email || '').trim().toLowerCase(), u]));
         obj.organisers = organiserEntries.map((row) => {
-          const member = organiserByEmail.get(row.email);
+          const member = (row.memberId && organiserById.get(row.memberId)) || organiserByEmail.get(row.email);
           return {
-            email: row.email,
+            email: row.email || (member ? String(member.email || '').trim().toLowerCase() : ''),
             role: row.role,
             name: member ? String(member.name || '') : '',
             memberId: member ? String(member._id || '') : '',
