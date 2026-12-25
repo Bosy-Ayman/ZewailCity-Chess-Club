@@ -6,6 +6,19 @@ const { ratingBandDecision } = require('../ratingBand');
 const { isOnlineKnockout, describeMatch, playLink } = require('../onlineKnockout');
 const { standingsFor } = require('../tournamentStandings');
 
+// A tournament page must load even when its standings cannot be worked out. The table is
+// an addition to the page, so a document the engine cannot handle loses the table and keeps
+// everything else, rather than turning the whole page into a 500. The page falls back to
+// its own local standings when this returns nothing.
+function safeStandings(doc, label) {
+  try {
+    return standingsFor(doc);
+  } catch (error) {
+    console.error(`[standings] ${label} could not be computed:`, error.message);
+    return null;
+  }
+}
+
 function registerTournamentDetailReads(app, { Tournament, User, isMockId, getMockTournament, getLinkedChessComRating, getLinkedLichessRating, memberPhotoUrl, namesMatch, getVerifiedRequestUser }) {
   app.get('/api/tournaments/:id', async (req, res) => {
     try {
@@ -209,7 +222,8 @@ function registerTournamentDetailReads(app, { Tournament, User, isMockId, getMoc
       // check against the FIDE regulations. The page draws them; it does not recalculate
       // them, so the table, the CSV export and the poster cannot disagree.
       const sanitized = sanitizeTournamentNames(obj);
-      sanitized.standings = standingsFor(obj);
+      const standings = safeStandings(obj, `tournament ${req.params.id}`);
+      if (standings) sanitized.standings = standings;
       res.json(applyTournamentImageUrl(sanitized));
     } catch (error) {
       console.error('[GET /api/tournaments/:id] Error:', error.message);
@@ -353,7 +367,8 @@ function registerTournamentDetailReads(app, { Tournament, User, isMockId, getMoc
       }
       board.players = Array.isArray(full.playersList) ? full.playersList.length : (full.players || 0);
       const sanitizedBoard = sanitizeTournamentNames(board);
-      sanitizedBoard.standings = standingsFor(full);
+      const boardStandings = safeStandings(full, `board ${req.params.id}`);
+      if (boardStandings) sanitizedBoard.standings = boardStandings;
       return res.json(sanitizedBoard);
     } catch (error) {
       console.error('[GET /api/tournaments/:id/board] Error:', error.message);
