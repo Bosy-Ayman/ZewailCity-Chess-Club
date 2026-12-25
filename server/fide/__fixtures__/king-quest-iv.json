@@ -1,0 +1,968 @@
+{
+ "source": "https://zc-chess-club.vercel.app/api/tournaments/6ac76d9694971d336452217b",
+ "event": "King Quest IV",
+ "rounds": 5,
+ "tieBreakOrder": [
+  "DE",
+  "BH-C1",
+  "SB"
+ ],
+ "players": [
+  {
+   "name": "Omar Ezz",
+   "rating": 1500
+  },
+  {
+   "name": "Abdelrahman Mohamed",
+   "rating": 1500
+  },
+  {
+   "name": "Mohammed Abdo",
+   "rating": 1500
+  },
+  {
+   "name": "abdelwhab hamdi",
+   "rating": 1500
+  },
+  {
+   "name": "Hassan khairy",
+   "rating": 1500
+  },
+  {
+   "name": "Osama Shams",
+   "rating": 1500
+  },
+  {
+   "name": "Arwa Ali Fathey",
+   "rating": 1500
+  },
+  {
+   "name": "Mohamed Emam",
+   "rating": 0
+  },
+  {
+   "name": "Ahmed Mohamed Elkodairy",
+   "rating": 0
+  },
+  {
+   "name": "Ahmed Ayman Ahmed",
+   "rating": 0
+  },
+  {
+   "name": "Makarios Mofid",
+   "rating": 0
+  },
+  {
+   "name": "Youssef Tarek",
+   "rating": 0
+  },
+  {
+   "name": "Bosy Ayman",
+   "rating": 0
+  },
+  {
+   "name": "Moataz Maged",
+   "rating": 0
+  },
+  {
+   "name": "Amr Mohamed Elhamsa",
+   "rating": 0
+  },
+  {
+   "name": "Hanen yasser ebrahim",
+   "rating": 0
+  },
+  {
+   "name": "Mohsen Waheed",
+   "rating": 0
+  },
+  {
+   "name": "Ahmed Fawzy",
+   "rating": 0
+  },
+  {
+   "name": "Khaled Elsayed",
+   "rating": 0
+  },
+  {
+   "name": "Farah Ahmed",
+   "rating": 0
+  },
+  {
+   "name": "hazem sallam",
+   "rating": 0
+  },
+  {
+   "name": "Mohamed Eslam",
+   "rating": 0
+  },
+  {
+   "name": "Ahmed Khaled",
+   "rating": 0
+  },
+  {
+   "name": "Kamel Ahmed Mohamed",
+   "rating": 0
+  },
+  {
+   "name": "Ammar Abdelaziz",
+   "rating": 0
+  },
+  {
+   "name": "Ahmed Matar",
+   "rating": 0
+  },
+  {
+   "name": "Mohamed Tamer Mohamed Wagdi",
+   "rating": 0
+  },
+  {
+   "name": "Ahmed Amr Abu Alwafa",
+   "rating": 0
+  },
+  {
+   "name": "Mohamed Ghrabawy",
+   "rating": 0
+  },
+  {
+   "name": "Youssif El-Batesh",
+   "rating": 0
+  },
+  {
+   "name": "Omar Hafez",
+   "rating": 1800
+  },
+  {
+   "name": "Mohamed Sherkawy",
+   "rating": 0
+  },
+  {
+   "name": "Ammar Yasser",
+   "rating": 0
+  },
+  {
+   "name": "Ziad abd al nasser",
+   "rating": 0
+  },
+  {
+   "name": "Badr Mostafa",
+   "rating": 0
+  },
+  {
+   "name": "John Osama",
+   "rating": 0
+  },
+  {
+   "name": "Youssef Mohamed",
+   "rating": 0
+  },
+  {
+   "name": "Yassen Rashsd",
+   "rating": 0
+  },
+  {
+   "name": "Mahmoud mohamed abdelfatah",
+   "rating": 0
+  },
+  {
+   "name": "Youssef Mostafa",
+   "rating": 1200
+  },
+  {
+   "name": "eldeeb",
+   "rating": 1200
+  },
+  {
+   "name": "Mohamed shaker younis",
+   "rating": 1200
+  },
+  {
+   "name": "Hend Ahmed elfeky",
+   "rating": 1200
+  },
+  {
+   "name": "moaz mohamed",
+   "rating": 1200
+  },
+  {
+   "name": "Doha",
+   "rating": 1200
+  }
+ ],
+ "matches": [
+  {
+   "round": 1,
+   "white": "Omar Hafez",
+   "black": "Ahmed Elmahrouqi",
+   "result": "1-0"
+  },
+  {
+   "round": 1,
+   "white": "Amr Khaled",
+   "black": "Omar Ezz",
+   "result": "0-1"
+  },
+  {
+   "round": 1,
+   "white": "Abdelrahman Mohamed",
+   "black": "�ح�د �ح�د عبده",
+   "result": "1-0"
+  },
+  {
+   "round": 1,
+   "white": "abdelwhab hamdi",
+   "black": "Hassan khairy",
+   "result": "1-0"
+  },
+  {
+   "round": 1,
+   "white": "Osama Shams",
+   "black": "Arwa Ali Fathey",
+   "result": "1-0"
+  },
+  {
+   "round": 1,
+   "white": "Ahmed Abdelbaset",
+   "black": "Nour-Eldin Mohamed Abdelrazek",
+   "result": "0-1F"
+  },
+  {
+   "round": 1,
+   "white": "Omar Mahmoud Helmi",
+   "black": "Mohamed Emam",
+   "result": "0-1"
+  },
+  {
+   "round": 1,
+   "white": "Ahmed Mohamed Elkodairy",
+   "black": "Amr Wardani",
+   "result": "1-0F"
+  },
+  {
+   "round": 1,
+   "white": "Ahmed Ayman Ahmed",
+   "black": "Makarios Mofid",
+   "result": "1-0"
+  },
+  {
+   "round": 1,
+   "white": "Youssef Tarek",
+   "black": "Bosy Ayman",
+   "result": "0-1"
+  },
+  {
+   "round": 1,
+   "white": "Moataz Maged",
+   "black": "Amr Mohamed Elhamsa",
+   "result": "0-1F"
+  },
+  {
+   "round": 1,
+   "white": "Hanen yasser ebrahim",
+   "black": "Mohsen Waheed",
+   "result": "0-1"
+  },
+  {
+   "round": 1,
+   "white": "Ahmed Fawzy",
+   "black": "AHMED HATEM ABDELHADY",
+   "result": "1-0F"
+  },
+  {
+   "round": 1,
+   "white": "AMMAR TAMER DARDIR",
+   "black": "Khaled Elsayed",
+   "result": "0-1F"
+  },
+  {
+   "round": 1,
+   "white": "Omar Abdeltwab",
+   "black": "Farah Ahmed",
+   "result": "0-1F"
+  },
+  {
+   "round": 1,
+   "white": "hazem sallam",
+   "black": "Mohamed Eslam",
+   "result": "0-1"
+  },
+  {
+   "round": 1,
+   "white": "Ahmed Khaled",
+   "black": "Kamel Ahmed Mohamed",
+   "result": "1/2-1/2"
+  },
+  {
+   "round": 1,
+   "white": "Ammar Abdelaziz",
+   "black": "Yassin Salem",
+   "result": "1-0"
+  },
+  {
+   "round": 1,
+   "white": "Ahmed Matar",
+   "black": "Mohamed Tamer Mohamed Wagdi",
+   "result": "0-1"
+  },
+  {
+   "round": 1,
+   "white": "Mohamed Dawood",
+   "black": "Ahmed Amr Abu Alwafa",
+   "result": "1-0"
+  },
+  {
+   "round": 1,
+   "white": "Mohamed Ghrabawy",
+   "black": "Youssif El-Batesh",
+   "result": "1-0"
+  },
+  {
+   "round": 1,
+   "white": "Mohamed Sherkawy",
+   "black": "Youssef Ahmed Ali",
+   "result": "1/2-1/2"
+  },
+  {
+   "round": 1,
+   "white": "Ammar Yasser",
+   "black": "Ziad abd al nasser",
+   "result": "0-1"
+  },
+  {
+   "round": 1,
+   "white": "Badr Mostafa",
+   "black": "Sief Ahmed Sayed",
+   "result": "1-0"
+  },
+  {
+   "round": 1,
+   "white": "John Osama",
+   "black": "Youssef Mohamed",
+   "result": "1-0F"
+  },
+  {
+   "round": 1,
+   "white": "ahmed ezzat",
+   "black": "Yassen Rashsd",
+   "result": "1-0"
+  },
+  {
+   "round": 1,
+   "white": "Osama Saleh",
+   "black": "Hend Ahmed elfeky",
+   "result": "1-0"
+  },
+  {
+   "round": 1,
+   "white": "Mahmoud mohamed abdelfatah",
+   "black": "BYE",
+   "result": "1-0"
+  },
+  {
+   "round": 2,
+   "white": "Omar Hafez",
+   "black": "Omar Ezz",
+   "result": "1/2-1/2"
+  },
+  {
+   "round": 2,
+   "white": "Abdelrahman Mohamed",
+   "black": "abdelwhab hamdi",
+   "result": "1-0"
+  },
+  {
+   "round": 2,
+   "white": "Nour-Eldin Mohamed Abdelrazek",
+   "black": "Osama Shams",
+   "result": "0-1"
+  },
+  {
+   "round": 2,
+   "white": "Mohamed Emam",
+   "black": "Ahmed Mohamed Elkodairy",
+   "result": "0-1"
+  },
+  {
+   "round": 2,
+   "white": "Bosy Ayman",
+   "black": "Ahmed Ayman Ahmed",
+   "result": "1-0"
+  },
+  {
+   "round": 2,
+   "white": "Amr Mohamed Elhamsa",
+   "black": "Mohsen Waheed",
+   "result": "0-1"
+  },
+  {
+   "round": 2,
+   "white": "Khaled Elsayed",
+   "black": "Ahmed Fawzy",
+   "result": "1-0"
+  },
+  {
+   "round": 2,
+   "white": "Farah Ahmed",
+   "black": "Mohamed Eslam",
+   "result": "1-0"
+  },
+  {
+   "round": 2,
+   "white": "Mohamed Tamer Mohamed Wagdi",
+   "black": "Ammar Abdelaziz",
+   "result": "0-1"
+  },
+  {
+   "round": 2,
+   "white": "Mohamed Dawood",
+   "black": "Mohamed Ghrabawy",
+   "result": "0-1"
+  },
+  {
+   "round": 2,
+   "white": "Ziad abd al nasser",
+   "black": "Badr Mostafa",
+   "result": "1-0"
+  },
+  {
+   "round": 2,
+   "white": "John Osama",
+   "black": "ahmed ezzat",
+   "result": "1-0"
+  },
+  {
+   "round": 2,
+   "white": "Mahmoud mohamed abdelfatah",
+   "black": "Osama Saleh",
+   "result": "1-0"
+  },
+  {
+   "round": 2,
+   "white": "Ahmed Khaled",
+   "black": "Mohamed Sherkawy",
+   "result": "0-1"
+  },
+  {
+   "round": 2,
+   "white": "Kamel Ahmed Mohamed",
+   "black": "Youssef Ahmed Ali",
+   "result": "1/2-1/2"
+  },
+  {
+   "round": 2,
+   "white": "Ahmed Elmahrouqi",
+   "black": "Amr Khaled",
+   "result": "1-0"
+  },
+  {
+   "round": 2,
+   "white": "�ح�د �ح�د عبده",
+   "black": "Hassan khairy",
+   "result": "1-0"
+  },
+  {
+   "round": 2,
+   "white": "Arwa Ali Fathey",
+   "black": "Ahmed Abdelbaset",
+   "result": "1-0F"
+  },
+  {
+   "round": 2,
+   "white": "Amr Wardani",
+   "black": "Omar Mahmoud Helmi",
+   "result": "0-1F"
+  },
+  {
+   "round": 2,
+   "white": "Makarios Mofid",
+   "black": "Youssef Tarek",
+   "result": "1-0"
+  },
+  {
+   "round": 2,
+   "white": "Moataz Maged",
+   "black": "Hanen yasser ebrahim",
+   "result": "0-1F"
+  },
+  {
+   "round": 2,
+   "white": "AHMED HATEM ABDELHADY",
+   "black": "AMMAR TAMER DARDIR",
+   "result": "0-0"
+  },
+  {
+   "round": 2,
+   "white": "Omar Abdeltwab",
+   "black": "hazem sallam",
+   "result": "0-1F"
+  },
+  {
+   "round": 2,
+   "white": "Yassin Salem",
+   "black": "Ahmed Matar",
+   "result": "1/2-1/2"
+  },
+  {
+   "round": 2,
+   "white": "Ahmed Amr Abu Alwafa",
+   "black": "Youssif El-Batesh",
+   "result": "1-0"
+  },
+  {
+   "round": 2,
+   "white": "Sief Ahmed Sayed",
+   "black": "Ammar Yasser",
+   "result": "0-1"
+  },
+  {
+   "round": 2,
+   "white": "Youssef Mohamed",
+   "black": "Yassen Rashsd",
+   "result": "0-1F"
+  },
+  {
+   "round": 2,
+   "white": "Hend Ahmed elfeky",
+   "black": "BYE",
+   "result": "1-0"
+  },
+  {
+   "round": 3,
+   "white": "Osama Shams",
+   "black": "Abdelrahman Mohamed",
+   "result": "1-0"
+  },
+  {
+   "round": 3,
+   "white": "Ahmed Mohamed Elkodairy",
+   "black": "Bosy Ayman",
+   "result": "1-0"
+  },
+  {
+   "round": 3,
+   "white": "Mohsen Waheed",
+   "black": "Khaled Elsayed",
+   "result": "0-1"
+  },
+  {
+   "round": 3,
+   "white": "Ammar Abdelaziz",
+   "black": "Farah Ahmed",
+   "result": "1/2-1/2"
+  },
+  {
+   "round": 3,
+   "white": "Mohamed Ghrabawy",
+   "black": "Ziad abd al nasser",
+   "result": "1-0"
+  },
+  {
+   "round": 3,
+   "white": "Mahmoud mohamed abdelfatah",
+   "black": "John Osama",
+   "result": "0-1"
+  },
+  {
+   "round": 3,
+   "white": "Omar Hafez",
+   "black": "Mohamed Sherkawy",
+   "result": "1-0"
+  },
+  {
+   "round": 3,
+   "white": "Omar Ezz",
+   "black": "Ahmed Elmahrouqi",
+   "result": "1-0"
+  },
+  {
+   "round": 3,
+   "white": "abdelwhab hamdi",
+   "black": "�ح�د �ح�د عبده",
+   "result": "1-0"
+  },
+  {
+   "round": 3,
+   "white": "Arwa Ali Fathey",
+   "black": "Nour-Eldin Mohamed Abdelrazek",
+   "result": "1-0"
+  },
+  {
+   "round": 3,
+   "white": "Hanen yasser ebrahim",
+   "black": "Ahmed Ayman Ahmed",
+   "result": "0-1"
+  },
+  {
+   "round": 3,
+   "white": "Mohamed Emam",
+   "black": "Makarios Mofid",
+   "result": "1-0"
+  },
+  {
+   "round": 3,
+   "white": "Hanen yasser ebrahim",
+   "black": "Amr Mohamed Elhamsa",
+   "result": "1-0"
+  },
+  {
+   "round": 3,
+   "white": "Ahmed Fawzy",
+   "black": "hazem sallam",
+   "result": "1-0"
+  },
+  {
+   "round": 3,
+   "white": "Mohamed Eslam",
+   "black": "Kamel Ahmed Mohamed",
+   "result": "0-1"
+  },
+  {
+   "round": 3,
+   "white": "Mohamed Tamer Mohamed Wagdi",
+   "black": "Mohamed Dawood",
+   "result": "1-0"
+  },
+  {
+   "round": 3,
+   "white": "Youssef Ahmed Ali",
+   "black": "Ahmed Amr Abu Alwafa",
+   "result": "0-1"
+  },
+  {
+   "round": 3,
+   "white": "Ammar Yasser",
+   "black": "Badr Mostafa",
+   "result": "1-0"
+  },
+  {
+   "round": 3,
+   "white": "ahmed ezzat",
+   "black": "Osama Saleh",
+   "result": "0-0"
+  },
+  {
+   "round": 3,
+   "white": "Yassen Rashsd",
+   "black": "Hend Ahmed elfeky",
+   "result": "1-0F"
+  },
+  {
+   "round": 3,
+   "white": "Yassin Salem",
+   "black": "Ahmed Khaled",
+   "result": "0-1"
+  },
+  {
+   "round": 3,
+   "white": "Hassan khairy",
+   "black": "Ahmed Matar",
+   "result": "1/2-1/2"
+  },
+  {
+   "round": 3,
+   "white": "Youssef Tarek",
+   "black": "Moataz Maged",
+   "result": "0-1"
+  },
+  {
+   "round": 3,
+   "white": "Youssif El-Batesh",
+   "black": "Sief Ahmed Sayed",
+   "result": "1-0"
+  },
+  {
+   "round": 3,
+   "white": "Doha",
+   "black": "Youssef Mohamed",
+   "result": "0-1F"
+  },
+  {
+   "round": 4,
+   "white": "Osama Shams",
+   "black": "Ahmed Mohamed Elkodairy",
+   "result": "0-1"
+  },
+  {
+   "round": 4,
+   "white": "Khaled Elsayed",
+   "black": "Mohamed Ghrabawy",
+   "result": "1-0"
+  },
+  {
+   "round": 4,
+   "white": "Omar Hafez",
+   "black": "John Osama",
+   "result": "1-0"
+  },
+  {
+   "round": 4,
+   "white": "Farah Ahmed",
+   "black": "Omar Ezz",
+   "result": "0-1"
+  },
+  {
+   "round": 4,
+   "white": "Ammar Abdelaziz",
+   "black": "Abdelrahman Mohamed",
+   "result": "0-1"
+  },
+  {
+   "round": 4,
+   "white": "abdelwhab hamdi",
+   "black": "Arwa Ali Fathey",
+   "result": "1-0"
+  },
+  {
+   "round": 4,
+   "white": "Ahmed Ayman Ahmed",
+   "black": "Mohamed Emam",
+   "result": "1-0"
+  },
+  {
+   "round": 4,
+   "white": "Bosy Ayman",
+   "black": "Hanen yasser ebrahim",
+   "result": "1-0"
+  },
+  {
+   "round": 4,
+   "white": "Mohsen Waheed",
+   "black": "Ahmed Fawzy",
+   "result": "0-1"
+  },
+  {
+   "round": 4,
+   "white": "Kamel Ahmed Mohamed",
+   "black": "Mohamed Tamer Mohamed Wagdi",
+   "result": "1-0"
+  },
+  {
+   "round": 4,
+   "white": "Ahmed Amr Abu Alwafa",
+   "black": "Ammar Yasser",
+   "result": "0-1"
+  },
+  {
+   "round": 4,
+   "white": "Ziad abd al nasser",
+   "black": "Yassen Rashsd",
+   "result": "0-1"
+  },
+  {
+   "round": 4,
+   "white": "Ahmed Khaled",
+   "black": "Mahmoud mohamed abdelfatah",
+   "result": "1-0"
+  },
+  {
+   "round": 4,
+   "white": "Mohamed Sherkawy",
+   "black": "Ahmed Elmahrouqi",
+   "result": "1-0"
+  },
+  {
+   "round": 4,
+   "white": "�ح�د �ح�د عبده",
+   "black": "Nour-Eldin Mohamed Abdelrazek",
+   "result": "0-1"
+  },
+  {
+   "round": 4,
+   "white": "Makarios Mofid",
+   "black": "Omar Mahmoud Helmi",
+   "result": "1-0"
+  },
+  {
+   "round": 4,
+   "white": "hazem sallam",
+   "black": "Moataz Maged",
+   "result": "0-1"
+  },
+  {
+   "round": 4,
+   "white": "Amr Mohamed Elhamsa",
+   "black": "Mohamed Eslam",
+   "result": "1/2-1/2"
+  },
+  {
+   "round": 4,
+   "white": "Ahmed Matar",
+   "black": "Mohamed Dawood",
+   "result": "1-0"
+  },
+  {
+   "round": 4,
+   "white": "Youssif El-Batesh",
+   "black": "Youssef Ahmed Ali",
+   "result": "1-0"
+  },
+  {
+   "round": 4,
+   "white": "Badr Mostafa",
+   "black": "Youssef Mohamed",
+   "result": "0-1"
+  },
+  {
+   "round": 4,
+   "white": "Hassan khairy",
+   "black": "Yassin Salem",
+   "result": "1-0"
+  },
+  {
+   "round": 4,
+   "white": "Sief Ahmed Sayed",
+   "black": "Youssef Tarek",
+   "result": "0-1"
+  },
+  {
+   "round": 4,
+   "white": "Youssef Mostafa",
+   "black": "eldeeb",
+   "result": "0-1"
+  },
+  {
+   "round": 4,
+   "white": "Mohamed shaker younis",
+   "black": "BYE",
+   "result": "1-0"
+  },
+  {
+   "round": 5,
+   "white": "Ahmed Mohamed Elkodairy",
+   "black": "Khaled Elsayed",
+   "result": "1-0"
+  },
+  {
+   "round": 5,
+   "white": "Abdelrahman Mohamed",
+   "black": "Omar Hafez",
+   "result": "0-1"
+  },
+  {
+   "round": 5,
+   "white": "Omar Ezz",
+   "black": "abdelwhab hamdi",
+   "result": "0-1"
+  },
+  {
+   "round": 5,
+   "white": "Ahmed Ayman Ahmed",
+   "black": "Osama Shams",
+   "result": "1-0"
+  },
+  {
+   "round": 5,
+   "white": "Hanen yasser ebrahim",
+   "black": "Ahmed Fawzy",
+   "result": "1-0"
+  },
+  {
+   "round": 5,
+   "white": "Mohamed Ghrabawy",
+   "black": "Kamel Ahmed Mohamed",
+   "result": "1-0"
+  },
+  {
+   "round": 5,
+   "white": "John Osama",
+   "black": "Ammar Yasser",
+   "result": "1-0"
+  },
+  {
+   "round": 5,
+   "white": "Yassen Rashsd",
+   "black": "Farah Ahmed",
+   "result": "0-1"
+  },
+  {
+   "round": 5,
+   "white": "Ahmed Khaled",
+   "black": "Ammar Abdelaziz",
+   "result": "0-1"
+  },
+  {
+   "round": 5,
+   "white": "Arwa Ali Fathey",
+   "black": "Mohamed Sherkawy",
+   "result": "0-1"
+  },
+  {
+   "round": 5,
+   "white": "Mohamed Emam",
+   "black": "Bosy Ayman",
+   "result": "1-0"
+  },
+  {
+   "round": 5,
+   "white": "Moataz Maged",
+   "black": "Makarios Mofid",
+   "result": "0-1"
+  },
+  {
+   "round": 5,
+   "white": "Ahmed Matar",
+   "black": "Mohsen Waheed",
+   "result": "0-1"
+  },
+  {
+   "round": 5,
+   "white": "Mohamed Tamer Mohamed Wagdi",
+   "black": "Ahmed Amr Abu Alwafa",
+   "result": "1-0"
+  },
+  {
+   "round": 5,
+   "white": "Ziad abd al nasser",
+   "black": "Youssif El-Batesh",
+   "result": "1-0"
+  },
+  {
+   "round": 5,
+   "white": "Youssef Mohamed",
+   "black": "Mahmoud mohamed abdelfatah",
+   "result": "1/2-1/2"
+  },
+  {
+   "round": 5,
+   "white": "Amr Mohamed Elhamsa",
+   "black": "Hassan khairy",
+   "result": "0-1"
+  },
+  {
+   "round": 5,
+   "white": "Mohamed Eslam",
+   "black": "�ح�د �ح�د عبده",
+   "result": "1-0"
+  },
+  {
+   "round": 5,
+   "white": "Youssef Tarek",
+   "black": "hazem sallam",
+   "result": "0-1"
+  },
+  {
+   "round": 5,
+   "white": "eldeeb",
+   "black": "Badr Mostafa",
+   "result": "0-1"
+  },
+  {
+   "round": 5,
+   "white": "Hend Ahmed elfeky",
+   "black": "Mohamed shaker younis",
+   "result": "0-1"
+  },
+  {
+   "round": 5,
+   "white": "moaz mohamed",
+   "black": "Youssef Mostafa",
+   "result": "1-0"
+  },
+  {
+   "round": 5,
+   "white": "Doha",
+   "black": "BYE",
+   "result": "1-0"
+  }
+ ]
+}

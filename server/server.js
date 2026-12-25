@@ -541,6 +541,13 @@ const TournamentSchema = new mongoose.Schema({
     max: { type: Number, default: null }
   },
   tieBreakOrder: { type: [String], default: ['DE', 'BH-C1', 'SB'] },
+  // C.07 Article 10: the rating tie-breaks (ARO, TPR, PTP, APRO, APPO, RTNG) stay out of a
+  // tournament's published list while unrated players are in it, unless the regulations
+  // established and published before the start say how an unrated player counts. This is
+  // that rule. Empty (the default) keeps them out; a number puts every unrated player at
+  // that rating for those tie-breaks only. Pairing keeps its own estimate under C.04.2
+  // Article 2.1 and is not affected by this value.
+  unratedTieBreakRating: { type: Number, default: null },
   winner: { type: String, default: '' },
   podium: [{
     place: { type: Number },
@@ -1053,6 +1060,7 @@ class MockTournamentDoc {
       predictionEmailNoticeKeys: this.predictionEmailNoticeKeys,
       dailyPairingPngNoticeKeys: this.dailyPairingPngNoticeKeys,
       tieBreakOrder: this.tieBreakOrder,
+      unratedTieBreakRating: this.unratedTieBreakRating,
       winner: this.winner,
       podium: this.podium,
       playersList: this.playersList,

@@ -711,6 +711,7 @@ const isPredictionMatch = (match) => {
     location: "",
     rounds: 5,
     tieBreakOrder: ["DE", "BH-C1", "SB"],
+    unratedTieBreakRating: "",
     description: "",
     image: ""
   });
@@ -744,6 +745,7 @@ const isPredictionMatch = (match) => {
       location: tournament.location || "Zewail Chess Club",
       rounds: tournament.rounds || 5,
       tieBreakOrder: Array.isArray(tournament.tieBreakOrder) ? tournament.tieBreakOrder : ["DE", "BH-C1", "SB"],
+      unratedTieBreakRating: tournament.unratedTieBreakRating != null ? String(tournament.unratedTieBreakRating) : "",
       description: tournament.description || "",
       image: tournament.image || "",
       imageUrl: tournament.imageUrl || ""
@@ -2655,7 +2657,18 @@ const isPredictionMatch = (match) => {
   const standingsTieBreakColumns = isTeamEventTournament
     ? ["BH-C1", "SB"]
     : tieBreakOrderOf(tournament).slice(0, 4);
+  // A column the server could not compute (a rating tie-break in a field with unrated
+  // players) prints N/A and says why, instead of a number built from zeros.
+  const computedTieBreakCodes = Array.isArray(tournament?.standings?.order) ? tournament.standings.order : null;
+  const tieBreakRefusal = (code) => {
+    if (!computedTieBreakCodes || computedTieBreakCodes.includes(code)) return "";
+    const warning = (tournament?.standings?.warnings || []).find((line) => String(line).startsWith(code));
+    return warning || `${TIEBREAK_LABELS[code] || code} is not used in this tournament.`;
+  };
   const standingsRoundCount = Math.max(1, Number(tournament?.rounds) || 5);
+  // The unrated-player rule is published before the start, so the form locks it once a
+  // round exists.
+  const hasRoundOneBeenDrawn = Boolean((tournament?.matches || []).length);
   const currentPlayerStanding = swissStandings.find((player) => (
     currentPlayerName && player.name?.trim().toLowerCase() === currentPlayerName.toLowerCase()
   ));
@@ -4012,7 +4025,12 @@ const isPredictionMatch = (match) => {
                         </div>
                         <ul className="rules-pillar-list">
                           <li><strong>Points:</strong> Win = <strong>1.0 pt</strong>, Draw = <strong>0.5 pt</strong>, Loss = <strong>0.0 pt</strong>, Bye = <strong>1.0 pt</strong>.</li>
-                          <li><strong>Tiebreaker Hierarchy:</strong> 1. Direct Encounter (Head-to-Head) • 2. Buchholz Cut 1 (Strength of Schedule) • 3. Sonneborn-Berger Score • 4. Number of Wins.</li>
+                          <li><strong>Tiebreaker Hierarchy:</strong> {(tournament?.tieBreakOrder || ["DE", "BH-C1", "SB"]).map((code, index) => `${index + 1}. ${TIEBREAK_LABELS[code] || code}`).join(" • ")}.</li>
+                          {tournament?.unratedTieBreakRating ? (
+                            <li><strong>Unrated players:</strong> counted as <strong>{tournament.unratedTieBreakRating}</strong> in the rating-based tie-breaks (published before Round 1, per FIDE C.07 Article 10).</li>
+                          ) : (
+                            <li><strong>Unrated players:</strong> the rating-based tie-breaks (ARO, TPR, PTP, APRO, APPO, Rating) are not used in this event, because FIDE C.07 Article 10 requires a published rule for unrated players before they may count.</li>
+                          )}
                         </ul>
                       </div>
                     </div>
@@ -4365,7 +4383,7 @@ const isPredictionMatch = (match) => {
                             <th>Rank</th>
                             <th>{isTeamEventTournament ? "Team" : "Player Name"}</th>
                             {standingsTieBreakColumns.map((code) => (
-                              <th key={`tb-head-${code}`} title={`${TIEBREAK_LABELS[code] || code}: a FIDE tie-break`}>{TIEBREAK_SHORT[code] || code}</th>
+                              <th key={`tb-head-${code}`} title={tieBreakRefusal(code) || `${TIEBREAK_LABELS[code] || code}: a FIDE tie-break`}>{TIEBREAK_SHORT[code] || code}</th>
                             ))}
                             <th>Points</th>
                             {Array.from({ length: standingsRoundCount }, (_, roundIndex) => (
@@ -4421,11 +4439,14 @@ const isPredictionMatch = (match) => {
                                     {isMe && <span style={{ marginLeft: "6px", fontSize: "0.7rem", padding: "1px 6px", borderRadius: "4px", background: "linear-gradient(135deg,#f7ce68,#f3c144)", color: "#12100d", fontWeight: "900" }}>YOU</span>}
                                   </div>
                                 </td>
-                                {standingsTieBreakColumns.map((code) => (
-                                  <td key={`tb-${p.name}-${code}`} style={{ color: "#e2d9cc", fontWeight: "700" }} title={TIEBREAK_LABELS[code] || code}>
-                                    {tieBreakCellValue(p, code)}
-                                  </td>
-                                ))}
+                                {standingsTieBreakColumns.map((code) => {
+                                  const refusal = tieBreakRefusal(code);
+                                  return (
+                                    <td key={`tb-${p.name}-${code}`} style={{ color: refusal ? "#8e8677" : "#e2d9cc", fontWeight: "700" }} title={refusal || TIEBREAK_LABELS[code] || code}>
+                                      {refusal ? "N/A" : tieBreakCellValue(p, code)}
+                                    </td>
+                                  );
+                                })}
                                 <td style={{ color: "#f3c144", fontWeight: "800", fontSize: "1.05rem" }}>{p.points} pts</td>
                                 {Array.from({ length: standingsRoundCount }, (_, roundIndex) => {
                                   const result = p.roundResults?.[roundIndex + 1] || { value: "—", label: "Not played", tone: "pending" };
@@ -6427,6 +6448,28 @@ const isPredictionMatch = (match) => {
                       </div>
                     );
                   })}
+                  {/* C.07 Article 10: the rating tie-breaks stay out of the list while
+                      unrated players are present, unless the tournament publishes how an
+                      unrated player counts. Empty keeps them out. */}
+                  <div style={{ marginTop: "10px" }}>
+                    <label style={{ display: "block", marginBottom: "4px" }}>
+                      Unrated players count as (rating tie-breaks)
+                    </label>
+                    <input
+                      type="number"
+                      min="1"
+                      max="3000"
+                      value={editForm.unratedTieBreakRating ?? ""}
+                      disabled={hasRoundOneBeenDrawn}
+                      onChange={(e) => setEditForm({ ...editForm, unratedTieBreakRating: e.target.value })}
+                      placeholder="Leave empty to leave rating tie-breaks out"
+                      style={{ background: "#15120c", color: "#fff", border: "1px solid #36332b", padding: "8px", borderRadius: "8px", width: "100%" }}
+                    />
+                    <p style={{ margin: "6px 0 0", color: "#a89f91", fontSize: "0.76rem" }}>
+                      Published before Round 1 and fixed after that. Empty means the rating tie-breaks (ARO, TPR, PTP, APRO, APPO, Rating) are not used, because FIDE only allows them when the regulations say how unrated players count.
+                      {hasRoundOneBeenDrawn ? " Round 1 has been drawn, so this value is now locked." : ""}
+                    </p>
+                  </div>
                 </div>
               )}
 

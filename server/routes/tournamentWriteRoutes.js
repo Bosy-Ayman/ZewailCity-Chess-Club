@@ -27,6 +27,12 @@ const { isTeamSwiss, TEAM_TYPE, roundsForTeams, lockBoards, boardsFilled, groupT
 const runOnlineCheck = createSingleFlight();
 
 function registerTournamentAdminRoutes(app, deps) {
+  // Empty means "no rule published": the rating tie-breaks then stay out of the list.
+  const normalizeUnratedRating = (value) => {
+    const number = Number(value);
+    return Number.isFinite(number) && number > 0 ? Math.round(number) : null;
+  };
+
   const {
   Tournament, User, ClubGame, getVerifiedRequestUser, requireCapability, clearCache, isMockId, getMockTournament,
   MockTournamentDoc, mockTournaments,
@@ -35,7 +41,7 @@ function registerTournamentAdminRoutes(app, deps) {
   // POST: create a new tournament
   app.post('/api/tournaments', requireCapability('tournament.manage'), async (req, res) => {
     try {
-      const { title, type, status, startDate, endDate, time, location, description, image, players, detailsUrl, rounds, tieBreakOrder, isMock, _id, ratingBand, teamSettings } = req.body;
+      const { title, type, status, startDate, endDate, time, location, description, image, players, detailsUrl, rounds, tieBreakOrder, unratedTieBreakRating, isMock, _id, ratingBand, teamSettings } = req.body;
       // A team event is a Swiss event whose entrants are teams. Everything else about the
       // document is the same, so the only extra is the flag and the board count.
       const teamsMode = String(type || '').trim().toLowerCase() === TEAM_TYPE.toLowerCase();
@@ -65,6 +71,7 @@ function registerTournamentAdminRoutes(app, deps) {
           detailsUrl: detailsUrl || '',
           rounds: rounds ? Number(rounds) : 0,
           tieBreakOrder,
+          unratedTieBreakRating: normalizeUnratedRating(unratedTieBreakRating),
           teamsMode,
           teamSettings: teamSettingsFor()
         });
@@ -86,6 +93,7 @@ function registerTournamentAdminRoutes(app, deps) {
         detailsUrl: detailsUrl || '',
         rounds: rounds ? Number(rounds) : 0,
         tieBreakOrder,
+        unratedTieBreakRating: normalizeUnratedRating(unratedTieBreakRating),
         ratingBand: normalizeBand(ratingBand),
         teamsMode,
         teamSettings: teamSettingsFor()
@@ -483,6 +491,22 @@ function registerTournamentAdminRoutes(app, deps) {
       // strings a cleared form field sends.
       const update = { ...req.body };
       if (update.ratingBand !== undefined) update.ratingBand = normalizeBand(update.ratingBand);
+      // The unrated-player rule for the tie-breaks is published before the start, so it is
+      // fixed once Round 1 has been drawn: changing it afterwards would rewrite standings
+      // that were already published. A save that leaves it alone is unaffected.
+      if (update.unratedTieBreakRating !== undefined) {
+        const existing = await Tournament.findById(req.params.id).select('matches unratedTieBreakRating');
+        const stored = existing && existing.unratedTieBreakRating != null ? Number(existing.unratedTieBreakRating) : null;
+        const incoming = normalizeUnratedRating(update.unratedTieBreakRating);
+        const roundOneDrawn = Boolean(existing && Array.isArray(existing.matches) && existing.matches.length);
+        if (roundOneDrawn && incoming !== stored) {
+          return res.status(400).json({
+            error: 'How an unrated player counts in the tie-breaks is published before the start, so it cannot change once Round 1 has been drawn.'
+          });
+        }
+        if (incoming == null) delete update.unratedTieBreakRating;
+        else update.unratedTieBreakRating = incoming;
+      }
       let updatedTournament = await Tournament.findByIdAndUpdate(
         req.params.id,
         { $set: update },

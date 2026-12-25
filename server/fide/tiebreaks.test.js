@@ -238,6 +238,20 @@ test('ratings-based tie-breaks are dropped while unrated players are in the fiel
   assert.match(standings.warnings[0], /ARO/);
 });
 
+test('a published rule for unrated players lets the rating tie-breaks run (Article 10)', () => {
+  const fixture = tournament(
+    [{ name: 'A', rating: 2000 }, { name: 'B', rating: 0 }],
+    [{ round: 1, white: 'A', black: 'B', result: '1-0' }],
+    { rounds: 1, order: ['ARO', 'BH'] }
+  );
+  fixture.unratedTieBreakRating = 1400;
+  const standings = computeStandings(fixture);
+  assert.deepEqual(standings.order, ['ARO', 'BH']);
+  // A's only opponent is the unrated player, counted as 1400 by the published rule.
+  assert.equal(byName(standings).get('A').tiebreaks.ARO, 1400);
+  assert.match(standings.warnings[0], /count as 1400/);
+});
+
 // ---------------------------------------------------------------------------
 // Unplayed rounds (Article 16)
 // ---------------------------------------------------------------------------

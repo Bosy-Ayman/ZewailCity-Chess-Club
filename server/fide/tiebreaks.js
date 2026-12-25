@@ -112,7 +112,7 @@ const ROUND_TYPES = {
 const normalizeName = (value) => String(value == null ? '' : value).trim();
 const nameKey = (value) => normalizeName(value).toLowerCase();
 
-const buildRecord = ({ players = [], matches = [], rounds } = {}) => {
+const buildRecord = ({ players = [], matches = [], rounds, unratedTieBreakRating = 0 } = {}) => {
   const maxRoundSeen = matches.reduce((max, match) => Math.max(max, Number(match.round) || 1), 0);
   const roundCount = Math.max(Number(rounds) || 0, maxRoundSeen, 1);
 
@@ -233,6 +233,15 @@ const buildRecord = ({ players = [], matches = [], rounds } = {}) => {
 
   const participants = Array.from(byKey.values());
 
+  // Article 10 of C.07: the rating tie-breaks may only run while unrated players are
+  // handled by a rule the tournament published before the start. When such a rule exists
+  // every unrated player counts as that rating here, and only here: pairing keeps its own
+  // estimate (C.04.2 Article 2.1) and is not affected.
+  const substitute = Number(unratedTieBreakRating) > 0 ? Number(unratedTieBreakRating) : 0;
+  participants.forEach((player) => {
+    player.tieBreakRating = Number(player.rating) > 0 ? Number(player.rating) : substitute;
+  });
+
   // Every round a player has no row for is an unplayed round: a requested bye, or a
   // round before their entry. It is a zero-point bye unless the app recorded otherwise.
   participants.forEach((player) => {
@@ -283,7 +292,7 @@ const buildRecord = ({ players = [], matches = [], rounds } = {}) => {
     }, 0);
   });
 
-  return { rounds: roundCount, participants, byKey };
+  return { rounds: roundCount, participants, byKey, unratedTieBreakRating: substitute };
 };
 
 // ---------------------------------------------------------------------------
@@ -518,14 +527,14 @@ const valueFor = (code, player, record, context) => {
       return player.tpn || 0;
 
     case 'RTNG':
-      return Number(player.rating) || 0;
+      return Number(player.tieBreakRating) || 0;
 
     case 'ARO': {
       const ratings = player.rounds
         .filter(isPlayedGame)
         .map((row) => record.byKey.get(nameKey(row.opponent)))
-        .filter((opponent) => opponent && Number(opponent.rating) > 0)
-        .map((opponent) => Number(opponent.rating));
+        .filter((opponent) => opponent && Number(opponent.tieBreakRating) > 0)
+        .map((opponent) => Number(opponent.tieBreakRating));
       if (!ratings.length) return 0;
       const entries = ratings.map((rating) => ({ value: rating, vur: false }));
       const kept = applyModifier(entries, modifier);
@@ -536,9 +545,9 @@ const valueFor = (code, player, record, context) => {
       const games = player.rounds.filter(isPlayedGame);
       const rated = games
         .map((row) => record.byKey.get(nameKey(row.opponent)))
-        .filter((opponent) => opponent && Number(opponent.rating) > 0);
+        .filter((opponent) => opponent && Number(opponent.tieBreakRating) > 0);
       if (!rated.length || rated.length !== games.length) return 0;
-      const average = sum(rated.map((opponent) => Number(opponent.rating))) / rated.length;
+      const average = sum(rated.map((opponent) => Number(opponent.tieBreakRating))) / rated.length;
       const points = sum(games.map((row) => row.points));
       return Math.round(average + dpFromScore(points / games.length));
     }
@@ -547,13 +556,13 @@ const valueFor = (code, player, record, context) => {
       const games = player.rounds.filter(isPlayedGame);
       const rated = games
         .map((row) => record.byKey.get(nameKey(row.opponent)))
-        .filter((opponent) => opponent && Number(opponent.rating) > 0);
+        .filter((opponent) => opponent && Number(opponent.tieBreakRating) > 0);
       if (!rated.length || rated.length !== games.length) return 0;
       const score = sum(games.map((row) => row.points));
-      if (score === 0) return Math.min(...rated.map((opponent) => Number(opponent.rating))) - 800;
+      if (score === 0) return Math.min(...rated.map((opponent) => Number(opponent.tieBreakRating))) - 800;
       // The lowest rating whose expected score over these opponents still reaches the
       // score actually made. The expected score rises with the rating, so bisect.
-      const ratings = rated.map((opponent) => Number(opponent.rating));
+      const ratings = rated.map((opponent) => Number(opponent.tieBreakRating));
       const expectedAt = (rating) => sum(ratings.map((opponentRating) => expectedScore(rating - opponentRating)));
       let low = Math.min(...ratings) - 800;
       let high = Math.max(...ratings) + 800;
@@ -687,6 +696,7 @@ const computeStandings = (tournament = {}, options = {}) => {
     players: playerList,
     matches: tournament.matches || [],
     rounds: tournament.rounds,
+    unratedTieBreakRating: tournament.unratedTieBreakRating,
   });
 
   // Tournament pairing numbers: the highest rated player is TPN 1, ties keep the order
@@ -707,14 +717,22 @@ const computeStandings = (tournament = {}, options = {}) => {
 
   const warnings = [];
   const anyUnrated = record.participants.some((player) => player.listed && !(Number(player.rating) > 0));
+  const substitute = record.unratedTieBreakRating;
   const usableOrder = order.filter((code) => {
     const { base } = parseCode(code);
-    if (TIEBREAKS[base].needsRatings && anyUnrated) {
-      warnings.push(`${code} needs every player rated; it is skipped while unrated players are in the tournament (Article 10).`);
+    // C.07 Article 10: a rating tie-break stays out of the list while unrated players are
+    // in the tournament, unless the regulations published before the start say how an
+    // unrated player counts. Without that rule the column is refused, not computed from
+    // zeros.
+    if (TIEBREAKS[base].needsRatings && anyUnrated && !(substitute > 0)) {
+      warnings.push(`${code} needs every player rated: this tournament has unrated players and no published rule for them, so the tie-break is left out (Article 10).`);
       return false;
     }
     return true;
   });
+  if (anyUnrated && substitute > 0) {
+    warnings.push(`Unrated players count as ${substitute} in the rating tie-breaks, as this tournament's published regulations state (Article 10).`);
+  }
 
   const context = {
     valueFor: (code, player) => valueFor(code, player, record, context),
