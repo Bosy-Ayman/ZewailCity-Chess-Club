@@ -337,6 +337,9 @@ export default function AdminDashboard() {
     // Who runs the event: picked by name when the tournament is created, then shown on
     // the tournament page with their photo, name and role.
     organisers: [],
+    // Where the rating tie-breaks take their ratings from. Chosen here, at creation, so an
+    // organiser never has to create the event and then go back in to set it.
+    ratingSource: { source: "chesscom", timeControl: "blitz", fallback: "1400" },
     // Optional rating band. Empty means no gate, which is the default for every event.
     ratingMin: "",
     ratingMax: "",
@@ -1467,7 +1470,8 @@ export default function AdminDashboard() {
             endDate: form.endDate,
             registrationClosesAt: new Date(form.registrationClosesAt).toISOString(),
             ratingBand: { min: form.ratingMin, max: form.ratingMax },
-            organisers: form.organisers || []
+            organisers: form.organisers || [],
+            ratingSource: form.ratingSource
           })
         });
       } else {
@@ -1513,7 +1517,8 @@ export default function AdminDashboard() {
         byeScoresWin: false,
         ratingMax: "",
         registrationClosesAt: "",
-        organisers: []
+        organisers: [],
+        ratingSource: { source: "chesscom", timeControl: "blitz", fallback: "1400" }
       });
       setOrganiserQuery({});
       fetchData(); // Refresh list
@@ -2082,6 +2087,51 @@ const PrettyRoleData = ({ data }) => {
                     <small style={{ color: "#888", fontSize: "0.78rem", marginTop: "5px", display: "block" }}>
                       Members join themselves until this moment. The bracket is drawn from whoever joined, so there
                       is nobody to pick here.
+                    </small>
+                  </div>
+                )}
+
+                {/* Swiss-only: where the rating tie-breaks take their ratings from */}
+                {form.type === "Swiss" && (
+                  <div className="form-group">
+                    <label>Ratings for the rating tie-breaks</label>
+                    <div style={{ display: "flex", gap: "8px", flexWrap: "wrap" }}>
+                      <select
+                        aria-label="Rating source"
+                        value={form.ratingSource?.source || "chesscom"}
+                        onChange={(e) => setForm({ ...form, ratingSource: { ...form.ratingSource, source: e.target.value } })}
+                        style={{ background: "rgba(255,255,255,0.04)", color: "#fff", border: "1px solid #36332b", padding: "9px", borderRadius: "7px", flex: "1 1 190px" }}
+                      >
+                        <option value="chesscom">Chess.com rating</option>
+                        <option value="fide">FIDE rating from the member profile</option>
+                        <option value="club">The club rating</option>
+                        <option value="fixed">A fixed number for everyone</option>
+                      </select>
+                      {(form.ratingSource?.source || "chesscom") === "chesscom" && (
+                        <select
+                          aria-label="Chess.com time control"
+                          value={form.ratingSource?.timeControl || "blitz"}
+                          onChange={(e) => setForm({ ...form, ratingSource: { ...form.ratingSource, timeControl: e.target.value } })}
+                          style={{ background: "rgba(255,255,255,0.04)", color: "#fff", border: "1px solid #36332b", padding: "9px", borderRadius: "7px", flex: "0 1 130px" }}
+                        >
+                          <option value="rapid">Rapid</option>
+                          <option value="blitz">Blitz</option>
+                          <option value="bullet">Bullet</option>
+                        </select>
+                      )}
+                      <input
+                        type="number"
+                        min="1"
+                        max="3000"
+                        aria-label="Fallback rating"
+                        value={form.ratingSource?.fallback ?? ""}
+                        onChange={(e) => setForm({ ...form, ratingSource: { ...form.ratingSource, fallback: e.target.value } })}
+                        placeholder="Fallback rating"
+                        style={{ background: "rgba(255,255,255,0.04)", color: "#fff", border: "1px solid #36332b", padding: "9px", borderRadius: "7px", flex: "0 1 130px" }}
+                      />
+                    </div>
+                    <small style={{ color: "#888", fontSize: "0.78rem", marginTop: "5px", display: "block" }}>
+                      A player with nothing in the chosen source falls back to the fixed number, so the rating tie-breaks (ARO, TPR, PTP, APRO, APPO, Rating) always have a value. It is published on the Rules tab and locked once Round 1 is drawn.
                     </small>
                   </div>
                 )}

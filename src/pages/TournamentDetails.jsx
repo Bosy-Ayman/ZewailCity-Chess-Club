@@ -4064,9 +4064,15 @@ const isPredictionMatch = (match) => {
                           <li><strong>Points:</strong> Win = <strong>1.0 pt</strong>, Draw = <strong>0.5 pt</strong>, Loss = <strong>0.0 pt</strong>, Bye = <strong>1.0 pt</strong>.</li>
                           <li><strong>Tiebreaker Hierarchy:</strong> {(tournament?.tieBreakOrder || ["DE", "BH-C1", "SB"]).map((code, index) => `${index + 1}. ${TIEBREAK_LABELS[code] || code}`).join(" • ")}.</li>
                           {tournament?.standings?.ratingSource?.fallback ? (
-                            <li>
-                              <strong>Ratings used:</strong> {tournament.standings.ratingSource.label}, with any player who has no such rating counted as <strong>{tournament.standings.ratingSource.fallback}</strong> (published before Round 1, per FIDE C.07 Article 10). The same figures are used for the pairing estimate.
-                            </li>
+                            tournament.standings.ratingSource.chosen === false ? (
+                              <li>
+                                <strong>Ratings used:</strong> no organiser chose a rating source for this event, so the rating tie-breaks run on the club default: {tournament.standings.ratingSource.label}, with any player who has no such rating counted as <strong>{tournament.standings.ratingSource.fallback}</strong>. The same figures are used for the pairing estimate.
+                              </li>
+                            ) : (
+                              <li>
+                                <strong>Ratings used:</strong> {tournament.standings.ratingSource.label}, with any player who has no such rating counted as <strong>{tournament.standings.ratingSource.fallback}</strong> (published before Round 1, per FIDE C.07 Article 10). The same figures are used for the pairing estimate.
+                              </li>
+                            )
                           ) : (
                             <li><strong>Ratings used:</strong> the rating-based tie-breaks (ARO, TPR, PTP, APRO, APPO, Rating) are not used in this event, because FIDE C.07 Article 10 requires a published rule for where the ratings come from and what happens to a player who has none.</li>
                           )}

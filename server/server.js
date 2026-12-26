@@ -558,8 +558,10 @@ const TournamentSchema = new mongoose.Schema({
   //                so the rating tie-breaks always have something to work with.
   // The same figure is what the pairing estimate uses (C.04.2 Article 2.1), so the two
   // cannot disagree. Locked once Round 1 is drawn.
+  // An empty source means no organiser has chosen one: the rating tie-breaks then run on
+  // the club default, and the page says exactly that rather than claiming a decision.
   ratingSource: {
-    source: { type: String, default: 'chesscom' },
+    source: { type: String, default: '' },
     timeControl: { type: String, default: 'blitz' },
     fallback: { type: Number, default: 1400 }
   },

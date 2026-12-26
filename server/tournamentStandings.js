@@ -107,6 +107,9 @@ const standingsFor = (tournament, { profiles = null } = {}) => {
     ...setting,
     label: describeRatingSource(setting),
     fallback: setting.fallback || null,
+    // True only when an organiser picked a source for this tournament; false means the
+    // club default is in force, which the Rules tab states as such.
+    chosen: Boolean(tournament && tournament.ratingSource && String(tournament.ratingSource.source || '').trim()),
   };
   return result;
 };
