@@ -10,9 +10,9 @@ const { standingsFor } = require('../tournamentStandings');
 // an addition to the page, so a document the engine cannot handle loses the table and keeps
 // everything else, rather than turning the whole page into a 500. The page falls back to
 // its own local standings when this returns nothing.
-function safeStandings(doc, label) {
+function safeStandings(doc, label, options) {
   try {
-    return standingsFor(doc);
+    return standingsFor(doc, options);
   } catch (error) {
     console.error(`[standings] ${label} could not be computed:`, error.message);
     return null;
@@ -138,6 +138,9 @@ function registerTournamentDetailReads(app, { Tournament, User, isMockId, getMoc
           batch: u.batch || "",
           fideRating: u.fideRating || 0,
           chessComRating: getLinkedChessComRating(u),
+          chessComRapidRating: u.chessComRapidRating || 0,
+          chessComBlitzRating: u.chessComBlitzRating || 0,
+          chessComBulletRating: u.chessComBulletRating || 0,
           lichessRating: getLinkedLichessRating(u),
           rating: u.rating || 0,
           effectiveRating: effectiveRating,
@@ -222,7 +225,7 @@ function registerTournamentDetailReads(app, { Tournament, User, isMockId, getMoc
       // check against the FIDE regulations. The page draws them; it does not recalculate
       // them, so the table, the CSV export and the poster cannot disagree.
       const sanitized = sanitizeTournamentNames(obj);
-      const standings = safeStandings(obj, `tournament ${req.params.id}`);
+      const standings = safeStandings(obj, `tournament ${req.params.id}`, { profiles: obj.playerProfiles });
       if (standings) sanitized.standings = standings;
       res.json(applyTournamentImageUrl(sanitized));
     } catch (error) {
@@ -367,7 +370,32 @@ function registerTournamentDetailReads(app, { Tournament, User, isMockId, getMoc
       }
       board.players = Array.isArray(full.playersList) ? full.playersList.length : (full.players || 0);
       const sanitizedBoard = sanitizeTournamentNames(board);
-      const boardStandings = safeStandings(full, `board ${req.params.id}`);
+      // The rating tie-breaks read the same source as the full read, so the refresh needs
+      // The rating tie-breaks read the same source as the full read, so the refresh needs
+      // the same numbers. It fetches only the rating fields for the players in this
+      // tournament, which is one small query, not the whole profile join.
+      let boardProfiles = null;
+      if (Array.isArray(full.playersList) && full.playersList.length) {
+        const names = full.playersList.map((player) => String(player && player.name || '').trim()).filter(Boolean);
+        if (names.length) {
+          const ratingUsers = await User.find({ name: { $in: names } })
+            .select('name fideRating chessComRapidRating chessComBlitzRating chessComBulletRating rating')
+            .lean()
+            .catch(() => []);
+          boardProfiles = {};
+          ratingUsers.forEach((user) => {
+            if (!user || !user.name) return;
+            boardProfiles[user.name] = {
+              fideRating: user.fideRating || 0,
+              chessComRapidRating: user.chessComRapidRating || 0,
+              chessComBlitzRating: user.chessComBlitzRating || 0,
+              chessComBulletRating: user.chessComBulletRating || 0,
+              rating: user.rating || 0
+            };
+          });
+        }
+      }
+      const boardStandings = safeStandings(full, `board ${req.params.id}`, { profiles: boardProfiles });
       if (boardStandings) sanitizedBoard.standings = boardStandings;
       return res.json(sanitizedBoard);
     } catch (error) {

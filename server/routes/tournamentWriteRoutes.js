@@ -27,10 +27,22 @@ const { isTeamSwiss, TEAM_TYPE, roundsForTeams, lockBoards, boardsFilled, groupT
 const runOnlineCheck = createSingleFlight();
 
 function registerTournamentAdminRoutes(app, deps) {
-  // Empty means "no rule published": the rating tie-breaks then stay out of the list.
-  const normalizeUnratedRating = (value) => {
-    const number = Number(value);
-    return Number.isFinite(number) && number > 0 ? Math.round(number) : null;
+  // Where a tournament's ratings come from, as published before the start. Anything the
+  // form did not send keeps the stored value; anything unusable falls back to the default.
+  const RATING_SOURCE_VALUES = ['fide', 'chesscom', 'club', 'fixed'];
+  const TIME_CONTROL_VALUES = ['rapid', 'blitz', 'bullet'];
+  const normalizeRatingSource = (value, previous) => {
+    if (value === undefined) return undefined;
+    const source = String(value && value.source || '').trim().toLowerCase();
+    const timeControl = String(value && value.timeControl || '').trim().toLowerCase();
+    const fallbackNumber = Number(value && value.fallback);
+    return {
+      source: RATING_SOURCE_VALUES.includes(source) ? source : (previous?.source || 'chesscom'),
+      timeControl: TIME_CONTROL_VALUES.includes(timeControl) ? timeControl : (previous?.timeControl || 'blitz'),
+      fallback: Number.isFinite(fallbackNumber) && fallbackNumber > 0
+        ? Math.round(fallbackNumber)
+        : (previous?.fallback != null ? previous.fallback : 1400)
+    };
   };
 
   const {
@@ -41,7 +53,7 @@ function registerTournamentAdminRoutes(app, deps) {
   // POST: create a new tournament
   app.post('/api/tournaments', requireCapability('tournament.manage'), async (req, res) => {
     try {
-      const { title, type, status, startDate, endDate, time, location, description, image, players, detailsUrl, rounds, tieBreakOrder, unratedTieBreakRating, isMock, _id, ratingBand, teamSettings, organisers } = req.body;
+      const { title, type, status, startDate, endDate, time, location, description, image, players, detailsUrl, rounds, tieBreakOrder, ratingSource, isMock, _id, ratingBand, teamSettings, organisers } = req.body;
       // A team event is a Swiss event whose entrants are teams. Everything else about the
       // document is the same, so the only extra is the flag and the board count.
       const teamsMode = String(type || '').trim().toLowerCase() === TEAM_TYPE.toLowerCase();
@@ -72,7 +84,7 @@ function registerTournamentAdminRoutes(app, deps) {
           rounds: rounds ? Number(rounds) : 0,
           tieBreakOrder,
           organisers: Array.isArray(organisers) ? organisers : [],
-          unratedTieBreakRating: normalizeUnratedRating(unratedTieBreakRating),
+          ratingSource: normalizeRatingSource(ratingSource),
           teamsMode,
           teamSettings: teamSettingsFor()
         });
@@ -95,7 +107,7 @@ function registerTournamentAdminRoutes(app, deps) {
         rounds: rounds ? Number(rounds) : 0,
         tieBreakOrder,
         organisers: Array.isArray(organisers) ? organisers : [],
-        unratedTieBreakRating: normalizeUnratedRating(unratedTieBreakRating),
+        ratingSource: normalizeRatingSource(ratingSource),
         ratingBand: normalizeBand(ratingBand),
         teamsMode,
         teamSettings: teamSettingsFor()
@@ -494,21 +506,28 @@ function registerTournamentAdminRoutes(app, deps) {
       // strings a cleared form field sends.
       const update = { ...req.body };
       if (update.ratingBand !== undefined) update.ratingBand = normalizeBand(update.ratingBand);
-      // The unrated-player rule for the tie-breaks is published before the start, so it is
-      // fixed once Round 1 has been drawn: changing it afterwards would rewrite standings
+      // Where the ratings come from is published before the start (C.07 Article 10), so it
+      // is fixed once Round 1 has been drawn: changing it afterwards would rewrite standings
       // that were already published. A save that leaves it alone is unaffected.
-      if (update.unratedTieBreakRating !== undefined) {
-        const existing = await Tournament.findById(req.params.id).select('matches unratedTieBreakRating');
-        const stored = existing && existing.unratedTieBreakRating != null ? Number(existing.unratedTieBreakRating) : null;
-        const incoming = normalizeUnratedRating(update.unratedTieBreakRating);
+      if (update.ratingSource !== undefined) {
+        const existing = await Tournament.findById(req.params.id).select('matches ratingSource');
+        const previous = existing && existing.ratingSource ? {
+          source: existing.ratingSource.source,
+          timeControl: existing.ratingSource.timeControl,
+          fallback: existing.ratingSource.fallback
+        } : undefined;
+        const incoming = normalizeRatingSource(update.ratingSource, previous);
         const roundOneDrawn = Boolean(existing && Array.isArray(existing.matches) && existing.matches.length);
-        if (roundOneDrawn && incoming !== stored) {
+        const changed = !previous
+          || previous.source !== incoming.source
+          || previous.timeControl !== incoming.timeControl
+          || Number(previous.fallback) !== Number(incoming.fallback);
+        if (roundOneDrawn && changed) {
           return res.status(400).json({
-            error: 'How an unrated player counts in the tie-breaks is published before the start, so it cannot change once Round 1 has been drawn.'
+            error: 'Where the ratings come from is published before the start, so it cannot change once Round 1 has been drawn.'
           });
         }
-        if (incoming == null) delete update.unratedTieBreakRating;
-        else update.unratedTieBreakRating = incoming;
+        update.ratingSource = incoming;
       }
       let updatedTournament = await Tournament.findByIdAndUpdate(
         req.params.id,
