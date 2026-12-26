@@ -7801,3 +7801,21 @@ button.news-cta-btn {
   font-size: 0.76rem;
   color: #a89f91;
 }
+
+/* The hero button now names the next step, so its label can be longer than a page name.
+   Keep it on one line and let it ellipsize rather than wrap under the hero copy. */
+.explore-btn.explore-btn-next {
+  max-width: min(100%, 440px);
+}
+
+.explore-btn.explore-btn-next .explore-btn-label {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+@media (max-width: 480px) {
+  .explore-btn.explore-btn-next {
+    max-width: min(100%, 300px);
+  }
+}

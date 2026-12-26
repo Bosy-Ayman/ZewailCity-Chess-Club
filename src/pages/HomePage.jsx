@@ -38,6 +38,26 @@ const canShowAnnouncementLink = (href, isSignedIn) => {
   }
 };
 
+// The club plays its Chess.com nights in Cairo time. The home page names the next one with the
+// same words the Chess Hub uses, so the two pages never disagree about when it is.
+const CLUB_TIME_ZONE = "Africa/Cairo";
+
+const clubNightTime = (value) => {
+  if (!value) return "";
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return "";
+  return new Intl.DateTimeFormat("en-US", {
+    hour: "numeric", minute: "2-digit", timeZone: CLUB_TIME_ZONE
+  }).format(date);
+};
+
+const clubNightDay = (key) => {
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(key || ""));
+  if (!match) return "";
+  const date = new Date(Date.UTC(Number(match[1]), Number(match[2]) - 1, Number(match[3]), 12));
+  return date.toLocaleDateString("en-US", { weekday: "short", timeZone: "UTC" });
+};
+
 const ANNOUNCEMENTS_URL = `${process.env.REACT_APP_API_URL || (process.env.NODE_ENV === "production" ? "" : window.location.origin)}/api/announcements`;
 
 const CountdownTimer = ({ targetDate }) => {
@@ -183,6 +203,7 @@ const HomePage = () => {
   const [liveTournament, setLiveTournament] = useState(null);
   const [clockNow, setClockNow] = useState(() => new Date());
   const [tournamentsList, setTournamentsList] = useState([]);
+  const [nextClubNight, setNextClubNight] = useState(null);
   const [puzzleTournamentsList, setPuzzleTournamentsList] = useState([]);
   const [registeredUsers, setRegisteredUsers] = useState([]);
 
@@ -262,6 +283,21 @@ const HomePage = () => {
   });
 
   const { data: heroStats, error: heroStatsError } = useSWRData("home-hero-stats", loadHomeHeroStats, { persist: false });
+  // The hero button names the next club night when no tournament is taking registrations, so
+  // the home page reads the same snapshot the Chess Hub page reads. A failure is silent: the
+  // button falls back to the tournament list.
+  useEffect(() => {
+    if (!isSignedIn) return undefined;
+    let cancelled = false;
+    safeFetchJson(`${API_BASE}/api/chesshub`)
+      .then((payload) => {
+        if (cancelled || !payload || typeof payload !== "object") return;
+        setNextClubNight(payload.nextClubNight || null);
+      })
+      .catch(() => {});
+    return () => { cancelled = true; };
+  }, [isSignedIn, API_BASE]);
+
   const clubChessComStrength = heroStats?.strength;
   const hasClubChessComStrength = Number.isInteger(clubChessComStrength?.memberCount)
     && clubChessComStrength.memberCount > 0
@@ -643,6 +679,29 @@ const HomePage = () => {
   const liveTournamentType = (liveTournament?.type || "").toLowerCase();
   const isLiveKnockout = liveTournamentType.includes("knockout") || liveTournamentType.includes("elimination");
 
+  // One next step for the hero button. The Chess Hub pill in the header already opens the hub,
+  // so this button does something else: the soonest tournament taking registrations, else the
+  // next club night, else the plain tournament list. Its label always names where it goes.
+  const heroTournament = tournamentsList
+    .filter((t) => t && t.status === "Upcoming" && t.title)
+    .sort((a, b) => new Date(a.startDate || 0) - new Date(b.startDate || 0))[0] || null;
+  const heroClubNight = nextClubNight && (nextClubNight.dateKey || nextClubNight.startAt) ? nextClubNight : null;
+  const heroClubNightTime = heroClubNight ? clubNightTime(heroClubNight.startAt) : "";
+  const heroCta = heroTournament
+    ? { href: "/tournaments", label: `Upcoming: ${heroTournament.title}`, emoji: "\u{1F3C6}" }
+    : heroClubNight
+      ? {
+        // The calendar is where the club night itself is listed, and it is not the page the
+        // header's Chess Hub pill already opens.
+        href: "/calendar",
+        label: `Next club night: ${[
+          heroClubNight.isToday ? "tonight" : clubNightDay(heroClubNight.dateKey) || heroClubNight.dayName,
+          heroClubNightTime
+        ].filter(Boolean).join(" ")}`,
+        emoji: "\u265F"
+      }
+      : { href: "/tournaments", label: "Browse tournaments", emoji: "\u{1F3C6}" };
+
   return (
     <div className="homepage">
       <Header sidebarOpen={sidebarOpen} toggleSidebar={toggleSidebar} />
@@ -697,8 +756,9 @@ const HomePage = () => {
 
             <div className="hero-buttons">
               {isSignedIn ? (
-                <a href="/chesshub" className="explore-btn">
-                  Chess Hub <span className="btn-emoji" aria-hidden="true">⚔️</span>
+                <a href={heroCta.href} className="explore-btn explore-btn-next">
+                  <span className="explore-btn-label">{heroCta.label}</span>{" "}
+                  <span className="btn-emoji" aria-hidden="true">{heroCta.emoji}</span>
                 </a>
               ) : (
                 <a href="/signup" className="explore-btn">
