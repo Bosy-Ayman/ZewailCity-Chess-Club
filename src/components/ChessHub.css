@@ -1073,6 +1073,19 @@
   color: var(--text-muted, #a4aec0);
 }
 
+/* The way out of a sentence that used to be a dead end: straight to the Chess.com card. */
+.chub-inline-link {
+  color: var(--accent, #f3c144);
+  font-weight: 700;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  white-space: nowrap;
+}
+
+.chub-inline-link:hover {
+  color: #f7ce68;
+}
+
 .chub-season-table {
   display: flex;
   flex-direction: column;

@@ -80,7 +80,8 @@ const ProfileChessSection = ({ memberId, memberRatings }) => {
         {!failed && data && !entry && (
           <p className="chub-season-note" style={{ margin: 0 }}>
             No stored club results for this account yet. They appear here after the first club night played under a
-            Chess.com handle that is attached to this profile.
+            Chess.com handle that is attached to this profile.{" "}
+            <Link className="chub-inline-link" to="/profile?tab=settings#chesscom-account">Link your Chess.com account →</Link>
           </p>
         )}
 

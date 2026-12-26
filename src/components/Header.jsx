@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useRef } from "react";
 import { Link, NavLink, useLocation, useNavigate } from "react-router-dom";
-import { X, Home, Users, Trophy, MoreHorizontal } from "lucide-react";
+import { X, Home, Users, Trophy, MoreHorizontal, Swords } from "lucide-react";
 import "./Header.css";
 import LoginModal from "./LoginModal";
 import GlobalWinnerAlert from "./GlobalWinnerAlert";
@@ -47,6 +47,7 @@ const NAV_ITEMS = [
   { to: "/", label: "Home", icon: "♟", end: true },
   { to: "/community", label: "Community", icon: "👥" },
   { to: "/tournaments", label: "Tournaments", icon: "🏆" },
+  { to: "/chesshub", label: "Chess Hub", icon: "♞" },
   { to: "/puzzlechallenge", label: "Puzzles", icon: "🧩" },
   { to: "/history", label: "History", icon: "📜" },
   { to: "/calendar", label: "Calendar", icon: "📅" },
@@ -701,6 +702,15 @@ const shortDate = (value) => {
         {/* LOGGED-IN INTERFACE */}
         {isLoggedIn ? (
           <div className="logged-in-menu">
+            {/* The one destination worth a permanent slot on desktop: the signed-in header has
+                no text navigation of its own, and the Hub was only reachable from the avatar
+                drawer. */}
+            {!useCompactNav && (
+              <Link to="/chesshub" className="header-hub-link" title="Chess Hub">
+                <span aria-hidden="true">♞</span>
+                <span>Chess Hub</span>
+              </Link>
+            )}
             {/* Messages */}
             <div className="messages-wrapper" style={{ position: "relative" }}>
               <button
@@ -1050,6 +1060,10 @@ const shortDate = (value) => {
             <Trophy size={20} aria-hidden="true" />
             <span>Tournaments</span>
           </NavLink>
+          <NavLink to="/chesshub" className={({ isActive }) => `mobile-bottom-nav-item ${isActive ? "is-active" : ""}`}>
+            <Swords size={20} aria-hidden="true" />
+            <span>Chess Hub</span>
+          </NavLink>
           <button
             type="button"
             className={`mobile-bottom-nav-item ${((isLoggedIn && userDrawerOpen) || (!isLoggedIn && sidebarOpen) || !["/", "/community", "/tournaments"].includes(location.pathname)) ? "is-active" : ""}`}
@@ -1096,7 +1110,7 @@ const shortDate = (value) => {
               <NavLink to="/ccl" onClick={toggleSidebar} className={({ isActive }) => `mobile-sidebar-link ${isActive ? "mobile-sidebar-link--active" : ""}`}>
                 <span className="mobile-sidebar-link-icon">🎓</span><span>Collegiate League</span>
               </NavLink>
-              {NAV_ITEMS.filter(({ to }) => ["/puzzlechallenge", "/calendar", "/history"].includes(to)).map(({ to, label, icon }) => (
+              {NAV_ITEMS.filter(({ to }) => ["/chesshub", "/puzzlechallenge", "/calendar", "/history"].includes(to)).map(({ to, label, icon }) => (
                 <NavLink key={to} to={to} onClick={toggleSidebar} className={({ isActive }) => `mobile-sidebar-link ${isActive ? "mobile-sidebar-link--active" : ""}`}>
                   <span className="mobile-sidebar-link-icon">{icon}</span><span>{label === "History" ? "History & Archives" : label === "News" ? "Announcements" : label}</span>
                 </NavLink>
@@ -1201,9 +1215,11 @@ const shortDate = (value) => {
                     if (labels.length === 0) labels.push('🎓 ZC Student');
                     return labels.map((l, i) => <span key={i} className="drawer-role-tag">{l}</span>);
                   })()}
-                  <span className="drawer-active-community-badge" title="Active tacticians in campus community">
-                    <span className="live-dot-pulse" /> {activeTacticians} Online
-                  </span>
+                  {activeTacticians > 0 && (
+                    <span className="drawer-active-community-badge" title="Active tacticians in campus community">
+                      <span className="live-dot-pulse" /> {activeTacticians} Online
+                    </span>
+                  )}
                 </div>
               </div>
             </div>

@@ -13,8 +13,22 @@ const InstallPrompt = () => {
   const location = useLocation();
   const [available, setAvailable] = useState(hasInstallPrompt());
   const [visible, setVisible] = useState(false);
+  // It is fixed to the bottom of the screen, so on a phone it sat over the hero heading. It now
+  // waits until the first screen has been scrolled past.
+  const [scrolledPastHero, setScrolledPastHero] = useState(false);
 
   useEffect(() => onInstallPromptChange(setAvailable), []);
+
+  useEffect(() => {
+    const check = () => setScrolledPastHero(window.scrollY > Math.min(360, window.innerHeight * 0.6));
+    check();
+    window.addEventListener("scroll", check, { passive: true });
+    window.addEventListener("resize", check);
+    return () => {
+      window.removeEventListener("scroll", check);
+      window.removeEventListener("resize", check);
+    };
+  }, []);
 
   useEffect(() => {
     try {
@@ -35,8 +49,8 @@ const InstallPrompt = () => {
       return;
     }
     const onAdmin = location.pathname.startsWith('/admin');
-    setVisible(!dismissed && visits >= 2 && !onAdmin && !isStandalone() && available);
-  }, [location.pathname, available]);
+    setVisible(!dismissed && visits >= 2 && !onAdmin && !isStandalone() && available && scrolledPastHero);
+  }, [location.pathname, available, scrolledPastHero]);
 
   if (!visible) return null;
 

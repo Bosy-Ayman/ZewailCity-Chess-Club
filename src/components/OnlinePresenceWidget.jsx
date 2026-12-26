@@ -203,6 +203,9 @@ export default function OnlinePresenceWidget() {
   };
 
   const totalCount = onlineData.count || onlineData.users.length;
+  // "0 Online" tells a member nothing and reads like a broken counter, so the dock only exists
+  // when somebody is actually on.
+  if (!totalCount) return null;
 
   return (
     <>

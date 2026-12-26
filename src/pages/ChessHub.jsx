@@ -537,7 +537,8 @@ const ChessHubPage = () => {
               <Link className="chub-link-btn" to="/tournaments">Club tournaments on this site</Link>
             </div>
             <p className="chub-season-note">
-              Members: link your Chess.com account on your profile and your name and results appear here automatically.
+              Members: link your Chess.com account and your name and results appear here automatically.{" "}
+              <Link className="chub-inline-link" to="/profile?tab=settings#chesscom-account">Link your Chess.com account →</Link>
             </p>
           </div>
           <SeasonLeader leader={seasonStandings[0]} playerCount={seasonStandings.length} />

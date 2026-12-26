@@ -1,3 +1,4 @@
+import NotificationAsk from "../components/NotificationAsk";
 import React, { useState, useEffect, useCallback, useMemo } from "react";
 import Header from "../components/Header";
 import HomeHeroStats from "../components/HomeHeroStats";
@@ -749,6 +750,8 @@ const HomePage = () => {
 
         </div>
       </section>
+
+      {isSignedIn && <NotificationAsk />}
 
       {/* 🔴 Live Running Tournament Banner */}
       {homepageError && (

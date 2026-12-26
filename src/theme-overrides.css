@@ -77,7 +77,7 @@
     bottom: 0;
     left: 0;
     display: grid;
-    grid-template-columns: repeat(4, minmax(0, 1fr));
+    grid-template-columns: repeat(5, minmax(0, 1fr));
     min-height: 60px;
     padding: 6px 8px max(6px, env(safe-area-inset-bottom, 0px));
     border-top: 1px solid var(--border);
@@ -848,4 +848,33 @@ body[data-theme="light"]::before,
 
 :root[data-theme="light"] .notification-time {
   color: #78716c !important;
+}
+
+/* ------------------------------------------------------------
+   Chess Hub in the signed-in header
+   ------------------------------------------------------------ */
+.header-hub-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 12px;
+  border: 1px solid rgba(243, 193, 68, 0.35);
+  border-radius: 999px;
+  color: var(--accent);
+  font-size: 0.8rem;
+  font-weight: 800;
+  text-decoration: none;
+  white-space: nowrap;
+  transition: background-color 0.2s ease, border-color 0.2s ease;
+}
+
+.header-hub-link:hover {
+  background: rgba(243, 193, 68, 0.12);
+  border-color: rgba(243, 193, 68, 0.6);
+}
+
+@media (max-width: 900px) {
+  .header-hub-link {
+    display: none;
+  }
 }
