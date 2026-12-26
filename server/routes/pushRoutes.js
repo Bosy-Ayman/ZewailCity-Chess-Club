@@ -7,7 +7,7 @@
 
 const {
   buildMessagePush, buildNotificationPush, sendToSubscriptions, configureVapid, keysFromEnv, generateKeys,
-  loadWebPush, ensureWebPush, webpushLoadCode
+  loadWebPush, ensureWebPush, webpushLoadCode, endpointHost
 } = require('../pushNotifications');
 
 function registerPushRoutes(app, deps) {
@@ -77,6 +77,9 @@ function registerPushRoutes(app, deps) {
       const auth = String(req.body?.subscription?.keys?.auth || '').trim();
       if (!endpoint || !p256dh || !auth) return res.status(400).json({ error: 'That subscription is incomplete.' });
 
+      // The key the device subscribed with is kept beside it: a push signed with a different
+      // key is refused by the push service, and that is invisible without this.
+      const currentKey = (await loadKeys()).publicKey;
       await PushSubscription.updateOne(
         { endpoint },
         {
@@ -84,6 +87,7 @@ function registerPushRoutes(app, deps) {
             email: String(user.email || '').toLowerCase(),
             endpoint,
             keys: { p256dh, auth },
+            vapidPublicKey: currentKey,
             userAgent: String(req.headers['user-agent'] || '').slice(0, 200),
             updatedAt: new Date()
           },
@@ -112,6 +116,44 @@ function registerPushRoutes(app, deps) {
     }
   });
 
+  // What the server holds for this member, in words a member can read back. No endpoint and
+  // no key material leaves the server, only the push service's host name.
+  app.get('/api/push/status', async (req, res) => {
+    try {
+      const user = await requireMember(req, res);
+      if (!user) return;
+      const email = String(user.email || '').toLowerCase();
+      const subscriptions = await PushSubscription.find({ email }).lean();
+      let currentKey = '';
+      let keySource = 'database';
+      try {
+        const keys = await loadKeys();
+        currentKey = keys.publicKey;
+        keySource = keysFromEnv() ? 'environment' : 'database';
+      } catch (error) {
+        keySource = 'unavailable';
+      }
+      res.json({
+        devices: subscriptions.length,
+        subscriptions: subscriptions.map((row) => ({
+          host: endpointHost(row.endpoint),
+          createdAt: row.createdAt || null,
+          // The device that subscribed, as it described itself at the time. Enough to tell a
+          // phone from a laptop without storing anything more about the member.
+          userAgent: String(row.userAgent || '').slice(0, 160),
+          lastSeenAt: row.updatedAt || row.createdAt || null,
+          // Older rows predate the field: null means "not recorded", not "wrong".
+          keyMatches: row.vapidPublicKey && currentKey ? row.vapidPublicKey === currentKey : null
+        })),
+        keySource,
+        available: Boolean(currentKey)
+      });
+    } catch (error) {
+      console.error('Push status error:', error.message);
+      res.status(500).json({ error: 'Could not read the notification status.' });
+    }
+  });
+
   // A member sending themselves a push, so the feature can be checked without waiting for a
   // message from someone else.
   app.post('/api/push/test', async (req, res) => {
@@ -120,7 +162,13 @@ function registerPushRoutes(app, deps) {
       if (!user) return;
       await loadKeys();
       const subscriptions = await PushSubscription.find({ email: String(user.email || '').toLowerCase() }).lean();
-      if (!subscriptions.length) return res.status(400).json({ error: 'This device is not subscribed yet.' });
+      if (!subscriptions.length) {
+        return res.status(400).json({
+          subscribed: 0,
+          error: 'No device is subscribed for this account yet.',
+          keySource: keysFromEnv() ? 'environment' : 'database'
+        });
+      }
       const payload = buildMessagePush({
         fromName: 'ZC Chess Club',
         body: 'Notifications are on. This is what a new message will look like.',
@@ -128,7 +176,15 @@ function registerPushRoutes(app, deps) {
       });
       const result = await sendToSubscriptions({ subscriptions, payload });
       if (result.gone.length) await PushSubscription.deleteMany({ endpoint: { $in: result.gone } });
-      res.json({ sent: result.sent, failed: result.failed });
+      res.json({
+        subscribed: subscriptions.length,
+        sent: result.sent,
+        failed: result.failed,
+        pruned: result.gone.length,
+        // The push service's own answer per device, so "nothing arrived" can be traced.
+        outcomes: result.outcomes || [],
+        keySource: keysFromEnv() ? 'environment' : 'database'
+      });
     } catch (error) {
       console.error('Push test error:', error);
       res.status(500).json({ error: 'Could not send that test notification.' });

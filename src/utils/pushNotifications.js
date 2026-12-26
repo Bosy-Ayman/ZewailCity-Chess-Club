@@ -131,6 +131,38 @@ export const ensurePushSubscription = async () => {
   return subscription;
 };
 
+// What the server holds for this member: how many devices are subscribed, and whether each
+// one subscribed with the key the server signs with now. A key that changed after subscribing
+// makes the push service refuse the send, which looks identical to a phone that ignores it.
+export const fetchPushStatus = async () => {
+  try {
+    const res = await fetch(`${API_BASE}/api/push/status`, { headers: withAuthHeader() });
+    if (!res.ok) return null;
+    return await res.json();
+  } catch (error) {
+    return null;
+  }
+};
+
+// What this browser itself holds: permission, the push worker, and whether it has a
+// subscription. Shown next to the server's view so the two can be compared on one screen.
+export const pushDeviceState = async () => {
+  const permission = notificationPermission();
+  let worker = null;
+  let host = null;
+  let subscribed = false;
+  try {
+    const registration = await navigator.serviceWorker.getRegistration(SW_SCOPE);
+    worker = registration && registration.active ? registration.active.scriptURL : null;
+    const subscription = registration ? await registration.pushManager.getSubscription() : null;
+    subscribed = Boolean(subscription);
+    if (subscription) host = new URL(subscription.endpoint).host;
+  } catch (error) {
+    /* reported as missing below */
+  }
+  return { permission, worker, subscribed, host };
+};
+
 // One real push to this member's own devices, so the feature can be checked in seconds
 // instead of waiting for someone to send a message.
 export const sendTestPush = async () => {

@@ -12,7 +12,7 @@ import { withAuthHeader } from "../utils/authHeaders";
 import { getAdminSectionLinks } from "../utils/adminAccess";
 import { SESSION_ENDED_EVENT, endSession, isTokenExpired, startIdleWatcher } from "../utils/session";
 import { notificationBody, notificationIcon, notificationTitle, relativeTime } from "../utils/notifications";
-import { enablePushNotifications, pushSupport, notificationPermission, pushServerReady, ensurePushSubscription, sendTestPush } from "../utils/pushNotifications";
+import { enablePushNotifications, disablePushNotifications, pushSupport, notificationPermission, pushServerReady, ensurePushSubscription, sendTestPush, fetchPushStatus, pushDeviceState } from "../utils/pushNotifications";
 import { alertIncomingMessage, primeMessageSound } from "../utils/messageAlerts";
 
 const API_BASE = process.env.REACT_APP_API_URL || (process.env.NODE_ENV === "production" ? "" : window.location.origin);
@@ -153,6 +153,10 @@ const Header = ({ sidebarOpen: externalSidebarOpen, toggleSidebar: externalToggl
   const [pushTestResult, setPushTestResult] = useState("");
   const [pushAsk, setPushAsk] = useState("");
   const [pushBusy, setPushBusy] = useState(false);
+  // The two views a member needs when a notification does not arrive: what this phone holds,
+  // and what the server holds for the account.
+  const [pushDevice, setPushDevice] = useState(null);
+  const [pushServer, setPushServer] = useState(null);
   const [totalUnread, setTotalUnread] = useState(0);
   const [notifTotal, setNotifTotal] = useState(0);
   const [winnerCelebrationData, setWinnerCelebrationData] = useState(null);
@@ -225,9 +229,51 @@ const Header = ({ sidebarOpen: externalSidebarOpen, toggleSidebar: externalToggl
       ensurePushSubscription()
         .then((subscription) => { if (!cancelled) setPushOn(Boolean(subscription)); })
         .catch(() => { if (!cancelled) setPushOn(false); });
+      // Read both sides straight away, so the panel can answer "is it on, and where" without
+      // the member having to press anything.
+      pushDeviceState().then((state) => { if (!cancelled) setPushDevice(state); }).catch(() => {});
+      fetchPushStatus().then((status) => { if (!cancelled) setPushServer(status); }).catch(() => {});
     }
     return () => { cancelled = true; };
   }, []);
+
+
+// The device behind a stored subscription, in the few words a member needs to tell her phone
+// from a laptop. The user agent is the only thing kept at subscribe time.
+const describeDevice = (userAgent) => {
+  const ua = String(userAgent || "");
+  if (!ua) return "device with no name recorded";
+  const browser = /Edg\//.test(ua) ? "Edge" : /Firefox\//.test(ua) ? "Firefox" : /Chrome\//.test(ua) ? "Chrome" : /Safari\//.test(ua) ? "Safari" : "browser";
+  const platform = /Android/.test(ua) ? "Android" : /iPhone/.test(ua) ? "iPhone" : /iPad/.test(ua) ? "iPad" : /Windows/.test(ua) ? "Windows" : /Macintosh/.test(ua) ? "Mac" : /Linux/.test(ua) ? "Linux" : "unknown device";
+  return `${browser} on ${platform}`;
+};
+
+const shortDate = (value) => {
+  if (!value) return "date not recorded";
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return "date not recorded";
+  return date.toLocaleDateString(undefined, { day: "numeric", month: "short" });
+};
+
+  // Replaces this phone's subscription: the old endpoint is unsubscribed and deleted, and a
+  // fresh one is created and stored. This is what fixes a device holding a dead endpoint.
+  const fixThisPhone = async () => {
+    setPushBusy(true);
+    setPushTestResult("");
+    try {
+      await disablePushNotifications();
+      await enablePushNotifications();
+      setPushOn(true);
+      const [state, status] = await Promise.all([pushDeviceState(), fetchPushStatus()]);
+      setPushDevice(state);
+      setPushServer(status);
+      setPushTestResult("This phone has a fresh subscription. Press the test again.");
+    } catch (error) {
+      setPushTestResult(`Could not re-subscribe this phone: ${error.message || "unknown error"}.`);
+    } finally {
+      setPushBusy(false);
+    }
+  };
 
   const sendTestNotification = async () => {
     setPushTesting(true);
@@ -236,13 +282,18 @@ const Header = ({ sidebarOpen: externalSidebarOpen, toggleSidebar: externalToggl
       const result = await sendTestPush();
       const sent = Number(result.sent) || 0;
       const failed = Number(result.failed) || 0;
-      setPushTestResult(
-        sent > 0 && failed === 0
-          ? "Sent. It should appear within a few seconds."
-          : sent > 0
-            ? `Sent to ${sent} device(s); ${failed} refused it.`
-            : "The server accepted it but no device took it. Try turning notifications off and on again."
-      );
+      const outcomes = Array.isArray(result.outcomes) ? result.outcomes : [];
+      const refused = outcomes.filter((row) => !row.ok);
+      const parts = [];
+      parts.push(sent > 0 ? `Sent to ${sent} device${sent === 1 ? "" : "s"}.` : "No device accepted it.");
+      if (failed > 0) {
+        parts.push(`${failed} refused: ${refused.map((row) => `${row.host}${row.statusCode ? ` (${row.statusCode})` : ""}${row.reason ? ` ${row.reason}` : ""}`).join("; ")}.`);
+      }
+      if (result.pruned) parts.push(`${result.pruned} dead subscription${result.pruned === 1 ? "" : "s"} removed, so reload to subscribe this phone again.`);
+      if (sent > 0) parts.push("If nothing appears, the phone is holding the notification back: check Chrome's notification settings for this site and battery optimisation.");
+      setPushTestResult(parts.join(" "));
+      // Refresh the server view, since the test may have pruned a dead device.
+      fetchPushStatus().then((status) => setPushServer(status)).catch(() => {});
     } catch (error) {
       setPushTestResult(error.message || "The server did not accept the test.");
     } finally {
@@ -739,7 +790,37 @@ const Header = ({ sidebarOpen: externalSidebarOpen, toggleSidebar: externalToggl
                           {pushTesting ? "Sending…" : "Send me a test notification"}
                         </button>
                       </div>
-                      {pushTestResult && <span style={{ fontSize: "0.72rem", color: "var(--muted-foreground)" }}>{pushTestResult}</span>}
+                      {pushDevice && (
+                        <span style={{ fontSize: "0.7rem", color: "var(--muted-foreground)", lineHeight: 1.5 }}>
+                          This phone: permission {pushDevice.permission}, worker {pushDevice.worker || "not registered"}, {pushDevice.subscribed ? `subscribed via ${pushDevice.host}` : "no subscription"}.
+                        </span>
+                      )}
+                      {pushServer && (
+                        <div style={{ display: "flex", flexDirection: "column", gap: "2px", fontSize: "0.7rem", color: "var(--muted-foreground)", lineHeight: 1.5 }}>
+                          <span>
+                            Server: {pushServer.devices === 0
+                              ? "no device is subscribed for this account"
+                              : `${pushServer.devices} device${pushServer.devices === 1 ? "" : "s"} stored, signing with the ${pushServer.keySource} key`}
+                          </span>
+                          {(pushServer.subscriptions || []).map((row, index) => (
+                            <span key={`push-device-${index}`}>
+                              · {describeDevice(row.userAgent)}, added {shortDate(row.createdAt)}, via {row.host}
+                              {row.keyMatches === false ? " · subscribed with an older key" : ""}
+                            </span>
+                          ))}
+                          {pushOn && (
+                            <button
+                              type="button"
+                              onClick={fixThisPhone}
+                              disabled={pushBusy}
+                              style={{ alignSelf: "flex-start", background: "transparent", color: "var(--accent)", border: "1px solid var(--border-hover)", borderRadius: "6px", padding: "3px 8px", fontWeight: 700, fontSize: "0.68rem", cursor: pushBusy ? "wait" : "pointer", marginTop: "2px" }}
+                            >
+                              {pushBusy ? "…" : "Fix this phone"}
+                            </button>
+                          )}
+                        </div>
+                      )}
+                      {pushTestResult && <span style={{ fontSize: "0.72rem", color: "var(--muted-foreground)", lineHeight: 1.5 }}>{pushTestResult}</span>}
                     </div>
                   )}
                   {pushAvailable && (

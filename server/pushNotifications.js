@@ -82,21 +82,42 @@ const isGoneStatus = (statusCode) => statusCode === 404 || statusCode === 410;
 
 // Send one payload to many subscriptions. Returns how many were delivered and which endpoints
 // are gone, so the caller can delete them.
+// The host of a push endpoint, so a report can name the service without printing the
+// member's endpoint, which is a credential of its own.
+const endpointHost = (endpoint) => {
+  try {
+    return new URL(String(endpoint || '')).host || 'unknown';
+  } catch (error) {
+    return 'unknown';
+  }
+};
+
+// Send one payload to many subscriptions. Returns how many were delivered, which endpoints
+// are gone, and the push service's own answer for each device, so a member pressing the test
+// button sees what actually happened instead of a silent count.
 const sendToSubscriptions = async ({ subscriptions, payload, send }) => {
   const library = send || (await ensureWebPush() || {}).sendNotification;
-  const results = { sent: 0, failed: 0, gone: [] };
+  const results = { sent: 0, failed: 0, gone: [], outcomes: [] };
   const data = toPushPayload(payload);
   for (const subscription of subscriptions || []) {
+    const host = endpointHost(subscription.endpoint);
     try {
       if (!library) throw new Error('push-unavailable');
-      await library(
+      const response = await library(
         { endpoint: subscription.endpoint, keys: subscription.keys },
         data
       );
       results.sent += 1;
+      results.outcomes.push({ host, ok: true, statusCode: (response && response.statusCode) || 201 });
     } catch (error) {
       results.failed += 1;
       if (isGoneStatus(error?.statusCode)) results.gone.push(subscription.endpoint);
+      results.outcomes.push({
+        host,
+        ok: false,
+        statusCode: error?.statusCode || null,
+        reason: String(error?.body || error?.message || 'error').slice(0, 140)
+      });
     }
   }
   return results;
@@ -130,6 +151,7 @@ module.exports = {
   toPushPayload,
   isGoneStatus,
   sendToSubscriptions,
+  endpointHost,
   configureVapid,
   keysFromEnv,
   generateKeys,

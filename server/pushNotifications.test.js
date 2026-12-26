@@ -59,5 +59,6 @@ test('a subscription the push service dropped is pruned, a temporary failure is 
 
 test('no subscriptions means nothing is sent and nothing fails', async () => {
   const result = await sendToSubscriptions({ subscriptions: [], payload: buildMessagePush({ body: 'hi' }), send: async () => {} });
-  assert.deepEqual(result, { sent: 0, failed: 0, gone: [] });
+  // outcomes is the per-device report the test button shows, so it is part of the shape now.
+  assert.deepEqual(result, { sent: 0, failed: 0, gone: [], outcomes: [] });
 });

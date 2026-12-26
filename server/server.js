@@ -602,6 +602,9 @@ const PushSubscriptionSchema = new mongoose.Schema({
     p256dh: { type: String, default: '' },
     auth: { type: String, default: '' }
   },
+  // The VAPID public key this device subscribed with. A push signed with a different key is
+  // refused by the push service, which otherwise looks exactly like a device that ignores it.
+  vapidPublicKey: { type: String, default: '' },
   userAgent: { type: String, default: '' },
   createdAt: { type: Date, default: Date.now },
   updatedAt: { type: Date, default: null }
