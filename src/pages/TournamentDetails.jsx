@@ -712,7 +712,7 @@ const isPredictionMatch = (match) => {
     rounds: 5,
     tieBreakOrder: ["DE", "BH-C1", "SB"],
     organisers: [],
-    unratedTieBreakRating: "",
+    ratingSource: { source: "chesscom", timeControl: "blitz", fallback: "1400" },
     description: "",
     image: ""
   });
@@ -751,7 +751,11 @@ const isPredictionMatch = (match) => {
       organisers: (tournament.organisers || []).map((person) => ({ email: person.email || '', memberId: person.memberId || '', role: person.role || '', name: person.name || '' })),
       rounds: tournament.rounds || 5,
       tieBreakOrder: Array.isArray(tournament.tieBreakOrder) ? tournament.tieBreakOrder : ["DE", "BH-C1", "SB"],
-      unratedTieBreakRating: tournament.unratedTieBreakRating != null ? String(tournament.unratedTieBreakRating) : "",
+      ratingSource: {
+        source: tournament.ratingSource?.source || "chesscom",
+        timeControl: tournament.ratingSource?.timeControl || "blitz",
+        fallback: tournament.ratingSource?.fallback != null ? String(tournament.ratingSource.fallback) : "1400"
+      },
       description: tournament.description || "",
       image: tournament.image || "",
       imageUrl: tournament.imageUrl || ""
@@ -4059,10 +4063,12 @@ const isPredictionMatch = (match) => {
                         <ul className="rules-pillar-list">
                           <li><strong>Points:</strong> Win = <strong>1.0 pt</strong>, Draw = <strong>0.5 pt</strong>, Loss = <strong>0.0 pt</strong>, Bye = <strong>1.0 pt</strong>.</li>
                           <li><strong>Tiebreaker Hierarchy:</strong> {(tournament?.tieBreakOrder || ["DE", "BH-C1", "SB"]).map((code, index) => `${index + 1}. ${TIEBREAK_LABELS[code] || code}`).join(" • ")}.</li>
-                          {tournament?.unratedTieBreakRating ? (
-                            <li><strong>Unrated players:</strong> counted as <strong>{tournament.unratedTieBreakRating}</strong> in the rating-based tie-breaks (published before Round 1, per FIDE C.07 Article 10).</li>
+                          {tournament?.standings?.ratingSource?.fallback ? (
+                            <li>
+                              <strong>Ratings used:</strong> {tournament.standings.ratingSource.label}, with any player who has no such rating counted as <strong>{tournament.standings.ratingSource.fallback}</strong> (published before Round 1, per FIDE C.07 Article 10). The same figures are used for the pairing estimate.
+                            </li>
                           ) : (
-                            <li><strong>Unrated players:</strong> the rating-based tie-breaks (ARO, TPR, PTP, APRO, APPO, Rating) are not used in this event, because FIDE C.07 Article 10 requires a published rule for unrated players before they may count.</li>
+                            <li><strong>Ratings used:</strong> the rating-based tie-breaks (ARO, TPR, PTP, APRO, APPO, Rating) are not used in this event, because FIDE C.07 Article 10 requires a published rule for where the ratings come from and what happens to a player who has none.</li>
                           )}
                         </ul>
                       </div>
@@ -6481,26 +6487,54 @@ const isPredictionMatch = (match) => {
                       </div>
                     );
                   })}
-                  {/* C.07 Article 10: the rating tie-breaks stay out of the list while
-                      unrated players are present, unless the tournament publishes how an
-                      unrated player counts. Empty keeps them out. */}
-                  <div style={{ marginTop: "10px" }}>
+                  {/* C.07 Article 10: the rating tie-breaks may only be used when the
+                      regulations, published before the start, say where a rating comes
+                      from and what happens to a player who has none. */}
+                  <div style={{ marginTop: "12px", paddingTop: "10px", borderTop: "1px solid #2b2820" }}>
                     <label style={{ display: "block", marginBottom: "4px" }}>
-                      Unrated players count as (rating tie-breaks)
+                      Ratings for the rating tie-breaks
                     </label>
-                    <input
-                      type="number"
-                      min="1"
-                      max="3000"
-                      value={editForm.unratedTieBreakRating ?? ""}
-                      disabled={hasRoundOneBeenDrawn}
-                      onChange={(e) => setEditForm({ ...editForm, unratedTieBreakRating: e.target.value })}
-                      placeholder="Leave empty to leave rating tie-breaks out"
-                      style={{ background: "#15120c", color: "#fff", border: "1px solid #36332b", padding: "8px", borderRadius: "8px", width: "100%" }}
-                    />
+                    <div style={{ display: "flex", gap: "8px", flexWrap: "wrap" }}>
+                      <select
+                        aria-label="Rating source"
+                        value={editForm.ratingSource?.source || "chesscom"}
+                        disabled={hasRoundOneBeenDrawn}
+                        onChange={(e) => setEditForm({ ...editForm, ratingSource: { ...editForm.ratingSource, source: e.target.value } })}
+                        style={{ background: "#15120c", color: "#fff", border: "1px solid #36332b", padding: "7px", borderRadius: "7px", flex: "1 1 190px" }}
+                      >
+                        <option value="chesscom">Chess.com rating</option>
+                        <option value="fide">FIDE rating from the member profile</option>
+                        <option value="club">The club rating</option>
+                        <option value="fixed">A fixed number for everyone</option>
+                      </select>
+                      {(editForm.ratingSource?.source || "chesscom") === "chesscom" && (
+                        <select
+                          aria-label="Chess.com time control"
+                          value={editForm.ratingSource?.timeControl || "blitz"}
+                          disabled={hasRoundOneBeenDrawn}
+                          onChange={(e) => setEditForm({ ...editForm, ratingSource: { ...editForm.ratingSource, timeControl: e.target.value } })}
+                          style={{ background: "#15120c", color: "#fff", border: "1px solid #36332b", padding: "7px", borderRadius: "7px", flex: "0 1 130px" }}
+                        >
+                          <option value="rapid">Rapid</option>
+                          <option value="blitz">Blitz</option>
+                          <option value="bullet">Bullet</option>
+                        </select>
+                      )}
+                      <input
+                        type="number"
+                        min="1"
+                        max="3000"
+                        aria-label="Fallback rating"
+                        value={editForm.ratingSource?.fallback ?? ""}
+                        disabled={hasRoundOneBeenDrawn}
+                        onChange={(e) => setEditForm({ ...editForm, ratingSource: { ...editForm.ratingSource, fallback: e.target.value } })}
+                        placeholder="Fallback rating"
+                        style={{ background: "#15120c", color: "#fff", border: "1px solid #36332b", padding: "7px", borderRadius: "7px", flex: "0 1 130px" }}
+                      />
+                    </div>
                     <p style={{ margin: "6px 0 0", color: "#a89f91", fontSize: "0.76rem" }}>
-                      Published before Round 1 and fixed after that. Empty means the rating tie-breaks (ARO, TPR, PTP, APRO, APPO, Rating) are not used, because FIDE only allows them when the regulations say how unrated players count.
-                      {hasRoundOneBeenDrawn ? " Round 1 has been drawn, so this value is now locked." : ""}
+                      A player with nothing in the chosen source falls back to the fixed number, so the rating tie-breaks (ARO, TPR, PTP, APRO, APPO, Rating) always have a value. The same figure is used for the pairing estimate.
+                      {hasRoundOneBeenDrawn ? " Round 1 has been drawn, so this is now locked." : " Published before Round 1 and fixed after that."}
                     </p>
                   </div>
                 </div>

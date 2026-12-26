@@ -112,7 +112,7 @@ const ROUND_TYPES = {
 const normalizeName = (value) => String(value == null ? '' : value).trim();
 const nameKey = (value) => normalizeName(value).toLowerCase();
 
-const buildRecord = ({ players = [], matches = [], rounds, unratedTieBreakRating = 0 } = {}) => {
+const buildRecord = ({ players = [], matches = [], rounds, unratedTieBreakRating = 0, ratings = null } = {}) => {
   const maxRoundSeen = matches.reduce((max, match) => Math.max(max, Number(match.round) || 1), 0);
   const roundCount = Math.max(Number(rounds) || 0, maxRoundSeen, 1);
 
@@ -233,13 +233,23 @@ const buildRecord = ({ players = [], matches = [], rounds, unratedTieBreakRating
 
   const participants = Array.from(byKey.values());
 
-  // Article 10 of C.07: the rating tie-breaks may only run while unrated players are
-  // handled by a rule the tournament published before the start. When such a rule exists
-  // every unrated player counts as that rating here, and only here: pairing keeps its own
-  // estimate (C.04.2 Article 2.1) and is not affected.
+  // Article 10 of C.07: the rating tie-breaks may only run while the tournament has
+  // published, before the start, where a rating comes from and what happens when a player
+  // has none. `ratings` carries the value the organiser's chosen source gives each player;
+  // anyone without one falls back to the fixed number. The same figure is what the pairing
+  // estimate uses, so the two never disagree.
   const substitute = Number(unratedTieBreakRating) > 0 ? Number(unratedTieBreakRating) : 0;
+  const lookup = (player) => {
+    if (ratings) {
+      const fromSource = typeof ratings.get === 'function'
+        ? ratings.get(nameKey(player.name))
+        : ratings[nameKey(player.name)];
+      if (Number(fromSource) > 0) return Number(fromSource);
+    }
+    return Number(player.rating) > 0 ? Number(player.rating) : substitute;
+  };
   participants.forEach((player) => {
-    player.tieBreakRating = Number(player.rating) > 0 ? Number(player.rating) : substitute;
+    player.tieBreakRating = lookup(player);
   });
 
   // Every round a player has no row for is an unplayed round: a requested bye, or a
@@ -697,6 +707,7 @@ const computeStandings = (tournament = {}, options = {}) => {
     matches: tournament.matches || [],
     rounds: tournament.rounds,
     unratedTieBreakRating: tournament.unratedTieBreakRating,
+    ratings: options.ratings || tournament.ratings || null,
   });
 
   // Tournament pairing numbers: the highest rated player is TPN 1, ties keep the order
