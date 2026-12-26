@@ -864,7 +864,9 @@ const shortDate = (value) => {
                                 Page build {pushBuild.running || "unknown"}
                                 {pushBuild.stale
                                   ? `, but the site is serving ${pushBuild.live}. Reload to load it: the button runs the code this page already has, so it cannot fix anything until the page is reloaded.`
-                                  : " (the build being served now)."}
+                                  : pushBuild.live
+                                    ? " (the build being served now)."
+                                    : ". Could not check whether a newer build is being served."}
                               </span>
                             )}
                           </div>
