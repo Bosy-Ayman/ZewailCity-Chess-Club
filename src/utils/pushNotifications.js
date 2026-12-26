@@ -58,10 +58,74 @@ export const pushServerReady = async () => {
   return serverReady;
 };
 
+// The app registers its own worker (/sw.js) at the root scope, and that worker has no push
+// handler. getRegistration() answers with whatever registration matches the URL, which can be
+// that one, so a subscription created through it is accepted by the push service and then
+// silently dropped by a worker that never shows anything. Only a registration whose worker is
+// the push worker may own a subscription.
+const workerScriptOf = (registration) => {
+  const worker = registration && (registration.active || registration.installing || registration.waiting);
+  return worker ? String(worker.scriptURL || "") : "";
+};
+
+export const isPushWorkerRegistration = (registration) => workerScriptOf(registration).endsWith(SW_URL);
+
 export const registerPushWorker = async () => {
   const existing = await navigator.serviceWorker.getRegistration(SW_SCOPE);
-  if (existing) return existing;
+  if (existing && isPushWorkerRegistration(existing)) return existing;
+  // Register by URL: this returns the push worker's own registration, never the app's.
   return navigator.serviceWorker.register(SW_URL, { scope: SW_SCOPE });
+};
+
+// A registration that is still installing cannot be subscribed to yet.
+const activePushWorker = async () => {
+  const registration = await registerPushWorker();
+  if (registration.active) return registration;
+  const worker = registration.installing || registration.waiting;
+  if (worker) {
+    await new Promise((resolve) => {
+      const check = () => {
+        if (worker.state === "activated" || worker.state === "redundant") resolve();
+      };
+      worker.addEventListener("statechange", check);
+      check();
+    });
+  }
+  return registration;
+};
+
+// Subscriptions held by any other worker of this site. They receive pushes that are never
+// displayed, so they are worth naming and worth removing.
+export const straySubscriptions = async () => {
+  const found = [];
+  try {
+    const registrations = await navigator.serviceWorker.getRegistrations();
+    for (const registration of registrations) {
+      if (isPushWorkerRegistration(registration)) continue;
+      const subscription = await registration.pushManager.getSubscription();
+      if (subscription) {
+        found.push({ scope: registration.scope, worker: workerScriptOf(registration), subscription });
+      }
+    }
+  } catch (error) {
+    /* reported as none */
+  }
+  return found;
+};
+
+// Removes them, on the device and on the server.
+export const clearStraySubscriptions = async () => {
+  const strays = await straySubscriptions();
+  for (const stray of strays) {
+    const endpoint = stray.subscription.endpoint;
+    await fetch(`${API_BASE}/api/push/unsubscribe`, {
+      method: "POST",
+      headers: withAuthHeader({ "Content-Type": "application/json" }),
+      body: JSON.stringify({ endpoint })
+    }).catch(() => {});
+    await stray.subscription.unsubscribe().catch(() => {});
+  }
+  return strays.length;
 };
 
 // Asks the browser for permission, subscribes this device, and tells the server about it.
@@ -72,8 +136,7 @@ export const enablePushNotifications = async () => {
   const permission = await Notification.requestPermission();
   if (permission !== "granted") throw new Error("permission-denied");
 
-  const registration = await registerPushWorker();
-  await navigator.serviceWorker.ready;
+  const registration = await activePushWorker();
 
   const keyRes = await fetch(`${API_BASE}/api/push/public-key`);
   if (!keyRes.ok) throw new Error("no-public-key");
@@ -106,8 +169,7 @@ export const ensurePushSubscription = async () => {
   if (notificationPermission() !== "granted") return null;
   if (!(await pushServerReady())) return null;
 
-  const registration = await registerPushWorker();
-  await navigator.serviceWorker.ready;
+  const registration = await activePushWorker();
 
   const keyRes = await fetch(`${API_BASE}/api/push/public-key`);
   if (!keyRes.ok) return null;
@@ -151,16 +213,18 @@ export const pushDeviceState = async () => {
   let worker = null;
   let host = null;
   let subscribed = false;
+  let strays = 0;
   try {
     const registration = await navigator.serviceWorker.getRegistration(SW_SCOPE);
-    worker = registration && registration.active ? registration.active.scriptURL : null;
+    worker = workerScriptOf(registration) || null;
     const subscription = registration ? await registration.pushManager.getSubscription() : null;
-    subscribed = Boolean(subscription);
+    subscribed = Boolean(subscription) && isPushWorkerRegistration(registration);
     if (subscription) host = new URL(subscription.endpoint).host;
+    strays = (await straySubscriptions()).length;
   } catch (error) {
     /* reported as missing below */
   }
-  return { permission, worker, subscribed, host };
+  return { permission, worker, subscribed, host, strays };
 };
 
 // One real push to this member's own devices, so the feature can be checked in seconds

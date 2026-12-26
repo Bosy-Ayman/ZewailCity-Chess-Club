@@ -12,7 +12,7 @@ import { withAuthHeader } from "../utils/authHeaders";
 import { getAdminSectionLinks } from "../utils/adminAccess";
 import { SESSION_ENDED_EVENT, endSession, isTokenExpired, startIdleWatcher } from "../utils/session";
 import { notificationBody, notificationIcon, notificationTitle, relativeTime } from "../utils/notifications";
-import { enablePushNotifications, disablePushNotifications, pushSupport, notificationPermission, pushServerReady, ensurePushSubscription, sendTestPush, fetchPushStatus, pushDeviceState } from "../utils/pushNotifications";
+import { enablePushNotifications, disablePushNotifications, pushSupport, notificationPermission, pushServerReady, ensurePushSubscription, sendTestPush, fetchPushStatus, pushDeviceState, clearStraySubscriptions } from "../utils/pushNotifications";
 import { alertIncomingMessage, primeMessageSound } from "../utils/messageAlerts";
 
 const API_BASE = process.env.REACT_APP_API_URL || (process.env.NODE_ENV === "production" ? "" : window.location.origin);
@@ -261,13 +261,19 @@ const shortDate = (value) => {
     setPushBusy(true);
     setPushTestResult("");
     try {
+      // Subscriptions left behind by the app's own worker receive pushes nothing ever shows,
+      // so they go first, on the device and on the server.
+      const removed = await clearStraySubscriptions();
       await disablePushNotifications();
       await enablePushNotifications();
       setPushOn(true);
       const [state, status] = await Promise.all([pushDeviceState(), fetchPushStatus()]);
       setPushDevice(state);
       setPushServer(status);
-      setPushTestResult("This phone has a fresh subscription. Press the test again.");
+      const onWorker = String(state.worker || "").split("/").pop() || "the push worker";
+      setPushTestResult(
+        `This phone now subscribes through ${onWorker}.${removed ? ` ${removed} old subscription${removed === 1 ? "" : "s"} removed.` : ""} Press the test again.`
+      );
     } catch (error) {
       setPushTestResult(`Could not re-subscribe this phone: ${error.message || "unknown error"}.`);
     } finally {
@@ -792,7 +798,8 @@ const shortDate = (value) => {
                       </div>
                       {pushDevice && (
                         <span style={{ fontSize: "0.7rem", color: "var(--muted-foreground)", lineHeight: 1.5 }}>
-                          This phone: permission {pushDevice.permission}, worker {pushDevice.worker || "not registered"}, {pushDevice.subscribed ? `subscribed via ${pushDevice.host}` : "no subscription"}.
+                          This phone: permission {pushDevice.permission}, worker {pushDevice.worker ? String(pushDevice.worker).split("/").pop() : "not registered"}, {pushDevice.subscribed ? `subscribed via ${pushDevice.host}` : "no working subscription"}
+                          {pushDevice.strays ? ` · ${pushDevice.strays} subscription on the app's own worker, which never shows anything` : ""}.
                         </span>
                       )}
                       {pushServer && (
