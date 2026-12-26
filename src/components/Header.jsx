@@ -157,6 +157,9 @@ const Header = ({ sidebarOpen: externalSidebarOpen, toggleSidebar: externalToggl
   // and what the server holds for the account.
   const [pushDevice, setPushDevice] = useState(null);
   const [pushServer, setPushServer] = useState(null);
+  // The bundle this page is running against the one the site is serving now. The fix lives in
+  // the code the page has already loaded, so a stale page cannot apply it.
+  const [pushBuild, setPushBuild] = useState(null);
   const [totalUnread, setTotalUnread] = useState(0);
   const [notifTotal, setNotifTotal] = useState(0);
   const [winnerCelebrationData, setWinnerCelebrationData] = useState(null);
@@ -233,6 +236,30 @@ const Header = ({ sidebarOpen: externalSidebarOpen, toggleSidebar: externalToggl
       // the member having to press anything.
       pushDeviceState().then((state) => { if (!cancelled) setPushDevice(state); }).catch(() => {});
       fetchPushStatus().then((status) => { if (!cancelled) setPushServer(status); }).catch(() => {});
+      // Which build is this page running, and is it the one being served?
+      (async () => {
+        const running = [...document.querySelectorAll('script[src*="/static/js/main."]')]
+          .map((el) => el.getAttribute('src'))
+          .find(Boolean) || "";
+        let live = "";
+        try {
+          const res = await fetch(`/asset-manifest.json?cb=${Date.now()}`);
+          if (res.ok) {
+            const data = await res.json();
+            live = Object.entries(data.files || {}).find(([key]) => key.endsWith("main.js"))?.[1] || "";
+          }
+        } catch (error) {
+          live = "";
+        }
+        if (!cancelled) {
+          const short = (value) => (value ? String(value).split("/").pop() : "");
+          setPushBuild({
+            running: short(running),
+            live: short(live),
+            stale: Boolean(running && live && !String(live).endsWith(short(running)))
+          });
+        }
+      })();
     }
     return () => { cancelled = true; };
   }, []);
@@ -270,10 +297,21 @@ const shortDate = (value) => {
       const [state, status] = await Promise.all([pushDeviceState(), fetchPushStatus()]);
       setPushDevice(state);
       setPushServer(status);
-      const onWorker = String(state.worker || "").split("/").pop() || "the push worker";
-      setPushTestResult(
-        `This phone now subscribes through ${onWorker}.${removed ? ` ${removed} old subscription${removed === 1 ? "" : "s"} removed.` : ""} Press the test again.`
-      );
+      const onWorker = String(state.worker || "").split("/").pop() || "no worker";
+      const onPushWorker = String(state.worker || "").endsWith("/push-sw.js");
+      if (!onPushWorker) {
+        setPushTestResult(
+          `The fix did not take: this phone still reports ${onWorker} as the worker holding its subscription`
+          + `${state.strays ? `, with ${state.strays} old subscription${state.strays === 1 ? "" : "s"} still there` : ""}. `
+          + (pushBuild && pushBuild.stale
+            ? `This page is running ${pushBuild.running || "an old build"} but the site is serving ${pushBuild.live}; reload the page and press it again.`
+            : "Reload the page and press it again; if it still says this, the browser is refusing to replace the old worker.")
+        );
+      } else {
+        setPushTestResult(
+          `This phone now subscribes through ${onWorker}.${removed ? ` ${removed} old subscription${removed === 1 ? "" : "s"} removed.` : ""} Press the test again.`
+        );
+      }
     } catch (error) {
       setPushTestResult(`Could not re-subscribe this phone: ${error.message || "unknown error"}.`);
     } finally {
@@ -783,10 +821,12 @@ const shortDate = (value) => {
                       </button>
                     )}
                   </div>
-                  {pushOn && (
+                  {(pushOn || (pushDevice && pushDevice.permission === "granted")) && (
                     <div style={{ display: "flex", flexDirection: "column", gap: "6px", padding: "8px 10px", marginBottom: "8px", borderRadius: "10px", border: "1px solid var(--border)", background: "var(--background)", fontSize: "0.78rem", color: "var(--muted-foreground)" }}>
-                      <div style={{ display: "flex", alignItems: "center", gap: "8px" }}>
-                        <span style={{ flex: 1, minWidth: 0 }}>Notifications are on for this device.</span>
+                      <div style={{ display: "flex", alignItems: "center", gap: "8px", flexWrap: "wrap" }}>
+                        <span style={{ flex: "1 1 150px", minWidth: 0, lineHeight: 1.45 }}>
+                          {pushOn ? "Notifications are on for this device." : "Notifications are allowed on this device, but no working subscription is stored for it."}
+                        </span>
                         <button
                           type="button"
                           onClick={sendTestNotification}
@@ -796,12 +836,40 @@ const shortDate = (value) => {
                           {pushTesting ? "Sending…" : "Send me a test notification"}
                         </button>
                       </div>
-                      {pushDevice && (
-                        <span style={{ fontSize: "0.7rem", color: "var(--muted-foreground)", lineHeight: 1.5 }}>
-                          This phone: permission {pushDevice.permission}, worker {pushDevice.worker ? String(pushDevice.worker).split("/").pop() : "not registered"}, {pushDevice.subscribed ? `subscribed via ${pushDevice.host}` : "no working subscription"}
-                          {pushDevice.strays ? ` · ${pushDevice.strays} subscription on the app's own worker, which never shows anything` : ""}.
-                        </span>
-                      )}
+                      {pushDevice && (() => {
+                        const workerName = pushDevice.worker ? String(pushDevice.worker).split("/").pop() : "";
+                        const wrongWorker = Boolean(workerName) && workerName !== "push-sw.js";
+                        return (
+                          <div style={{ display: "flex", flexDirection: "column", gap: "4px" }}>
+                            {wrongWorker ? (
+                              <span style={{ fontSize: "0.72rem", lineHeight: 1.5, fontWeight: 700, color: "#f0b429" }}>
+                                ⚠ This phone's notifications are attached to {workerName}, which never shows them. Nothing will appear on it until this is fixed.
+                              </span>
+                            ) : (
+                              <span style={{ fontSize: "0.7rem", color: "var(--muted-foreground)", lineHeight: 1.5 }}>
+                                This phone: permission {pushDevice.permission}, worker {workerName || "not registered"}, {pushDevice.subscribed ? `subscribed via ${pushDevice.host}` : "no working subscription"}
+                                {pushDevice.strays ? ` · ${pushDevice.strays} subscription on the app's own worker, which never shows anything` : ""}.
+                              </span>
+                            )}
+                            <button
+                              type="button"
+                              onClick={fixThisPhone}
+                              disabled={pushBusy}
+                              style={{ alignSelf: "flex-start", background: wrongWorker ? "linear-gradient(135deg,#f7ce68,#f3c144)" : "transparent", color: wrongWorker ? "#12100d" : "var(--accent)", border: wrongWorker ? "none" : "1px solid var(--border-hover)", borderRadius: "6px", padding: wrongWorker ? "4px 10px" : "3px 8px", fontWeight: 800, fontSize: wrongWorker ? "0.72rem" : "0.68rem", cursor: pushBusy ? "wait" : "pointer" }}
+                            >
+                              {pushBusy ? "…" : wrongWorker ? "Fix this phone" : "Re-subscribe this phone"}
+                            </button>
+                            {pushBuild && (
+                              <span style={{ fontSize: "0.68rem", color: pushBuild.stale ? "#f0b429" : "var(--muted-foreground)", lineHeight: 1.5 }}>
+                                Page build {pushBuild.running || "unknown"}
+                                {pushBuild.stale
+                                  ? `, but the site is serving ${pushBuild.live}. Reload to load it: the button runs the code this page already has, so it cannot fix anything until the page is reloaded.`
+                                  : " (the build being served now)."}
+                              </span>
+                            )}
+                          </div>
+                        );
+                      })()}
                       {pushServer && (
                         <div style={{ display: "flex", flexDirection: "column", gap: "2px", fontSize: "0.7rem", color: "var(--muted-foreground)", lineHeight: 1.5 }}>
                           <span>
@@ -815,16 +883,6 @@ const shortDate = (value) => {
                               {row.keyMatches === false ? " · subscribed with an older key" : ""}
                             </span>
                           ))}
-                          {pushOn && (
-                            <button
-                              type="button"
-                              onClick={fixThisPhone}
-                              disabled={pushBusy}
-                              style={{ alignSelf: "flex-start", background: "transparent", color: "var(--accent)", border: "1px solid var(--border-hover)", borderRadius: "6px", padding: "3px 8px", fontWeight: 700, fontSize: "0.68rem", cursor: pushBusy ? "wait" : "pointer", marginTop: "2px" }}
-                            >
-                              {pushBusy ? "…" : "Fix this phone"}
-                            </button>
-                          )}
                         </div>
                       )}
                       {pushTestResult && <span style={{ fontSize: "0.72rem", color: "var(--muted-foreground)", lineHeight: 1.5 }}>{pushTestResult}</span>}
