@@ -2678,6 +2678,19 @@ const isPredictionMatch = (match) => {
     return warning || `${TIEBREAK_LABELS[code] || code} is not used in this tournament.`;
   };
   const standingsRoundCount = Math.max(1, Number(tournament?.rounds) || 5);
+  // FIDE's ARO and TPR are defined on FIDE ratings. When the event's published source is
+  // anything else, the same figures are the club's own basis (C.07 article 4.1 allows a
+  // competition to state its own), so the table says where they came from.
+  const standingsRatingSource = tournament?.standings?.ratingSource || null;
+  const standingsRatingNote = (() => {
+    if (!standingsRatingSource) return "";
+    const source = String(standingsRatingSource.source || "").toLowerCase();
+    const label = standingsRatingSource.label || "the chosen source";
+    const fallback = standingsRatingSource.fallback;
+    if (source === "fide") return "ARO, TPR and the other rating columns are computed from FIDE ratings from the member profile.";
+    const suffix = fallback ? `, with any player who has none counted as ${fallback}` : "";
+    return `The rating columns (ARO, TPR and the rest) use ${label}${suffix}, the club's own basis for these tie-breaks. They are not FIDE ratings; C.07 article 4.1 lets a competition state its own basis instead.`;
+  })();
   // The unrated-player rule is published before the start, so the form locks it once a
   // round exists.
   const hasRoundOneBeenDrawn = Boolean((tournament?.matches || []).length);
@@ -4066,11 +4079,11 @@ const isPredictionMatch = (match) => {
                           {tournament?.standings?.ratingSource?.fallback ? (
                             tournament.standings.ratingSource.chosen === false ? (
                               <li>
-                                <strong>Ratings used:</strong> no organiser chose a rating source for this event, so the rating tie-breaks run on the club default: {tournament.standings.ratingSource.label}, with any player who has no such rating counted as <strong>{tournament.standings.ratingSource.fallback}</strong>. The same figures are used for the pairing estimate.
+                                <strong>Ratings used:</strong> no organiser chose a rating source for this event, so the rating tie-breaks run on the club default: {tournament.standings.ratingSource.label}, with any player who has no such rating counted as <strong>{tournament.standings.ratingSource.fallback}</strong>. {String(tournament.standings.ratingSource.source || "").toLowerCase() === "fide" ? "These are FIDE ratings." : "These are the club's own basis for the tie-break, not FIDE ratings (C.07 article 4.1 allows a competition to state its own)."} The same figures are used for the pairing estimate.
                               </li>
                             ) : (
                               <li>
-                                <strong>Ratings used:</strong> {tournament.standings.ratingSource.label}, with any player who has no such rating counted as <strong>{tournament.standings.ratingSource.fallback}</strong> (published before Round 1, per FIDE C.07 Article 10). The same figures are used for the pairing estimate.
+                                <strong>Ratings used:</strong> {tournament.standings.ratingSource.label}, with any player who has no such rating counted as <strong>{tournament.standings.ratingSource.fallback}</strong> (published before Round 1). {String(tournament.standings.ratingSource.source || "").toLowerCase() === "fide" ? "These are FIDE ratings, so ARO and TPR are FIDE's own." : "These are the club's own basis for the tie-break, not FIDE ratings (C.07 article 4.1 allows a competition to state its own)."} The same figures are used for the pairing estimate.
                               </li>
                             )
                           ) : (
@@ -4422,6 +4435,11 @@ const isPredictionMatch = (match) => {
 
                     {/* Desktop standings table */}
                     <div className="application-table-wrapper tournaments-desktop-table" style={{ marginBottom: "40px" }}>
+                      {standingsRatingNote && !isTournamentUpcoming && (
+                        <p style={{ margin: "0 4px 10px", color: "#8e8677", fontSize: "0.76rem", lineHeight: 1.5 }}>
+                          {standingsRatingNote}
+                        </p>
+                      )}
                       <table className="application-table">
                         <thead>
                           <tr>
