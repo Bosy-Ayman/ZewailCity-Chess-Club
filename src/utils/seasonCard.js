@@ -96,7 +96,9 @@ export const drawSeasonCard = (ctx, { season, topThree = [], playerCount = 0, to
   // Dates.
   const from = dateLabel(season?.startsOn);
   const to = dateLabel(season?.endsOn);
-  const range = from && to ? `${from} – ${to}` : from || '';
+  // A season still being played has no end date to print, and printing one would be a
+  // claim the club has not made. It says when it started instead.
+  const range = from && to ? `${from} – ${to}` : from ? `Since ${from}` : '';
   if (range) {
     ctx.fillStyle = MUTED;
     ctx.font = `500 32px ${family}`;
