@@ -3,6 +3,7 @@ import { safeFetchJson } from "../utils/api";
 import { withAuthHeader } from "../utils/authHeaders";
 import ChessHubPgnReplay from "./ChessHubPgnReplay";
 import ChessHubMemberUsernameCard from "./ChessHubMemberUsernameCard";
+import ChessHubAdminSeasons from "./ChessHubAdminSeasons";
 import "./ChessHub.css";
 
 const API_BASE = process.env.REACT_APP_API_URL || (process.env.NODE_ENV === "production" ? "" : window.location.origin);
@@ -302,6 +303,8 @@ const ChessHubAdmin = () => {
   const discoveryScan = discovery.scan;
   return (
     <div className="chub-admin-wrap">
+      <ChessHubAdminSeasons />
+
       <div className="chub-admin-card">
         <h4>♟️ Register a Chess.com tournament</h4>
         <div className="chub-admin-row">

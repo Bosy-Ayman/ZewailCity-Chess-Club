@@ -2589,3 +2589,49 @@
   .chub-season-actions { justify-content: stretch; }
   .chub-season-actions .chub-season-download { width: 100%; }
 }
+
+/* -- Seasons in the admin panel ------------------------------------------------- */
+.chub-admin-hint { margin: 0 0 10px; opacity: 0.78; font-size: 0.84rem; line-height: 1.5; }
+
+.chub-admin-season-top {
+  list-style: none;
+  margin: 0 0 12px;
+  padding: 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.chub-admin-season-top li {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 8px;
+  padding: 7px 12px;
+  border-radius: 999px;
+  border: 1px solid rgba(243, 193, 68, 0.25);
+  background: rgba(243, 193, 68, 0.08);
+  font-size: 0.82rem;
+}
+
+.chub-admin-season-place { font-weight: 800; color: #f3c144; }
+.chub-admin-season-name { color: #fff; font-weight: 600; }
+.chub-admin-season-points { color: #f3c144; font-weight: 700; }
+
+.chub-admin-confirm {
+  margin-top: 12px;
+  padding: 14px 16px;
+  border-radius: 14px;
+  border: 1px solid rgba(243, 193, 68, 0.35);
+  background: rgba(243, 193, 68, 0.07);
+}
+
+.chub-admin-confirm-title { margin: 0 0 8px; font-weight: 800; color: #f3c144; }
+
+.chub-admin-confirm-label { font-size: 0.8rem; opacity: 0.8; }
+
+.chub-admin-btn-danger { border-color: #f3c144 !important; background: #f3c144 !important; color: #181611 !important; font-weight: 700; }
+
+.chub-admin-btn-quiet { background: transparent !important; color: #c4cbd8 !important; }
+
+.chub-admin-ok { margin: 10px 0 0; font-size: 0.84rem; color: #9ae6a1; }
+.chub-admin-error { margin: 10px 0 0; font-size: 0.84rem; color: #fca5a5; }

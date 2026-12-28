@@ -8012,6 +8012,118 @@ app.get('/api/chesshub', async (req, res) => {
 
 // Registered before /:slug — 'admin' is itself a valid single segment and would otherwise
 // be swallowed by the detail route.
+// --- Seasons, admin side --------------------------------------------------------
+// The seasons themselves. Reading the list and the preview writes nothing; starting and
+// closing a season are the only writes here, and each one is a deliberate press.
+
+// A season is a semester. The next one is the other semester of the same academic year,
+// and after Spring comes the Fall of the next year.
+const nextChessHubSeasonName = (name) => {
+  const match = String(name || '').match(/^\s*(fall|spring)\s+(\d{4})\s*$/i);
+  if (!match) return '';
+  const semester = match[1].toLowerCase();
+  const year = Number(match[2]);
+  return semester === 'fall' ? `Spring ${year + 1}` : `Fall ${year}`;
+};
+
+// What closing the current season would produce, without writing anything.
+const chessHubSeasonPreview = async (season) => {
+  if (!season) return null;
+  const window = chessHubSeasonWindow(season);
+  const snapshot = await readChessHubSnapshot();
+  const completed = Array.isArray(snapshot?.payload?.completed) ? snapshot.payload.completed : [];
+  const tournaments = completed.filter((tournament) => chessHubTournamentInWindow(tournament, window));
+  const club = await computeChessHubClubTallies(window);
+  const standings = buildSeasonStandings(tournaments, club.tallies);
+  return {
+    topThree: seasonTopThree(standings),
+    playerCount: standings.length,
+    tournamentCount: tournaments.length,
+    clubGames: club.count,
+    nextName: nextChessHubSeasonName(season.name)
+  };
+};
+
+app.get('/api/chesshub/admin/seasons', requireCapability('chesshub.manage'), async (req, res) => {
+  try {
+    const seasons = await ChessHubSeason.find({}).sort({ startsOn: -1 }).lean();
+    const current = seasons.find((season) => season.status === 'current') || null;
+    const preview = await chessHubSeasonPreview(current);
+    return res.json({
+      seasons: seasons.map(serializeChessHubSeason),
+      current: current ? serializeChessHubSeason(current) : null,
+      preview
+    });
+  } catch (error) {
+    console.error('Chess Hub admin seasons error:', error?.message || error);
+    return res.status(500).json({ error: 'The seasons could not be loaded.' });
+  }
+});
+
+// Starting the very first season. It is one insert and nothing else: no tournament, no
+// club game, no announcement, no member is touched.
+app.post('/api/chesshub/admin/seasons/start', requireCapability('chesshub.manage'), async (req, res) => {
+  try {
+    const name = String(req.body?.name || '').trim();
+    const startsOn = req.body?.startsOn ? new Date(req.body.startsOn) : null;
+    if (!name) return res.status(400).json({ error: 'A season needs a name.' });
+    if (!startsOn || Number.isNaN(startsOn.getTime())) {
+      return res.status(400).json({ error: 'A season needs a start date.' });
+    }
+    const existing = await ChessHubSeason.findOne({ status: 'current' }).lean();
+    if (existing) {
+      return res.status(409).json({ error: `${existing.name} is already the current season.` });
+    }
+    const season = await ChessHubSeason.create({
+      name,
+      status: 'current',
+      startsOn,
+      endsOn: null
+    });
+    clearCache('chesshub');
+    return res.json({ season: serializeChessHubSeason(season.toObject()) });
+  } catch (error) {
+    console.error('Chess Hub season start error:', error?.message || error);
+    return res.status(500).json({ error: 'The season could not be started.' });
+  }
+});
+
+// Closing the current season: freeze its top three, close it, open the next one. The
+// announcement and the Hall of Fame card are added on top of this in the next step.
+app.post('/api/chesshub/admin/seasons/close', requireCapability('chesshub.manage'), async (req, res) => {
+  try {
+    const current = await ChessHubSeason.findOne({ status: 'current' });
+    if (!current) return res.status(409).json({ error: 'There is no current season to close.' });
+    const preview = await chessHubSeasonPreview(current.toObject());
+    const nextName = String(req.body?.nextName || preview.nextName || '').trim();
+    if (!nextName) {
+      return res.status(400).json({ error: 'The next season needs a name, like Spring 2027.' });
+    }
+    const closedAt = new Date();
+    current.status = 'past';
+    current.endsOn = closedAt;
+    current.closedAt = closedAt;
+    current.closedBy = String(req.body?.adminEmail || req.user?.email || '').toLowerCase();
+    current.topThree = preview.topThree;
+    await current.save();
+
+    const next = await ChessHubSeason.create({
+      name: nextName,
+      status: 'current',
+      startsOn: closedAt,
+      endsOn: null
+    });
+    clearCache('chesshub');
+    return res.json({
+      closed: serializeChessHubSeason(current.toObject()),
+      next: serializeChessHubSeason(next.toObject())
+    });
+  } catch (error) {
+    console.error('Chess Hub season close error:', error?.message || error);
+    return res.status(500).json({ error: 'The season could not be closed.' });
+  }
+});
+
 app.get('/api/chesshub/admin', requireCapability('chesshub.manage'), async (req, res) => {
   try {
     const docs = await ChessHubTournament.find().sort({ createdAt: -1 });
