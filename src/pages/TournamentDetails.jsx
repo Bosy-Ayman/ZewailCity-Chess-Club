@@ -974,6 +974,26 @@ const isPredictionMatch = (match) => {
     }
   };
 
+  // The third-place match is derived from the semi-finals, so it has no match of its own. Its
+  // time is saved on the tournament, which is what the bracket card reads back.
+  const handleSetThirdPlaceTime = async (matchTime) => {
+    try {
+      const res = await fetch(`${API_BASE}/api/tournaments/${tournamentId}`, {
+        method: "PUT",
+        headers: withAuthHeader({ "Content-Type": "application/json" }),
+        body: JSON.stringify({ thirdPlaceMatchTime: matchTime })
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data.error || "Failed to save the third-place time");
+      fetchTournamentDetails();
+      notify("Third-place time saved.", "success");
+      return true;
+    } catch (err) {
+      notify("Error saving the third-place time: " + err.message, "error");
+      return false;
+    }
+  };
+
   const handleReplaceByeOpponent = async (match, opponentName) => {
     const updated = await handleUpdateMatch(match._id, { black: opponentName });
     if (updated) {
@@ -5171,6 +5191,8 @@ const isPredictionMatch = (match) => {
                         onUpdateMatch={handleUpdateMatch}
                         onSelectPlayer={(pName) => openPlayerPreview(pName)}
                         onScheduleMatch={(matchId, matchTime, white, black) => handleSetMatchSchedule(matchId, matchTime, white, black)}
+                        thirdPlaceMatchTime={tournament?.thirdPlaceMatchTime || ""}
+                        onSetThirdPlaceTime={handleSetThirdPlaceTime}
                         onlineMeta={onlineBracketMeta}
                         onlineViewerName={loggedInUserName || ""}
                       />

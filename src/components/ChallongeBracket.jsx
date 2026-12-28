@@ -90,7 +90,7 @@ export function formatPickerToSchedule(dateStr, timeStr) {
 /**
  * Helper function to transform raw MongoDB matches into Challonge-style Round Columns
  */
-function convertDBMatchesToBracket(dbMatches = [], dbPlayers = [], tournamentWinner = null, tournamentStatus = "", onlineMeta = null) {
+function convertDBMatchesToBracket(dbMatches = [], dbPlayers = [], tournamentWinner = null, tournamentStatus = "", onlineMeta = null, thirdPlaceMatchTime = "") {
   if (!dbMatches || dbMatches.length === 0) {
     return { upper: [], lower: [], champion: null };
   }
@@ -368,7 +368,11 @@ function convertDBMatchesToBracket(dbMatches = [], dbPlayers = [], tournamentWin
         p1: parsed ? parsed.p1 : openSide,
         p2: parsed ? parsed.p2 : closedSide,
         status: parsed ? parsed.status : "Pending",
-        matchTime: parsed ? parsed.matchTime : "",
+        // The card is derived, so its time comes from the tournament unless the club has
+        // recorded the match itself, in which case the match is the authority.
+        matchTime: parsed ? parsed.matchTime : (thirdPlaceMatchTime || ""),
+        isThirdPlace: true,
+        hasStoredMatch: Boolean(parsed),
         isFeeder: true
       };
     }
@@ -405,7 +409,10 @@ export default function ChallongeBracket({
   onlineViewerName = "",
   onUpdateMatch,
   onSelectPlayer,
-  onScheduleMatch
+  onScheduleMatch,
+  // The third-place match has no document of its own, so its time is kept on the tournament.
+  thirdPlaceMatchTime = "",
+  onSetThirdPlaceTime
 }) {
   const [activeTab, setActiveTab] = useState("upper"); // "upper" or "lower"
   const [zoomLevel, setZoomLevel] = useState(1);
@@ -416,6 +423,9 @@ export default function ChallongeBracket({
   const [tempBlack, setTempBlack] = useState("");
   const [scheduleDate, setScheduleDate] = useState("");
   const [scheduleTime, setScheduleTime] = useState("");
+  const [thirdPlaceSchedule, setThirdPlaceSchedule] = useState(thirdPlaceMatchTime || "");
+
+  useEffect(() => { setThirdPlaceSchedule(thirdPlaceMatchTime || ""); }, [thirdPlaceMatchTime]);
   const [exportError, setExportError] = useState("");
 
   const activeHighlight = highlightedPlayer || hoveredPlayer;
@@ -455,6 +465,7 @@ export default function ChallongeBracket({
       if (data.title) setDbTitle(data.title);
       if (data.winner) setDbWinner(data.winner);
       if (data.status) setDbStatus(data.status);
+      if (typeof data.thirdPlaceMatchTime === "string") setThirdPlaceSchedule(data.thirdPlaceMatchTime);
     } catch (err) {
       console.error("Database fetch error for Challonge bracket:", err);
       setError(err.message);
@@ -465,8 +476,8 @@ export default function ChallongeBracket({
 
   // Convert raw DB matches into Challonge tree structure
   const bracketData = useMemo(() => {
-    return convertDBMatchesToBracket(dbMatches, dbPlayers, dbWinner || tournamentWinner, dbStatus || tournamentStatus, onlineMeta);
-  }, [dbMatches, dbPlayers, dbWinner, tournamentWinner, dbStatus, tournamentStatus]);
+    return convertDBMatchesToBracket(dbMatches, dbPlayers, dbWinner || tournamentWinner, dbStatus || tournamentStatus, onlineMeta, thirdPlaceSchedule);
+  }, [dbMatches, dbPlayers, dbWinner, tournamentWinner, dbStatus, tournamentStatus, onlineMeta, thirdPlaceSchedule]);
 
   const currentRounds = activeTab === "upper" ? bracketData.upper : bracketData.lower;
 
@@ -1493,9 +1504,40 @@ export default function ChallongeBracket({
                   id="third-place-card"
                   className="match-card glass-panel-card"
                   style={{ position: "relative", width: `${CARD_WIDTH}px`, height: `${CARD_HEIGHT}px` }}
+                  onClick={() => {
+                    const node = bracketData.thirdPlace;
+                    const raw = dbMatches.find((m) => m._id === node.id || m.id === node.id);
+                    const curTime = raw?.matchTime || node.matchTime || "";
+                    let initDate = extractDateForPicker(curTime);
+                    let initTime = extractTimeForPicker(curTime);
+                    if (!curTime && node.p1?.name && node.p2?.name
+                      && node.p1.name !== "BYE" && node.p2.name !== "BYE"
+                      && node.p1.name !== "TBD" && node.p2.name !== "TBD") {
+                      const p1Avail = playersAvailability[node.p1.name.trim()] || playersAvailability[node.p1.name.trim().toLowerCase()] || [];
+                      const p2Avail = playersAvailability[node.p2.name.trim()] || playersAvailability[node.p2.name.trim().toLowerCase()] || [];
+                      const mutuals = findCommonFreeSlots(p1Avail, p2Avail);
+                      if (mutuals.length > 0) {
+                        const firstSlot = mutuals[0];
+                        const h24 = Math.floor(firstSlot.fromMinutes / 60);
+                        const m24 = firstSlot.fromMinutes % 60;
+                        initTime = `${String(h24).padStart(2, "0")}:${String(m24).padStart(2, "0")}`;
+                        initDate = getNextDateForDay(firstSlot.day, tournamentStartDate);
+                      }
+                    }
+                    setSelectedMatchModal(node);
+                    setTempWhite(node.p1.name);
+                    setTempBlack(node.p2.name);
+                    setScheduleDate(initDate);
+                    setScheduleTime(initTime);
+                  }}
                 >
                   <div className="match-card-header">
                     <span className="match-code">{bracketData.thirdPlace.matchCode}</span>
+                    {bracketData.thirdPlace.matchTime && (
+                      <span className="match-scheduled-time" title={`Scheduled: ${bracketData.thirdPlace.matchTime}`}>
+                        🕒 {bracketData.thirdPlace.matchTime}
+                      </span>
+                    )}
                     <span className={`match-status-badge ${bracketData.thirdPlace.status ? bracketData.thirdPlace.status.toLowerCase() : "pending"}`}>
                       {bracketData.thirdPlace.status}
                     </span>
@@ -1885,6 +1927,18 @@ export default function ChallongeBracket({
                         alert("Please pick a date first!");
                         return;
                       }
+                      // The third-place match is derived from the semi-finals, so it has no
+                      // match of its own to update: its time is saved on the tournament.
+                      if (selectedMatchModal.isThirdPlace && !selectedMatchModal.hasStoredMatch) {
+                        if (!onSetThirdPlaceTime) {
+                          alert("This card cannot be scheduled from here yet.");
+                          return;
+                        }
+                        const saved = await onSetThirdPlaceTime(formatted);
+                        if (saved) setThirdPlaceSchedule(formatted);
+                        setSelectedMatchModal(null);
+                        return;
+                      }
                       await onUpdateMatch(selectedMatchModal.id, { matchTime: formatted });
                       setSelectedMatchModal(null);
                     }}
@@ -1896,8 +1950,9 @@ export default function ChallongeBracket({
               </div>
             )}
 
-            {/* Staff Score Submission Action */}
-            {isStaff && onUpdateMatch && !isByeReplacementMode && (
+            {/* Staff Score Submission Action. A derived third-place card has no match to record
+                a result against, so it offers the schedule and nothing that would fail. */}
+            {isStaff && onUpdateMatch && !isByeReplacementMode && !(selectedMatchModal.isThirdPlace && !selectedMatchModal.hasStoredMatch) && (
               <div className="match-modal-actions" style={{ marginTop: "20px", borderTop: "1px solid #36332b", paddingTop: "15px", display: "flex", alignItems: "center", justifyContent: "space-between" }}>
                 <span style={{ color: "#bab19c", fontSize: "0.88rem", fontWeight: "600" }}>Record Winner:</span>
                 <select

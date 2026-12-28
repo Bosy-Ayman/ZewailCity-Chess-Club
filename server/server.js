@@ -479,6 +479,10 @@ const TournamentSchema = new mongoose.Schema({
     resolvedGameUrl: { type: String, default: '' },
     resolvedAt: { type: Date, default: null }
   }],
+  // The third-place match is worked out from the semi-finals, so it has no match document of
+  // its own to hang a time on. Its time lives here, which is all the bracket card needs to
+  // behave like every other card. Empty on every tournament that never scheduled one.
+  thirdPlaceMatchTime: { type: String, default: '' },
   // Online knockout: the Chess.com-hosted mode. Everything below is additive and read
   // only by that mode, so the tournament kinds that already exist are untouched.
   // Who created an online knockout, so a result that comes back on its own can tell them.
