@@ -14,21 +14,19 @@ import { CardGridSkeleton, SkeletonBox, TournamentCardGridSkeleton } from "../co
 
 const API_BASE = process.env.REACT_APP_API_URL || (process.env.NODE_ENV === "production" ? "" : window.location.origin);
 
+// Results is one list, newest first: the old "Recent Results" list and the old
+// "Archive" tab held the same tournaments, so they are one tab now. The next club night
+// that "Upcoming" used to carry sits at the top of the page, above the tabs.
 const TABS = [
-  { id: "upcoming", label: "Upcoming" },
   { id: "live", label: "Live" },
-  { id: "results", label: "Recent Results" },
+  { id: "results", label: "Results" },
   { id: "season", label: "Season" },
   { id: "puzzle", label: "Weekly Puzzle" },
   { id: "games", label: "Featured Games" },
-  { id: "club", label: "Club Games" },
-  { id: "archive", label: "Archive" }
+  { id: "club", label: "Club Games" }
 ];
 
-const MEDALS = { 1: "🥇", 2: "🥈", 3: "🥉" };
-// The Recent Results tab is a short list on purpose; the Archive tab holds every tournament,
-// so the count in the tab label and this list say how they relate instead of disagreeing.
-const RECENT_RESULTS_LIMIT = 9;
+// No medals: a place is a number. The top three are read as rank, face, name, points.
 
 // Statuses come from computeHubStatus, which may also return an admin override or a
 // raw Chess.com status. Anything unexpected is shown verbatim rather than hidden.
@@ -190,13 +188,15 @@ const LeaderboardPodium = ({ rows }) => {
         const name = row.memberName || row.username;
         return (
           <article key={row.key} className={`chub-lb-slot chub-lb-slot-${place}`}>
-            <span className="chub-lb-place" aria-hidden="true">{MEDALS[place] || `#${place}`}</span>
-            <ChessHubAvatar src={row.avatarUrl} fallbackSrc={row.chessComAvatarUrl} name={name} size={place === 1 ? 54 : 42} />
-            <Link className="chub-lb-name" to={playerHref(row)}>{name}</Link>
-            <TierChip points={row.points} compact />
+            <span className="chub-lb-place">{place}</span>
+            <ChessHubAvatar src={row.avatarUrl} fallbackSrc={row.chessComAvatarUrl} name={name} size={place === 1 ? 60 : 50} />
+            <span className="chub-lb-id">
+              <Link className="chub-lb-name" to={playerHref(row)}>{name}</Link>
+              <span className="chub-lb-meta">
+                {row.tournaments} nights · {row.wins} wins · <TierChip points={row.points} compact />
+              </span>
+            </span>
             <span className="chub-lb-points">{row.hasPoints ? row.points : "–"}<span>pts</span></span>
-            <XpBar points={row.points} label={`${name} tier progress`} />
-            <span className="chub-lb-meta">{row.tournaments} nights · {row.wins} wins</span>
           </article>
         );
       })}
@@ -217,10 +217,10 @@ const Podium = ({ rows, avatarSize = 0 }) => {
         const name = row.memberName || row.username;
         // First place is the biggest face on the page, second and third are still big
         // enough to recognise a person. A card keeps the small size it already had.
-        const face = avatarSize ? Math.round(avatarSize * (Number(row.place) === 1 ? 1.25 : 1)) : 0;
+        const face = avatarSize ? Math.round(avatarSize * (Number(row.place) === 1 ? 1.45 : 1.2)) : 0;
         return (
           <div key={`${row.place}-${row.username}`} className={`chub-podium-slot chub-podium-${row.place}`}>
-            <span className="chub-podium-rank">{MEDALS[row.place] || `#${row.place}`}</span>
+            <span className="chub-podium-rank">{row.place}</span>
             {face > 0 && (
               <ChessHubAvatar src={row.memberAvatarUrl} fallbackSrc={row.memberChessComAvatarUrl} name={name} size={face} />
             )}
@@ -295,14 +295,14 @@ const NightRow = ({ tournament, seasonPointsByKey }) => {
 
         {winner ? (
           <span className="chub-night-winner">
-            <span className="chub-night-medal" aria-hidden="true">{MEDALS[winner.place] || `#${winner.place}`}</span>
+            <span className="chub-night-rank" aria-hidden="true">{winner.place}</span>
             <ChessHubAvatar src={winner.memberAvatarUrl} fallbackSrc={winner.memberChessComAvatarUrl} name={winner.memberName || winner.username} size={24} />
             <span className="chub-night-winner-name">{winner.memberName || winner.username}</span>
             {winnerSeasonPoints !== undefined && <TierChip points={winnerSeasonPoints} compact />}
             {hasPoints(winner) && <span className="chub-night-winner-points">{winner.points} pts</span>}
             {top.length > 1 && (
               <span className="chub-night-runners">
-                {top.slice(1).map((row) => `${MEDALS[row.place] || `#${row.place}`} ${row.memberName || row.username}`).join("  \u00B7  ")}
+                {top.slice(1).map((row) => `#${row.place} ${row.memberName || row.username}`).join("  \u00B7  ")}
               </span>
             )}
           </span>
@@ -438,7 +438,7 @@ const ChessHubPage = () => {
   const [clubGames, setClubGames] = useState(null);
   const [error, setError] = useState(null);
   const [loading, setLoading] = useState(true);
-  const [activeTab, setActiveTab] = useState("upcoming");
+  const [activeTab, setActiveTab] = useState("results");
   const [puzzleRevealed, setPuzzleRevealed] = useState(false);
 
   const load = useCallback(async () => {
@@ -465,21 +465,20 @@ const ChessHubPage = () => {
 
   useEffect(() => { load(); }, [load]);
 
+  const upcomingCount = data?.upcoming?.length || 0;
   const tabCounts = {
-    upcoming: data?.upcoming?.length || 0,
     live: data?.live?.length || 0,
     results: data?.completed?.length || 0,
     season: data?.completed?.length || 0,
     puzzle: data?.featuredGames?.length ? 1 : 0,
     games: data?.featuredGames?.length || 0,
-    club: clubGames?.count || 0,
-    archive: data?.completed?.length || 0
+    club: clubGames?.count || 0
   };
 
   // A tab with nothing in it is an empty promise, so only tabs that can show
-  // something are rendered. Upcoming always stays: it carries the next club night.
-  const visibleTabs = TABS.filter((tab) => tab.id === "upcoming" || (tabCounts[tab.id] || 0) > 0);
-  const shownTab = visibleTabs.some((tab) => tab.id === activeTab) ? activeTab : "upcoming";
+  // something are rendered.
+  const visibleTabs = TABS.filter((tab) => (tabCounts[tab.id] || 0) > 0);
+  const shownTab = visibleTabs.some((tab) => tab.id === activeTab) ? activeTab : (visibleTabs[0]?.id || "results");
 
   const totalTournaments =
     (data?.upcoming?.length || 0) + (data?.live?.length || 0) + (data?.completed?.length || 0);
@@ -548,15 +547,29 @@ const ChessHubPage = () => {
           <StatTile value={loading ? <SkeletonBox width="42px" height="26px" /> : totalTournaments} label="Tournaments" />
           <StatTile value={loading ? <SkeletonBox width="42px" height="26px" /> : tabCounts.results} label="Completed" />
           <StatTile value={loading ? <SkeletonBox width="42px" height="26px" /> : seasonStandings.length} label="Players" />
-          {!loading && tabCounts.upcoming === 0 && data?.nextClubNight ? (
+          {!loading && data?.nextClubNight ? (
             <StatTile
               value={data.nextClubNight.isToday ? "Tonight" : (formatClubDay(data.nextClubNight.dateKey) || data.nextClubNight.dayName)}
               label={[formatClubTime(data.nextClubNight.startAt), "next club night"].filter(Boolean).join(" \u00B7 ")}
             />
           ) : (
-            <StatTile value={loading ? <SkeletonBox width="42px" height="26px" /> : tabCounts.upcoming} label="Upcoming" />
+            <StatTile value={loading ? <SkeletonBox width="42px" height="26px" /> : upcomingCount} label="Upcoming" />
           )}
         </div>
+
+        {!loading && !error && data && (data.nextClubNight || upcomingCount > 0) && (
+          <div className="chub-above-tabs">
+            {upcomingCount > 0 && (
+              <>
+                <h2 className="chub-section-title">Coming up</h2>
+                <div className="chub-grid">
+                  {data.upcoming.map((tournament) => <TournamentCard key={tournament.slug} tournament={tournament} />)}
+                </div>
+              </>
+            )}
+            {data.nextClubNight && <NextClubNight next={data.nextClubNight} />}
+          </div>
+        )}
 
         <nav className="chub-tabs" role="tablist" aria-label="Chess Nights sections">
           {visibleTabs.map((tab) => {
@@ -602,20 +615,6 @@ const ChessHubPage = () => {
               </>
             )}
 
-            {shownTab === "upcoming" && (
-              data.upcoming?.length ? (
-                <div className="chub-grid">
-                  {data.upcoming.map((tournament) => <TournamentCard key={tournament.slug} tournament={tournament} />)}
-                </div>
-              ) : (
-                data.nextClubNight ? (
-                  <NextClubNight next={data.nextClubNight} />
-                ) : (
-                  <div className="chub-empty">No tournaments are scheduled right now. Check back soon — new club arenas are announced here.</div>
-                )
-              )
-            )}
-
             {shownTab === "live" && (
               data.live?.length ? (
                 <div className="chub-grid">
@@ -628,21 +627,23 @@ const ChessHubPage = () => {
 
             {shownTab === "results" && (
               data.completed?.length ? (
-                <>
-                  <div className="chub-night-list">
-                    {[...data.completed].slice(0, RECENT_RESULTS_LIMIT).map((tournament) => (
-                      <NightRow key={tournament.slug} tournament={tournament} seasonPointsByKey={seasonPointsByKey} />
-                    ))}
-                  </div>
-                  {data.completed.length > RECENT_RESULTS_LIMIT && (
-                    <p className="chub-list-note">
-                      Showing the {RECENT_RESULTS_LIMIT} most recent of {data.completed.length} completed tournaments.{" "}
-                      <button type="button" className="chub-list-note-link" onClick={() => setActiveTab("archive")}>
-                        See all {data.completed.length} in the Archive
-                      </button>
-                    </p>
-                  )}
-                </>
+                <div className="chub-archive">
+                  {archiveGroups.map(([month, tournaments]) => (
+                    <section className="chub-archive-group" key={month}>
+                      <h2 className="chub-archive-heading">
+                        <span className="chub-archive-month">{month}</span>
+                        <span className="chub-archive-count">
+                          {tournaments.length} {tournaments.length === 1 ? "tournament" : "tournaments"}
+                        </span>
+                      </h2>
+                      <div className="chub-night-list">
+                        {tournaments.map((tournament) => (
+                          <NightRow key={tournament.slug} tournament={tournament} seasonPointsByKey={seasonPointsByKey} />
+                        ))}
+                      </div>
+                    </section>
+                  ))}
+                </div>
               ) : (
                 <div className="chub-empty">No completed tournaments have been published yet.</div>
               )
@@ -677,7 +678,7 @@ const ChessHubPage = () => {
                         <span className="chub-col-tier" role="cell"><TierChip points={player.points} compact /></span>
                         <span className="chub-col-num" role="cell">{player.tournaments}</span>
                         <span className="chub-col-num" role="cell">{player.wins || "–"}</span>
-                        <span className="chub-col-num" role="cell">{player.bestPlace ? MEDALS[player.bestPlace] || `#${player.bestPlace}` : "–"}</span>
+                        <span className="chub-col-num" role="cell">{player.bestPlace ? `#${player.bestPlace}` : "–"}</span>
                         <span className="chub-col-points" role="cell">{player.hasPoints ? player.points : "–"}</span>
                       </div>
                     ))}
@@ -858,29 +859,7 @@ const ChessHubPage = () => {
               )
             )}
 
-            {shownTab === "archive" && (
-              data.completed?.length ? (
-                <div className="chub-archive">
-                  {archiveGroups.map(([month, tournaments]) => (
-                    <section className="chub-archive-group" key={month}>
-                      <h2 className="chub-archive-heading">
-                        <span className="chub-archive-month">{month}</span>
-                        <span className="chub-archive-count">
-                          {tournaments.length} {tournaments.length === 1 ? "tournament" : "tournaments"}
-                        </span>
-                      </h2>
-                      <div className="chub-grid">
-                        {tournaments.map((tournament) => (
-                          <TournamentCard key={tournament.slug} tournament={tournament} showResults />
-                        ))}
-                      </div>
-                    </section>
-                  ))}
-                </div>
-              ) : (
-                <div className="chub-empty">The archive fills up once tournaments finish and results are verified.</div>
-              )
-            )}
+
           </div>
         )}
       </div>
