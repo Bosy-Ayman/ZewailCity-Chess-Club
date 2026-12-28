@@ -2580,3 +2580,12 @@
 @media (max-width: 640px) {
   .chub-season-download { width: 100%; }
 }
+
+/* The download sits above the top three, on its own line, so it is found before the
+   table rather than after it. */
+.chub-season-actions { display: flex; justify-content: flex-end; margin: 0 0 12px; }
+
+@media (max-width: 640px) {
+  .chub-season-actions { justify-content: stretch; }
+  .chub-season-actions .chub-season-download { width: 100%; }
+}

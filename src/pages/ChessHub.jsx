@@ -570,6 +570,16 @@ const ChessHubPage = () => {
     ? currentSeasonTournaments.length
     : (seasonArchive?.completed?.length || 0);
 
+  // With no season record yet, the card says when the table starts rather than inventing
+  // a season name. The name arrives by itself once the season exists.
+  const seasonStartOn = useMemo(() => {
+    const rows = seasonView === "current" ? currentSeasonTournaments : (seasonArchive?.completed || []);
+    const times = rows
+      .map((tournament) => new Date(tournament?.startsAt || tournament?.finishesAt || 0).getTime())
+      .filter((time) => Number.isFinite(time) && time > 0);
+    return times.length ? new Date(Math.min(...times)).toISOString() : null;
+  }, [currentSeasonTournaments, seasonArchive, seasonView]);
+
   // The card is drawn at the moment it is asked for, from the table on screen, so it can
   // never be a picture of a season that is no longer the one being looked at.
   const [cardBusy, setCardBusy] = useState(false);
@@ -578,7 +588,7 @@ const ChessHubPage = () => {
     setCardBusy(true);
     try {
       await downloadSeasonCard({
-        season: shownSeason || { name: "Season", startsOn: null, endsOn: null },
+        season: shownSeason || { name: "This season", startsOn: seasonStartOn, endsOn: null },
         topThree: seasonStandings.slice(0, 3).map((entry, index) => ({
           place: index + 1,
           username: entry.username,
@@ -593,7 +603,7 @@ const ChessHubPage = () => {
     } finally {
       setCardBusy(false);
     }
-  }, [seasonStandings, shownSeason, seasonTournamentCount, cardBusy]);
+  }, [seasonStandings, shownSeason, seasonTournamentCount, seasonStartOn, cardBusy]);
 
   // Bars in the season table are drawn against the leader's score: the only scale on
   // the page every player can be compared to.
@@ -751,16 +761,6 @@ const ChessHubPage = () => {
                         <h2 className="chub-season-name">{shownSeason ? shownSeason.name : "Season"}</h2>
                         {shownSeason && <span className="chub-season-dates">{seasonRangeLabel(shownSeason)}</span>}
                       </div>
-                      {seasonStandings.length > 0 && (
-                        <button
-                          type="button"
-                          className="chub-season-download"
-                          onClick={handleDownloadCard}
-                          disabled={cardBusy}
-                        >
-                          <span aria-hidden="true">⬇</span> {cardBusy ? "Preparing the card…" : "Download winners card"}
-                        </button>
-                      )}
                       {(pastSeasons.length > 0 || showingPastSeason) && (
                         <div className="chub-season-switch" role="group" aria-label="Choose a season">
                           <button
@@ -792,6 +792,18 @@ const ChessHubPage = () => {
                       ? "This season is closed. Its table is kept as it finished: the tournaments played inside its dates, and the club games played in the same window."
                       : "Every completed tournament on this page counts once. Points are the scores Chess.com published for each arena, added up; only players with a published standing are listed."}
                   </p>
+                  {seasonStandings.length > 0 && (
+                    <div className="chub-season-actions">
+                      <button
+                        type="button"
+                        className="chub-season-download"
+                        onClick={handleDownloadCard}
+                        disabled={cardBusy}
+                      >
+                        <span aria-hidden="true">⬇</span> {cardBusy ? "Preparing the card…" : "Download winners card"}
+                      </button>
+                    </div>
+                  )}
                   <LeaderboardPodium rows={seasonStandings} />
                   <div className="chub-season-table chub-leaderboard" role="table" aria-label="Season standings">
                     <div className="chub-season-head" role="row">
