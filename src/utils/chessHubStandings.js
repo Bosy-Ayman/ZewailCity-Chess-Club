@@ -36,7 +36,15 @@ export const memberChessPath = (memberProfileId) => `/profile?id=${encodeURIComp
 export const playerHref = (row) =>
   (row && row.memberProfileId ? memberChessPath(row.memberProfileId) : playerPath(playerKeyOf(row)));
 
-export const playerDisplayName = (entry) => (entry && (entry.memberName || entry.username)) || "";
+export const playerDisplayName = (entry) => (entry && (entry.memberName || entry.chessComName || entry.username)) || "";
+
+// The handle a person plays under, shown beside their name so a reader can still find
+// them on Chess.com. Empty when the name already is the handle.
+export const playerHandle = (entry) => {
+  const handle = String((entry && entry.username) || "").trim();
+  if (!handle) return "";
+  return handle.toLowerCase() === playerDisplayName(entry).toLowerCase() ? "" : handle;
+};
 
 // A handle or a hyphenated tournament name is one long word to CSS, so a narrow
 // screen would break it in the middle. A zero-width space after each separator
@@ -53,6 +61,8 @@ const blankEntry = (key, row) => ({
   key,
   username: row.username,
   memberName: row.memberName,
+  // The name Chess.com publishes for a handle with no member behind it.
+  chessComName: row.chessComName || "",
   memberProfileId: row.memberProfileId || null,
   avatarUrl: row.memberAvatarUrl || "",
   chessComAvatarUrl: row.memberChessComAvatarUrl || "",
@@ -95,6 +105,7 @@ export const buildSeasonStandings = (completed, clubTallies) => {
         entry.memberProfileId = row.memberProfileId;
         entry.memberName = row.memberName;
       }
+      if (!entry.memberName && !entry.chessComName && row.chessComName) entry.chessComName = row.chessComName;
       // The face and the provenance follow the member row, wherever it appears.
       if (!entry.avatarUrl && row.memberAvatarUrl) entry.avatarUrl = row.memberAvatarUrl;
       if (!entry.chessComAvatarUrl && row.memberChessComAvatarUrl) entry.chessComAvatarUrl = row.memberChessComAvatarUrl;

@@ -444,6 +444,29 @@
   overflow: hidden;
   text-overflow: ellipsis;
 }
+
+/* A player is named by their own name, and the Chess.com handle sits under it, small,
+   so a reader can still find them on Chess.com. Two lines never widen the row: both
+   truncate. */
+.chub-player-text {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  line-height: 1.2;
+}
+
+.chub-player-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.chub-player-handle {
+  font-size: 0.68rem;
+  font-weight: 600;
+  color: #8c8577;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
 .chub-player:hover { color: #f3c144; text-decoration: underline; }
 
 /* ----------- 5. Podium (top 3) ------------------------------------ */
@@ -2326,6 +2349,26 @@
 }
 
 .chub-club-name:hover { text-decoration: underline; }
+
+.chub-club-name {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  line-height: 1.2;
+}
+
+.chub-club-name-text {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.chub-club-handle {
+  font-size: 0.68rem;
+  font-weight: 600;
+  color: #8c8577;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
 
 .chub-club-num {
   text-align: right;

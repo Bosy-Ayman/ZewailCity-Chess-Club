@@ -5,7 +5,7 @@ import Footer from "../components/Footer";
 import ChessHubPgnReplay from "../components/ChessHubPgnReplay";
 import ChessHubAvatar from "../components/ChessHubAvatar";
 import { withAuthHeader } from "../utils/authHeaders";
-import { breakableText, buildSeasonStandings, hasPoints, memberChessPath, playerHref, playerKeyOf, rankRows } from "../utils/chessHubStandings";
+import { breakableText, buildSeasonStandings, hasPoints, memberChessPath, playerDisplayName, playerHandle, playerHref, playerKeyOf, rankRows } from "../utils/chessHubStandings";
 import { downloadSeasonCard } from "../utils/seasonCard";
 import { buildWeeklyPuzzle, isoWeekKey } from "../utils/chessHubPuzzle";
 import AddPuzzleToChallenge from "../components/AddPuzzleToChallenge";
@@ -115,20 +115,29 @@ const formatClubGameDate = (value) => {
   return date.toLocaleDateString(undefined, { day: "numeric", month: "short" });
 };
 
-const PlayerName = ({ row }) => (
-  <Link className="chub-player" to={playerHref(row)}>
-    {/* A raw result row carries memberAvatarUrl; a season standings entry carries the
-        same picture as avatarUrl. Reading both keeps one rule for every list on the
-        page instead of initials wherever the field name happens to differ. */}
-    <ChessHubAvatar
-      src={row.memberAvatarUrl || row.avatarUrl}
-      fallbackSrc={row.memberChessComAvatarUrl || row.chessComAvatarUrl}
-      name={row.memberName || row.username}
-      size={22}
-    />
-    <span>{row.memberName || row.username}</span>
-  </Link>
-);
+const PlayerName = ({ row }) => {
+  const name = playerDisplayName(row);
+  const handle = playerHandle(row);
+  return (
+    <Link className="chub-player" to={playerHref(row)}>
+      {/* A raw result row carries memberAvatarUrl; a season standings entry carries the
+          same picture as avatarUrl. Reading both keeps one rule for every list on the
+          page instead of initials wherever the field name happens to differ. */}
+      <ChessHubAvatar
+        src={row.memberAvatarUrl || row.avatarUrl}
+        fallbackSrc={row.memberChessComAvatarUrl || row.chessComAvatarUrl}
+        name={name}
+        size={22}
+      />
+      <span className="chub-player-text">
+        <span className="chub-player-name">{name}</span>
+        {/* The handle stays on the row, small, so a reader can still find the player on
+            Chess.com. It is hidden when the name already is the handle. */}
+        {handle && <span className="chub-player-handle">{handle}</span>}
+      </span>
+    </Link>
+  );
+};
 
 // A season tier turns a points total into a rank with a next step. The bands live in
 // chessHubTiers.js, so the leader card, the podium and the table cannot disagree about
@@ -170,7 +179,7 @@ const XpBar = ({ points, label }) => {
 const SeasonLeader = ({ leader, playerCount }) => {
   if (!leader) return null;
   const progress = tierProgress(leader.points);
-  const name = leader.memberName || leader.username;
+  const name = playerDisplayName(leader);
   return (
     <aside className="chub-leader" aria-label="Season leader">
       <span className="chub-leader-kicker">Season leader</span>
@@ -213,7 +222,7 @@ const LeaderboardPodium = ({ rows }) => {
     <div className="chub-lb-podium" aria-label="Top three of the season">
       {top.map((row, index) => {
         const place = index + 1;
-        const name = row.memberName || row.username;
+        const name = playerDisplayName(row);
         return (
           <article key={row.key} className={`chub-lb-slot chub-lb-slot-${place}`}>
             <span className="chub-lb-place">{place}</span>
@@ -242,7 +251,7 @@ const Podium = ({ rows, avatarSize = 0 }) => {
   return (
     <div className={`chub-podium${avatarSize ? " chub-podium--faces" : ""}${shape}`} aria-label="Top finishers">
       {top.map((row) => {
-        const name = row.memberName || row.username;
+        const name = playerDisplayName(row);
         // First place is the biggest face on the page, second and third are still big
         // enough to recognise a person. A card keeps the small size it already had.
         const face = avatarSize ? Math.round(avatarSize * (Number(row.place) === 1 ? 1.45 : 1.2)) : 0;
@@ -324,13 +333,13 @@ const NightRow = ({ tournament, seasonPointsByKey }) => {
         {winner ? (
           <span className="chub-night-winner">
             <span className="chub-night-rank" aria-hidden="true">{winner.place}</span>
-            <ChessHubAvatar src={winner.memberAvatarUrl} fallbackSrc={winner.memberChessComAvatarUrl} name={winner.memberName || winner.username} size={24} />
-            <span className="chub-night-winner-name">{winner.memberName || winner.username}</span>
+            <ChessHubAvatar src={winner.memberAvatarUrl} fallbackSrc={winner.memberChessComAvatarUrl} name={playerDisplayName(winner)} size={24} />
+            <span className="chub-night-winner-name">{playerDisplayName(winner)}</span>
             {winnerSeasonPoints !== undefined && <TierChip points={winnerSeasonPoints} compact />}
             {hasPoints(winner) && <span className="chub-night-winner-points">{winner.points} pts</span>}
             {top.length > 1 && (
               <span className="chub-night-runners">
-                {top.slice(1).map((row) => `#${row.place} ${row.memberName || row.username}`).join("  \u00B7  ")}
+                {top.slice(1).map((row) => `#${row.place} ${playerDisplayName(row)}`).join("  \u00B7  ")}
               </span>
             )}
           </span>
@@ -593,6 +602,7 @@ const ChessHubPage = () => {
           place: index + 1,
           username: entry.username,
           memberName: entry.memberName,
+          chessComName: entry.chessComName,
           // The card shows the same face the table shows, and falls back to initials only
           // when the player has none.
           avatarUrl: entry.avatarUrl || entry.chessComAvatarUrl || '',
@@ -875,10 +885,14 @@ const ChessHubPage = () => {
                           <span role="cell" className="chub-club-player">
                             {tally.memberProfileId ? (
                               <Link className="chub-club-name" to={memberChessPath(tally.memberProfileId)}>
-                                {tally.memberName || tally.username}
+                                <span className="chub-club-name-text">{playerDisplayName(tally)}</span>
+                                {playerHandle(tally) && <span className="chub-club-handle">{playerHandle(tally)}</span>}
                               </Link>
                             ) : (
-                              <span className="chub-club-name">{tally.memberName || tally.username}</span>
+                              <span className="chub-club-name">
+                                <span className="chub-club-name-text">{playerDisplayName(tally)}</span>
+                                {playerHandle(tally) && <span className="chub-club-handle">{playerHandle(tally)}</span>}
+                              </span>
                             )}
                           </span>
                           <span role="cell" className="chub-club-num">{tally.games}</span>
@@ -897,9 +911,9 @@ const ChessHubPage = () => {
                         {clubGames.games.map((game) => (
                           <div className="chub-club-game" key={game.url || `${game.playedAt}-${game.white?.username}`}>
                             <span className="chub-club-game-players">
-                              <span className={game.winner === "white" ? "chub-club-game-winner" : ""}>{game.white?.memberName || game.white?.username}</span>
+                              <span className={game.winner === "white" ? "chub-club-game-winner" : ""}>{playerDisplayName(game.white)}</span>
                               <span className="chub-club-game-vs">vs</span>
-                              <span className={game.winner === "black" ? "chub-club-game-winner" : ""}>{game.black?.memberName || game.black?.username}</span>
+                              <span className={game.winner === "black" ? "chub-club-game-winner" : ""}>{playerDisplayName(game.black)}</span>
                             </span>
                             <span className="chub-club-game-meta">
                               {[game.timeClass, game.rated ? "rated" : "unrated"].filter(Boolean).join(" \u00b7 ")}
@@ -1163,7 +1177,7 @@ export const ChessHubTournamentDetails = () => {
                   <ChampionPodium
                     entries={podiumRows.map((row) => ({
                       place: Number(row.place),
-                      name: row.memberName || row.username,
+                      name: playerDisplayName(row),
                       score: hasPoints(row) ? row.points : null,
                       avatarUrl: row.memberAvatarUrl,
                       fallbackAvatarUrl: row.memberChessComAvatarUrl,

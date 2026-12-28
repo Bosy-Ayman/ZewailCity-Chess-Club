@@ -99,3 +99,29 @@ test('an unranked row adds a night but no win and no place', () => {
   assert.strictEqual(unranked.bestPlace, null);
   assert.strictEqual(unranked.points, 0);
 });
+
+// A handle with no member behind it is still a person with a name: the one the account
+// holder published on Chess.com. The table carries it, the frozen top three keeps it,
+// and the handle stays beside it so the player can be found on Chess.com.
+test('a handle with no member keeps the name Chess.com publishes, and its handle', () => {
+  const named = [{
+    slug: 'night-3',
+    name: 'Saturday Tournament',
+    startsAt: '2026-10-10T19:00:00.000Z',
+    results: [
+      { place: 1, username: 'gmmazen_1', memberName: '', chessComName: 'Mazen Ayman', points: 25 },
+      { place: 2, username: 'abdelwhab_hamdi', memberName: 'abdelwhab hamdi', chessComName: 'Abdelwahab Gaber', memberProfileId: 'p1', points: 20 }
+    ]
+  }];
+  const standings = server.buildSeasonStandings(named, []);
+  const unlinked = standings.find((row) => row.key === 'u:gmmazen_1');
+  assert.strictEqual(unlinked.chessComName, 'Mazen Ayman');
+  assert.strictEqual(unlinked.memberName, '');
+  assert.strictEqual(unlinked.username, 'gmmazen_1');
+  // A member's own name is never replaced by the Chess.com one.
+  const member = standings.find((row) => row.key === 'm:p1');
+  assert.strictEqual(member.memberName, 'abdelwhab hamdi');
+  const top = server.seasonTopThree(standings);
+  assert.strictEqual(top[0].chessComName, 'Mazen Ayman');
+  assert.strictEqual(top[0].username, 'gmmazen_1');
+});

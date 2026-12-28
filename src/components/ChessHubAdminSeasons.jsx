@@ -8,6 +8,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { safeFetchJson } from "../utils/api";
 import { withAuthHeader } from "../utils/authHeaders";
+import { playerDisplayName } from "../utils/chessHubStandings";
 
 const API_BASE = process.env.REACT_APP_API_URL || (process.env.NODE_ENV === "production" ? "" : window.location.origin);
 
@@ -125,7 +126,7 @@ const ChessHubAdminSeasons = () => {
               {top.map((row) => (
                 <li key={`${row.place}-${row.username || row.memberName}`}>
                   <span className="chub-admin-season-place">{row.place}</span>
-                  <span className="chub-admin-season-name">{row.memberName || row.username}</span>
+                  <span className="chub-admin-season-name">{playerDisplayName(row)}</span>
                   <span className="chub-admin-season-points">{row.points} pts</span>
                 </li>
               ))}

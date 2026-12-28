@@ -1596,9 +1596,21 @@ const fetchChessComProfile = async (username) => {
   };
 };
 
-// Just the picture. The Hub only needs the avatar, and asking for the stats as well
-// meant a slow or failing ratings call could take the picture down with it.
-const fetchChessComAvatarOnly = async (username) => {
+// Just the picture and the name the account holder publishes. The Hub only needs these
+// two, and asking for the stats as well meant a slow or failing ratings call could take
+// the picture down with it.
+// A Chess.com account can publish any name it likes, including nothing useful. The name
+// is shown only when it says something a reader can use: a student id is dropped, text
+// with no letters at all is not a name, and a name identical to the handle adds nothing.
+const publishedChessComName = (name, handle) => {
+  const value = stripStudentIdFromName(name);
+  if (!value) return '';
+  if (!/\p{L}/u.test(value)) return '';
+  if (value.toLowerCase() === String(handle || '').trim().toLowerCase()) return '';
+  return value;
+};
+
+const fetchChessComProfileBasics = async (username) => {
   const headers = { 'User-Agent': `ZC Chess Club (${getAppBaseUrl()})` };
   const response = await fetchExternalApi(`https://api.chess.com/pub/player/${encodeURIComponent(username)}`, {
     headers,
@@ -1606,8 +1618,14 @@ const fetchChessComAvatarOnly = async (username) => {
   }, 'Chess.com');
   if (!response.ok) throw createExternalApiError(`Chess.com profile lookup failed (HTTP ${response.status})`);
   const player = await response.json();
-  return safeAvatarUrl(player && player.avatar);
+  return {
+    avatar: safeAvatarUrl(player && player.avatar),
+    // The account's own name field, exactly as Chess.com publishes it.
+    name: publishedChessComName(player && player.name, username)
+  };
 };
+
+const fetchChessComAvatarOnly = async (username) => (await fetchChessComProfileBasics(username)).avatar;
 
 const fetchLichessPublicProfile = async (username) => {
   const response = await fetchExternalApi(`https://lichess.org/api/user/${encodeURIComponent(username)}`, {
@@ -7318,28 +7336,35 @@ const AVATAR_REFRESH_MS = 14 * 24 * 3600 * 1000;
 const AVATAR_REFRESH_PER_REQUEST = 3;
 const AVATAR_RETRY_MS = 10 * 60 * 1000;
 
-// A handle that is not linked to a member still has a face on Chess.com. Resolved on
-// demand, kept for a day in memory, and served through our own route so no page
-// hotlinks Chess.com.
+// A handle that is not linked to a member still has a face and often a real name on
+// Chess.com. Both come from the same public profile call, are kept for a day in memory,
+// and the picture is served through our own route so no page hotlinks Chess.com.
 const chessComHandleAvatarCache = new Map();
 const CHESS_COM_HANDLE_TTL_MS = 24 * 3600 * 1000;
 
-const resolveHandleAvatar = async (handle) => {
+const resolveHandleProfile = async (handle) => {
   const key = String(handle || '').trim().toLowerCase();
-  if (!key) return '';
+  if (!key) return null;
   const hit = chessComHandleAvatarCache.get(key);
-  if (hit && Date.now() - hit.at < CHESS_COM_HANDLE_TTL_MS) return hit.url;
+  if (hit && Date.now() - hit.at < CHESS_COM_HANDLE_TTL_MS) return hit;
   try {
-    const url = await fetchChessComAvatarOnly(key);
-    chessComHandleAvatarCache.set(key, { url: url || '', at: Date.now() });
-    return url || '';
+    const basics = await fetchChessComProfileBasics(key);
+    const entry = { url: basics.avatar || '', name: basics.name || '', at: Date.now() };
+    chessComHandleAvatarCache.set(key, entry);
+    return entry;
   } catch (_) {
-    chessComHandleAvatarCache.set(key, { url: '', at: Date.now() });
-    return '';
+    const entry = { url: '', name: '', at: Date.now() };
+    chessComHandleAvatarCache.set(key, entry);
+    return entry;
   }
 };
 
-const attachMemberAvatars = async (payloads) => {
+const resolveHandleAvatar = async (handle) => {
+  const profile = await resolveHandleProfile(handle);
+  return (profile && profile.url) || '';
+};
+
+const attachMemberAvatars = async (payloads, { handleBudget = 3 } = {}) => {
   const usernames = new Set();
   for (const payload of payloads || []) {
     for (const row of payload.results || []) {
@@ -7476,23 +7501,6 @@ const attachMemberAvatars = async (payloads) => {
         memberBulletRating: identity.bulletRating
       };
     });
-    // Rows with no member behind them still get a face from the handle itself.
-    let budget = 3;
-    for (const payload of payloads || []) {
-      const rows = payload.results || [];
-      for (let i = 0; i < rows.length; i += 1) {
-        const row = rows[i];
-        if (row.memberAvatarUrl) continue;
-        const handle = String(row.username || '').trim();
-        if (!handle) continue;
-        const cached = chessComHandleAvatarCache.get(handle.toLowerCase());
-        if (!cached && budget <= 0) continue;
-        if (!cached) budget -= 1;
-        const url = await resolveHandleAvatar(handle);
-        if (!url) continue;
-        rows[i] = { ...row, memberAvatarUrl: `/api/chesshub/avatar/${encodeURIComponent(handle)}`, memberChessComAvatarUrl: url };
-      }
-    }
     if (payload.featuredGame) {
       const white = byUsername.get(String(payload.featuredGame.white || '').trim().toLowerCase());
       const black = byUsername.get(String(payload.featuredGame.black || '').trim().toLowerCase());
@@ -7501,6 +7509,39 @@ const attachMemberAvatars = async (payloads) => {
         whiteAvatarUrl: white ? white.avatarUrl : '',
         blackAvatarUrl: black ? black.avatarUrl : ''
       };
+    }
+  }
+
+  // Rows with no member behind them still get a face, and the name Chess.com
+  // publishes for the account, from the handle itself. The handle stays on the row:
+  // it is what identifies the player on Chess.com.
+  let budget = Math.max(1, Number(handleBudget) || 3);
+  for (const payload of payloads || []) {
+    const rows = payload.results || [];
+    for (let i = 0; i < rows.length; i += 1) {
+      const row = rows[i];
+      const handle = String(row.username || '').trim();
+      if (!handle) continue;
+      const needsFace = !row.memberAvatarUrl;
+      const needsName = !row.memberName && !row.chessComName;
+      if (!needsFace && !needsName) continue;
+      const cached = chessComHandleAvatarCache.get(handle.toLowerCase());
+      if (!cached && budget <= 0) continue;
+      if (!cached) budget -= 1;
+      const profile = await resolveHandleProfile(handle);
+      if (!profile) continue;
+      const next = { ...row };
+      let changed = false;
+      if (needsFace && profile.url) {
+        next.memberAvatarUrl = `/api/chesshub/avatar/${encodeURIComponent(handle)}`;
+        next.memberChessComAvatarUrl = profile.url;
+        changed = true;
+      }
+      if (needsName && profile.name) {
+        next.chessComName = profile.name;
+        changed = true;
+      }
+      if (changed) rows[i] = next;
     }
   }
   return payloads;
@@ -7634,11 +7675,38 @@ app.get('/api/chesshub/ratings-backfill', requireCapability('chesshub.manage'), 
   }
 });
 
+// The stored snapshot already holds the face and the published name of every unlinked
+// handle it has looked up. Seeding the cache from it keeps a rebuild from asking
+// Chess.com for the same handles again, and survives a cold start.
+const seedHandleProfileCacheFromSnapshot = async () => {
+  try {
+    const snapshot = await readChessHubSnapshot();
+    for (const bucket of ['upcoming', 'live', 'completed']) {
+      for (const tournament of (snapshot?.payload?.[bucket] || [])) {
+        for (const row of (tournament.results || [])) {
+          const handle = String(row.username || '').trim().toLowerCase();
+          if (!handle || chessComHandleAvatarCache.has(handle)) continue;
+          const name = String(row.chessComName || '').trim();
+          const url = String(row.memberChessComAvatarUrl || '').trim();
+          if (!name && !url) continue;
+          chessComHandleAvatarCache.set(handle, { url, name, at: Date.now() });
+        }
+      }
+    }
+  } catch (_) {
+    // A missing or unreadable snapshot only means the cache starts empty.
+  }
+};
+
 // The whole public Chess Hub payload, built from the database and the sync. This is the
 // expensive half: the repair pass, the outbound sync, two reads of every published document,
 // and a member lookup per tournament for the profile id and the face. It now runs in the job
 // that stores the snapshot, and only on a request when there is no snapshot yet.
 const buildChessHubPublicPayload = async () => {
+  // Names and faces fetched for unlinked handles live in the stored snapshot, so a
+  // rebuild starts from what the last one already learned instead of asking Chess.com
+  // for the same fifty handles again.
+  await seedHandleProfileCacheFromSnapshot();
   // Once per process: members whose id exists but whose linked flag is false would
   // otherwise be skipped by every match below.
   await repairChessComLinkedFlags();
@@ -7661,7 +7729,7 @@ const buildChessHubPublicPayload = async () => {
   const upcoming = byStatus.upcoming.sort((a, b) => new Date(a.startsAt || 0) - new Date(b.startsAt || 0));
   const live = byStatus.live.sort(sortByStartDesc);
   const completed = byStatus.completed.sort(sortByStartDesc);
-  await attachMemberAvatars(payloads);
+  await attachMemberAvatars(payloads, { handleBudget: 20 });
   const featuredGames = payloads
     .filter((p) => p.featuredGame)
     .map((p) => ({ ...p.featuredGame, tournamentName: p.name, tournamentSlug: p.slug, timeClass: p.timeClass }));
@@ -7757,7 +7825,7 @@ const computeChessHubClubTallies = async ({ from, to }) => {
       const entry = tallies.get(key) || {
         memberProfileId: mine.memberProfileId || '',
         memberEmail: mine.memberEmail || '',
-        memberName: mine.memberName || '',
+        memberName: stripStudentIdFromName(mine.memberName || ''),
         username: mine.username || '',
         games: 0,
         wins: 0,
@@ -7782,6 +7850,8 @@ const computeChessHubClubTallies = async ({ from, to }) => {
     }
   }
 
+  const cleanClubSide = (side) => (side ? { ...side, memberName: stripStudentIdFromName(side.memberName || '') } : side);
+
   const rows = [...tallies.values()].sort((a, b) =>
     b.points - a.points || b.wins - a.wins || b.games - a.games || String(a.memberName).localeCompare(String(b.memberName)));
 
@@ -7797,8 +7867,11 @@ const computeChessHubClubTallies = async ({ from, to }) => {
       timeClass: doc.timeClass,
       rated: Boolean(doc.rated),
       winner: doc.winner,
-      white: doc.white,
-      black: doc.black
+      // The stored game carries the name a member had when it was recorded, which for a
+      // student can include their id. It is stripped on the way out, the same way every
+      // other public name is.
+      white: cleanClubSide(doc.white),
+      black: cleanClubSide(doc.black)
     }))
   };
 };
@@ -7924,7 +7997,7 @@ app.get('/api/chesshub/seasons/history', async (req, res) => {
       const nights = tournaments.map((tournament) => {
         const rows = Array.isArray(tournament.results) ? tournament.results : [];
         const at = (place) => rows.filter((row) => Number(row.place) === place);
-        const named = (row) => row?.memberName || row?.username || '';
+        const named = (row) => row?.memberName || row?.chessComName || row?.username || '';
         const winnerRow = at(1)[0] || null;
         return {
           slug: tournament.slug,

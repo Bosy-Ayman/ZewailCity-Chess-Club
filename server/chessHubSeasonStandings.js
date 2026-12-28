@@ -30,6 +30,9 @@ const blankEntry = (key, row) => ({
   key,
   username: row.username || '',
   memberName: row.memberName || '',
+  // The name Chess.com publishes for a handle with no member behind it. It is a real
+  // name the account holder wrote, not a guess at who the player is.
+  chessComName: row.chessComName || '',
   memberProfileId: row.memberProfileId || null,
   avatarUrl: row.memberAvatarUrl || '',
   points: 0,
@@ -64,6 +67,7 @@ const buildSeasonStandings = (completed, clubTallies) => {
         entry.memberProfileId = row.memberProfileId;
         entry.memberName = row.memberName || '';
       }
+      if (!entry.memberName && !entry.chessComName && row.chessComName) entry.chessComName = row.chessComName;
       if (!entry.avatarUrl && row.memberAvatarUrl) entry.avatarUrl = row.memberAvatarUrl;
       players.set(key, entry);
     }
@@ -109,6 +113,7 @@ const seasonTopThree = (standings) =>
     key: entry.key,
     username: entry.username || '',
     memberName: entry.memberName || '',
+    chessComName: entry.chessComName || '',
     memberProfileId: entry.memberProfileId || '',
     avatarUrl: entry.avatarUrl || '',
     points: entry.hasPoints ? entry.points : 0,

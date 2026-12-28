@@ -9,6 +9,7 @@
 // exactly what it was until the first season is created.
 
 import React, { useEffect, useState } from "react";
+import { playerDisplayName, playerHandle } from "../utils/chessHubStandings";
 
 const API_BASE = process.env.REACT_APP_API_URL || (process.env.NODE_ENV === "production" ? "" : "http://localhost:5000");
 
@@ -37,7 +38,7 @@ const initialsOf = (name) => {
 
 const SeasonFace = ({ row }) => {
   const [broken, setBroken] = useState(false);
-  const name = row.memberName || row.username || '';
+  const name = playerDisplayName(row) || '';
   const url = row.avatarUrl || '';
   if (!url || broken) {
     return <span className="season-block-face season-block-face-initials" aria-hidden="true">{initialsOf(name)}</span>;
@@ -100,7 +101,10 @@ const SeasonHistory = () => {
                 <div className="season-block-place" key={`${season.name}-${row.place}-${row.username || row.memberName}`}>
                   <span className="season-block-rank">{row.place}</span>
                   <SeasonFace row={row} />
-                  <span className="season-block-player">{row.memberName || row.username}</span>
+                  <span className="season-block-player">
+                    <span className="season-block-player-name">{playerDisplayName(row)}</span>
+                    {playerHandle(row) && <span className="season-block-handle">{playerHandle(row)}</span>}
+                  </span>
                   <span className="season-block-points">{pointsLabel(row.points)}<span>pts</span></span>
                 </div>
               ))}

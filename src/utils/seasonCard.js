@@ -23,7 +23,7 @@ const dateLabel = (value) => {
 };
 
 const initialsOf = (row) => {
-  const name = String(row?.memberName || row?.username || '').replace(/[_-]+/g, ' ').trim();
+  const name = String(row?.memberName || row?.chessComName || row?.username || '').replace(/[_-]+/g, ' ').trim();
   if (!name) return '?';
   // A handle like 'gmmazen 1' must not read as 'G1', so the second letter only comes
   // from a word that starts with a letter.
@@ -33,7 +33,9 @@ const initialsOf = (row) => {
   return (lettered[0] || words[0]).slice(0, 2).toUpperCase();
 };
 
-const displayNameOf = (row) => String(row?.memberName || row?.username || '').trim() || 'Player';
+// A linked member's own name first, then the name Chess.com publishes for a handle with
+// no member behind it, then the handle itself.
+const displayNameOf = (row) => String(row?.memberName || row?.chessComName || row?.username || '').trim() || 'Player';
 
 // A photo has to be inside the canvas before it is drawn, or the canvas is tainted and the
 // saved file comes out empty. So it is fetched as bytes and decoded here. Anything that
