@@ -6,6 +6,7 @@ import ChessHubPgnReplay from "../components/ChessHubPgnReplay";
 import ChessHubAvatar from "../components/ChessHubAvatar";
 import { withAuthHeader } from "../utils/authHeaders";
 import { breakableText, buildSeasonStandings, hasPoints, memberChessPath, playerHref, playerKeyOf, rankRows } from "../utils/chessHubStandings";
+import { downloadSeasonCard } from "../utils/seasonCard";
 import { buildWeeklyPuzzle, isoWeekKey } from "../utils/chessHubPuzzle";
 import AddPuzzleToChallenge from "../components/AddPuzzleToChallenge";
 import { TIERS, tierForPoints, tierProgress } from "../utils/chessHubTiers";
@@ -63,6 +64,17 @@ const formatSeasonDate = (value) => {
   const date = new Date(value);
   if (Number.isNaN(date.getTime())) return "";
   return date.toLocaleString("en-US", { day: "numeric", month: "short", year: "numeric" });
+};
+
+const inSeasonWindow = (tournament, season) => {
+  if (!season) return true;
+  const time = new Date(tournament?.startsAt || tournament?.finishesAt || 0).getTime();
+  if (!Number.isFinite(time) || time <= 0) return false;
+  const from = season.startsOn ? new Date(season.startsOn).getTime() : null;
+  const to = season.endsOn ? new Date(season.endsOn).getTime() : null;
+  if (from && time < from) return false;
+  if (to && time >= to) return false;
+  return true;
 };
 
 const seasonRangeLabel = (season) => {
@@ -209,7 +221,7 @@ const LeaderboardPodium = ({ rows }) => {
             <span className="chub-lb-id">
               <Link className="chub-lb-name" to={playerHref(row)}>{name}</Link>
               <span className="chub-lb-meta">
-                {row.tournaments} nights · {row.wins} wins · <TierChip points={row.points} compact />
+                {row.tournaments} {row.tournaments === 1 ? "night" : "nights"} · {row.wins} {row.wins === 1 ? "win" : "wins"} · <TierChip points={row.points} compact />
               </span>
             </span>
             <span className="chub-lb-points">{row.hasPoints ? row.points : "–"}<span>pts</span></span>
@@ -536,17 +548,52 @@ const ChessHubPage = () => {
 
   // The season table and a single player's page share one aggregation, so the two can
   // never disagree about a player's points.
+  const currentSeasonTournaments = useMemo(() => {
+    const completed = data?.completed || [];
+    const season = data?.currentSeason;
+    if (!season) return completed;
+    return completed.filter((tournament) => inSeasonWindow(tournament, season));
+  }, [data]);
+
   const seasonStandings = useMemo(() => {
-    if (seasonView === "current") return buildSeasonStandings(data?.completed, clubGames?.tallies);
+    if (seasonView === "current") return buildSeasonStandings(currentSeasonTournaments, clubGames?.tallies);
     if (!seasonArchive) return [];
     return buildSeasonStandings(seasonArchive.completed, seasonArchive.clubTallies);
-  }, [data, clubGames, seasonView, seasonArchive]);
+  }, [currentSeasonTournaments, clubGames, seasonView, seasonArchive]);
 
   // The season whose name and dates head the table: the live one, or the closed one
   // opened from the switcher.
   const shownSeason = seasonView === "current" ? data?.currentSeason : seasonArchive?.season;
   const pastSeasons = (data?.seasons || []).filter((season) => season.status === "past");
   const showingPastSeason = seasonView !== "current";
+  const seasonTournamentCount = seasonView === "current"
+    ? currentSeasonTournaments.length
+    : (seasonArchive?.completed?.length || 0);
+
+  // The card is drawn at the moment it is asked for, from the table on screen, so it can
+  // never be a picture of a season that is no longer the one being looked at.
+  const [cardBusy, setCardBusy] = useState(false);
+  const handleDownloadCard = useCallback(async () => {
+    if (!seasonStandings.length || cardBusy) return;
+    setCardBusy(true);
+    try {
+      await downloadSeasonCard({
+        season: shownSeason || { name: "Season", startsOn: null, endsOn: null },
+        topThree: seasonStandings.slice(0, 3).map((entry, index) => ({
+          place: index + 1,
+          username: entry.username,
+          memberName: entry.memberName,
+          points: entry.hasPoints ? entry.points : 0,
+          wins: entry.wins || 0,
+          tournaments: entry.tournaments || 0
+        })),
+        playerCount: seasonStandings.length,
+        tournamentCount: seasonTournamentCount
+      });
+    } finally {
+      setCardBusy(false);
+    }
+  }, [seasonStandings, shownSeason, seasonTournamentCount, cardBusy]);
 
   // Bars in the season table are drawn against the leader's score: the only scale on
   // the page every player can be compared to.
@@ -704,6 +751,16 @@ const ChessHubPage = () => {
                         <h2 className="chub-season-name">{shownSeason ? shownSeason.name : "Season"}</h2>
                         {shownSeason && <span className="chub-season-dates">{seasonRangeLabel(shownSeason)}</span>}
                       </div>
+                      {seasonStandings.length > 0 && (
+                        <button
+                          type="button"
+                          className="chub-season-download"
+                          onClick={handleDownloadCard}
+                          disabled={cardBusy}
+                        >
+                          <span aria-hidden="true">⬇</span> {cardBusy ? "Preparing the card…" : "Download winners card"}
+                        </button>
+                      )}
                       {(pastSeasons.length > 0 || showingPastSeason) && (
                         <div className="chub-season-switch" role="group" aria-label="Choose a season">
                           <button

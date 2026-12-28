@@ -2507,8 +2507,8 @@
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  justify-content: space-between;
-  gap: 12px 18px;
+  justify-content: flex-start;
+  gap: 12px 14px;
   margin: 0 0 14px;
 }
 
@@ -2524,7 +2524,7 @@
 
 .chub-season-dates { font-size: 0.82rem; color: #a4aec0; }
 
-.chub-season-switch { display: flex; flex-wrap: wrap; gap: 8px; }
+.chub-season-switch { display: flex; flex-wrap: wrap; gap: 8px; margin-left: auto; }
 
 .chub-season-pill {
   appearance: none;
@@ -2553,4 +2553,30 @@
   .chub-season-name { font-size: 1.15rem; }
   .chub-season-switch { width: 100%; }
   .chub-season-pill { padding: 6px 12px; font-size: 0.76rem; }
+}
+
+/* The card download sits with the season it belongs to, filled gold so it reads as the
+   action on this section rather than as another chip. */
+.chub-season-download {
+  appearance: none;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  border-radius: 999px;
+  border: 1px solid #f3c144;
+  background: #f3c144;
+  color: #181611;
+  font-size: 0.82rem;
+  font-weight: 700;
+  padding: 9px 16px;
+  transition: filter 0.15s ease;
+}
+
+.chub-season-download:hover { filter: brightness(1.06); }
+.chub-season-download:disabled { opacity: 0.7; cursor: progress; }
+
+@media (max-width: 640px) {
+  .chub-season-download { width: 100%; }
 }
