@@ -2,8 +2,10 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const {
   buildPairingScheduleSvg,
+  getThirdPlacePairing,
   getTomorrowCairoDateKey,
   getTomorrowPairings,
+  isThirdPlaceReminderDue,
   parseMatchDateKey,
   renderPairingSchedulePng
 } = require('./tournamentPairingSchedule');
@@ -153,4 +155,51 @@ test('draws both players faces, and the placeholder when a member has none', () 
   // The neutral matchup and the time are still printed.
   assert.match(svg, /Ahmed Player  vs  Ziad Player/);
   assert.match(svg, /7:30 PM/);
+});
+
+// The 15-minute reminder worker walks match documents, so the third-place game needs its own
+// way in. These are the guards that decide whether that reminder is allowed to go out.
+
+const thirdPlaceTournament = (overrides = {}) => ({
+  title: 'Knockout Test Cup',
+  type: 'Single Elimination',
+  status: 'Ongoing',
+  startDate: '2026-12-27',
+  thirdPlaceMatchTime: 'Dec 29, 7:30 PM',
+  matches: [
+    { _id: 'm1', round: 1, white: 'Mohamed Emam', black: 'Youssef Nassar', result: '2-0', matchTime: 'Dec 27, 6:00 PM' },
+    { _id: 'm2', round: 1, white: 'Titan MS', black: 'Abdelrahman Mohamed', result: '0-2', matchTime: '' },
+    { _id: 'm3', round: 2, white: 'Mohamed Emam', black: 'Abdelrahman Mohamed', result: 'Pending', matchTime: 'Dec 29, 6:00 PM' }
+  ],
+  ...overrides
+});
+
+test('rebuilds the third-place pairing from the beaten semi-finalists', () => {
+  const pairing = getThirdPlacePairing(thirdPlaceTournament());
+  assert.deepEqual([pairing.white, pairing.black, pairing.matchTime], ['Youssef Nassar', 'Titan MS', 'Dec 29, 7:30 PM']);
+  // No time set, or a Swiss event, means there is nothing to rebuild.
+  assert.equal(getThirdPlacePairing(thirdPlaceTournament({ thirdPlaceMatchTime: '' })), null);
+});
+
+test('allows the third-place reminder inside the same window a match reminder uses', () => {
+  const tournament = thirdPlaceTournament();
+  const startsAt = new Date('2026-12-29T19:30:00+02:00');
+  assert.equal(isThirdPlaceReminderDue(tournament, startsAt, new Date('2026-12-29T19:20:00+02:00')), true);
+  assert.equal(isThirdPlaceReminderDue(tournament, startsAt, new Date('2026-12-29T19:12:01+02:00')), true);
+  // Too early, already started, or no parsable time at all.
+  assert.equal(isThirdPlaceReminderDue(tournament, startsAt, new Date('2026-12-29T19:05:00+02:00')), false);
+  assert.equal(isThirdPlaceReminderDue(tournament, startsAt, new Date('2026-12-29T19:31:00+02:00')), false);
+  assert.equal(isThirdPlaceReminderDue(tournament, null, new Date('2026-12-29T19:20:00+02:00')), false);
+});
+
+test('sends one third-place reminder, and only for a knockout that still has a game to play', () => {
+  const startsAt = new Date('2026-12-29T19:30:00+02:00');
+  const now = new Date('2026-12-29T19:20:00+02:00');
+  assert.equal(isThirdPlaceReminderDue(thirdPlaceTournament({ thirdPlaceReminderSent15Min: true }), startsAt, now), false);
+  assert.equal(isThirdPlaceReminderDue(thirdPlaceTournament({ type: 'Swiss' }), startsAt, now), false);
+  assert.equal(isThirdPlaceReminderDue(thirdPlaceTournament({ type: 'Double Elimination' }), startsAt, now), true);
+  assert.equal(
+    isThirdPlaceReminderDue(thirdPlaceTournament({ podium: [{ name: 'Mohamed Emam' }, { name: 'Abdelrahman Mohamed' }, { name: 'Youssef Nassar' }] }), startsAt, now),
+    false
+  );
 });

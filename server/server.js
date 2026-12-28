@@ -130,7 +130,9 @@ const {
   failedApprovalFields
 } = require('./chessHubDiscovery');
 const {
+  getThirdPlacePairing,
   getTomorrowPairings,
+  isThirdPlaceReminderDue,
   renderPairingSchedulePng
 } = require('./tournamentPairingSchedule');
 const { renderPairingsPosterPng } = require('./tournamentPairingsPoster');
@@ -483,6 +485,9 @@ const TournamentSchema = new mongoose.Schema({
   // its own to hang a time on. Its time lives here, which is all the bracket card needs to
   // behave like every other card. Empty on every tournament that never scheduled one.
   thirdPlaceMatchTime: { type: String, default: '' },
+  // One reminder per third-place game, set when that reminder goes out. It lives here for the
+  // same reason the time does: the game has no match document to hold it.
+  thirdPlaceReminderSent15Min: { type: Boolean, default: false },
   // Online knockout: the Chess.com-hosted mode. Everything below is additive and read
   // only by that mode, so the tournament kinds that already exist are untouched.
   // Who created an online knockout, so a result that comes back on its own can tell them.
@@ -3230,12 +3235,17 @@ async function send15MinuteMatchReminder(tournament, match, boardIndex = 1) {
     ? formatKnockoutSeriesDetails(whitePlayer?.name || match.white, blackPlayer?.name || match.black)
     : '';
 
-  const boardNumber = boardIndex;
+  // A third-place game has no board of its own, so its reminder drops the board line rather
+  // than naming a board the players cannot find. Every other reminder keeps its board number.
+  const boardNumber = boardIndex || null;
+  const boardPhrase = boardNumber ? ` on Board #${boardNumber}` : '';
+  const boardLine = boardNumber ? `• Board: #${boardNumber}\n` : '';
   const roundNumber = match.round || 1;
   const locationStr = match.location || tournament.location || 'ZC Chess Club Lounge';
   const matchTimeStr = match.matchTime || 'Soon';
 
-  const roundName = match.bracket === 'grand_finals' ? 'Grand Finals' :
+  const roundName = match.bracket === 'third_place' ? 'Third Place Match' :
+                    match.bracket === 'grand_finals' ? 'Grand Finals' :
                     match.bracket === 'lower' ? `Lower Bracket Round ${roundNumber}` :
                     match.bracket === 'upper' ? `Upper Bracket Round ${roundNumber}` :
                     `Round ${roundNumber}`;
@@ -3250,7 +3260,7 @@ async function send15MinuteMatchReminder(tournament, match, boardIndex = 1) {
   // Notify White player
   if (whitePlayer && whitePlayer.email) {
     const oppName = blackPlayer ? blackPlayer.name : (match.black || 'Opponent');
-    const msg = `⏰ 15-MINUTE ${isKnockout ? 'SERIES' : 'MATCH'} ALERT: Your ${roundName} ${isKnockout ? 'series' : 'match'} in "${tournament.title}" starts in 15 minutes! You are White ⚪ vs ${oppName} ⚫ on Board #${boardNumber} at ${locationStr}.${isKnockout ? `${seriesDetails}` : ''} Please head to your board!`;
+    const msg = `⏰ 15-MINUTE ${isKnockout ? 'SERIES' : 'MATCH'} ALERT: Your ${roundName} ${isKnockout ? 'series' : 'match'} in "${tournament.title}" starts in 15 minutes! You are White ⚪ vs ${oppName} ⚫ ${boardPhrase} at ${locationStr}.${isKnockout ? `${seriesDetails}` : ''} Please head to your board!`;
 
     await createNotification({
       recipientEmail: whitePlayer.email,
@@ -3264,7 +3274,7 @@ async function send15MinuteMatchReminder(tournament, match, boardIndex = 1) {
     const emailHtml = generateClubEmailHtml({
       title: `⏰ 15-Minute Warning: Match Starting Soon!`,
       recipientName: whitePlayer.name,
-      message: `Your scheduled tournament ${isKnockout ? 'series' : 'match'} is starting in approximately 15 minutes:\n\n• Tournament: ${tournament.title}\n• Stage: ${roundName}\n• Board: #${boardNumber}\n• Your Starting Color: White ⚪ (Game 1)\n• Opponent: ${oppName} ⚫\n• Location: ${locationStr}\n• Scheduled Time: ${matchTimeStr}${seriesDetails}${rulesQuickSummary}\n\nPlease proceed to the match board and prepare your scoresheet and student ID. Clocks will start promptly!`,
+      message: `Your scheduled tournament ${isKnockout ? 'series' : 'match'} is starting in approximately 15 minutes:\n\n• Tournament: ${tournament.title}\n• Stage: ${roundName}\n${boardLine}• Your Starting Color: White ⚪ (Game 1)\n• Opponent: ${oppName} ⚫\n• Location: ${locationStr}\n• Scheduled Time: ${matchTimeStr}${seriesDetails}${rulesQuickSummary}\n\nPlease proceed to the match board and prepare your scoresheet and student ID. Clocks will start promptly!`,
       actionLabel: 'View Live Tournament Board →',
       actionUrl: `/tournamentdetails?id=${tournament._id}`,
       senderName: 'Tournament Arbiters & ZC Chess Club',
@@ -3286,7 +3296,7 @@ async function send15MinuteMatchReminder(tournament, match, boardIndex = 1) {
   // Notify Black player
   if (blackPlayer && blackPlayer.email) {
     const oppName = whitePlayer ? whitePlayer.name : (match.white || 'Opponent');
-    const msg = `⏰ 15-MINUTE ${isKnockout ? 'SERIES' : 'MATCH'} ALERT: Your ${roundName} ${isKnockout ? 'series' : 'match'} in "${tournament.title}" starts in 15 minutes! You are Black ⚫ vs ${oppName} ⚪ on Board #${boardNumber} at ${locationStr}.${isKnockout ? `${seriesDetails}` : ''} Please head to your board!`;
+    const msg = `⏰ 15-MINUTE ${isKnockout ? 'SERIES' : 'MATCH'} ALERT: Your ${roundName} ${isKnockout ? 'series' : 'match'} in "${tournament.title}" starts in 15 minutes! You are Black ⚫ vs ${oppName} ⚪ ${boardPhrase} at ${locationStr}.${isKnockout ? `${seriesDetails}` : ''} Please head to your board!`;
 
     await createNotification({
       recipientEmail: blackPlayer.email,
@@ -3300,7 +3310,7 @@ async function send15MinuteMatchReminder(tournament, match, boardIndex = 1) {
     const emailHtml = generateClubEmailHtml({
       title: `⏰ 15-Minute Warning: Match Starting Soon!`,
       recipientName: blackPlayer.name,
-      message: `Your scheduled tournament ${isKnockout ? 'series' : 'match'} is starting in approximately 15 minutes:\n\n• Tournament: ${tournament.title}\n• Stage: ${roundName}\n• Board: #${boardNumber}\n• Your Starting Color: Black ⚫ (Game 1)\n• Opponent: ${oppName} ⚪\n• Location: ${locationStr}\n• Scheduled Time: ${matchTimeStr}${seriesDetails}${rulesQuickSummary}\n\nPlease proceed to the match board and prepare your scoresheet and student ID. Clocks will start promptly!`,
+      message: `Your scheduled tournament ${isKnockout ? 'series' : 'match'} is starting in approximately 15 minutes:\n\n• Tournament: ${tournament.title}\n• Stage: ${roundName}\n${boardLine}• Your Starting Color: Black ⚫ (Game 1)\n• Opponent: ${oppName} ⚪\n• Location: ${locationStr}\n• Scheduled Time: ${matchTimeStr}${seriesDetails}${rulesQuickSummary}\n\nPlease proceed to the match board and prepare your scoresheet and student ID. Clocks will start promptly!`,
       actionLabel: 'View Live Tournament Board →',
       actionUrl: `/tournamentdetails?id=${tournament._id}`,
       senderName: 'Tournament Arbiters & ZC Chess Club',
@@ -3356,6 +3366,25 @@ async function checkAndDispatch15MinuteReminders() {
           console.log(`[Auto-Reminder] Dispatching 15-min alert for match: ${m.white} vs ${m.black} in "${t.title}" (starts in ${Math.round(timeDiffMs / 60000)} mins)`);
           await send15MinuteMatchReminder(t, m, i + 1);
           m.reminderSent15Min = true;
+          tournamentUpdated = true;
+        }
+      }
+
+      // The third-place game is not a match document, so the loop above can never see it. It
+      // gets the same reminder, in the same window, once.
+      const thirdPlace = getThirdPlacePairing(t);
+      if (thirdPlace) {
+        const thirdPlaceAt = parseMatchDateTime(thirdPlace.matchTime, t.startDate);
+        if (isThirdPlaceReminderDue(t, thirdPlaceAt, new Date(now))) {
+          console.log(`[Auto-Reminder] Dispatching 15-min alert for the third-place game: ${thirdPlace.white} vs ${thirdPlace.black} in "${t.title}" (starts in ${Math.round((thirdPlaceAt.getTime() - now) / 60000)} mins)`);
+          await send15MinuteMatchReminder(t, {
+            white: thirdPlace.white,
+            black: thirdPlace.black,
+            matchTime: thirdPlace.matchTime,
+            round: thirdPlace.round,
+            bracket: 'third_place'
+          }, null);
+          t.thirdPlaceReminderSent15Min = true;
           tournamentUpdated = true;
         }
       }

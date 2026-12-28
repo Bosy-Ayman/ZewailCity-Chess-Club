@@ -156,6 +156,24 @@ const getThirdPlacePairing = (tournament) => {
   return { white: losers[0], black: losers[1], matchTime, round: rounds[rounds.length - 1] };
 };
 
+// The 15-minute reminder worker walks match documents, and the third-place game has none. This
+// says whether that game is inside the same window a normal match reminder uses, so the worker
+// can send it the same email without inventing a second timing rule.
+const THIRD_PLACE_REMINDER_WINDOW_MINUTES = 18;
+const isThirdPlaceReminderDue = (tournament, startsAt, now = new Date(), windowMinutes = THIRD_PLACE_REMINDER_WINDOW_MINUTES) => {
+  if (!tournament) return false;
+  // One reminder per game: the worker runs every minute while the window is open.
+  if (tournament.thirdPlaceReminderSent15Min) return false;
+  // Only a knockout has a third-place game at all; a Swiss tournament is untouched.
+  const type = String(tournament.type || '').toLowerCase();
+  if (!type.includes('knockout') && !type.includes('elimination')) return false;
+  // A third place already recorded means the game has been played.
+  if (tournament.podium && tournament.podium[2] && String(tournament.podium[2].name || '').trim()) return false;
+  if (!(startsAt instanceof Date) || !Number.isFinite(startsAt.getTime())) return false;
+  const minutesUntil = (startsAt.getTime() - now.getTime()) / 60000;
+  return minutesUntil > 0 && minutesUntil <= windowMinutes;
+};
+
 const getTomorrowPairings = (tournament, now = new Date()) => {
   const isKnockout = isKnockoutTournament(tournament);
   const dateKey = getTomorrowCairoDateKey(now);
@@ -339,8 +357,10 @@ module.exports = {
   buildPairingScheduleSvg,
   formatScheduleDate,
   getCairoDateKey,
+  getThirdPlacePairing,
   getTomorrowCairoDateKey,
   getTomorrowPairings,
+  isThirdPlaceReminderDue,
   parseMatchDateKey,
   renderPairingSchedulePng
 };
