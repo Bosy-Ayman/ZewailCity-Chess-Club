@@ -41,7 +41,7 @@ const ChessHubAdmin = () => {
       const data = await safeFetchJson(`${API_BASE}/api/chesshub/admin`, { headers: withAuthHeader() });
       setTournaments(Array.isArray(data?.tournaments) ? data.tournaments : []);
     } catch (err) {
-      notify("error", err.message || "The Chess Hub admin list could not be loaded.");
+      notify("error", err.message || "The Chess Nights admin list could not be loaded.");
     } finally {
       setLoading(false);
     }

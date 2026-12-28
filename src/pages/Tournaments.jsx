@@ -198,7 +198,7 @@ export default function Tournaments() {
                 <p className="page-title site-page-title">Tournaments</p>
                 <p className="page-description">
                   Explore and join exciting chess tournaments happening now or soon.
-                  {isLoggedIn && <> Verified results, featured games and the season table live in the <Link to="/chesshub">Chess Hub</Link>.</>}
+                  {isLoggedIn && <> Verified results, featured games and the season table live in the <Link to="/chesshub">Chess Nights</Link>.</>}
                 </p>
               </div>
 

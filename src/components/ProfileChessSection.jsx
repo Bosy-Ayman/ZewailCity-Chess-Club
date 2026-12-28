@@ -26,7 +26,7 @@ const ProfileChessSection = ({ memberId, memberRatings }) => {
     let cancelled = false;
     if (!memberId) return undefined;
     fetch(`${API_BASE}/api/chesshub`)
-      .then((res) => (res.ok ? res.json() : Promise.reject(new Error("The Chess Hub could not be reached."))))
+      .then((res) => (res.ok ? res.json() : Promise.reject(new Error("Chess Nights could not be reached."))))
       .then((payload) => { if (!cancelled) setData(payload); })
       .catch(() => { if (!cancelled) setFailed(true); });
     return () => { cancelled = true; };
@@ -49,12 +49,12 @@ const ProfileChessSection = ({ memberId, memberRatings }) => {
   return (
     <section className="dashboard-section" id="chess" style={{ marginBottom: "50px" }}>
       <h3 className="section-title" style={{ display: "flex", alignItems: "center", gap: "10px" }}>
-        <span aria-hidden="true">⚔️</span> Chess Hub
+        <span aria-hidden="true">⚔️</span> Chess Nights
       </h3>
       <div className="glass-panel" style={{ padding: "20px", borderRadius: "14px" }}>
         {failed && (
           <p className="chub-season-note" style={{ margin: 0 }}>
-            The Chess Hub could not be reached just now, so this section is empty. Nothing here is missing from the club record.
+            Chess Nights could not be reached just now, so this section is empty. Nothing here is missing from the club record.
           </p>
         )}
 
@@ -138,7 +138,7 @@ const ProfileChessSection = ({ memberId, memberRatings }) => {
 
             <p className="chub-season-note" style={{ marginTop: "12px" }}>
               Ratings are the player&apos;s current Chess.com profile ratings, not the rating played at on any night.
-              Club games are unrated. <Link className="chub-player" to="/chesshub">See the whole Chess Hub</Link>.
+              Club games are unrated. <Link className="chub-player" to="/chesshub">Open Chess Nights</Link>.
             </p>
           </>
         )}

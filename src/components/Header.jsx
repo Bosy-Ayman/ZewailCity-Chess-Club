@@ -47,7 +47,7 @@ const NAV_ITEMS = [
   { to: "/", label: "Home", icon: "♟", end: true },
   { to: "/community", label: "Community", icon: "👥" },
   { to: "/tournaments", label: "Tournaments", icon: "🏆" },
-  { to: "/chesshub", label: "Chess Hub", icon: "♞" },
+  { to: "/chesshub", label: "Chess Nights", icon: "♞" },
   { to: "/puzzlechallenge", label: "Puzzles", icon: "🧩" },
   { to: "/history", label: "History", icon: "📜" },
   { to: "/calendar", label: "Calendar", icon: "📅" },
@@ -706,9 +706,9 @@ const shortDate = (value) => {
                 no text navigation of its own, and the Hub was only reachable from the avatar
                 drawer. */}
             {!useCompactNav && (
-              <Link to="/chesshub" className="header-hub-link" title="Chess Hub">
+              <Link to="/chesshub" className="header-hub-link" title="Chess Nights">
                 <span aria-hidden="true">♞</span>
-                <span>Chess Hub</span>
+                <span>Chess Nights</span>
               </Link>
             )}
             {/* Messages */}
@@ -1062,7 +1062,7 @@ const shortDate = (value) => {
           </NavLink>
           <NavLink to="/chesshub" className={({ isActive }) => `mobile-bottom-nav-item ${isActive ? "is-active" : ""}`}>
             <Swords size={20} aria-hidden="true" />
-            <span>Chess Hub</span>
+            <span>Chess Nights</span>
           </NavLink>
           <button
             type="button"
@@ -1248,7 +1248,7 @@ const shortDate = (value) => {
               </Link>
               <div className="drawer-section-label">Chess Activities</div>
               <Link to="/chesshub" onClick={closeUserDrawer} className={`drawer-link ${location.pathname.startsWith("/chesshub") ? "drawer-link--active" : ""}`}>
-                <span className="drawer-link-icon">⚔️</span> Chess Hub
+                <span className="drawer-link-icon">⚔️</span> Chess Nights
               </Link>
               <Link to="/puzzlechallenge" onClick={closeUserDrawer} className={`drawer-link ${location.pathname === "/puzzlechallenge" ? "drawer-link--active" : ""}`}>
                 <span className="drawer-link-icon">🧩</span> Puzzles

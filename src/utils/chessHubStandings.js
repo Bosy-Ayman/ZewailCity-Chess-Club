@@ -38,6 +38,11 @@ export const playerHref = (row) =>
 
 export const playerDisplayName = (entry) => (entry && (entry.memberName || entry.username)) || "";
 
+// A handle or a hyphenated tournament name is one long word to CSS, so a narrow
+// screen would break it in the middle. A zero-width space after each separator
+// gives it a natural place to wrap instead, and the text still reads as one word.
+export const breakableText = (value) => String(value || "").replace(/([_.\-\/])/g, "$1\u200B");
+
 // A member-vs-member club game scores on the same scale as a tournament game: a rated
 // win is one point and a rated draw half; an unrated friendly is worth half of that.
 // The server computes the tally (it is the only place that sees the rated flag of every

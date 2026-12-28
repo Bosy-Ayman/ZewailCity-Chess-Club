@@ -5,7 +5,7 @@ import Footer from "../components/Footer";
 import ChessHubPgnReplay from "../components/ChessHubPgnReplay";
 import ChessHubAvatar from "../components/ChessHubAvatar";
 import { withAuthHeader } from "../utils/authHeaders";
-import { buildSeasonStandings, hasPoints, memberChessPath, playerHref, playerKeyOf, rankRows } from "../utils/chessHubStandings";
+import { breakableText, buildSeasonStandings, hasPoints, memberChessPath, playerHref, playerKeyOf, rankRows } from "../utils/chessHubStandings";
 import { buildWeeklyPuzzle, isoWeekKey } from "../utils/chessHubPuzzle";
 import AddPuzzleToChallenge from "../components/AddPuzzleToChallenge";
 import { TIERS, tierForPoints, tierProgress } from "../utils/chessHubTiers";
@@ -14,21 +14,19 @@ import { CardGridSkeleton, SkeletonBox, TournamentCardGridSkeleton } from "../co
 
 const API_BASE = process.env.REACT_APP_API_URL || (process.env.NODE_ENV === "production" ? "" : window.location.origin);
 
+// Results is one list, newest first: the old "Recent Results" list and the old
+// "Archive" tab held the same tournaments, so they are one tab now. The next club night
+// that "Upcoming" used to carry sits at the top of the page, above the tabs.
 const TABS = [
-  { id: "upcoming", label: "Upcoming" },
   { id: "live", label: "Live" },
-  { id: "results", label: "Recent Results" },
+  { id: "results", label: "Results" },
   { id: "season", label: "Season" },
   { id: "puzzle", label: "Weekly Puzzle" },
   { id: "games", label: "Featured Games" },
-  { id: "club", label: "Club Games" },
-  { id: "archive", label: "Archive" }
+  { id: "club", label: "Club Games" }
 ];
 
-const MEDALS = { 1: "🥇", 2: "🥈", 3: "🥉" };
-// The Recent Results tab is a short list on purpose; the Archive tab holds every tournament,
-// so the count in the tab label and this list say how they relate instead of disagreeing.
-const RECENT_RESULTS_LIMIT = 9;
+// No medals: a place is a number. The top three are read as rank, face, name, points.
 
 // Statuses come from computeHubStatus, which may also return an admin override or a
 // raw Chess.com status. Anything unexpected is shown verbatim rather than hidden.
@@ -57,6 +55,22 @@ const formatDate = (value) => {
   return date.toLocaleString("en-US", {
     weekday: "short", month: "short", day: "numeric", hour: "numeric", minute: "2-digit", timeZoneName: "short"
   });
+};
+
+// A season runs over months, so its dates are printed without a time or a weekday.
+const formatSeasonDate = (value) => {
+  if (!value) return "";
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return "";
+  return date.toLocaleString("en-US", { day: "numeric", month: "short", year: "numeric" });
+};
+
+const seasonRangeLabel = (season) => {
+  if (!season) return "";
+  const from = formatSeasonDate(season.startsOn);
+  if (!from) return "";
+  const to = season.endsOn ? formatSeasonDate(season.endsOn) : "now";
+  return `${from} – ${to}`;
 };
 
 const formatMonth = (value) => {
@@ -190,13 +204,15 @@ const LeaderboardPodium = ({ rows }) => {
         const name = row.memberName || row.username;
         return (
           <article key={row.key} className={`chub-lb-slot chub-lb-slot-${place}`}>
-            <span className="chub-lb-place" aria-hidden="true">{MEDALS[place] || `#${place}`}</span>
-            <ChessHubAvatar src={row.avatarUrl} fallbackSrc={row.chessComAvatarUrl} name={name} size={place === 1 ? 54 : 42} />
-            <Link className="chub-lb-name" to={playerHref(row)}>{name}</Link>
-            <TierChip points={row.points} compact />
+            <span className="chub-lb-place">{place}</span>
+            <ChessHubAvatar src={row.avatarUrl} fallbackSrc={row.chessComAvatarUrl} name={name} size={place === 1 ? 60 : 50} />
+            <span className="chub-lb-id">
+              <Link className="chub-lb-name" to={playerHref(row)}>{name}</Link>
+              <span className="chub-lb-meta">
+                {row.tournaments} nights · {row.wins} wins · <TierChip points={row.points} compact />
+              </span>
+            </span>
             <span className="chub-lb-points">{row.hasPoints ? row.points : "–"}<span>pts</span></span>
-            <XpBar points={row.points} label={`${name} tier progress`} />
-            <span className="chub-lb-meta">{row.tournaments} nights · {row.wins} wins</span>
           </article>
         );
       })}
@@ -217,10 +233,10 @@ const Podium = ({ rows, avatarSize = 0 }) => {
         const name = row.memberName || row.username;
         // First place is the biggest face on the page, second and third are still big
         // enough to recognise a person. A card keeps the small size it already had.
-        const face = avatarSize ? Math.round(avatarSize * (Number(row.place) === 1 ? 1.25 : 1)) : 0;
+        const face = avatarSize ? Math.round(avatarSize * (Number(row.place) === 1 ? 1.45 : 1.2)) : 0;
         return (
           <div key={`${row.place}-${row.username}`} className={`chub-podium-slot chub-podium-${row.place}`}>
-            <span className="chub-podium-rank">{MEDALS[row.place] || `#${row.place}`}</span>
+            <span className="chub-podium-rank">{row.place}</span>
             {face > 0 && (
               <ChessHubAvatar src={row.memberAvatarUrl} fallbackSrc={row.memberChessComAvatarUrl} name={name} size={face} />
             )}
@@ -295,14 +311,14 @@ const NightRow = ({ tournament, seasonPointsByKey }) => {
 
         {winner ? (
           <span className="chub-night-winner">
-            <span className="chub-night-medal" aria-hidden="true">{MEDALS[winner.place] || `#${winner.place}`}</span>
+            <span className="chub-night-rank" aria-hidden="true">{winner.place}</span>
             <ChessHubAvatar src={winner.memberAvatarUrl} fallbackSrc={winner.memberChessComAvatarUrl} name={winner.memberName || winner.username} size={24} />
             <span className="chub-night-winner-name">{winner.memberName || winner.username}</span>
             {winnerSeasonPoints !== undefined && <TierChip points={winnerSeasonPoints} compact />}
             {hasPoints(winner) && <span className="chub-night-winner-points">{winner.points} pts</span>}
             {top.length > 1 && (
               <span className="chub-night-runners">
-                {top.slice(1).map((row) => `${MEDALS[row.place] || `#${row.place}`} ${row.memberName || row.username}`).join("  \u00B7  ")}
+                {top.slice(1).map((row) => `#${row.place} ${row.memberName || row.username}`).join("  \u00B7  ")}
               </span>
             )}
           </span>
@@ -438,8 +454,13 @@ const ChessHubPage = () => {
   const [clubGames, setClubGames] = useState(null);
   const [error, setError] = useState(null);
   const [loading, setLoading] = useState(true);
-  const [activeTab, setActiveTab] = useState("upcoming");
+  const [activeTab, setActiveTab] = useState("results");
   const [puzzleRevealed, setPuzzleRevealed] = useState(false);
+  // Which season's table is on screen: 'current' follows the live season, anything
+  // else is the name of a closed season opened from the switcher.
+  const [seasonView, setSeasonView] = useState("current");
+  const [seasonArchive, setSeasonArchive] = useState(null);
+  const [seasonArchiveError, setSeasonArchiveError] = useState("");
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -447,7 +468,7 @@ const ChessHubPage = () => {
     try {
       const res = await fetch(`${API_BASE}/api/chesshub`);
       const payload = await res.json().catch(() => ({}));
-      if (!res.ok) throw new Error(payload.error || "The Chess Hub could not be reached.");
+      if (!res.ok) throw new Error(payload.error || "Chess Nights could not be reached.");
       setData(payload);
     } catch (err) {
       setError(err.message);
@@ -465,21 +486,38 @@ const ChessHubPage = () => {
 
   useEffect(() => { load(); }, [load]);
 
+  // A closed season is read from the server, which counts its club games by the date
+  // each was played. Nothing is recalculated here that the server did not send.
+  useEffect(() => {
+    if (seasonView === "current") {
+      setSeasonArchive(null);
+      setSeasonArchiveError("");
+      return undefined;
+    }
+    let alive = true;
+    setSeasonArchive(null);
+    setSeasonArchiveError("");
+    fetch(`${API_BASE}/api/chesshub/season/${encodeURIComponent(seasonView)}`)
+      .then((res) => (res.ok ? res.json() : Promise.reject(new Error("That season's table could not be loaded."))))
+      .then((payload) => { if (alive) setSeasonArchive(payload); })
+      .catch((err) => { if (alive) setSeasonArchiveError(err.message); })
+    return () => { alive = false; };
+  }, [seasonView]);
+
+  const upcomingCount = data?.upcoming?.length || 0;
   const tabCounts = {
-    upcoming: data?.upcoming?.length || 0,
     live: data?.live?.length || 0,
     results: data?.completed?.length || 0,
-    season: data?.completed?.length || 0,
+    season: data?.seasons?.length || data?.completed?.length || 0,
     puzzle: data?.featuredGames?.length ? 1 : 0,
     games: data?.featuredGames?.length || 0,
-    club: clubGames?.count || 0,
-    archive: data?.completed?.length || 0
+    club: clubGames?.count || 0
   };
 
   // A tab with nothing in it is an empty promise, so only tabs that can show
-  // something are rendered. Upcoming always stays: it carries the next club night.
-  const visibleTabs = TABS.filter((tab) => tab.id === "upcoming" || (tabCounts[tab.id] || 0) > 0);
-  const shownTab = visibleTabs.some((tab) => tab.id === activeTab) ? activeTab : "upcoming";
+  // something are rendered.
+  const visibleTabs = TABS.filter((tab) => (tabCounts[tab.id] || 0) > 0);
+  const shownTab = visibleTabs.some((tab) => tab.id === activeTab) ? activeTab : (visibleTabs[0]?.id || "results");
 
   const totalTournaments =
     (data?.upcoming?.length || 0) + (data?.live?.length || 0) + (data?.completed?.length || 0);
@@ -498,10 +536,17 @@ const ChessHubPage = () => {
 
   // The season table and a single player's page share one aggregation, so the two can
   // never disagree about a player's points.
-  const seasonStandings = useMemo(
-    () => buildSeasonStandings(data?.completed, clubGames?.tallies),
-    [data, clubGames]
-  );
+  const seasonStandings = useMemo(() => {
+    if (seasonView === "current") return buildSeasonStandings(data?.completed, clubGames?.tallies);
+    if (!seasonArchive) return [];
+    return buildSeasonStandings(seasonArchive.completed, seasonArchive.clubTallies);
+  }, [data, clubGames, seasonView, seasonArchive]);
+
+  // The season whose name and dates head the table: the live one, or the closed one
+  // opened from the switcher.
+  const shownSeason = seasonView === "current" ? data?.currentSeason : seasonArchive?.season;
+  const pastSeasons = (data?.seasons || []).filter((season) => season.status === "past");
+  const showingPastSeason = seasonView !== "current";
 
   // Bars in the season table are drawn against the leader's score: the only scale on
   // the page every player can be compared to.
@@ -529,7 +574,7 @@ const ChessHubPage = () => {
         <section className="chub-hero chub-hero--arena">
           <div className="chub-hero-copy">
             <span className="chub-eyebrow">⚔️ ZC Chess Club</span>
-            <h1>Chess Hub</h1>
+            <h1>Chess Nights</h1>
             <p className="chub-hero-subtitle">
               Club tournaments on Chess.com — schedules, live arenas, verified results and featured games, all in one dashboard.
             </p>
@@ -544,21 +589,35 @@ const ChessHubPage = () => {
           <SeasonLeader leader={seasonStandings[0]} playerCount={seasonStandings.length} />
         </section>
 
-        <div className="chub-hero-stats chub-stat-rail" aria-label="Chess Hub summary statistics">
+        <div className="chub-hero-stats chub-stat-rail" aria-label="Chess Nights summary statistics">
           <StatTile value={loading ? <SkeletonBox width="42px" height="26px" /> : totalTournaments} label="Tournaments" />
           <StatTile value={loading ? <SkeletonBox width="42px" height="26px" /> : tabCounts.results} label="Completed" />
           <StatTile value={loading ? <SkeletonBox width="42px" height="26px" /> : seasonStandings.length} label="Players" />
-          {!loading && tabCounts.upcoming === 0 && data?.nextClubNight ? (
+          {!loading && data?.nextClubNight ? (
             <StatTile
               value={data.nextClubNight.isToday ? "Tonight" : (formatClubDay(data.nextClubNight.dateKey) || data.nextClubNight.dayName)}
               label={[formatClubTime(data.nextClubNight.startAt), "next club night"].filter(Boolean).join(" \u00B7 ")}
             />
           ) : (
-            <StatTile value={loading ? <SkeletonBox width="42px" height="26px" /> : tabCounts.upcoming} label="Upcoming" />
+            <StatTile value={loading ? <SkeletonBox width="42px" height="26px" /> : upcomingCount} label="Upcoming" />
           )}
         </div>
 
-        <nav className="chub-tabs" role="tablist" aria-label="Chess Hub sections">
+        {!loading && !error && data && (data.nextClubNight || upcomingCount > 0) && (
+          <div className="chub-above-tabs">
+            {upcomingCount > 0 && (
+              <>
+                <h2 className="chub-section-title">Coming up</h2>
+                <div className="chub-grid">
+                  {data.upcoming.map((tournament) => <TournamentCard key={tournament.slug} tournament={tournament} />)}
+                </div>
+              </>
+            )}
+            {data.nextClubNight && <NextClubNight next={data.nextClubNight} />}
+          </div>
+        )}
+
+        <nav className="chub-tabs" role="tablist" aria-label="Chess Nights sections">
           {visibleTabs.map((tab) => {
             const count = tabCounts[tab.id] || 0;
             return (
@@ -602,20 +661,6 @@ const ChessHubPage = () => {
               </>
             )}
 
-            {shownTab === "upcoming" && (
-              data.upcoming?.length ? (
-                <div className="chub-grid">
-                  {data.upcoming.map((tournament) => <TournamentCard key={tournament.slug} tournament={tournament} />)}
-                </div>
-              ) : (
-                data.nextClubNight ? (
-                  <NextClubNight next={data.nextClubNight} />
-                ) : (
-                  <div className="chub-empty">No tournaments are scheduled right now. Check back soon — new club arenas are announced here.</div>
-                )
-              )
-            )}
-
             {shownTab === "live" && (
               data.live?.length ? (
                 <div className="chub-grid">
@@ -628,21 +673,23 @@ const ChessHubPage = () => {
 
             {shownTab === "results" && (
               data.completed?.length ? (
-                <>
-                  <div className="chub-night-list">
-                    {[...data.completed].slice(0, RECENT_RESULTS_LIMIT).map((tournament) => (
-                      <NightRow key={tournament.slug} tournament={tournament} seasonPointsByKey={seasonPointsByKey} />
-                    ))}
-                  </div>
-                  {data.completed.length > RECENT_RESULTS_LIMIT && (
-                    <p className="chub-list-note">
-                      Showing the {RECENT_RESULTS_LIMIT} most recent of {data.completed.length} completed tournaments.{" "}
-                      <button type="button" className="chub-list-note-link" onClick={() => setActiveTab("archive")}>
-                        See all {data.completed.length} in the Archive
-                      </button>
-                    </p>
-                  )}
-                </>
+                <div className="chub-archive">
+                  {archiveGroups.map(([month, tournaments]) => (
+                    <section className="chub-archive-group" key={month}>
+                      <h2 className="chub-archive-heading">
+                        <span className="chub-archive-month">{month}</span>
+                        <span className="chub-archive-count">
+                          {tournaments.length} {tournaments.length === 1 ? "tournament" : "tournaments"}
+                        </span>
+                      </h2>
+                      <div className="chub-night-list">
+                        {tournaments.map((tournament) => (
+                          <NightRow key={tournament.slug} tournament={tournament} seasonPointsByKey={seasonPointsByKey} />
+                        ))}
+                      </div>
+                    </section>
+                  ))}
+                </div>
               ) : (
                 <div className="chub-empty">No completed tournaments have been published yet.</div>
               )
@@ -651,8 +698,42 @@ const ChessHubPage = () => {
             {shownTab === "season" && (
               seasonStandings.length ? (
                 <div className="chub-season">
+                  {(shownSeason || pastSeasons.length > 0) && (
+                    <div className="chub-season-bar">
+                      <div className="chub-season-id">
+                        <h2 className="chub-season-name">{shownSeason ? shownSeason.name : "Season"}</h2>
+                        {shownSeason && <span className="chub-season-dates">{seasonRangeLabel(shownSeason)}</span>}
+                      </div>
+                      {(pastSeasons.length > 0 || showingPastSeason) && (
+                        <div className="chub-season-switch" role="group" aria-label="Choose a season">
+                          <button
+                            type="button"
+                            className={`chub-season-pill${showingPastSeason ? "" : " active"}`}
+                            aria-pressed={!showingPastSeason}
+                            onClick={() => setSeasonView("current")}
+                          >
+                            {data?.currentSeason ? data.currentSeason.name : "Live season"}
+                          </button>
+                          {pastSeasons.map((season) => (
+                            <button
+                              key={season.id || season.name}
+                              type="button"
+                              className={`chub-season-pill${seasonView === season.name ? " active" : ""}`}
+                              aria-pressed={seasonView === season.name}
+                              onClick={() => setSeasonView(season.name)}
+                            >
+                              {season.name}
+                            </button>
+                          ))}
+                        </div>
+                      )}
+                    </div>
+                  )}
+                  {seasonArchiveError && <p className="chub-season-error">{seasonArchiveError}</p>}
                   <p className="chub-season-note">
-                    Every completed tournament on this page counts once. Points are the scores Chess.com published for each arena, added up; only players with a published standing are listed.
+                    {showingPastSeason
+                      ? "This season is closed. Its table is kept as it finished: the tournaments played inside its dates, and the club games played in the same window."
+                      : "Every completed tournament on this page counts once. Points are the scores Chess.com published for each arena, added up; only players with a published standing are listed."}
                   </p>
                   <LeaderboardPodium rows={seasonStandings} />
                   <div className="chub-season-table chub-leaderboard" role="table" aria-label="Season standings">
@@ -677,7 +758,7 @@ const ChessHubPage = () => {
                         <span className="chub-col-tier" role="cell"><TierChip points={player.points} compact /></span>
                         <span className="chub-col-num" role="cell">{player.tournaments}</span>
                         <span className="chub-col-num" role="cell">{player.wins || "–"}</span>
-                        <span className="chub-col-num" role="cell">{player.bestPlace ? MEDALS[player.bestPlace] || `#${player.bestPlace}` : "–"}</span>
+                        <span className="chub-col-num" role="cell">{player.bestPlace ? `#${player.bestPlace}` : "–"}</span>
                         <span className="chub-col-points" role="cell">{player.hasPoints ? player.points : "–"}</span>
                       </div>
                     ))}
@@ -854,33 +935,11 @@ const ChessHubPage = () => {
                   </div>
                 ))
               ) : (
-                <div className="chub-empty">No featured games yet. Once a tournament's results are in, the Hub picks one game from it by rule — a decisive result and at least 20 moves — and shows it here.</div>
+                <div className="chub-empty">No featured games yet. Once a tournament's results are in, Chess Nights picks one game from it by rule — a decisive result and at least 20 moves — and shows it here.</div>
               )
             )}
 
-            {shownTab === "archive" && (
-              data.completed?.length ? (
-                <div className="chub-archive">
-                  {archiveGroups.map(([month, tournaments]) => (
-                    <section className="chub-archive-group" key={month}>
-                      <h2 className="chub-archive-heading">
-                        <span className="chub-archive-month">{month}</span>
-                        <span className="chub-archive-count">
-                          {tournaments.length} {tournaments.length === 1 ? "tournament" : "tournaments"}
-                        </span>
-                      </h2>
-                      <div className="chub-grid">
-                        {tournaments.map((tournament) => (
-                          <TournamentCard key={tournament.slug} tournament={tournament} showResults />
-                        ))}
-                      </div>
-                    </section>
-                  ))}
-                </div>
-              ) : (
-                <div className="chub-empty">The archive fills up once tournaments finish and results are verified.</div>
-              )
-            )}
+
           </div>
         )}
       </div>
@@ -925,7 +984,7 @@ export const ChessHubTournamentDetails = () => {
     fetch(`${API_BASE}/api/chesshub/${encodeURIComponent(slug)}`, { headers: withAuthHeader() })
       .then(async (res) => {
         const payload = await res.json().catch(() => ({}));
-        if (!res.ok) throw new Error(payload.error || "Tournament not found in the Chess Hub.");
+        if (!res.ok) throw new Error(payload.error || "Tournament not found in Chess Nights.");
         setTournament(payload);
       })
       .catch((err) => setError(err.message))
@@ -981,9 +1040,8 @@ export const ChessHubTournamentDetails = () => {
       <div className="chub-page">
         <section className="chub-hero">
           <div className="chub-hero-copy chub-hero-copy--wide">
-            <Link className="chub-back-link" to="/chesshub">← Back to Chess Hub</Link>
-            <span className="chub-eyebrow">⚔️ ZC Chess Club</span>
-            <h1>{tournament.name}</h1>
+            <Link className="chub-back-link" to="/chesshub">← Back to Chess Nights</Link>
+            <h1>{breakableText(tournament.name)}</h1>
             <div className="chub-meta-row">
               <span className={`chub-status-pill chub-status-${meta.key}`}>{meta.label}</span>
               <span className="chub-meta-chip">🕒 {formatDate(tournament.startsAt)}</span>

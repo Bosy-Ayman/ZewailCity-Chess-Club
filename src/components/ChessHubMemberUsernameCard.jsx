@@ -112,7 +112,7 @@ const ChessHubMemberUsernameCard = () => {
     <div className="chub-admin-card">
       <h4>🆔 Member Chess.com usernames</h4>
       <p style={{ margin: "0 0 10px", opacity: 0.7, fontSize: "0.82rem" }}>
-        Attach a Chess.com account to a member so their picture and results appear on the Hub.
+        Attach a Chess.com account to a member so their picture and results appear on Chess Nights.
         Saving is one step: the username is stored as soon as you press Save.
       </p>
       <div className="chub-admin-row">

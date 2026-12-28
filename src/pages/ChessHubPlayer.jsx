@@ -4,7 +4,7 @@ import Header from "../components/Header";
 import Footer from "../components/Footer";
 import ChessHubAvatar from "../components/ChessHubAvatar";
 import ChessHubInfoTip from "../components/ChessHubInfoTip";
-import { buildSeasonStandings, playerDisplayName, playerPath } from "../utils/chessHubStandings";
+import { breakableText, buildSeasonStandings, playerDisplayName, playerPath } from "../utils/chessHubStandings";
 
 const API_BASE = process.env.REACT_APP_API_URL || (process.env.NODE_ENV === "production" ? "" : window.location.origin);
 
@@ -40,7 +40,7 @@ const ChessHubPlayerBody = () => {
       try {
         const res = await fetch(`${API_BASE}/api/chesshub`);
         const payload = await res.json().catch(() => ({}));
-        if (!res.ok) throw new Error(payload.error || "The Chess Hub could not be reached.");
+        if (!res.ok) throw new Error(payload.error || "Chess Nights could not be reached.");
         if (!cancelled) setData(payload);
       } catch (err) {
         if (!cancelled) setError(err.message);
@@ -60,6 +60,11 @@ const ChessHubPlayerBody = () => {
   }, [data, key]);
 
   const isMember = Boolean(player && player.memberProfileId);
+  const playerName = player ? playerDisplayName(player) : "";
+  // A name with no separator anywhere has nothing to wrap on, so on a phone it is
+  // shrunk a step rather than broken in the middle. Names that do have a separator
+  // keep full size and wrap there.
+  const unbreakableName = !/[\s_.\-\/]/.test(playerName) && playerName.length > 18;
 
   return (
     <>
@@ -67,10 +72,11 @@ const ChessHubPlayerBody = () => {
       <div className="chub-page">
         <section className="chub-hero">
           <div className="chub-hero-copy">
-            <span className="chub-eyebrow">⚔️ ZC Chess Club</span>
             <div className={player ? "chub-player-head" : ""}>
               {player && <ChessHubAvatar src={player.avatarUrl} name={playerDisplayName(player)} size={64} />}
-              <h1>{loading ? "Player" : player ? playerDisplayName(player) : "Player not found"}</h1>
+              <h1 className={unbreakableName ? "chub-name-tight" : undefined}>
+                {loading ? "Player" : player ? breakableText(playerName) : "Player not found"}
+              </h1>
             </div>
             {player && (
               <div className="chub-player-ratings">
@@ -106,7 +112,7 @@ const ChessHubPlayerBody = () => {
               )}
             </p>
             <p>
-              <Link className="chub-link-btn" to="/chesshub">Back to the Chess Hub</Link>
+              <Link className="chub-link-btn" to="/chesshub">Back to Chess Nights</Link>
               {isMember && (
                 <>
                   {" "}
@@ -128,7 +134,7 @@ const ChessHubPlayerBody = () => {
         {error && (
           <div className="chub-error">
             <p>{error}</p>
-            <Link className="chub-link-btn" to="/chesshub">Try the Chess Hub</Link>
+            <Link className="chub-link-btn" to="/chesshub">Try Chess Nights</Link>
           </div>
         )}
 

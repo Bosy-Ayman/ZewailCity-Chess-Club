@@ -1765,7 +1765,7 @@ const PrettyRoleData = ({ data }) => {
             },
             {
               id: "chess-hub",
-              label: "Chess Hub",
+              label: "Chess Nights",
               icon: "⚔️",
               desc: "Register chess.com club tournaments, verify results and feature games",
               badge: null
