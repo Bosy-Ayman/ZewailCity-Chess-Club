@@ -2499,3 +2499,58 @@
 @media (max-width: 640px) {
   .chub-top3-row { padding: 8px 10px; gap: 10px; }
 }
+
+/* -- Season header and switcher -------------------------------------------------
+   The table belongs to one season at a time. The name and the dates say which, and
+   the pills open a closed season without leaving the page. */
+.chub-season-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px 18px;
+  margin: 0 0 14px;
+}
+
+.chub-season-id { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+
+.chub-season-name {
+  margin: 0;
+  font-size: 1.35rem;
+  font-weight: 800;
+  letter-spacing: 0;
+  color: #fff;
+}
+
+.chub-season-dates { font-size: 0.82rem; color: #a4aec0; }
+
+.chub-season-switch { display: flex; flex-wrap: wrap; gap: 8px; }
+
+.chub-season-pill {
+  appearance: none;
+  cursor: pointer;
+  border-radius: 999px;
+  border: 1px solid rgba(243, 193, 68, 0.35);
+  background: transparent;
+  color: #c4cbd8;
+  font-size: 0.8rem;
+  font-weight: 600;
+  padding: 7px 14px;
+  transition: background 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+}
+
+.chub-season-pill:hover { border-color: rgba(243, 193, 68, 0.65); color: #fff; }
+
+.chub-season-pill.active {
+  background: rgba(243, 193, 68, 0.16);
+  border-color: #f3c144;
+  color: #f3c144;
+}
+
+.chub-season-error { margin: 0 0 12px; font-size: 0.85rem; color: #fca5a5; }
+
+@media (max-width: 640px) {
+  .chub-season-name { font-size: 1.15rem; }
+  .chub-season-switch { width: 100%; }
+  .chub-season-pill { padding: 6px 12px; font-size: 0.76rem; }
+}

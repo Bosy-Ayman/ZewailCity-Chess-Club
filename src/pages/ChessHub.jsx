@@ -57,6 +57,22 @@ const formatDate = (value) => {
   });
 };
 
+// A season runs over months, so its dates are printed without a time or a weekday.
+const formatSeasonDate = (value) => {
+  if (!value) return "";
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return "";
+  return date.toLocaleString("en-US", { day: "numeric", month: "short", year: "numeric" });
+};
+
+const seasonRangeLabel = (season) => {
+  if (!season) return "";
+  const from = formatSeasonDate(season.startsOn);
+  if (!from) return "";
+  const to = season.endsOn ? formatSeasonDate(season.endsOn) : "now";
+  return `${from} – ${to}`;
+};
+
 const formatMonth = (value) => {
   const date = new Date(value);
   if (Number.isNaN(date.getTime())) return "Date unknown";
@@ -440,6 +456,11 @@ const ChessHubPage = () => {
   const [loading, setLoading] = useState(true);
   const [activeTab, setActiveTab] = useState("results");
   const [puzzleRevealed, setPuzzleRevealed] = useState(false);
+  // Which season's table is on screen: 'current' follows the live season, anything
+  // else is the name of a closed season opened from the switcher.
+  const [seasonView, setSeasonView] = useState("current");
+  const [seasonArchive, setSeasonArchive] = useState(null);
+  const [seasonArchiveError, setSeasonArchiveError] = useState("");
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -465,11 +486,29 @@ const ChessHubPage = () => {
 
   useEffect(() => { load(); }, [load]);
 
+  // A closed season is read from the server, which counts its club games by the date
+  // each was played. Nothing is recalculated here that the server did not send.
+  useEffect(() => {
+    if (seasonView === "current") {
+      setSeasonArchive(null);
+      setSeasonArchiveError("");
+      return undefined;
+    }
+    let alive = true;
+    setSeasonArchive(null);
+    setSeasonArchiveError("");
+    fetch(`${API_BASE}/api/chesshub/season/${encodeURIComponent(seasonView)}`)
+      .then((res) => (res.ok ? res.json() : Promise.reject(new Error("That season's table could not be loaded."))))
+      .then((payload) => { if (alive) setSeasonArchive(payload); })
+      .catch((err) => { if (alive) setSeasonArchiveError(err.message); })
+    return () => { alive = false; };
+  }, [seasonView]);
+
   const upcomingCount = data?.upcoming?.length || 0;
   const tabCounts = {
     live: data?.live?.length || 0,
     results: data?.completed?.length || 0,
-    season: data?.completed?.length || 0,
+    season: data?.seasons?.length || data?.completed?.length || 0,
     puzzle: data?.featuredGames?.length ? 1 : 0,
     games: data?.featuredGames?.length || 0,
     club: clubGames?.count || 0
@@ -497,10 +536,17 @@ const ChessHubPage = () => {
 
   // The season table and a single player's page share one aggregation, so the two can
   // never disagree about a player's points.
-  const seasonStandings = useMemo(
-    () => buildSeasonStandings(data?.completed, clubGames?.tallies),
-    [data, clubGames]
-  );
+  const seasonStandings = useMemo(() => {
+    if (seasonView === "current") return buildSeasonStandings(data?.completed, clubGames?.tallies);
+    if (!seasonArchive) return [];
+    return buildSeasonStandings(seasonArchive.completed, seasonArchive.clubTallies);
+  }, [data, clubGames, seasonView, seasonArchive]);
+
+  // The season whose name and dates head the table: the live one, or the closed one
+  // opened from the switcher.
+  const shownSeason = seasonView === "current" ? data?.currentSeason : seasonArchive?.season;
+  const pastSeasons = (data?.seasons || []).filter((season) => season.status === "past");
+  const showingPastSeason = seasonView !== "current";
 
   // Bars in the season table are drawn against the leader's score: the only scale on
   // the page every player can be compared to.
@@ -652,8 +698,42 @@ const ChessHubPage = () => {
             {shownTab === "season" && (
               seasonStandings.length ? (
                 <div className="chub-season">
+                  {(shownSeason || pastSeasons.length > 0) && (
+                    <div className="chub-season-bar">
+                      <div className="chub-season-id">
+                        <h2 className="chub-season-name">{shownSeason ? shownSeason.name : "Season"}</h2>
+                        {shownSeason && <span className="chub-season-dates">{seasonRangeLabel(shownSeason)}</span>}
+                      </div>
+                      {(pastSeasons.length > 0 || showingPastSeason) && (
+                        <div className="chub-season-switch" role="group" aria-label="Choose a season">
+                          <button
+                            type="button"
+                            className={`chub-season-pill${showingPastSeason ? "" : " active"}`}
+                            aria-pressed={!showingPastSeason}
+                            onClick={() => setSeasonView("current")}
+                          >
+                            {data?.currentSeason ? data.currentSeason.name : "Live season"}
+                          </button>
+                          {pastSeasons.map((season) => (
+                            <button
+                              key={season.id || season.name}
+                              type="button"
+                              className={`chub-season-pill${seasonView === season.name ? " active" : ""}`}
+                              aria-pressed={seasonView === season.name}
+                              onClick={() => setSeasonView(season.name)}
+                            >
+                              {season.name}
+                            </button>
+                          ))}
+                        </div>
+                      )}
+                    </div>
+                  )}
+                  {seasonArchiveError && <p className="chub-season-error">{seasonArchiveError}</p>}
                   <p className="chub-season-note">
-                    Every completed tournament on this page counts once. Points are the scores Chess.com published for each arena, added up; only players with a published standing are listed.
+                    {showingPastSeason
+                      ? "This season is closed. Its table is kept as it finished: the tournaments played inside its dates, and the club games played in the same window."
+                      : "Every completed tournament on this page counts once. Points are the scores Chess.com published for each arena, added up; only players with a published standing are listed."}
                   </p>
                   <LeaderboardPodium rows={seasonStandings} />
                   <div className="chub-season-table chub-leaderboard" role="table" aria-label="Season standings">

@@ -729,6 +729,40 @@ ChessHubTournamentSchema.index({ statusOverride: 1, syncedStatus: 1, 'syncedStar
 ChessHubTournamentSchema.index({ published: 1, syncedFinishesAt: -1 });
 const ChessHubTournament = mongoose.model('ChessHubTournament', ChessHubTournamentSchema, 'chesshub_tournaments');
 
+// --- Chess Nights seasons -------------------------------------------------------
+// One document per season. A tournament or a club game belongs to the season whose
+// window contains the date it was played, worked out when the page is read: nothing
+// on a tournament or a club game is rewritten, and a corrected date moves a night
+// into the right season by itself.
+const ChessHubSeasonSchema = new mongoose.Schema({
+  name: { type: String, required: true, unique: true, trim: true },
+  // Exactly one season is current; the table and the admin control follow it.
+  status: { type: String, enum: ['current', 'past'], default: 'current', index: true },
+  startsOn: { type: Date, required: true },
+  // Null while the season is open. Set once, when it is closed.
+  endsOn: { type: Date, default: null },
+  closedAt: { type: Date, default: null },
+  closedBy: { type: String, trim: true, lowercase: true, default: '' },
+  // The top three as they stood at closing, frozen so a later result sync cannot
+  // rewrite a season that has already been announced.
+  topThree: [{
+    place: Number,
+    key: String,
+    username: String,
+    memberName: String,
+    memberProfileId: String,
+    avatarUrl: String,
+    points: Number,
+    wins: Number,
+    tournaments: Number
+  }],
+  // The Hall of Fame card and the announcement this close created.
+  hallOfFameId: { type: String, default: '' },
+  announcementSlug: { type: String, default: '' }
+}, { timestamps: true });
+ChessHubSeasonSchema.index({ status: 1, startsOn: -1 });
+const ChessHubSeason = mongoose.model('ChessHubSeason', ChessHubSeasonSchema, 'chesshub_seasons');
+
 // --- Automatic Chess.com tournament discovery ---------------------------------
 // Candidates live in their own collection so nothing here can leak into the public
 // Chess Hub. A candidate only becomes a ChessHubTournament when an admin approves
@@ -7701,84 +7735,191 @@ const patchChessHubSnapshotTournament = async (slug) => {
 // Member-vs-member games the daily pass has recorded, with the club-game tally over
 // the same window the season table covers. Public and cacheable: the Hub panel is
 // read on every visit, and it must never turn into a per-page Chess.com call.
+// The club tally: one row per member, counting only the club games played inside a
+// window. Extracted so the live table, an archived season and the season preview all
+// count the same games the same way, by the date each game was played.
+const computeChessHubClubTallies = async ({ from, to }) => {
+  const query = { playedAt: { $gte: from } };
+  if (to) query.playedAt.$lt = to;
+  const docs = await ClubGame.find(query)
+    .select('uuid url playedAt timeClass rated winner white black')
+    .sort({ playedAt: -1 })
+    .limit(400)
+    .lean();
+
+  const tallies = new Map();
+  for (const doc of docs) {
+    for (const side of ['white', 'black']) {
+      const mine = doc[side] || {};
+      const key = mine.memberProfileId || mine.memberEmail;
+      if (!key) continue;
+      const entry = tallies.get(key) || {
+        memberProfileId: mine.memberProfileId || '',
+        memberEmail: mine.memberEmail || '',
+        memberName: mine.memberName || '',
+        username: mine.username || '',
+        games: 0,
+        wins: 0,
+        draws: 0,
+        losses: 0,
+        ratedGames: 0,
+        points: 0
+      };
+      entry.games += 1;
+      if (doc.rated) entry.ratedGames += 1;
+      // Rated games score a full point for a win and half for a draw; an unrated
+      // friendly is worth half of that, because one pair playing a run of unrated
+      // bullet should not out-score a member who plays rated tournaments.
+      if (mine.outcome === 'win') {
+        entry.wins += 1;
+        entry.points += doc.rated ? 1 : 0.5;
+      } else if (mine.outcome === 'draw') {
+        entry.draws += 1;
+        entry.points += doc.rated ? 0.5 : 0.25;
+      } else if (mine.outcome === 'loss') entry.losses += 1;
+      tallies.set(key, entry);
+    }
+  }
+
+  const rows = [...tallies.values()].sort((a, b) =>
+    b.points - a.points || b.wins - a.wins || b.games - a.games || String(a.memberName).localeCompare(String(b.memberName)));
+
+  return {
+    since: from.toISOString(),
+    until: to ? to.toISOString() : null,
+    count: docs.length,
+    truncated: docs.length >= 400,
+    tallies: rows,
+    games: docs.slice(0, 20).map((doc) => ({
+      url: doc.url,
+      playedAt: doc.playedAt,
+      timeClass: doc.timeClass,
+      rated: Boolean(doc.rated),
+      winner: doc.winner,
+      white: doc.white,
+      black: doc.black
+    }))
+  };
+};
+
+// A season is looked up by the name the admin gave it, never by a made-up key.
+const findChessHubSeason = async (name) => {
+  const wanted = String(name || '').trim();
+  if (!wanted) return null;
+  const escaped = wanted.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  return ChessHubSeason.findOne({ name: new RegExp(`^${escaped}$`, 'i') }).lean();
+};
+
+const chessHubSeasonWindow = (season) => ({
+  from: new Date(season?.startsOn || 0),
+  to: season?.endsOn ? new Date(season.endsOn) : null
+});
+
+// A tournament belongs to the season its own date falls in. Nothing is stored on it.
+const chessHubTournamentInWindow = (tournament, { from, to }) => {
+  const time = new Date(tournament?.startsAt || tournament?.finishesAt || 0).getTime();
+  if (!Number.isFinite(time) || time <= 0) return false;
+  if (from && time < from.getTime()) return false;
+  if (to && time >= to.getTime()) return false;
+  return true;
+};
+
+const serializeChessHubSeason = (season) => ({
+  id: String(season._id || ''),
+  name: season.name,
+  status: season.status,
+  startsOn: season.startsOn,
+  endsOn: season.endsOn || null,
+  closedAt: season.closedAt || null,
+  topThree: (season.topThree || []).map((row) => ({
+    place: row.place,
+    key: row.key || '',
+    username: row.username || '',
+    memberName: row.memberName || '',
+    memberProfileId: row.memberProfileId || '',
+    avatarUrl: row.avatarUrl || '',
+    points: row.points,
+    wins: row.wins,
+    tournaments: row.tournaments
+  }))
+});
+
 app.get('/api/chesshub/club-games', async (req, res) => {
   try {
-    const snapshot = await readChessHubSnapshot();
-    const completed = Array.isArray(snapshot?.payload?.completed) ? snapshot.payload.completed : [];
-    // The season table is built from the completed tournaments on the page, so the
-    // club tally starts where they start. With no tournaments yet, it looks back a
-    // quarter rather than inventing a season start.
-    let earliest = 0;
-    for (const tournament of completed) {
-      const time = new Date(tournament?.startsAt || 0).getTime();
-      if (Number.isFinite(time) && time > 0 && (!earliest || time < earliest)) earliest = time;
+    const wanted = req.query.season ? String(req.query.season).trim() : '';
+    const season = wanted
+      ? await findChessHubSeason(wanted)
+      : await ChessHubSeason.findOne({ status: 'current' }).lean();
+    if (wanted && !season) {
+      return res.status(404).json({ error: 'That season was not found.' });
     }
-    const since = new Date(earliest || (Date.now() - 90 * 24 * 60 * 60 * 1000));
-
-    const docs = await ClubGame.find({ playedAt: { $gte: since } })
-      .select('uuid url playedAt timeClass rated winner white black')
-      .sort({ playedAt: -1 })
-      .limit(400)
-      .lean();
-
-    const tallies = new Map();
-    for (const doc of docs) {
-      for (const side of ['white', 'black']) {
-        const mine = doc[side] || {};
-        const key = mine.memberProfileId || mine.memberEmail;
-        if (!key) continue;
-        const entry = tallies.get(key) || {
-          memberProfileId: mine.memberProfileId || '',
-          memberEmail: mine.memberEmail || '',
-          memberName: mine.memberName || '',
-          username: mine.username || '',
-          games: 0,
-          wins: 0,
-          draws: 0,
-          losses: 0,
-          ratedGames: 0,
-          points: 0
-        };
-        entry.games += 1;
-        if (doc.rated) entry.ratedGames += 1;
-        // Rated games score a full point for a win and half for a draw; an unrated
-        // friendly is worth half of that, because one pair playing a run of unrated
-        // bullet should not out-score a member who plays rated tournaments.
-        if (mine.outcome === 'win') {
-          entry.wins += 1;
-          entry.points += doc.rated ? 1 : 0.5;
-        } else if (mine.outcome === 'draw') {
-          entry.draws += 1;
-          entry.points += doc.rated ? 0.5 : 0.25;
-        } else if (mine.outcome === 'loss') entry.losses += 1;
-        tallies.set(key, entry);
+    let window = season ? chessHubSeasonWindow(season) : null;
+    if (!window) {
+      // No season yet: the tally starts where the completed tournaments start, which
+      // is what the page shows. With no tournaments it looks back a quarter.
+      const snapshot = await readChessHubSnapshot();
+      const completed = Array.isArray(snapshot?.payload?.completed) ? snapshot.payload.completed : [];
+      let earliest = 0;
+      for (const tournament of completed) {
+        const time = new Date(tournament?.startsAt || 0).getTime();
+        if (Number.isFinite(time) && time > 0 && (!earliest || time < earliest)) earliest = time;
       }
+      window = { from: new Date(earliest || (Date.now() - 90 * 24 * 60 * 60 * 1000)), to: null };
     }
 
-    const rows = [...tallies.values()].sort((a, b) =>
-      b.points - a.points || b.wins - a.wins || b.games - a.games || String(a.memberName).localeCompare(String(b.memberName)));
+    const result = await computeChessHubClubTallies(window);
 
     if (!req.headers.authorization && !req.headers.cookie) {
       res.set('Cache-Control', 'public, s-maxage=60, stale-while-revalidate=300');
     }
-    return res.json({
-      since: since.toISOString(),
-      count: docs.length,
-      truncated: docs.length >= 400,
-      tallies: rows,
-      games: docs.slice(0, 20).map((doc) => ({
-        url: doc.url,
-        playedAt: doc.playedAt,
-        timeClass: doc.timeClass,
-        rated: Boolean(doc.rated),
-        winner: doc.winner,
-        white: doc.white,
-        black: doc.black
-      }))
-    });
+    return res.json(result);
   } catch (err) {
     console.error('Chess Hub club games error:', err.message);
     return res.status(500).json({ error: 'Failed to load the club games.' });
+  }
+});
+
+// The season list rides on the response rather than inside the stored snapshot: a close
+// changes it at once, and the snapshot is only rebuilt on a schedule.
+const withChessHubSeasons = async (payload) => {
+  try {
+    const seasons = await ChessHubSeason.find({}).sort({ startsOn: -1 }).lean();
+    const current = seasons.find((season) => season.status === 'current') || null;
+    return {
+      ...payload,
+      seasons: seasons.map(serializeChessHubSeason),
+      currentSeason: current ? serializeChessHubSeason(current) : null
+    };
+  } catch (error) {
+    // A season read that fails must not take the whole page down with it.
+    console.error('Chess Hub season read failed:', error?.message || error);
+    return { ...payload, seasons: [], currentSeason: null };
+  }
+};
+
+// One season's table, as it stood: the same tournaments and club games the live table
+// uses, filtered to that season's window. Read-only, and nothing is recomputed by hand.
+app.get('/api/chesshub/season/:name', async (req, res) => {
+  try {
+    const season = await findChessHubSeason(req.params.name);
+    if (!season) return res.status(404).json({ error: 'That season was not found.' });
+    const window = chessHubSeasonWindow(season);
+    const snapshot = await readChessHubSnapshot();
+    const completed = (Array.isArray(snapshot?.payload?.completed) ? snapshot.payload.completed : [])
+      .filter((tournament) => chessHubTournamentInWindow(tournament, window));
+    const club = await computeChessHubClubTallies(window);
+    if (!req.headers.authorization && !req.headers.cookie) {
+      res.set('Cache-Control', 'public, s-maxage=60, stale-while-revalidate=300');
+    }
+    return res.json({
+      season: serializeChessHubSeason(season),
+      completed,
+      clubTallies: club.tallies,
+      clubGames: { count: club.count, truncated: club.truncated, since: club.since, until: club.until }
+    });
+  } catch (err) {
+    console.error('Chess Hub season error:', err.message);
+    return res.status(500).json({ error: 'That season could not be loaded.' });
   }
 });
 
@@ -7796,13 +7937,13 @@ app.get('/api/chesshub', async (req, res) => {
       setPublicCache();
       // The stored payload carries the time it was built, so a page that has not been
       // refreshed by the job yet still says how old it is rather than looking current.
-      return res.json(snapshot.payload);
+      return res.json(await withChessHubSeasons(snapshot.payload));
     }
     // No snapshot yet (a fresh database, or the first visit after this shipped): build one
     // now so the page is never empty, and store it for every later request.
     const { payload } = await refreshChessHubSnapshot();
     setPublicCache();
-    return res.json(payload);
+    return res.json(await withChessHubSeasons(payload));
   } catch (err) {
     console.error('Chess Hub list error:', err.message);
     return res.status(500).json({ error: 'Failed to load Chess Nights.' });
