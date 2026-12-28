@@ -3272,3 +3272,140 @@ input.history-search-input::placeholder,
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+
+/* ── Club nights by season ───────────────────────────────────────────────────────
+   The seasons sit above the older champions: a heading, then one block per season
+   with its top three and the winner of each of its nights. */
+.season-history { margin: 0 0 32px; }
+
+.season-history-head { margin: 0 0 18px; }
+
+.season-history-title {
+  margin: 0 0 6px;
+  font-size: 1.4rem;
+  font-weight: 800;
+  color: #ffffff;
+}
+
+.season-history-sub { margin: 0; font-size: 0.9rem; color: #8c8577; }
+
+.season-history-note { margin: 8px 0 0; font-size: 0.82rem; color: #f3c144; }
+
+.season-block {
+  padding: 20px 22px;
+  border-radius: 18px;
+  border: 1px solid rgba(243, 193, 68, 0.18);
+  background: #12100c;
+  margin: 0 0 18px;
+}
+
+.season-block-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 10px 18px;
+  margin: 0 0 16px;
+}
+
+.season-block-name { margin: 0 0 2px; font-size: 1.2rem; font-weight: 800; color: #ffffff; }
+
+.season-block-dates { font-size: 0.84rem; color: #8c8577; }
+
+.season-block-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  font-size: 0.82rem;
+  color: #8c8577;
+}
+
+.season-block-badge {
+  border: 1px solid rgba(243, 193, 68, 0.45);
+  background: rgba(243, 193, 68, 0.14);
+  color: #f3c144;
+  border-radius: 999px;
+  padding: 3px 10px;
+  font-size: 0.72rem;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.season-block-podium {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+  margin: 0 0 18px;
+}
+
+.season-block-place {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 12px 14px;
+  border-radius: 14px;
+  background: rgba(255, 255, 255, 0.035);
+  border: 1px solid rgba(243, 193, 68, 0.12);
+  min-width: 0;
+}
+
+.season-block-place:first-child {
+  background: rgba(243, 193, 68, 0.1);
+  border-color: rgba(243, 193, 68, 0.3);
+}
+
+.season-block-rank { font-size: 1.3rem; font-weight: 800; color: #f3c144; }
+
+.season-block-player {
+  flex: 1;
+  min-width: 0;
+  font-weight: 700;
+  color: #ffffff;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.season-block-points { font-weight: 800; color: #f3c144; white-space: nowrap; }
+.season-block-points span { font-size: 0.68rem; font-weight: 600; margin-left: 3px; color: #8c8577; }
+
+.season-nights { list-style: none; margin: 0; padding: 0; }
+
+.season-night {
+  display: grid;
+  grid-template-columns: 100px minmax(0, 1.05fr) minmax(0, 1fr) minmax(0, 1.45fr);
+  gap: 12px;
+  align-items: baseline;
+  padding: 9px 0;
+  border-top: 1px solid rgba(255, 255, 255, 0.06);
+  font-size: 0.86rem;
+}
+
+.season-night-date { color: #8c8577; white-space: nowrap; }
+
+.season-night-name { color: #e0e0e0; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+.season-night-winner { color: #ffffff; font-weight: 600; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+.season-night-crown { margin-right: 6px; }
+
+.season-night-points { margin-left: 8px; font-weight: 700; color: #f3c144; font-size: 0.8rem; }
+
+.season-night-runners { color: #8c8577; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+@media (min-width: 1100px) {
+  .season-night-runners { white-space: normal; }
+  .season-night-winner { white-space: normal; }
+}
+
+.season-block-empty { margin: 0; font-size: 0.86rem; color: #8c8577; }
+
+@media (max-width: 760px) {
+  .season-block { padding: 16px; }
+  .season-block-podium { grid-template-columns: 1fr; }
+  .season-night { grid-template-columns: 1fr; gap: 4px; padding: 12px 0; }
+  .season-night-name { white-space: normal; }
+  .season-night-winner, .season-night-runners { white-space: normal; }
+}

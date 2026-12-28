@@ -143,6 +143,7 @@ const { renderMirrorBracketPng } = require('./tournamentBracketMirrorImage');
 const { toPublicUser, toPublicNetworkUser, sanitizePublicPersonalData } = require('./publicUser');
 const { sanitizeTournamentNames, applyTournamentImageUrl, applyPuzzleImageUrl } = require('./tournamentResponse');
 const { readChessHubSnapshot, saveChessHubSnapshot } = require('./chessHubSnapshot');
+const { buildSeasonStandings, seasonTopThree } = require('./chessHubSeasonStandings');
 const { serializeAnnouncement } = require('./announcementResponse');
 const { serializeClubHistoryRecord } = require('./clubHistoryResponse');
 const { registerAnnouncementsReads } = require('./routes/announcementsReads');
@@ -7896,6 +7897,65 @@ const withChessHubSeasons = async (payload) => {
     return { ...payload, seasons: [], currentSeason: null };
   }
 };
+
+// Every season, with the nights it held. The History page reads this, so the club's
+// nights are grouped by the season they were played in rather than listed flat.
+app.get('/api/chesshub/seasons/history', async (req, res) => {
+  try {
+    const seasons = await ChessHubSeason.find({}).sort({ startsOn: -1 }).lean();
+    if (!seasons.length) {
+      return res.json({ seasons: [] });
+    }
+    const snapshot = await readChessHubSnapshot();
+    const completed = Array.isArray(snapshot?.payload?.completed) ? snapshot.payload.completed : [];
+    const payload = [];
+    for (const season of seasons) {
+      const window = chessHubSeasonWindow(season);
+      const tournaments = completed
+        .filter((tournament) => chessHubTournamentInWindow(tournament, window))
+        .sort((a, b) => new Date(b.startsAt || 0) - new Date(a.startsAt || 0));
+      const club = await computeChessHubClubTallies(window);
+      const standings = buildSeasonStandings(tournaments, club.tallies);
+      // A closed season shows the three that were frozen when it closed; a season still
+      // being played shows the three as they stand today.
+      const topThree = season.status === 'past' && Array.isArray(season.topThree) && season.topThree.length
+        ? serializeChessHubSeason(season).topThree
+        : seasonTopThree(standings);
+      const nights = tournaments.map((tournament) => {
+        const rows = Array.isArray(tournament.results) ? tournament.results : [];
+        const at = (place) => rows.filter((row) => Number(row.place) === place);
+        const named = (row) => row?.memberName || row?.username || '';
+        const winnerRow = at(1)[0] || null;
+        return {
+          slug: tournament.slug,
+          name: tournament.name || '',
+          startsAt: tournament.startsAt || null,
+          players: rows.length,
+          winner: winnerRow ? { name: named(winnerRow), points: winnerRow.points ?? null, memberProfileId: winnerRow.memberProfileId || '' } : null,
+          runnersUp: [at(2)[0], at(3)[0]].filter(Boolean).map((row) => ({
+            name: named(row),
+            place: Number(row.place),
+            points: row.points ?? null
+          }))
+        };
+      });
+      payload.push({
+        ...serializeChessHubSeason(season),
+        playerCount: standings.length,
+        tournamentCount: tournaments.length,
+        topThree,
+        nights
+      });
+    }
+    if (!req.headers.authorization && !req.headers.cookie) {
+      res.set('Cache-Control', 'public, s-maxage=120, stale-while-revalidate=600');
+    }
+    return res.json({ seasons: payload });
+  } catch (err) {
+    console.error('Chess Hub season history error:', err.message);
+    return res.status(500).json({ error: 'The seasons could not be loaded.' });
+  }
+});
 
 // One season's table, as it stood: the same tournaments and club games the live table
 // uses, filtered to that season's window. Read-only, and nothing is recomputed by hand.

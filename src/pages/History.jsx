@@ -9,6 +9,7 @@ import { defaultHistoricalEvents } from "../utils/historyArchive";
 import { mergeCompletedTournamentHistory } from "../utils/completedTournamentHistory";
 import { HistoryArchiveSkeleton } from "../components/Skeleton";
 import PastSeasonCard, { placementLineOf } from "../components/CclPastSeasonCard";
+import SeasonHistory from "../components/SeasonHistory";
 import "./History.css";
 
 const API_BASE = process.env.REACT_APP_API_URL || (process.env.NODE_ENV === "production" ? "" : "http://localhost:5000");
@@ -1486,6 +1487,9 @@ export default function EventHistory() {
         ============================== */}
         {activeTab === "halloffame" && (
           <div className="hall-of-fame-container">
+            {/* The club's nights, grouped by season. Above the older records on purpose:
+                the seasons are the recent history, the champions below are the rest. */}
+            <SeasonHistory />
             {clubHistoryStatus === "loading" && <HistoryArchiveSkeleton count={6} />}
             {clubHistoryStatus === "error" && (
               <div className="ch-history-fallback-banner glass-panel">
