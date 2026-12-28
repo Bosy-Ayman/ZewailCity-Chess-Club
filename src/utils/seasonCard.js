@@ -35,6 +35,46 @@ const initialsOf = (row) => {
 
 const displayNameOf = (row) => String(row?.memberName || row?.username || '').trim() || 'Player';
 
+// A photo has to be inside the canvas before it is drawn, or the canvas is tainted and the
+// saved file comes out empty. So it is fetched as bytes and decoded here. Anything that
+// fails - no photo, a blocked origin, a slow host - comes back as null and the card falls
+// back to initials. A missing face must never fail the download.
+const loadFace = async (url, timeoutMs = 4000) => {
+  if (!url) return null;
+  const absolute = (() => {
+    try {
+      return new URL(url, window.location.origin).toString();
+    } catch (error) {
+      return '';
+    }
+  })();
+  if (!absolute) return null;
+  const withTimeout = (promise) => Promise.race([
+    promise,
+    new Promise((resolve) => setTimeout(() => resolve(null), timeoutMs))
+  ]);
+  try {
+    return await withTimeout((async () => {
+      const response = await fetch(absolute, { mode: 'cors', credentials: 'omit' });
+      if (!response.ok) return null;
+      const blob = await response.blob();
+      if (!blob.type.startsWith('image/')) return null;
+      if (typeof createImageBitmap === 'function') return await createImageBitmap(blob);
+      const objectUrl = URL.createObjectURL(blob);
+      const image = new Image();
+      await new Promise((resolve, reject) => {
+        image.onload = resolve;
+        image.onerror = reject;
+        image.src = objectUrl;
+      });
+      URL.revokeObjectURL(objectUrl);
+      return image;
+    })());
+  } catch (error) {
+    return null;
+  }
+};
+
 // Shrinks a line of text until it fits the width it is given, so a long handle never
 // runs off the card.
 const fitText = (ctx, text, { maxWidth, size, weight, family, color }) => {
@@ -48,7 +88,7 @@ const fitText = (ctx, text, { maxWidth, size, weight, family, color }) => {
   return fontSize;
 };
 
-export const drawSeasonCard = (ctx, { season, topThree = [], playerCount = 0, tournamentCount = 0 } = {}) => {
+export const drawSeasonCard = (ctx, { season, topThree = [], playerCount = 0, tournamentCount = 0, faces = [] } = {}) => {
   const { width, height } = SEASON_CARD;
   const family = 'Inter, "Helvetica Neue", Arial, sans-serif';
   ctx.clearRect(0, 0, width, height);
@@ -144,13 +184,25 @@ export const drawSeasonCard = (ctx, { season, topThree = [], playerCount = 0, to
     ctx.arc(cx, cy, 52, 0, Math.PI * 2);
     ctx.fillStyle = 'rgba(243, 193, 68, 0.12)';
     ctx.fill();
+    const face = faces[index];
+    if (face) {
+      ctx.save();
+      ctx.beginPath();
+      ctx.arc(cx, cy, 52, 0, Math.PI * 2);
+      ctx.clip();
+      ctx.drawImage(face, cx - 52, cy - 52, 104, 104);
+      ctx.restore();
+    } else {
+      ctx.fillStyle = GOLD;
+      ctx.font = `700 34px ${family}`;
+      ctx.textAlign = 'center';
+      ctx.fillText(initialsOf(row), cx, cy + 12);
+    }
+    ctx.beginPath();
+    ctx.arc(cx, cy, 52, 0, Math.PI * 2);
     ctx.strokeStyle = GOLD_SOFT;
     ctx.lineWidth = 2;
     ctx.stroke();
-    ctx.fillStyle = GOLD;
-    ctx.font = `700 34px ${family}`;
-    ctx.textAlign = 'center';
-    ctx.fillText(initialsOf(row), cx, cy + 12);
 
     // Name.
     ctx.textAlign = 'left';
@@ -188,25 +240,36 @@ export const drawSeasonCard = (ctx, { season, topThree = [], playerCount = 0, to
 
 // The download an admin gets on a season card. The file is named after the season, so
 // two downloads never land on each other.
-export const downloadSeasonCard = (data) => {
+export const downloadSeasonCard = async (data) => {
   const canvas = document.createElement('canvas');
   canvas.width = SEASON_CARD.width;
   canvas.height = SEASON_CARD.height;
   const ctx = canvas.getContext('2d');
-  drawSeasonCard(ctx, data);
   const slug = String(data?.season?.name || 'season').trim().toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
-  return new Promise((resolve) => {
-    canvas.toBlob((blob) => {
-      if (!blob) return resolve(false);
-      const url = URL.createObjectURL(blob);
-      const link = document.createElement('a');
-      link.href = url;
-      link.download = `${slug}-top-three.png`;
-      document.body.appendChild(link);
-      link.click();
-      link.remove();
-      setTimeout(() => URL.revokeObjectURL(url), 4000);
-      return resolve(true);
-    }, 'image/png');
+
+  const faces = await Promise.all((data?.topThree || []).map((row) => loadFace(row?.avatarUrl)));
+
+  const toBlob = () => new Promise((resolve) => {
+    canvas.toBlob((blob) => resolve(blob), 'image/png');
   });
+
+  drawSeasonCard(ctx, { ...data, faces });
+  let blob = await toBlob();
+  if (!blob) {
+    // A photo from another origin that did not allow it can make the canvas unreadable.
+    // The card is still owed, so it is drawn again without the faces and saved.
+    drawSeasonCard(ctx, { ...data, faces: [] });
+    blob = await toBlob();
+  }
+  if (!blob) return false;
+
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = `${slug}-top-three.png`;
+  document.body.appendChild(link);
+  link.click();
+  link.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 4000);
+  return true;
 };

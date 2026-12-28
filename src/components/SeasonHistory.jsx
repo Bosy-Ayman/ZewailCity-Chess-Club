@@ -27,6 +27,32 @@ const rangeLabel = (season) => {
 
 const pointsLabel = (value) => (value === null || value === undefined || value === "" ? "–" : String(value));
 
+const initialsOf = (name) => {
+  const words = String(name || '').replace(/[_-]+/g, ' ').trim().split(/\s+/).filter(Boolean);
+  if (!words.length) return '?';
+  const lettered = words.filter((word) => /^[a-z]/i.test(word));
+  if (lettered.length > 1) return (lettered[0][0] + lettered[1][0]).toUpperCase();
+  return (lettered[0] || words[0]).slice(0, 2).toUpperCase();
+};
+
+const SeasonFace = ({ row }) => {
+  const [broken, setBroken] = useState(false);
+  const name = row.memberName || row.username || '';
+  const url = row.avatarUrl || '';
+  if (!url || broken) {
+    return <span className="season-block-face season-block-face-initials" aria-hidden="true">{initialsOf(name)}</span>;
+  }
+  return (
+    <img
+      className="season-block-face"
+      src={url}
+      alt=""
+      loading="lazy"
+      onError={() => setBroken(true)}
+    />
+  );
+};
+
 const SeasonHistory = () => {
   const [seasons, setSeasons] = useState([]);
   const [failed, setFailed] = useState(false);
@@ -73,6 +99,7 @@ const SeasonHistory = () => {
               {season.topThree.map((row) => (
                 <div className="season-block-place" key={`${season.name}-${row.place}-${row.username || row.memberName}`}>
                   <span className="season-block-rank">{row.place}</span>
+                  <SeasonFace row={row} />
                   <span className="season-block-player">{row.memberName || row.username}</span>
                   <span className="season-block-points">{pointsLabel(row.points)}<span>pts</span></span>
                 </div>
@@ -88,8 +115,12 @@ const SeasonHistory = () => {
                   <span className="season-night-name">{night.name}</span>
                   <span className="season-night-winner">
                     <span className="season-night-crown" aria-hidden="true">🏆</span>
-                    {night.winner ? night.winner.name : "No standings published"}
-                    {night.winner && <span className="season-night-points">{pointsLabel(night.winner.points)} pts</span>}
+                    <span className="season-night-winner-name">
+                      {night.winner ? night.winner.name : "No standings published"}
+                    </span>
+                    {night.winner && (
+                      <span className="season-night-points">{pointsLabel(night.winner.points)}<span className="season-night-pts">pts</span></span>
+                    )}
                   </span>
                   <span className="season-night-runners">
                     {night.runnersUp?.length

@@ -593,6 +593,9 @@ const ChessHubPage = () => {
           place: index + 1,
           username: entry.username,
           memberName: entry.memberName,
+          // The card shows the same face the table shows, and falls back to initials only
+          // when the player has none.
+          avatarUrl: entry.avatarUrl || entry.chessComAvatarUrl || '',
           points: entry.hasPoints ? entry.points : 0,
           wins: entry.wins || 0,
           tournaments: entry.tournaments || 0

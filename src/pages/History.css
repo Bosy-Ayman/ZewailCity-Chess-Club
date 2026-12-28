@@ -3358,6 +3358,25 @@ input.history-search-input::placeholder,
 
 .season-block-rank { font-size: 1.3rem; font-weight: 800; color: #f3c144; }
 
+.season-block-face {
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  object-fit: cover;
+  flex: 0 0 auto;
+  border: 1px solid rgba(243, 193, 68, 0.35);
+  background: rgba(243, 193, 68, 0.12);
+}
+
+.season-block-face-initials {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 0.72rem;
+  font-weight: 700;
+  color: #f3c144;
+}
+
 .season-block-player {
   flex: 1;
   min-width: 0;
@@ -3375,7 +3394,7 @@ input.history-search-input::placeholder,
 
 .season-night {
   display: grid;
-  grid-template-columns: 100px minmax(0, 1.05fr) minmax(0, 1fr) minmax(0, 1.45fr);
+  grid-template-columns: 100px minmax(0, 1.05fr) minmax(230px, 1.2fr) minmax(0, 1.45fr);
   gap: 12px;
   align-items: baseline;
   padding: 9px 0;
@@ -3387,17 +3406,35 @@ input.history-search-input::placeholder,
 
 .season-night-name { color: #e0e0e0; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
-.season-night-winner { color: #ffffff; font-weight: 600; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* The score never gives way: the name wraps instead, and the number and its unit stay
+   on one line together however long the winner's name is. */
+.season-night-winner {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  color: #ffffff;
+  font-weight: 600;
+  min-width: 0;
+}
 
-.season-night-crown { margin-right: 6px; }
+.season-night-crown { flex: 0 0 auto; }
 
-.season-night-points { margin-left: 8px; font-weight: 700; color: #f3c144; font-size: 0.8rem; }
+.season-night-winner-name { flex: 1 1 auto; min-width: 0; overflow-wrap: anywhere; }
+
+.season-night-points {
+  flex: 0 0 auto;
+  white-space: nowrap;
+  font-weight: 700;
+  color: #f3c144;
+  font-size: 0.8rem;
+}
+
+.season-night-pts { margin-left: 4px; }
 
 .season-night-runners { color: #8c8577; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
 @media (min-width: 1100px) {
   .season-night-runners { white-space: normal; }
-  .season-night-winner { white-space: normal; }
 }
 
 .season-block-empty { margin: 0; font-size: 0.86rem; color: #8c8577; }
@@ -3407,5 +3444,5 @@ input.history-search-input::placeholder,
   .season-block-podium { grid-template-columns: 1fr; }
   .season-night { grid-template-columns: 1fr; gap: 4px; padding: 12px 0; }
   .season-night-name { white-space: normal; }
-  .season-night-winner, .season-night-runners { white-space: normal; }
+  .season-night-runners { white-space: normal; }
 }
