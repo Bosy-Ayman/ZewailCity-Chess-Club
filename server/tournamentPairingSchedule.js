@@ -1,4 +1,5 @@
 const { getOpenPredictionMatches } = require('./tournamentPredictions');
+const { getMatchLoser } = require('./knockoutAdvance');
 const path = require('path');
 const { Resvg } = require('@resvg/resvg-js');
 
@@ -133,13 +134,35 @@ const isKnockoutTournament = (tournament) => {
   );
 };
 
+// The third-place match is not a match document: it is the two beaten semi-finalists, and its
+// time is kept on the tournament. Anything that reads only tournament.matches cannot see it, so
+// this rebuilds the same pairing the bracket shows, from the same stored results.
+const getThirdPlacePairing = (tournament) => {
+  const matchTime = String(tournament?.thirdPlaceMatchTime || '').trim();
+  if (!matchTime) return null;
+  const matches = Array.isArray(tournament?.matches) ? tournament.matches : [];
+  const upper = matches.filter((match) => !match.bracket || match.bracket === 'upper');
+  const rounds = [...new Set(upper.map((match) => Number(match.round) || 1))].sort((left, right) => left - right);
+  if (rounds.length < 2) return null;
+  const semiRound = rounds[rounds.length - 2];
+  const semis = upper.filter((match) => (Number(match.round) || 1) === semiRound);
+  if (semis.length !== 2) return null;
+  const losers = semis.map((match) => getMatchLoser(
+    match.result,
+    String(match.white || '').trim(),
+    String(match.black || '').trim()
+  ));
+  if (losers.some((name) => !name || /^bye$/i.test(name))) return null;
+  return { white: losers[0], black: losers[1], matchTime, round: rounds[rounds.length - 1] };
+};
+
 const getTomorrowPairings = (tournament, now = new Date()) => {
   const isKnockout = isKnockoutTournament(tournament);
   const dateKey = getTomorrowCairoDateKey(now);
   if (!dateKey) return { dateKey: null, dateLabel: '', matches: [], isKnockout };
 
   const boardNumbers = new Map();
-  const matches = getOpenPredictionMatches(tournament?.matches || [])
+  const entries = getOpenPredictionMatches(tournament?.matches || [])
     .map((match, index) => {
       const round = Number(match.round) || 1;
       const board = isKnockout ? null : (boardNumbers.get(round) || 0) + 1;
@@ -155,7 +178,25 @@ const getTomorrowPairings = (tournament, now = new Date()) => {
         originalIndex: index,
         dateKey: parseMatchDateKey(match.matchTime, tournament?.startDate, now)
       };
-    })
+    });
+
+  // A scheduled third-place game belongs on the same sheet as the rest of the draw.
+  const thirdPlace = isKnockout ? getThirdPlacePairing(tournament) : null;
+  if (thirdPlace) {
+    entries.push({
+      matchId: 'third-place',
+      thirdPlace: true,
+      round: thirdPlace.round,
+      white: thirdPlace.white,
+      black: thirdPlace.black,
+      matchTime: formatScheduleTime(thirdPlace.matchTime),
+      timeSort: parseScheduleTime(thirdPlace.matchTime),
+      originalIndex: entries.length,
+      dateKey: parseMatchDateKey(thirdPlace.matchTime, tournament?.startDate, now)
+    });
+  }
+
+  const matches = entries
     .filter((match) => match.dateKey === dateKey)
     .sort((left, right) => {
       const leftMinutes = left.timeSort ? left.timeSort.hour * 60 + left.timeSort.minute : Number.MAX_SAFE_INTEGER;
@@ -212,7 +253,9 @@ const buildPairingScheduleSvg = ({ tournamentTitle, dateLabel, matches, isKnocko
   const rows = matches.map((match, index) => {
     const y = top + index * rowHeight;
     const fill = index % 2 === 0 ? '#24221b' : '#2d2a21';
-    const roundLabel = isKnockout ? `Round ${match.round}` : `Round ${match.round}  |  Board ${match.board}`;
+    const roundLabel = match.thirdPlace
+      ? '3rd place'
+      : isKnockout ? `Round ${match.round}` : `Round ${match.round}  |  Board ${match.board}`;
     const whiteName = String(match.white || '').trim();
     const blackName = String(match.black || '').trim();
     const whitePhoto = photos.get(whiteName) || '';
