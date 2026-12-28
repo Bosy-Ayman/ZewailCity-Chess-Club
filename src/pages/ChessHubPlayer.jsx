@@ -67,7 +67,6 @@ const ChessHubPlayerBody = () => {
       <div className="chub-page">
         <section className="chub-hero">
           <div className="chub-hero-copy">
-            <span className="chub-eyebrow">⚔️ ZC Chess Club</span>
             <div className={player ? "chub-player-head" : ""}>
               {player && <ChessHubAvatar src={player.avatarUrl} name={playerDisplayName(player)} size={64} />}
               <h1>{loading ? "Player" : player ? playerDisplayName(player) : "Player not found"}</h1>
