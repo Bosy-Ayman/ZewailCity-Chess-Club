@@ -4,7 +4,7 @@ import Header from "../components/Header";
 import Footer from "../components/Footer";
 import ChessHubAvatar from "../components/ChessHubAvatar";
 import ChessHubInfoTip from "../components/ChessHubInfoTip";
-import { buildSeasonStandings, playerDisplayName, playerPath } from "../utils/chessHubStandings";
+import { breakableText, buildSeasonStandings, playerDisplayName, playerPath } from "../utils/chessHubStandings";
 
 const API_BASE = process.env.REACT_APP_API_URL || (process.env.NODE_ENV === "production" ? "" : window.location.origin);
 
@@ -69,7 +69,7 @@ const ChessHubPlayerBody = () => {
           <div className="chub-hero-copy">
             <div className={player ? "chub-player-head" : ""}>
               {player && <ChessHubAvatar src={player.avatarUrl} name={playerDisplayName(player)} size={64} />}
-              <h1>{loading ? "Player" : player ? playerDisplayName(player) : "Player not found"}</h1>
+              <h1>{loading ? "Player" : player ? breakableText(playerDisplayName(player)) : "Player not found"}</h1>
             </div>
             {player && (
               <div className="chub-player-ratings">

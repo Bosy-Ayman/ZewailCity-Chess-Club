@@ -5,7 +5,7 @@ import Footer from "../components/Footer";
 import ChessHubPgnReplay from "../components/ChessHubPgnReplay";
 import ChessHubAvatar from "../components/ChessHubAvatar";
 import { withAuthHeader } from "../utils/authHeaders";
-import { buildSeasonStandings, hasPoints, memberChessPath, playerHref, playerKeyOf, rankRows } from "../utils/chessHubStandings";
+import { breakableText, buildSeasonStandings, hasPoints, memberChessPath, playerHref, playerKeyOf, rankRows } from "../utils/chessHubStandings";
 import { buildWeeklyPuzzle, isoWeekKey } from "../utils/chessHubPuzzle";
 import AddPuzzleToChallenge from "../components/AddPuzzleToChallenge";
 import { TIERS, tierForPoints, tierProgress } from "../utils/chessHubTiers";
@@ -961,7 +961,7 @@ export const ChessHubTournamentDetails = () => {
         <section className="chub-hero">
           <div className="chub-hero-copy chub-hero-copy--wide">
             <Link className="chub-back-link" to="/chesshub">← Back to Chess Nights</Link>
-            <h1>{tournament.name}</h1>
+            <h1>{breakableText(tournament.name)}</h1>
             <div className="chub-meta-row">
               <span className={`chub-status-pill chub-status-${meta.key}`}>{meta.label}</span>
               <span className="chub-meta-chip">🕒 {formatDate(tournament.startsAt)}</span>

@@ -75,20 +75,30 @@
 .chub-player-head h1 { margin: 0; min-width: 0; }
 
 /* A long handle never splits inside a word: below 640 the face moves above the name
-   and the name takes the full width, scaled down to fit if it still has to. */
+   and the name takes the full width, scaled down until it fits. The hero copy is told
+   to measure against the page, not against its own longest word, or a long name would
+   push the column wider than the screen. */
 @media (max-width: 640px) {
+  .chub-hero-copy { width: 100%; }
+
   .chub-player-head {
     flex-direction: column;
     align-items: flex-start;
     gap: 10px;
+    width: 100%;
   }
 
   .chub-player-head h1 {
     width: 100%;
-    font-size: clamp(1.35rem, 6.4vw, 2rem);
+    max-width: 100%;
+    font-size: clamp(1.3rem, 6vw, 2rem);
   }
 
-  .chub-hero h1 { font-size: clamp(1.45rem, 6.6vw, 2.1rem); }
+  .chub-hero h1 {
+    width: 100%;
+    max-width: 100%;
+    font-size: clamp(1.35rem, 6.2vw, 2.1rem);
+  }
 }
 
 .chub-featured-players {
