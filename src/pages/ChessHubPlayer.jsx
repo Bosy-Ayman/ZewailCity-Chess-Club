@@ -40,7 +40,7 @@ const ChessHubPlayerBody = () => {
       try {
         const res = await fetch(`${API_BASE}/api/chesshub`);
         const payload = await res.json().catch(() => ({}));
-        if (!res.ok) throw new Error(payload.error || "The Chess Hub could not be reached.");
+        if (!res.ok) throw new Error(payload.error || "Chess Nights could not be reached.");
         if (!cancelled) setData(payload);
       } catch (err) {
         if (!cancelled) setError(err.message);
@@ -106,7 +106,7 @@ const ChessHubPlayerBody = () => {
               )}
             </p>
             <p>
-              <Link className="chub-link-btn" to="/chesshub">Back to the Chess Hub</Link>
+              <Link className="chub-link-btn" to="/chesshub">Back to Chess Nights</Link>
               {isMember && (
                 <>
                   {" "}
@@ -128,7 +128,7 @@ const ChessHubPlayerBody = () => {
         {error && (
           <div className="chub-error">
             <p>{error}</p>
-            <Link className="chub-link-btn" to="/chesshub">Try the Chess Hub</Link>
+            <Link className="chub-link-btn" to="/chesshub">Try Chess Nights</Link>
           </div>
         )}
 

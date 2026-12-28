@@ -447,7 +447,7 @@ const ChessHubPage = () => {
     try {
       const res = await fetch(`${API_BASE}/api/chesshub`);
       const payload = await res.json().catch(() => ({}));
-      if (!res.ok) throw new Error(payload.error || "The Chess Hub could not be reached.");
+      if (!res.ok) throw new Error(payload.error || "Chess Nights could not be reached.");
       setData(payload);
     } catch (err) {
       setError(err.message);
@@ -529,7 +529,7 @@ const ChessHubPage = () => {
         <section className="chub-hero chub-hero--arena">
           <div className="chub-hero-copy">
             <span className="chub-eyebrow">⚔️ ZC Chess Club</span>
-            <h1>Chess Hub</h1>
+            <h1>Chess Nights</h1>
             <p className="chub-hero-subtitle">
               Club tournaments on Chess.com — schedules, live arenas, verified results and featured games, all in one dashboard.
             </p>
@@ -544,7 +544,7 @@ const ChessHubPage = () => {
           <SeasonLeader leader={seasonStandings[0]} playerCount={seasonStandings.length} />
         </section>
 
-        <div className="chub-hero-stats chub-stat-rail" aria-label="Chess Hub summary statistics">
+        <div className="chub-hero-stats chub-stat-rail" aria-label="Chess Nights summary statistics">
           <StatTile value={loading ? <SkeletonBox width="42px" height="26px" /> : totalTournaments} label="Tournaments" />
           <StatTile value={loading ? <SkeletonBox width="42px" height="26px" /> : tabCounts.results} label="Completed" />
           <StatTile value={loading ? <SkeletonBox width="42px" height="26px" /> : seasonStandings.length} label="Players" />
@@ -558,7 +558,7 @@ const ChessHubPage = () => {
           )}
         </div>
 
-        <nav className="chub-tabs" role="tablist" aria-label="Chess Hub sections">
+        <nav className="chub-tabs" role="tablist" aria-label="Chess Nights sections">
           {visibleTabs.map((tab) => {
             const count = tabCounts[tab.id] || 0;
             return (
@@ -854,7 +854,7 @@ const ChessHubPage = () => {
                   </div>
                 ))
               ) : (
-                <div className="chub-empty">No featured games yet. Once a tournament's results are in, the Hub picks one game from it by rule — a decisive result and at least 20 moves — and shows it here.</div>
+                <div className="chub-empty">No featured games yet. Once a tournament's results are in, Chess Nights picks one game from it by rule — a decisive result and at least 20 moves — and shows it here.</div>
               )
             )}
 
@@ -925,7 +925,7 @@ export const ChessHubTournamentDetails = () => {
     fetch(`${API_BASE}/api/chesshub/${encodeURIComponent(slug)}`, { headers: withAuthHeader() })
       .then(async (res) => {
         const payload = await res.json().catch(() => ({}));
-        if (!res.ok) throw new Error(payload.error || "Tournament not found in the Chess Hub.");
+        if (!res.ok) throw new Error(payload.error || "Tournament not found in Chess Nights.");
         setTournament(payload);
       })
       .catch((err) => setError(err.message))
@@ -981,7 +981,7 @@ export const ChessHubTournamentDetails = () => {
       <div className="chub-page">
         <section className="chub-hero">
           <div className="chub-hero-copy chub-hero-copy--wide">
-            <Link className="chub-back-link" to="/chesshub">← Back to Chess Hub</Link>
+            <Link className="chub-back-link" to="/chesshub">← Back to Chess Nights</Link>
             <span className="chub-eyebrow">⚔️ ZC Chess Club</span>
             <h1>{tournament.name}</h1>
             <div className="chub-meta-row">

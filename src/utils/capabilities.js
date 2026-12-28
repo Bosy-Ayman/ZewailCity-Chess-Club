@@ -106,7 +106,7 @@ const CAPABILITY_ROLES = {
 const CAPABILITY_LABELS = {
   'tournament.manage': 'tournament staff',
   'tournament.feedback.view': 'tournament staff',
-  'chesshub.manage': 'Chess Hub admin',
+  'chesshub.manage': 'Chess Nights admin',
   'chesshub.delete': 'executive',
   'puzzle.view': 'puzzle staff',
   'puzzle.edit': 'puzzle staff',
@@ -134,7 +134,7 @@ const CAPABILITY_LABELS = {
 
 // The admin dashboard's sections, in the order they are listed, each behind one capability.
 const ADMIN_TABS = [
-  { id: 'chess-hub', capability: 'chesshub.manage', label: 'Chess Hub', icon: '⚔️' },
+  { id: 'chess-hub', capability: 'chesshub.manage', label: 'Chess Nights', icon: '⚔️' },
   { id: 'add-tournament', capability: 'tournament.manage', label: 'Add Tournament', icon: '➕' },
   { id: 'tournaments-list', capability: 'tournament.manage', label: 'Manage Tournaments', icon: '🏆' },
   { id: 'applications', capability: 'applications.review', label: 'Applications', icon: '📋' },

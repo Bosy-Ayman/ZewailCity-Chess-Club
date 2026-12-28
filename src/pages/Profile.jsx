@@ -2395,9 +2395,9 @@ const deriveAuthorityRoleFromClubRoles = (roles) => {
             },
             {
               id: "chesshub",
-              label: "Chess Hub",
+              label: "Chess Nights",
               icon: <Swords size={18} />,
-              desc: "Club nights played, season place and Chess Hub achievements",
+              desc: "Club nights played, season place and Chess Nights achievements",
               badge: null
             },
             {
@@ -2575,7 +2575,7 @@ const deriveAuthorityRoleFromClubRoles = (roles) => {
                   onClick={() => setActiveTab('chesshub')}
                 >
                   <Swords size={16} />
-                  <span>Chess Hub</span>
+                  <span>Chess Nights</span>
                 </button>
 
                 <button 
@@ -3885,7 +3885,7 @@ const deriveAuthorityRoleFromClubRoles = (roles) => {
                               <span>{isChessComLoading ? "Connecting…" : "Connect Chess.com"}</span>
                             </button>
                             <span className="rating-provider-status">
-                              Linking your Chess.com account is what puts your name and your tournament results on the club's Chess Hub.
+                              Linking your Chess.com account is what puts your name and your tournament results on the club's Chess Nights.
                             </span>
                           </>
                         )}

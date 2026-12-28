@@ -19,7 +19,7 @@ const CATEGORIES = [
   { value: "club", label: "Club" },
   { value: "tournament", label: "Tournament" },
   { value: "puzzle", label: "Puzzle Challenge" },
-  { value: "chesshub", label: "Chess Hub" },
+  { value: "chesshub", label: "Chess Nights" },
   { value: "recruitment", label: "Join Us" }
 ];
 
@@ -191,7 +191,7 @@ const AnnouncementAdmin = ({ canPublish = false }) => {
           </label>
           <label>
             Link label
-            <input value={form.linkLabel} onChange={(e) => setForm({ ...form, linkLabel: e.target.value })} placeholder="Open Chess Hub" />
+            <input value={form.linkLabel} onChange={(e) => setForm({ ...form, linkLabel: e.target.value })} placeholder="Open Chess Nights" />
           </label>
           <label className="announcement-admin-check">
             <input type="checkbox" checked={form.pinned} onChange={(e) => setForm({ ...form, pinned: e.target.checked })} />

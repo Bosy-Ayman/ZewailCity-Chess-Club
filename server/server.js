@@ -854,12 +854,12 @@ const ensureAnnouncementSeed = async () => {
     await Announcement.create([
       {
         slug: 'introducing-chess-hub',
-        title: '\u2694\ufe0f Introducing Chess Hub',
+        title: '\u2694\ufe0f Introducing Chess Nights',
         body: 'Every club night now has a home. All Chess.com club tournaments in one page: who played, where you finished, and the points you earned.\n\nPawn 0 \u00b7 Knight 25 \u00b7 Bishop 55 \u00b7 Rook 90 \u00b7 King 140\n\nLink your Chess.com account on your profile and your results show up automatically.',
         category: 'chesshub',
-        categoryLabel: 'Chess Hub',
+        categoryLabel: 'Chess Nights',
         link: '/chesshub',
-        linkLabel: 'Open Chess Hub',
+        linkLabel: 'Open Chess Nights',
         pinned: true,
         status: 'published',
         publishedAt: new Date('2026-12-11T10:00:00Z'),
@@ -7805,7 +7805,7 @@ app.get('/api/chesshub', async (req, res) => {
     return res.json(payload);
   } catch (err) {
     console.error('Chess Hub list error:', err.message);
-    return res.status(500).json({ error: 'Failed to load the Chess Hub.' });
+    return res.status(500).json({ error: 'Failed to load Chess Nights.' });
   }
 });
 
@@ -7823,7 +7823,7 @@ app.get('/api/chesshub/admin', requireCapability('chesshub.manage'), async (req,
     return res.json({ tournaments: payloads });
   } catch (err) {
     console.error('Chess Hub admin list error:', err.message);
-    return res.status(500).json({ error: 'Failed to load the Chess Hub admin list.' });
+    return res.status(500).json({ error: 'Failed to load the Chess Nights admin list.' });
   }
 });
 
@@ -7831,7 +7831,7 @@ app.get('/api/chesshub/:slug', async (req, res) => {
   try {
     const query = { slug: String(req.params.slug || '').trim().toLowerCase().replace(/^\//, '') };
     const doc = await ChessHubTournament.findOne(query);
-    if (!doc) return res.status(404).json({ error: 'Tournament not found in the Chess Hub.' });
+    if (!doc) return res.status(404).json({ error: 'Tournament not found in Chess Nights.' });
     // Unpublished tournaments are visible to staff for review only.
     let authEmail = null;
     try {
@@ -7844,7 +7844,7 @@ app.get('/api/chesshub/:slug', async (req, res) => {
       staffUser = await User.findOne({ email: authEmail }).select('role clubRoles').lean().catch(() => null);
       isStaff = userHasCapability(staffUser, 'chesshub.manage');
     }
-    if (!isStaff) return res.status(404).json({ error: 'Tournament not found in the Chess Hub.' });
+    if (!isStaff) return res.status(404).json({ error: 'Tournament not found in Chess Nights.' });
     await syncChessHubTournament(doc).catch(() => {});
     if (doc.isModified && doc.isModified()) await doc.save().catch(() => {});
     return res.json(await attachMemberIdentity(serializeChessHubTournament(doc, { includeAdminData: true })));
@@ -7988,7 +7988,7 @@ app.post('/api/chesshub/admin/register', requireCapability('chesshub.manage'), a
       urlId = resolved;
     }
     const existing = await ChessHubTournament.findOne({ urlID: urlId });
-    if (existing) return res.status(409).json({ error: 'This tournament is already registered in the Chess Hub.', slug: existing.slug });
+    if (existing) return res.status(409).json({ error: 'This tournament is already registered in Chess Nights.', slug: existing.slug });
 
     const doc = new ChessHubTournament({ urlID: urlId, createdBy: req.authEmail });
     try {
@@ -8017,7 +8017,7 @@ app.post('/api/chesshub/admin/register', requireCapability('chesshub.manage'), a
 app.put('/api/chesshub/admin/:slug', requireCapability('chesshub.manage'), async (req, res) => {
   try {
     const doc = await ChessHubTournament.findOne({ slug: String(req.params.slug || '').trim().toLowerCase() });
-    if (!doc) return res.status(404).json({ error: 'Tournament not found in the Chess Hub.' });
+    if (!doc) return res.status(404).json({ error: 'Tournament not found in Chess Nights.' });
     const body = req.body || {};
     if (typeof body.nameOverride === 'string') doc.nameOverride = body.nameOverride.trim();
     if (typeof body.description === 'string') doc.description = body.description.trim();
@@ -8049,7 +8049,7 @@ app.put('/api/chesshub/admin/:slug', requireCapability('chesshub.manage'), async
 app.get('/api/chesshub/admin/:slug/fetch-results', requireCapability('chesshub.manage'), async (req, res) => {
   try {
     const doc = await ChessHubTournament.findOne({ slug: String(req.params.slug || '').trim().toLowerCase() });
-    if (!doc) return res.status(404).json({ error: 'Tournament not found in the Chess Hub.' });
+    if (!doc) return res.status(404).json({ error: 'Tournament not found in Chess Nights.' });
 
     const result = await fetchTournamentResults(doc.urlID);
     if (result.error) return res.status(502).json({ error: result.error });
@@ -8103,7 +8103,7 @@ app.get('/api/chesshub/admin/:slug/fetch-results', requireCapability('chesshub.m
 app.put('/api/chesshub/admin/:slug/results', requireCapability('chesshub.manage'), async (req, res) => {
   try {
     const doc = await ChessHubTournament.findOne({ slug: String(req.params.slug || '').trim().toLowerCase() });
-    if (!doc) return res.status(404).json({ error: 'Tournament not found in the Chess Hub.' });
+    if (!doc) return res.status(404).json({ error: 'Tournament not found in Chess Nights.' });
     const body = req.body || {};
     if (typeof body.standingsText === 'string') {
       const rows = parseManualStandingsText(body.standingsText);
@@ -8146,7 +8146,7 @@ app.put('/api/chesshub/admin/:slug/results', requireCapability('chesshub.manage'
 app.get('/api/chesshub/admin/:slug/game-candidates', requireCapability('chesshub.manage'), async (req, res) => {
   try {
     const doc = await ChessHubTournament.findOne({ slug: String(req.params.slug || '').trim().toLowerCase() });
-    if (!doc) return res.status(404).json({ error: 'Tournament not found in the Chess Hub.' });
+    if (!doc) return res.status(404).json({ error: 'Tournament not found in Chess Nights.' });
     await syncChessHubTournament(doc).catch(() => {});
     const start = new Date(doc.startsAtOverride || doc.syncedStartsAt || Date.now() - 31 * 24 * 3600 * 1000);
     const end = new Date(doc.finishesAtOverride || doc.syncedFinishesAt || Date.now());
@@ -8457,7 +8457,7 @@ app.delete('/api/admin/members/:id/chesscom-username', requireCapability('member
 app.put('/api/chesshub/admin/:slug/featured-game', requireCapability('chesshub.manage'), async (req, res) => {
   try {
     const doc = await ChessHubTournament.findOne({ slug: String(req.params.slug || '').trim().toLowerCase() });
-    if (!doc) return res.status(404).json({ error: 'Tournament not found in the Chess Hub.' });
+    if (!doc) return res.status(404).json({ error: 'Tournament not found in Chess Nights.' });
     const body = req.body || {};
     if (body.clearFeaturedGame) {
       doc.featuredGame = null;
@@ -8496,7 +8496,7 @@ app.put('/api/chesshub/admin/:slug/featured-game', requireCapability('chesshub.m
 app.put('/api/chesshub/admin/:slug/publish', requireCapability('chesshub.manage'), async (req, res) => {
   try {
     const doc = await ChessHubTournament.findOne({ slug: String(req.params.slug || '').trim().toLowerCase() });
-    if (!doc) return res.status(404).json({ error: 'Tournament not found in the Chess Hub.' });
+    if (!doc) return res.status(404).json({ error: 'Tournament not found in Chess Nights.' });
     const wantPublished = req.body?.published !== false;
     // Guard: nothing goes public without a name, and a completed tournament needs
     // reviewed results before the world sees them.
@@ -8520,7 +8520,7 @@ app.put('/api/chesshub/admin/:slug/publish', requireCapability('chesshub.manage'
 app.delete('/api/chesshub/admin/:slug', requireCapability('chesshub.delete'), async (req, res) => {
   try {
     const doc = await ChessHubTournament.findOneAndDelete({ slug: String(req.params.slug || '').trim().toLowerCase() });
-    if (!doc) return res.status(404).json({ error: 'Tournament not found in the Chess Hub.' });
+    if (!doc) return res.status(404).json({ error: 'Tournament not found in Chess Nights.' });
     await patchChessHubSnapshotTournament(doc.slug);
     return res.json({ success: true });
   } catch (err) {

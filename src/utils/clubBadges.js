@@ -175,8 +175,8 @@ export const buildClubBadges = ({
       emoji: '🌙',
       name: 'Club night player',
       detail: clubNights > 0
-        ? `${plural(clubNights, 'Chess Hub night', 'Chess Hub nights')} played`
-        : '0 of 1 - play a Chess Hub club night',
+        ? `${plural(clubNights, 'club night', 'club nights')} played`
+        : '0 of 1 - play a club night',
       unlocked: clubNights > 0
     },
     {
@@ -185,7 +185,7 @@ export const buildClubBadges = ({
       name: 'Club night podium',
       detail: clubNightPodiums > 0
         ? `Top 3 in ${plural(clubNightPodiums, 'club night', 'club nights')}`
-        : '0 of 1 - finish top 3 in a Chess Hub night',
+        : '0 of 1 - finish top 3 in a club night',
       unlocked: clubNightPodiums > 0
     },
     {
