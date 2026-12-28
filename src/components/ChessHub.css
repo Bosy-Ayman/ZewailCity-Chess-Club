@@ -99,6 +99,10 @@
     max-width: 100%;
     font-size: clamp(1.35rem, 6.2vw, 2.1rem);
   }
+
+  /* A handle with no separator has nowhere to wrap, so it shrinks instead of
+     splitting: 25 characters is the longest Chess.com allows. */
+  .chub-player-head h1.chub-name-tight { font-size: clamp(1rem, 4.5vw, 1.4rem); }
 }
 
 .chub-featured-players {

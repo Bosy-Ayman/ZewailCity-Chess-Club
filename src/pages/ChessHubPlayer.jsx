@@ -60,6 +60,11 @@ const ChessHubPlayerBody = () => {
   }, [data, key]);
 
   const isMember = Boolean(player && player.memberProfileId);
+  const playerName = player ? playerDisplayName(player) : "";
+  // A name with no separator anywhere has nothing to wrap on, so on a phone it is
+  // shrunk a step rather than broken in the middle. Names that do have a separator
+  // keep full size and wrap there.
+  const unbreakableName = !/[\s_.\-\/]/.test(playerName) && playerName.length > 18;
 
   return (
     <>
@@ -69,7 +74,9 @@ const ChessHubPlayerBody = () => {
           <div className="chub-hero-copy">
             <div className={player ? "chub-player-head" : ""}>
               {player && <ChessHubAvatar src={player.avatarUrl} name={playerDisplayName(player)} size={64} />}
-              <h1>{loading ? "Player" : player ? breakableText(playerDisplayName(player)) : "Player not found"}</h1>
+              <h1 className={unbreakableName ? "chub-name-tight" : undefined}>
+                {loading ? "Player" : player ? breakableText(playerName) : "Player not found"}
+              </h1>
             </div>
             {player && (
               <div className="chub-player-ratings">
