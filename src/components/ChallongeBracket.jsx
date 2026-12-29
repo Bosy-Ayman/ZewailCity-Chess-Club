@@ -2,6 +2,7 @@ import React, { useState, useEffect, useRef, useMemo } from "react";
 import { FileText, Image as ImageIcon, X } from "lucide-react";
 import { PDFDocument } from "pdf-lib";
 import { getPlayerAvatarUrl } from "../utils/api";
+import KnockoutFinalStandings from "./KnockoutFinalStandings";
 import { canDownloadExports } from "../utils/adminAccess";
 import { findCommonFreeSlots, findNearOverlapSlots, getNextDateForDay, UNIVERSAL_CAMPUS_SLOTS } from "../utils/availabilityMatcher";
 import { BracketSkeleton } from "./Skeleton";
@@ -480,6 +481,15 @@ export default function ChallongeBracket({
   }, [dbMatches, dbPlayers, dbWinner, tournamentWinner, dbStatus, tournamentStatus, onlineMeta, thirdPlaceSchedule]);
 
   const currentRounds = activeTab === "upper" ? bracketData.upper : bracketData.lower;
+
+  // The final, already parsed, so the standings card reads exactly what the final card
+  // reads: the same winner, the same two scores, no second opinion.
+  const finalMatchForStandings = useMemo(() => {
+    const rounds = bracketData.upper || [];
+    if (!rounds.length) return null;
+    const lastRound = rounds[rounds.length - 1];
+    return (lastRound.matches || []).find((match) => !match.isThirdPlace) || null;
+  }, [bracketData.upper]);
 
   // A bracket that opens with its last round off-screen is a bracket nobody trusts, so the
   // first render fits the whole tree to the width available. On a phone it is deliberately
@@ -1570,6 +1580,17 @@ export default function ChallongeBracket({
               </div>
             )}
           </div>
+        )}
+
+        {/* The three places as one card, under the draw. It reads the final and the
+            third-place pairing the bracket already works out, so there is no second
+            source of truth for who won what. */}
+        {activeTab === "upper" && (bracketData.lower || []).length === 0 && (finalMatchForStandings || bracketData.thirdPlace) && (
+          <KnockoutFinalStandings
+            finalMatch={finalMatchForStandings}
+            thirdPlace={bracketData.thirdPlace}
+            playerAvatars={playerAvatars}
+          />
         )}
       </div>
 
