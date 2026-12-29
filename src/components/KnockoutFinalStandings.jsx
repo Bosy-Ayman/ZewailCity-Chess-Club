@@ -1,5 +1,6 @@
-import React from "react";
+import React, { useState } from "react";
 import { getPlayerAvatarUrl } from "../utils/api";
+import { downloadFinalStandingsCard } from "../utils/finalStandingsCard";
 
 // One card for all three places.
 //
@@ -45,7 +46,12 @@ const scoreLabel = (side) => {
   return String(score);
 };
 
-const KnockoutFinalStandings = ({ finalMatch, thirdPlace, playerAvatars }) => {
+const KnockoutFinalStandings = ({ finalMatch, thirdPlace, playerAvatars, tournamentName = "" }) => {
+  // Declared before any early return: a component that skips hooks on one render and not
+  // the next is the one bug React will not forgive.
+  const [busy, setBusy] = useState(false);
+  const [saved, setSaved] = useState(false);
+
   if (!finalMatch && !thirdPlace) return null;
 
   const finalDecided = Boolean(finalMatch && (finalMatch.p1?.isWinner || finalMatch.p2?.isWinner));
@@ -63,11 +69,39 @@ const KnockoutFinalStandings = ({ finalMatch, thirdPlace, playerAvatars }) => {
       ? "2 of 3 places decided"
       : "Waiting on the final · no places decided";
 
+  const handleDownload = async () => {
+    if (busy) return;
+    setBusy(true);
+    try {
+      const photo = (side) => (side ? getPlayerAvatarUrl(side.name, playerAvatars) : "");
+      const saved = await downloadFinalStandingsCard({
+        tournamentName,
+        chip,
+        champion: champion
+          ? { name: champion.name, photoUrl: photo(champion), sub: `Champion · won ${scoreLabel(champion)}–${scoreLabel(runnerUp)}` }
+          : { name: "", photoUrl: "", sub: "Final still to be played" },
+        second: runnerUp ? { name: runnerUp.name, photoUrl: photo(runnerUp), sub: "Runner-up" } : { name: "", photoUrl: "", sub: "Runner-up" },
+        third: third
+          ? { name: third.name, photoUrl: photo(third), sub: `Third place · won ${scoreLabel(third)}–${scoreLabel(third === thirdPlace.p1 ? thirdPlace.p2 : thirdPlace.p1)}` }
+          : { name: "", photoUrl: "", sub: "Third place" }
+      });
+      setSaved(saved);
+      setTimeout(() => setSaved(false), 3000);
+    } finally {
+      setBusy(false);
+    }
+  };
+
   return (
     <section className="kfs-card" aria-label="Final standings">
       <header className="kfs-head">
         <span className="kfs-kicker">Final standings</span>
-        <span className={`kfs-chip${decidedCount === 3 ? "" : " kfs-chip--open"}`}>{chip}</span>
+        <span className="kfs-head-right">
+          <span className={`kfs-chip${decidedCount === 3 ? "" : " kfs-chip--open"}`}>{chip}</span>
+          <button type="button" className="kfs-download" onClick={handleDownload} disabled={busy} aria-label="Download the final standings as an image">
+            {busy ? "Saving…" : saved ? "Saved" : "⤓ Image"}
+          </button>
+        </span>
       </header>
 
       <div className="kfs-hero">

@@ -1303,42 +1303,62 @@
 
 /* ---------- Final standings: the three places in one card ---------- */
 /* The bracket draws the rounds; this sits under the draw and holds 1st, 2nd and 3rd
-   together, so the winners are one thing to look at instead of three cards that fill in
-   at different times. */
+   together. Sized like the cards around it rather than like a poster: same scale, same
+   rhythm, so it belongs to the page instead of sitting on top of it. */
+
+.kfs-in-bracket {
+  position: absolute;
+  left: var(--kfs-x);
+  top: var(--kfs-y);
+  pointer-events: auto;
+}
+
+/* No column to spare on a phone: the card drops under the final, in the same column. */
+@media (max-width: 720px) {
+  .kfs-in-bracket { left: var(--kfs-x-phone); top: var(--kfs-y-phone); }
+}
 
 .kfs-card {
-  max-width: 520px;
-  margin: 22px auto 6px;
-  padding: 18px 18px 16px;
-  border-radius: 20px;
-  border: 1.5px solid rgba(243, 193, 68, 0.3);
+  max-width: 360px;
+  margin: 0 auto;
+  padding: 12px 12px 11px;
+  border-radius: 16px;
+  border: 1.5px solid rgba(243, 193, 68, 0.28);
   background: linear-gradient(160deg, rgba(30, 26, 17, 0.98) 0%, rgba(13, 11, 7, 0.99) 100%);
-  box-shadow: 0 18px 50px rgba(0, 0, 0, 0.7), inset 0 1px 0 rgba(255, 255, 255, 0.06);
+  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.6), inset 0 1px 0 rgba(255, 255, 255, 0.05);
 }
 
 .kfs-head {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 10px;
-  margin-bottom: 14px;
+  gap: 8px;
+  margin-bottom: 8px;
 }
 
 .kfs-kicker {
-  font-size: 0.68rem;
-  letter-spacing: 0.14em;
+  font-size: 0.58rem;
+  letter-spacing: 0.12em;
   text-transform: uppercase;
   color: #8c8577;
   font-weight: 800;
   white-space: nowrap;
 }
 
+.kfs-head-right {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+}
+
 .kfs-chip {
-  font-size: 0.66rem;
+  font-size: 0.56rem;
   font-weight: 800;
-  padding: 4px 10px;
+  padding: 3px 8px;
   border-radius: 999px;
-  border: 1px solid rgba(243, 193, 68, 0.35);
+  border: 1px solid rgba(243, 193, 68, 0.32);
   color: #f3c144;
   background: rgba(243, 193, 68, 0.08);
   white-space: nowrap;
@@ -1350,15 +1370,30 @@
   background: rgba(255, 255, 255, 0.04);
 }
 
+.kfs-download {
+  font-size: 0.56rem;
+  font-weight: 800;
+  padding: 3px 9px;
+  border-radius: 999px;
+  border: 1px solid rgba(243, 193, 68, 0.45);
+  background: linear-gradient(135deg, #f3c144, #d4a32a);
+  color: #15120c;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.kfs-download:hover { filter: brightness(1.06); }
+.kfs-download:disabled { opacity: 0.65; cursor: default; }
+
 .kfs-hero {
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 6px;
-  padding: 10px 0 14px;
+  gap: 4px;
+  padding: 6px 0 10px;
 }
 
-.kfs-crown { width: 26px; height: 18px; display: block; }
+.kfs-crown { width: 18px; height: 13px; display: block; }
 .kfs-crown path { fill: #f3c144; }
 .kfs-crown--dim path { fill: #4a463d; }
 
@@ -1369,7 +1404,7 @@
   background: #1b1710;
 }
 
-.kfs-hero .kfs-face { border-width: 3px; }
+.kfs-hero .kfs-face { width: 64px !important; height: 64px !important; }
 
 .kfs-face--open {
   display: inline-flex;
@@ -1379,64 +1414,87 @@
   background: rgba(255, 255, 255, 0.03);
   color: #6f6a5e;
   font-weight: 800;
+  font-size: 0.7rem;
 }
 
 .kfs-hero-name {
-  font-size: 1.25rem;
+  font-size: 0.98rem;
   font-weight: 800;
   letter-spacing: -0.01em;
   text-align: center;
   color: #f5f1e6;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
-.kfs-hero-sub { font-size: 0.72rem; color: #c9bda1; font-weight: 700; }
+.kfs-hero-sub { font-size: 0.6rem; color: #c9bda1; font-weight: 700; }
 .kfs-hero-sub--gold { color: #f3c144; }
 
 .kfs-row {
   display: grid;
   grid-template-columns: 1fr 1fr;
-  gap: 12px;
+  gap: 8px;
 }
 
 .kfs-slot {
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 5px;
-  padding: 12px 8px;
-  border-radius: 14px;
+  gap: 3px;
+  padding: 8px 6px;
+  border-radius: 11px;
   background: rgba(255, 255, 255, 0.03);
   border: 1px solid rgba(255, 255, 255, 0.06);
   text-align: center;
+  min-width: 0;
 }
 
+.kfs-slot .kfs-face { width: 38px !important; height: 38px !important; }
+
 .kfs-medal {
-  font-size: 0.72rem;
+  font-size: 0.56rem;
   font-weight: 800;
   color: #8c8577;
   letter-spacing: 0.08em;
   text-transform: uppercase;
 }
 
-.kfs-slot-name { font-size: 0.92rem; font-weight: 800; color: #f5f1e6; }
-.kfs-slot-sub { font-size: 0.68rem; color: #8c8577; font-weight: 700; }
+.kfs-slot-name {
+  font-size: 0.72rem;
+  font-weight: 800;
+  color: #f5f1e6;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.kfs-slot-sub {
+  font-size: 0.56rem;
+  color: #8c8577;
+  font-weight: 700;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
 
 .kfs-note {
-  margin: 12px 0 0;
-  font-size: 0.72rem;
+  margin: 8px 0 0;
+  font-size: 0.58rem;
   color: #8c8577;
   font-weight: 700;
   text-align: center;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 @media (max-width: 560px) {
-  .kfs-card { margin: 18px 10px 4px; padding: 14px; border-radius: 16px; }
+  .kfs-card { max-width: 100%; margin: 14px 8px 2px; padding: 10px; border-radius: 14px; }
   .kfs-head { flex-wrap: wrap; }
-  .kfs-chip { font-size: 0.6rem; }
-  .kfs-kicker { font-size: 0.6rem; letter-spacing: 0.1em; }
-  .kfs-hero-name { font-size: 1.05rem; }
-  .kfs-hero .kfs-face { width: 76px !important; height: 76px !important; }
-  .kfs-slot .kfs-face { width: 46px !important; height: 46px !important; }
-  .kfs-slot-name { font-size: 0.82rem; }
-  .kfs-slot-sub { font-size: 0.62rem; }
+  .kfs-hero .kfs-face { width: 58px !important; height: 58px !important; }
+  .kfs-hero-name { font-size: 0.92rem; }
 }
