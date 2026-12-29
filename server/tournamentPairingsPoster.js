@@ -60,7 +60,7 @@ const pairingCard = ({ match, index, x, y, width, height, photos, placeholder, l
   const rightX = x + Math.round(width * 0.73);
   const labelY = y + Math.round(height * 0.115);
 
-  const roundText = `ROUND ${match.round}`;
+  const roundText = match.thirdPlace ? '3RD PLACE' : `ROUND ${match.round}`;
   const parts = [`<rect x="${x}" y="${y}" width="${width}" height="${height}" rx="10" fill="${CARD}" stroke="${CARD_EDGE}" stroke-width="2"/>`];
   parts.push(`<text x="${x + 26}" y="${labelY}" fill="${GOLD}" font-family="Noto Sans Arabic, sans-serif" font-size="${Math.round(height * 0.052)}" font-weight="700" letter-spacing="3">${escapeXml(roundText)}</text>`);
 

@@ -529,6 +529,14 @@ function registerTournamentAdminRoutes(app, deps) {
         }
         update.ratingSource = incoming;
       }
+      // A third-place time that actually moves is a new game to warn people about, so the
+      // reminder flag is cleared - the same way a moved match time clears its own reminder.
+      if (update.thirdPlaceMatchTime !== undefined) {
+        const current = await Tournament.findById(req.params.id).select('thirdPlaceMatchTime');
+        const before = String((current && current.thirdPlaceMatchTime) || '').trim();
+        const after = String(update.thirdPlaceMatchTime || '').trim();
+        if (before !== after) update.thirdPlaceReminderSent15Min = false;
+      }
       let updatedTournament = await Tournament.findByIdAndUpdate(
         req.params.id,
         { $set: update },
