@@ -134,11 +134,17 @@ const buildPairingsPosterSvgInColours = ({
   const roundText = rounds.length === 0 ? '' : rounds.length === 1 ? `ROUND ${rounds[0]}` : `ROUNDS ${rounds[0]}-${rounds[rounds.length - 1]}`;
   const subline = [String(tournamentTitle || '').toUpperCase(), roundText, String(dateLabel || '').toUpperCase()].filter(Boolean).join('  ·  ');
 
+  // One pairing should read as balanced on the poster, not pinned under the header with a
+  // empty band beneath it, so the block of cards is centred in the drawing region. A full
+  // schedule fills that region, and then the centring moves nothing.
+  const blockH = perColumn * cardH + (perColumn - 1) * gap;
+  const blockTop = Math.max(regionTop, regionTop + Math.round((regionBottom - regionTop - blockH) / 2));
+
   const cards = matches.map((match, index) => {
     const column = Math.floor(index / perColumn);
     const row = index % perColumn;
     const x = PAD + column * (cardW + gap);
-    const y = regionTop + row * (cardH + gap);
+    const y = blockTop + row * (cardH + gap);
     return pairingCard({ match, index, x, y, width: cardW, height: cardH, photos, placeholder, labels, timeFont });
   }).join('');
 
