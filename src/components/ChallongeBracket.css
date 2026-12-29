@@ -1300,3 +1300,143 @@
   font-size: 0.66rem;
   padding: 2px 10px;
 }
+
+/* ---------- Final standings: the three places in one card ---------- */
+/* The bracket draws the rounds; this sits under the draw and holds 1st, 2nd and 3rd
+   together, so the winners are one thing to look at instead of three cards that fill in
+   at different times. */
+
+.kfs-card {
+  max-width: 520px;
+  margin: 22px auto 6px;
+  padding: 18px 18px 16px;
+  border-radius: 20px;
+  border: 1.5px solid rgba(243, 193, 68, 0.3);
+  background: linear-gradient(160deg, rgba(30, 26, 17, 0.98) 0%, rgba(13, 11, 7, 0.99) 100%);
+  box-shadow: 0 18px 50px rgba(0, 0, 0, 0.7), inset 0 1px 0 rgba(255, 255, 255, 0.06);
+}
+
+.kfs-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: 14px;
+}
+
+.kfs-kicker {
+  font-size: 0.68rem;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: #8c8577;
+  font-weight: 800;
+  white-space: nowrap;
+}
+
+.kfs-chip {
+  font-size: 0.66rem;
+  font-weight: 800;
+  padding: 4px 10px;
+  border-radius: 999px;
+  border: 1px solid rgba(243, 193, 68, 0.35);
+  color: #f3c144;
+  background: rgba(243, 193, 68, 0.08);
+  white-space: nowrap;
+}
+
+.kfs-chip--open {
+  color: #c9bda1;
+  border-color: rgba(200, 190, 160, 0.25);
+  background: rgba(255, 255, 255, 0.04);
+}
+
+.kfs-hero {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  padding: 10px 0 14px;
+}
+
+.kfs-crown { width: 26px; height: 18px; display: block; }
+.kfs-crown path { fill: #f3c144; }
+.kfs-crown--dim path { fill: #4a463d; }
+
+.kfs-face {
+  border-radius: 50%;
+  object-fit: cover;
+  border: 2px solid rgba(243, 193, 68, 0.55);
+  background: #1b1710;
+}
+
+.kfs-hero .kfs-face { border-width: 3px; }
+
+.kfs-face--open {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: 2px dashed rgba(200, 190, 160, 0.28);
+  background: rgba(255, 255, 255, 0.03);
+  color: #6f6a5e;
+  font-weight: 800;
+}
+
+.kfs-hero-name {
+  font-size: 1.25rem;
+  font-weight: 800;
+  letter-spacing: -0.01em;
+  text-align: center;
+  color: #f5f1e6;
+}
+
+.kfs-hero-sub { font-size: 0.72rem; color: #c9bda1; font-weight: 700; }
+.kfs-hero-sub--gold { color: #f3c144; }
+
+.kfs-row {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+}
+
+.kfs-slot {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 5px;
+  padding: 12px 8px;
+  border-radius: 14px;
+  background: rgba(255, 255, 255, 0.03);
+  border: 1px solid rgba(255, 255, 255, 0.06);
+  text-align: center;
+}
+
+.kfs-medal {
+  font-size: 0.72rem;
+  font-weight: 800;
+  color: #8c8577;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.kfs-slot-name { font-size: 0.92rem; font-weight: 800; color: #f5f1e6; }
+.kfs-slot-sub { font-size: 0.68rem; color: #8c8577; font-weight: 700; }
+
+.kfs-note {
+  margin: 12px 0 0;
+  font-size: 0.72rem;
+  color: #8c8577;
+  font-weight: 700;
+  text-align: center;
+}
+
+@media (max-width: 560px) {
+  .kfs-card { margin: 18px 10px 4px; padding: 14px; border-radius: 16px; }
+  .kfs-head { flex-wrap: wrap; }
+  .kfs-chip { font-size: 0.6rem; }
+  .kfs-kicker { font-size: 0.6rem; letter-spacing: 0.1em; }
+  .kfs-hero-name { font-size: 1.05rem; }
+  .kfs-hero .kfs-face { width: 76px !important; height: 76px !important; }
+  .kfs-slot .kfs-face { width: 46px !important; height: 46px !important; }
+  .kfs-slot-name { font-size: 0.82rem; }
+  .kfs-slot-sub { font-size: 0.62rem; }
+}
