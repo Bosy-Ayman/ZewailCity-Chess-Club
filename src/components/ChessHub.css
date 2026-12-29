@@ -2635,6 +2635,9 @@
 
 .chub-scope-select:focus-visible { outline: 2px solid #f3c144; outline-offset: 2px; }
 
+/* One season: the bar names it rather than offering a list of one. */
+.chub-scope-name { font-size: 0.92rem; font-weight: 700; color: #f5f1e6; }
+
 .chub-scope-dates { font-size: 0.8rem; color: #a4aec0; }
 
 .chub-scope-side { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }

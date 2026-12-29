@@ -554,6 +554,11 @@ const ChessHubPage = () => {
       ? { tallies: seasonArchive.clubTallies || [], games: [], count: seasonArchive.clubGames?.count || 0 }
       : null);
   const scopeName = scopeSeason ? scopeSeason.name : (seasonView === "current" ? "This season" : seasonView);
+  // A list to choose from only exists once there is something to choose between. With one
+  // season a dropdown is a control with nothing to control, so the bar names the season
+  // instead and the select appears when a second one exists.
+  const seasonChoiceCount =
+    (currentSeasonRecord ? 1 : 0) + (data?.seasons || []).filter((season) => season.status === "past").length;
   const scopeHasAnything = scopedCompleted.length > 0 || (scopedClub?.count || 0) > 0 || scopedFeatured.length > 0;
 
   // Archive is grouped by the calendar month the tournament started in. Month/date
@@ -702,23 +707,34 @@ const ChessHubPage = () => {
         {!loading && !error && data && (
           <div className="chub-scope">
             <div className="chub-scope-id">
-              <label className="chub-scope-label" htmlFor="chub-season-select">Season</label>
-              <select
-                id="chub-season-select"
-                className="chub-scope-select"
-                value={seasonView}
-                onChange={(event) => { setSeasonView(event.target.value); setActiveTab((tab) => tab); }}
-              >
-                <option value="current">
-                  {currentSeasonRecord ? `${currentSeasonRecord.name} · current` : "Current season"}
-                </option>
-                {(data?.seasons || [])
-                  .filter((season) => season.status === "past")
-                  .map((season) => (
-                    <option key={season.id || season.name} value={season.name}>{season.name} · closed</option>
-                  ))}
-              </select>
-              {scopeSeason && <span className="chub-scope-dates">{seasonRangeLabel(scopeSeason)}</span>}
+              {seasonChoiceCount > 1 ? (
+                <>
+                  <label className="chub-scope-label" htmlFor="chub-season-select">Season</label>
+                  <select
+                    id="chub-season-select"
+                    className="chub-scope-select"
+                    value={seasonView}
+                    onChange={(event) => { setSeasonView(event.target.value); setActiveTab((tab) => tab); }}
+                  >
+                    <option value="current">
+                      {currentSeasonRecord ? `${currentSeasonRecord.name} · current` : "Current season"}
+                    </option>
+                    {(data?.seasons || [])
+                      .filter((season) => season.status === "past")
+                      .map((season) => (
+                        <option key={season.id || season.name} value={season.name}>{season.name} · closed</option>
+                      ))}
+                  </select>
+                </>
+              ) : (
+                <>
+                  <span className="chub-scope-label">Season</span>
+                  <span className="chub-scope-name">{scopeName}</span>
+                </>
+              )}
+              {scopeSeason
+                ? <span className="chub-scope-dates">{seasonRangeLabel(scopeSeason)}</span>
+                : (seasonStartOn && <span className="chub-scope-dates">From {formatSeasonDate(seasonStartOn)}</span>)}
             </div>
             <div className="chub-scope-side">
               {scopeIsPast && <span className="chub-scope-flag">Closed season · read-only</span>}
