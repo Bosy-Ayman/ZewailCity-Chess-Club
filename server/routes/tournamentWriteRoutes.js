@@ -529,6 +529,17 @@ function registerTournamentAdminRoutes(app, deps) {
         }
         update.ratingSource = incoming;
       }
+      // The third-place result takes the same seven values a match result takes, and
+      // nothing else. Anything outside the list is refused rather than stored, because the
+      // card reads this string directly to decide who won.
+      if (update.thirdPlaceResult !== undefined) {
+        const value = String(update.thirdPlaceResult || '').trim();
+        const allowed = ['', 'Pending', '2-0', '1.5-0.5', '0.5-1.5', '0-2', '1-1 (Armageddon: White Wins)', '1-1 (Armageddon: Black Wins)'];
+        if (!allowed.includes(value)) {
+          return res.status(400).json({ error: 'That is not a result a third-place match can take.' });
+        }
+        update.thirdPlaceResult = value;
+      }
       // A third-place time that actually moves is a new game to warn people about, so the
       // reminder flag is cleared - the same way a moved match time clears its own reminder.
       if (update.thirdPlaceMatchTime !== undefined) {
