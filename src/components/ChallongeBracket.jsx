@@ -90,7 +90,7 @@ export function formatPickerToSchedule(dateStr, timeStr) {
 /**
  * Helper function to transform raw MongoDB matches into Challonge-style Round Columns
  */
-function convertDBMatchesToBracket(dbMatches = [], dbPlayers = [], tournamentWinner = null, tournamentStatus = "", onlineMeta = null, thirdPlaceMatchTime = "") {
+function convertDBMatchesToBracket(dbMatches = [], dbPlayers = [], tournamentWinner = null, tournamentStatus = "", onlineMeta = null, thirdPlaceMatchTime = "", thirdPlaceResult = "") {
   if (!dbMatches || dbMatches.length === 0) {
     return { upper: [], lower: [], champion: null };
   }
@@ -361,13 +361,21 @@ function convertDBMatchesToBracket(dbMatches = [], dbPlayers = [], tournamentWin
       const played = bothKnown
         ? dbMatches.find((m) => [String(m.white || ""), String(m.black || "")].sort().join("|") === [openSide.name, closedSide.name].sort().join("|"))
         : null;
-      const parsed = played ? parseMatches([played])[0] : null;
+      // The result can come from a real match record, or - for this derived card - from the
+      // string saved on the tournament by the same select every other card uses.
+      const savedResult = String(thirdPlaceResult || "").trim();
+      const derived = !played && bothKnown && savedResult && savedResult !== "Pending"
+        ? { white: openSide.name, black: closedSide.name, result: savedResult, matchTime: thirdPlaceMatchTime || "", matchCode: "3rd Place" }
+        : null;
+      const parsed = played ? parseMatches([played])[0] : (derived ? parseMatches([derived])[0] : null);
       thirdPlace = {
         id: parsed ? parsed.id : "third-place",
         matchCode: parsed ? parsed.matchCode : "3rd Place",
         p1: parsed ? parsed.p1 : openSide,
         p2: parsed ? parsed.p2 : closedSide,
         status: parsed ? parsed.status : "Pending",
+        // What the select on this card shows: the saved value, or Pending when nothing is.
+        resultValue: savedResult || "Pending",
         // The card is derived, so its time comes from the tournament unless the club has
         // recorded the match itself, in which case the match is the authority.
         matchTime: parsed ? parsed.matchTime : (thirdPlaceMatchTime || ""),
@@ -412,6 +420,8 @@ export default function ChallongeBracket({
   onScheduleMatch,
   // The third-place match has no document of its own, so its time is kept on the tournament.
   thirdPlaceMatchTime = "",
+  thirdPlaceResult = "",
+  onSetThirdPlaceResult,
   onSetThirdPlaceTime
 }) {
   const [activeTab, setActiveTab] = useState("upper"); // "upper" or "lower"
@@ -476,8 +486,8 @@ export default function ChallongeBracket({
 
   // Convert raw DB matches into Challonge tree structure
   const bracketData = useMemo(() => {
-    return convertDBMatchesToBracket(dbMatches, dbPlayers, dbWinner || tournamentWinner, dbStatus || tournamentStatus, onlineMeta, thirdPlaceSchedule);
-  }, [dbMatches, dbPlayers, dbWinner, tournamentWinner, dbStatus, tournamentStatus, onlineMeta, thirdPlaceSchedule]);
+    return convertDBMatchesToBracket(dbMatches, dbPlayers, dbWinner || tournamentWinner, dbStatus || tournamentStatus, onlineMeta, thirdPlaceSchedule, thirdPlaceResult);
+  }, [dbMatches, dbPlayers, dbWinner, tournamentWinner, dbStatus, tournamentStatus, onlineMeta, thirdPlaceSchedule, thirdPlaceResult]);
 
   const currentRounds = activeTab === "upper" ? bracketData.upper : bracketData.lower;
 
@@ -1950,16 +1960,28 @@ export default function ChallongeBracket({
               </div>
             )}
 
-            {/* Staff Score Submission Action. A derived third-place card has no match to record
-                a result against, so it offers the schedule and nothing that would fail. */}
-            {isStaff && onUpdateMatch && !isByeReplacementMode && !(selectedMatchModal.isThirdPlace && !selectedMatchModal.hasStoredMatch) && (
+            {/* Staff Score Submission Action. The third-place card is derived from the
+                semi-finals, so it has no match document to write to; its result is saved on
+                the tournament instead. Same control, same seven options, same default. */}
+            {isStaff && (onUpdateMatch || onSetThirdPlaceResult) && !isByeReplacementMode && (
               <div className="match-modal-actions" style={{ marginTop: "20px", borderTop: "1px solid #36332b", paddingTop: "15px", display: "flex", alignItems: "center", justifyContent: "space-between" }}>
                 <span style={{ color: "#bab19c", fontSize: "0.88rem", fontWeight: "600" }}>Record Winner:</span>
                 <select
-                  value={rawMatch ? rawMatch.result : "Pending"}
+                  value={rawMatch ? rawMatch.result : (selectedMatchModal.resultValue || "Pending")}
                   onChange={async (e) => {
                     const newResult = e.target.value;
                     try {
+                      // The derived third-place card has no match: its result lives on the
+                      // tournament, saved by the same route that already saves its time.
+                      if (selectedMatchModal.isThirdPlace && !selectedMatchModal.hasStoredMatch) {
+                        if (!onSetThirdPlaceResult) {
+                          alert("This card cannot record a result from here yet.");
+                          return;
+                        }
+                        await onSetThirdPlaceResult(newResult);
+                        setSelectedMatchModal(null);
+                        return;
+                      }
                       await onUpdateMatch(selectedMatchModal.id, { result: newResult });
                       setSelectedMatchModal(null);
                     } catch (err) {

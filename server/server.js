@@ -485,6 +485,10 @@ const TournamentSchema = new mongoose.Schema({
   // its own to hang a time on. Its time lives here, which is all the bracket card needs to
   // behave like every other card. Empty on every tournament that never scheduled one.
   thirdPlaceMatchTime: { type: String, default: '' },
+  // The third-place game is derived from the semi-finals and has no match document of its
+  // own, so its result lives here, beside its time. The same seven values a normal match
+  // result takes; empty means nobody has recorded anything yet.
+  thirdPlaceResult: { type: String, default: '' },
   // One reminder per third-place game, set when that reminder goes out. It lives here for the
   // same reason the time does: the game has no match document to hold it.
   thirdPlaceReminderSent15Min: { type: Boolean, default: false },
