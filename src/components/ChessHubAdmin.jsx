@@ -308,10 +308,14 @@ const ChessHubAdmin = () => {
 // frozen, and the next season starts with its own start date, at zero.
 const ChessHubSeasonsCard = () => {
   const [seasons, setSeasons] = useState({ current: null, past: [], loading: true, error: "" });
+  // Closing a season: the next one starts the day she closes it, unless she picks another day.
   const [nextName, setNextName] = useState("");
-  // The next season starts the day she closes this one, unless she picks another day.
-  // Nothing has to be decided in advance for the control to work.
   const [nextStart, setNextStart] = useState(() => new Date().toISOString().slice(0, 10));
+  // Recording the first season: the name the club is in and the day it started.
+  const [openName, setOpenName] = useState("");
+  const [openStart, setOpenStart] = useState(() => new Date().toISOString().slice(0, 10));
+  const [openStartTouched, setOpenStartTouched] = useState(false);
+  const [openConfirming, setOpenConfirming] = useState(false);
   const [confirming, setConfirming] = useState(false);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState(null);   // { kind: "ok" | "error", text }
@@ -328,10 +332,19 @@ const ChessHubSeasonsCard = () => {
         loading: false,
         error: ""
       });
+      // With no season recorded, the season starts where the table starts: the first night the
+      // Hub counts. That is the one default that keeps the table exactly as it looks now.
+      if (!openStartTouched) {
+        const first = (payload?.completed || [])
+          .map((tournament) => new Date(tournament?.startsAt || tournament?.finishesAt || 0).getTime())
+          .filter((time) => Number.isFinite(time) && time > 0)
+          .sort((a, b) => a - b)[0];
+        if (first) setOpenStart(new Date(first).toISOString().slice(0, 10));
+      }
     } catch (err) {
       setSeasons({ current: null, past: [], loading: false, error: err.message || "The seasons could not be loaded." });
     }
-  }, []);
+  }, [openStartTouched]);
 
   useEffect(() => { loadSeasons(); }, [loadSeasons]);
 
@@ -343,17 +356,40 @@ const ChessHubSeasonsCard = () => {
       : date.toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" });
   };
 
+  const post = async (path, body) => {
+    const res = await fetch(`${API_BASE}${path}`, {
+      method: "POST",
+      headers: { ...withAuthHeader(), "Content-Type": "application/json" },
+      body: JSON.stringify(body)
+    });
+    const payload = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(payload.error || `Request failed (HTTP ${res.status})`);
+    return payload;
+  };
+
+  const openSeason = async () => {
+    setBusy(true);
+    setMessage(null);
+    try {
+      const payload = await post("/api/chesshub/admin/seasons/open", { name: openName.trim(), startsOn: openStart });
+      setOpenConfirming(false);
+      setMessage({ kind: "ok", text: payload.note || "Done." });
+      if (payload?.season) {
+        setSeasons((prev) => ({ current: payload.season, past: prev.past || [], loading: false, error: "" }));
+      }
+      await loadSeasons();
+    } catch (err) {
+      setMessage({ kind: "error", text: err.message });
+    } finally {
+      setBusy(false);
+    }
+  };
+
   const closeSeason = async () => {
     setBusy(true);
     setMessage(null);
     try {
-      const res = await fetch(`${API_BASE}/api/chesshub/admin/seasons/close`, {
-        method: "POST",
-        headers: { ...withAuthHeader(), "Content-Type": "application/json" },
-        body: JSON.stringify({ nextName: nextName.trim(), startsOn: nextStart })
-      });
-      const payload = await res.json().catch(() => ({}));
-      if (!res.ok) throw new Error(payload.error || `Request failed (HTTP ${res.status})`);
+      const payload = await post("/api/chesshub/admin/seasons/close", { nextName: nextName.trim(), startsOn: nextStart });
       setClosed(payload);
       setConfirming(false);
       setNextName("");
@@ -377,6 +413,7 @@ const ChessHubSeasonsCard = () => {
   };
 
   const canClose = Boolean(seasons.current) && nextName.trim().length >= 3 && !busy;
+  const canOpen = !seasons.current && openName.trim().length >= 3 && !busy;
 
   return (
     <div className="chub-admin-card chub-seasons-card">
@@ -405,10 +442,68 @@ const ChessHubSeasonsCard = () => {
           </div>
 
           {!seasons.current ? (
-            <p className="chub-seasons-preview-note">
-              No season is running yet, so there is nothing to close. The season the club is in is recorded once,
-              before this control can be used.
-            </p>
+            <>
+              <h5 className="chub-seasons-subhead">Record the season the club is in</h5>
+              <p style={{ margin: "0 0 10px", opacity: 0.75, fontSize: "0.82rem" }}>
+                No season is recorded yet, so the Hub counts every tournament since the first one. Name the season and
+                the day it started: that becomes the window every later season works from. The table does not move,
+                because every night so far is on or after that day.
+              </p>
+              <div className="chub-admin-row chub-seasons-row">
+                <label className="chub-seasons-field">
+                  <span>Season</span>
+                  <input
+                    className="chub-admin-input"
+                    placeholder="Fall 2026"
+                    value={openName}
+                    onChange={(event) => { setOpenName(event.target.value); setOpenConfirming(false); }}
+                  />
+                </label>
+                <label className="chub-seasons-field">
+                  <span>Started on (the first night on the Hub)</span>
+                  <input
+                    className="chub-admin-input"
+                    type="date"
+                    value={openStart}
+                    onChange={(event) => { setOpenStart(event.target.value); setOpenStartTouched(true); setOpenConfirming(false); }}
+                  />
+                </label>
+                {!openConfirming && (
+                  <button
+                    type="button"
+                    className="chub-admin-btn"
+                    onClick={() => setOpenConfirming(true)}
+                    disabled={!canOpen}
+                    title={openName.trim().length >= 3 ? undefined : "Name the season first."}
+                  >
+                    Record this season
+                  </button>
+                )}
+              </div>
+
+              {openConfirming && (
+                <div className="chub-seasons-confirm">
+                  <p>
+                    Record <strong>{openName.trim()}</strong> as the season in progress, from{" "}
+                    <strong>{dateLabel(openStart)}</strong>? The Hub keeps showing the table it shows now, and this is
+                    the season the close control will close.
+                  </p>
+                  <div className="chub-admin-row">
+                    <button type="button" className="chub-admin-btn" onClick={openSeason} disabled={busy}>
+                      {busy ? "Recording…" : `Yes, record ${openName.trim()}`}
+                    </button>
+                    <button
+                      type="button"
+                      className="chub-admin-btn secondary"
+                      onClick={() => setOpenConfirming(false)}
+                      disabled={busy}
+                    >
+                      Cancel
+                    </button>
+                  </div>
+                </div>
+              )}
+            </>
           ) : (
             <>
               <h5 className="chub-seasons-subhead">Close this season and start the next one</h5>

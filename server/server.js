@@ -7844,6 +7844,16 @@ const findChessHubSeason = async (name) => {
   return ChessHubSeason.findOne({ name: new RegExp(`^${escaped}$`, 'i') }).lean();
 };
 
+// Season dates are days, not instants: the club plays in the evening, so the day the next
+// season starts is the first day the previous one no longer counts. No date given means today.
+const chessHubReadDay = (value) => {
+  const raw = String(value || '').trim();
+  const day = raw
+    ? new Date(`${raw}T00:00:00.000Z`)
+    : new Date(`${new Date().toISOString().slice(0, 10)}T00:00:00.000Z`);
+  return Number.isNaN(day.getTime()) ? null : day;
+};
+
 const chessHubSeasonWindow = (season) => ({
   from: new Date(season?.startsOn || 0),
   // endsOn is the last day the season counts, stored as a day rather than an instant. The
@@ -7961,6 +7971,59 @@ app.get('/api/chesshub/season/:name', async (req, res) => {
   }
 });
 
+// The first season, recorded once.
+//
+// Closing a season needs a season to close, so a database with no season record gets its
+// first one here: the admin names the season the club is in and the day it started, and that
+// is the window every later close works from. It refuses when a season is already running, so
+// it can never quietly replace one, and the table does not move: every night so far is on or
+// after the day the season started.
+app.post('/api/chesshub/admin/seasons/open', requireCapability('chesshub.manage'), async (req, res) => {
+  try {
+    const running = await ChessHubSeason.findOne({ status: 'current' });
+    if (running) {
+      return res.status(409).json({
+        error: `${running.name} is already the season in progress. Close it to start the next one.`,
+        code: 'SEASON_ALREADY_RUNNING'
+      });
+    }
+
+    const name = String(req.body?.name || '').trim();
+    if (name.length < 3 || name.length > 60) {
+      return res.status(400).json({ error: 'Name the season, for example Fall 2026.' });
+    }
+    const existing = await findChessHubSeason(name);
+    if (existing) {
+      return res.status(409).json({ error: `A season called ${existing.name} already exists.` });
+    }
+    const startsOn = chessHubReadDay(req.body?.startsOn);
+    if (!startsOn) return res.status(400).json({ error: 'That start date could not be read.' });
+
+    const season = await ChessHubSeason.create({ name, status: 'current', startsOn });
+
+    // What this season counts, so the admin can see the table did not move.
+    const window = chessHubSeasonWindow(season.toObject());
+    const snapshot = await readChessHubSnapshot();
+    const completed = (Array.isArray(snapshot?.payload?.completed) ? snapshot.payload.completed : [])
+      .filter((tournament) => chessHubTournamentInWindow(tournament, window));
+    const club = await computeChessHubClubTallies(window);
+    const standings = buildSeasonStandings(completed, club.tallies);
+
+    return res.json({
+      season: serializeChessHubSeason(season.toObject()),
+      counted: { tournaments: completed.length, players: standings.length, clubGames: club.count || 0 },
+      note: `${name} is now the season the Hub shows, from ${startsOn.toISOString().slice(0, 10)}. It counts ${
+        completed.length
+      } ${completed.length === 1 ? 'night' : 'nights'} and ${standings.length} ${
+        standings.length === 1 ? 'player' : 'players'
+      }: the same table the page showed a moment ago.`
+    });
+  } catch (error) {
+    console.error('Chess Hub season open failed:', error?.message || error);
+    return res.status(500).json({ error: 'The season could not be recorded.' });
+  }
+});
+
 // Closing the season that is running and opening the next one.
 //
 // The admin closes the season in progress and the next one starts on the day she closes it,
@@ -7991,16 +8054,7 @@ app.post('/api/chesshub/admin/seasons/close', requireCapability('chesshub.manage
       return res.status(409).json({ error: `A season called ${existing.name} already exists.` });
     }
 
-    // A day, not an instant: the club plays in the evening, so the day the next season starts
-    // is the first day the previous one no longer counts. No date given means today.
-    const readDay = (value) => {
-      const raw = String(value || '').trim();
-      const day = raw
-        ? new Date(`${raw}T00:00:00.000Z`)
-        : new Date(`${new Date().toISOString().slice(0, 10)}T00:00:00.000Z`);
-      return Number.isNaN(day.getTime()) ? null : day;
-    };
-    const startsOn = readDay(req.body?.startsOn);
+    const startsOn = chessHubReadDay(req.body?.startsOn);
     if (!startsOn) return res.status(400).json({ error: 'That start date could not be read.' });
     if (startsOn.getTime() <= new Date(current.startsOn).getTime()) {
       return res.status(400).json({ error: `The next season has to start after ${current.name} began.` });
