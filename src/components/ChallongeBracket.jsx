@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef, useMemo } from "react";
+import React, { useState, useEffect, useLayoutEffect, useRef, useMemo } from "react";
 import { FileText, Image as ImageIcon, X } from "lucide-react";
 import { PDFDocument } from "pdf-lib";
 import { getPlayerAvatarUrl } from "../utils/api";
@@ -452,6 +452,8 @@ export default function ChallongeBracket({
 
   // Pan & Drag handling
   const containerRef = useRef(null);
+  const winnerPodiumRef = useRef(null);
+  const [podiumHeight, setPodiumHeight] = useState(0);
   const [isDragging, setIsDragging] = useState(false);
   const [dragStart, setDragStart] = useState({ x: 0, y: 0, scrollLeft: 0, scrollTop: 0 });
 
@@ -580,7 +582,31 @@ export default function ChallongeBracket({
       positions.push(currPositions);
     }
 
-    const colCount = currentRounds.length + (activeTab === "upper" && bracketData.champion ? 1 : 0);
+    // The standings card sits at the end of the draw, in the empty space to the right of
+    // the final, so the run to the title ends on the three places instead of on one card.
+    let standingsPos = null;
+    if (activeTab === "upper" && positions.length > 0 && (bracketData.champion || bracketData.thirdPlace)) {
+      const lastR = currentRounds.length - 1;
+      const yFinal = positions[lastR][0] || canvasHeight / 2;
+      // A decided tournament already puts the winner card in that last column, so the
+      // standings card stacks under it there rather than landing on top of it.
+      const winnerTop = yFinal - 120;
+      const stackedTop = bracketData.champion && podiumHeight
+        ? winnerTop + podiumHeight + 28
+        : Math.max(HEADER_HEIGHT, yFinal - CARD_HEIGHT / 2);
+      standingsPos = {
+        x: lastR * (CARD_WIDTH + COL_GAP) + CARD_WIDTH + COL_GAP,
+        y: stackedTop,
+        // A phone has no empty column beside the final, so there the card goes straight
+        // under the final, in the final's own column.
+        phoneX: lastR * (CARD_WIDTH + COL_GAP),
+        phoneY: bracketData.thirdPlace
+          ? yFinal + CARD_HEIGHT / 2 + 96 + CARD_HEIGHT + 48
+          : Math.max(HEADER_HEIGHT, yFinal - CARD_HEIGHT / 2) + CARD_HEIGHT + 48
+      };
+    }
+
+    const colCount = currentRounds.length + (activeTab === "upper" && bracketData.champion ? 1 : 0) + (standingsPos ? 1 : 0);
     const canvasWidth = colCount * (CARD_WIDTH + COL_GAP) + 60;
 
     let championPos = null;
@@ -608,9 +634,18 @@ export default function ChallongeBracket({
       canvasWidth,
       canvasHeight: Math.max(canvasHeight, thirdPos ? thirdPos.y + CARD_HEIGHT + 80 : 0),
       championPos,
-      thirdPos
+      thirdPos,
+      standingsPos
     };
-  }, [currentRounds, activeTab, bracketData.champion, bracketData.thirdPlace]);
+  }, [currentRounds, activeTab, bracketData.champion, bracketData.thirdPlace, podiumHeight]);
+
+  // The winner card's own height decides where the standings card starts, so it is measured
+  // rather than guessed: the panel grows with a long name and with the runner-up strip.
+  useLayoutEffect(() => {
+    const el = winnerPodiumRef.current;
+    const next = el ? Math.round(el.offsetHeight) : 0;
+    setPodiumHeight((prev) => (prev === next ? prev : next));
+  });
 
   // Zoom control handlers
   const handleZoomIn = () => setZoomLevel((prev) => Math.min(Number((prev + 0.15).toFixed(2)), 1.5));
@@ -1224,6 +1259,29 @@ export default function ChallongeBracket({
               {renderBracketLines()}
             </svg>
 
+            {/* The three places, at the end of the draw: to the right of the final, in the
+                space the last column leaves empty. It reads the final and the third-place
+                pairing the bracket already works out, so there is no second source of truth. */}
+            {layoutGeometry.standingsPos && (bracketData.lower || []).length === 0 && (
+              <div
+                className="kfs-in-bracket"
+                style={{
+                  "--kfs-x": `${layoutGeometry.standingsPos.x}px`,
+                  "--kfs-y": `${layoutGeometry.standingsPos.y}px`,
+                  "--kfs-x-phone": `${layoutGeometry.standingsPos.phoneX}px`,
+                  "--kfs-y-phone": `${layoutGeometry.standingsPos.phoneY}px`,
+                  width: `${CARD_WIDTH}px`
+                }}
+              >
+                <KnockoutFinalStandings
+                  finalMatch={finalMatchForStandings}
+                  thirdPlace={bracketData.thirdPlace}
+                  playerAvatars={playerAvatars}
+                  tournamentName={dbTitle || tournamentTitle || ""}
+                />
+              </div>
+            )}
+
             {/* Round Columns with Geometrically Positioned Match Cards */}
             {currentRounds.map((round, rIndex) => {
               const colX = rIndex * (CARD_WIDTH + COL_GAP);
@@ -1450,6 +1508,7 @@ export default function ChallongeBracket({
             {activeTab === "upper" && layoutGeometry.championPos && bracketData.champion && (
               <div 
                 className="bracket-champion-podium"
+                ref={winnerPodiumRef}
                 style={{
                   position: "absolute",
                   left: `${layoutGeometry.championPos.x}px`,
@@ -1592,16 +1651,6 @@ export default function ChallongeBracket({
           </div>
         )}
 
-        {/* The three places as one card, under the draw. It reads the final and the
-            third-place pairing the bracket already works out, so there is no second
-            source of truth for who won what. */}
-        {activeTab === "upper" && (bracketData.lower || []).length === 0 && (finalMatchForStandings || bracketData.thirdPlace) && (
-          <KnockoutFinalStandings
-            finalMatch={finalMatchForStandings}
-            thirdPlace={bracketData.thirdPlace}
-            playerAvatars={playerAvatars}
-          />
-        )}
       </div>
 
       {/* ── MATCH DETAILS & STAFF ACTIONS MODAL ── */}
