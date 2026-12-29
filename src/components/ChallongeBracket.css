@@ -560,22 +560,6 @@
   text-overflow: ellipsis;
 }
 
-.match-result-state {
-  flex: 0 0 auto;
-  margin-top: 4px;
-  font-size: 0.68rem;
-  font-weight: 700;
-  letter-spacing: 0.01em;
-  color: #bab19c;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.match-result-state--pending { color: #d9a441; }
-.match-result-state--finished { color: #2ecc71; }
-.match-result-state--waiting { color: #8c8577; }
-
 .match-status-badge {
   font-size: 0.7rem;
   font-weight: 900;

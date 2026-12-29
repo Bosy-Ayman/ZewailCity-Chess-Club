@@ -362,28 +362,12 @@ function convertDBMatchesToBracket(dbMatches = [], dbPlayers = [], tournamentWin
         ? dbMatches.find((m) => [String(m.white || ""), String(m.black || "")].sort().join("|") === [openSide.name, closedSide.name].sort().join("|"))
         : null;
       const parsed = played ? parseMatches([played])[0] : null;
-      // What the card can honestly say about the result. A derived card has no record of
-      // its own, so the state comes from the two semi-finals and from the stored match if
-      // one exists. "-" alone said nothing: not played, not entered and 0-0 all looked the same.
-      const finished = Boolean(parsed) && parsed.status === "Completed";
-      const winnerSide = finished ? (parsed.p1.isWinner ? parsed.p1 : (parsed.p2.isWinner ? parsed.p2 : null)) : null;
-      const beatenSide = winnerSide ? (winnerSide === parsed.p1 ? parsed.p2 : parsed.p1) : null;
-      const state = finished ? "finished" : (bothKnown ? "pending" : "waiting");
-      const summary = finished
-        ? (winnerSide
-          ? `${winnerSide.name} won ${winnerSide.score}-${beatenSide.score}`
-          : `Drawn ${parsed.p1.score}-${parsed.p2.score}`)
-        : (state === "pending"
-          ? "Not played yet - no result recorded"
-          : "Waiting on the semi-finals");
       thirdPlace = {
         id: parsed ? parsed.id : "third-place",
         matchCode: parsed ? parsed.matchCode : "3rd Place",
         p1: parsed ? parsed.p1 : openSide,
         p2: parsed ? parsed.p2 : closedSide,
         status: parsed ? parsed.status : "Pending",
-        resultState: state,
-        resultSummary: summary,
         // The card is derived, so its time comes from the tournament unless the club has
         // recorded the match itself, in which case the match is the authority.
         matchTime: parsed ? parsed.matchTime : (thirdPlaceMatchTime || ""),
@@ -1519,9 +1503,7 @@ export default function ChallongeBracket({
                 <div
                   id="third-place-card"
                   className="match-card glass-panel-card"
-                  /* The result line is one row more than a normal card carries, so this card is
-                     that much taller. Everything above it stays exactly where it was. */
-                  style={{ position: "relative", width: `${CARD_WIDTH}px`, height: `${CARD_HEIGHT + 18}px` }}
+                  style={{ position: "relative", width: `${CARD_WIDTH}px`, height: `${CARD_HEIGHT}px` }}
                   onClick={() => {
                     const node = bracketData.thirdPlace;
                     const raw = dbMatches.find((m) => m._id === node.id || m.id === node.id);
@@ -1556,10 +1538,8 @@ export default function ChallongeBracket({
                         🕒 {bracketData.thirdPlace.matchTime}
                       </span>
                     )}
-                    <span className={`match-status-badge ${bracketData.thirdPlace.resultState === "finished" ? "completed" : "pending"}`}>
-                      {bracketData.thirdPlace.resultState === "finished"
-                        ? "Finished"
-                        : (bracketData.thirdPlace.resultState === "waiting" ? "Waiting" : "No result yet")}
+                    <span className={`match-status-badge ${bracketData.thirdPlace.status ? bracketData.thirdPlace.status.toLowerCase() : "pending"}`}>
+                      {bracketData.thirdPlace.status}
                     </span>
                   </div>
 
@@ -1586,10 +1566,6 @@ export default function ChallongeBracket({
                       </div>
                     </React.Fragment>
                   ))}
-                  {/* One line, in the card, that answers "is this played or not". */}
-                  <div className={`match-result-state match-result-state--${bracketData.thirdPlace.resultState}`}>
-                    {bracketData.thirdPlace.resultSummary}
-                  </div>
                 </div>
               </div>
             )}
@@ -1749,12 +1725,7 @@ export default function ChallongeBracket({
             )}
 
             <div className="match-modal-info" style={{ marginTop: "14px" }}>
-              <p style={{ margin: "4px 0" }}>
-                Match Status: <strong>{selectedMatchModal.status}</strong>
-                {selectedMatchModal.isThirdPlace && selectedMatchModal.resultSummary
-                  ? ` - ${selectedMatchModal.resultSummary}`
-                  : ""}
-              </p>
+              <p style={{ margin: "4px 0" }}>Match Status: <strong>{selectedMatchModal.status}</strong></p>
               <p style={{ margin: "4px 0", color: "#b5afa1" }}>
                 Scheduled Match Time:{" "}
                 <strong style={{ color: (rawMatch?.matchTime || selectedMatchModal.matchTime) ? "#f3c144" : "#888" }}>
