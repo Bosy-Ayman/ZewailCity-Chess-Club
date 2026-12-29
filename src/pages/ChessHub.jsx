@@ -71,7 +71,9 @@ const inSeasonWindow = (tournament, season) => {
   const time = new Date(tournament?.startsAt || tournament?.finishesAt || 0).getTime();
   if (!Number.isFinite(time) || time <= 0) return false;
   const from = season.startsOn ? new Date(season.startsOn).getTime() : null;
-  const to = season.endsOn ? new Date(season.endsOn).getTime() : null;
+  // endsOn is the last day the season counts. The window ends where the next season begins,
+  // so its boundary is the day after: a night on the closing day still belongs to this season.
+  const to = season.endsOn ? new Date(new Date(season.endsOn).getTime() + 24 * 60 * 60 * 1000).getTime() : null;
   if (from && time < from) return false;
   if (to && time >= to) return false;
   return true;
@@ -517,34 +519,8 @@ const ChessHubPage = () => {
   }, [seasonView]);
 
   const upcomingCount = data?.upcoming?.length || 0;
-  const tabCounts = {
-    live: data?.live?.length || 0,
-    results: data?.completed?.length || 0,
-    season: data?.seasons?.length || data?.completed?.length || 0,
-    puzzle: data?.featuredGames?.length ? 1 : 0,
-    games: data?.featuredGames?.length || 0,
-    club: clubGames?.count || 0
-  };
-
-  // A tab with nothing in it is an empty promise, so only tabs that can show
-  // something are rendered.
-  const visibleTabs = TABS.filter((tab) => (tabCounts[tab.id] || 0) > 0);
-  const shownTab = visibleTabs.some((tab) => tab.id === activeTab) ? activeTab : (visibleTabs[0]?.id || "results");
-
   const totalTournaments =
     (data?.upcoming?.length || 0) + (data?.live?.length || 0) + (data?.completed?.length || 0);
-
-  // Archive is grouped by the calendar month the tournament started in. Month/date
-  // formatting is view-only; nothing here changes what the API returned.
-  const archiveGroups = useMemo(() => {
-    const groups = new Map();
-    for (const tournament of data?.completed || []) {
-      const key = formatMonth(tournament.startsAt);
-      if (!groups.has(key)) groups.set(key, []);
-      groups.get(key).push(tournament);
-    }
-    return [...groups.entries()];
-  }, [data]);
 
   // The season table and a single player's page share one aggregation, so the two can
   // never disagree about a player's points.
@@ -561,6 +537,38 @@ const ChessHubPage = () => {
     return buildSeasonStandings(seasonArchive.completed, seasonArchive.clubTallies);
   }, [currentSeasonTournaments, clubGames, seasonView, seasonArchive]);
 
+  // Everything the four season sections show comes from one scope, so a season can never
+  // be half-applied: the tables, the results, the featured games and the club games all
+  // read the season picked at the top of the page, and nothing else.
+  const currentSeasonRecord = data?.currentSeason || null;
+  const scopeSeason = seasonView === "current"
+    ? currentSeasonRecord
+    : (seasonArchive?.season || (data?.seasons || []).find((season) => season.name === seasonView) || null);
+  const scopeIsPast = Boolean(scopeSeason && scopeSeason.status === "past");
+  const scopedCompleted = seasonView === "current" ? currentSeasonTournaments : (seasonArchive?.completed || []);
+  const scopedSlugs = new Set(scopedCompleted.map((tournament) => tournament.slug));
+  const scopedFeatured = (data?.featuredGames || []).filter((game) => scopedSlugs.has(game.tournamentSlug));
+  const scopedClub = seasonView === "current"
+    ? clubGames
+    : (seasonArchive
+      ? { tallies: seasonArchive.clubTallies || [], games: [], count: seasonArchive.clubGames?.count || 0 }
+      : null);
+  const scopeName = scopeSeason ? scopeSeason.name : (seasonView === "current" ? "This season" : seasonView);
+  const scopeHasAnything = scopedCompleted.length > 0 || (scopedClub?.count || 0) > 0 || scopedFeatured.length > 0;
+
+  // Archive is grouped by the calendar month the tournament started in. Month/date
+  // formatting is view-only; nothing here changes what the API returned.
+  const archiveGroups = useMemo(() => {
+    const groups = new Map();
+    for (const tournament of scopedCompleted) {
+      const key = formatMonth(tournament.startsAt);
+      if (!groups.has(key)) groups.set(key, []);
+      groups.get(key).push(tournament);
+    }
+    return [...groups.entries()];
+  }, [scopedCompleted]);
+
+
   // The season whose name and dates head the table: the live one, or the closed one
   // opened from the switcher.
   const shownSeason = seasonView === "current" ? data?.currentSeason : seasonArchive?.season;
@@ -569,6 +577,23 @@ const ChessHubPage = () => {
   const seasonTournamentCount = seasonView === "current"
     ? currentSeasonTournaments.length
     : (seasonArchive?.completed?.length || 0);
+
+
+  const tabCounts = {
+    live: seasonView === "current" ? (data?.live?.length || 0) : 0,
+    results: scopedCompleted.length,
+    season: seasonStandings.length,
+    puzzle: scopedFeatured.length ? 1 : 0,
+    games: scopedFeatured.length,
+    club: scopedClub?.count || 0
+  };
+
+  // A tab with nothing in it is an empty promise, so only tabs that can show
+  // something are rendered.
+  const SEASON_TABS = new Set(["results", "season", "games", "club"]);
+  const visibleTabs = TABS.filter((tab) => SEASON_TABS.has(tab.id) || (tabCounts[tab.id] || 0) > 0);
+  const shownTab = visibleTabs.some((tab) => tab.id === activeTab) ? activeTab : (visibleTabs[0]?.id || "results");
+
 
   // With no season record yet, the card says when the table starts rather than inventing
   // a season name. The name arrives by itself once the season exists.
@@ -619,7 +644,7 @@ const ChessHubPage = () => {
 
   // One puzzle a week, chosen from the stored games by the week number, so it changes
   // by itself. No engine: the answer is the move the game actually ended on.
-  const weeklyPuzzle = useMemo(() => buildWeeklyPuzzle(data?.featuredGames, isoWeekKey()), [data]);
+  const weeklyPuzzle = useMemo(() => buildWeeklyPuzzle(scopedFeatured, isoWeekKey()), [scopedFeatured]);
 
   useEffect(() => { setPuzzleRevealed(false); }, [weeklyPuzzle && weeklyPuzzle.weekKey]);
 
@@ -671,6 +696,38 @@ const ChessHubPage = () => {
               </>
             )}
             {data.nextClubNight && <NextClubNight next={data.nextClubNight} />}
+          </div>
+        )}
+
+        {!loading && !error && data && (
+          <div className="chub-scope">
+            <div className="chub-scope-id">
+              <label className="chub-scope-label" htmlFor="chub-season-select">Season</label>
+              <select
+                id="chub-season-select"
+                className="chub-scope-select"
+                value={seasonView}
+                onChange={(event) => { setSeasonView(event.target.value); setActiveTab((tab) => tab); }}
+              >
+                <option value="current">
+                  {currentSeasonRecord ? `${currentSeasonRecord.name} · current` : "Current season"}
+                </option>
+                {(data?.seasons || [])
+                  .filter((season) => season.status === "past")
+                  .map((season) => (
+                    <option key={season.id || season.name} value={season.name}>{season.name} · closed</option>
+                  ))}
+              </select>
+              {scopeSeason && <span className="chub-scope-dates">{seasonRangeLabel(scopeSeason)}</span>}
+            </div>
+            <div className="chub-scope-side">
+              {scopeIsPast && <span className="chub-scope-flag">Closed season · read-only</span>}
+              <span className="chub-scope-count">
+                {scopedCompleted.length} {scopedCompleted.length === 1 ? "tournament" : "tournaments"}
+                {" · "}
+                {seasonStandings.length} {seasonStandings.length === 1 ? "player" : "players"}
+              </span>
+            </div>
           </div>
         )}
 
@@ -729,7 +786,7 @@ const ChessHubPage = () => {
             )}
 
             {shownTab === "results" && (
-              data.completed?.length ? (
+              scopedCompleted.length ? (
                 <div className="chub-archive">
                   {archiveGroups.map(([month, tournaments]) => (
                     <section className="chub-archive-group" key={month}>
@@ -748,7 +805,11 @@ const ChessHubPage = () => {
                   ))}
                 </div>
               ) : (
-                <div className="chub-empty">No completed tournaments have been published yet.</div>
+                <div className="chub-empty">
+                  {scopeIsPast
+                    ? `${scopeName} has no published tournaments.`
+                    : `${scopeName} has no tournaments yet. The first club night of the season will appear here.`}
+                </div>
               )
             )}
 
@@ -761,29 +822,6 @@ const ChessHubPage = () => {
                         <h2 className="chub-season-name">{shownSeason ? shownSeason.name : "Season"}</h2>
                         {shownSeason && <span className="chub-season-dates">{seasonRangeLabel(shownSeason)}</span>}
                       </div>
-                      {(pastSeasons.length > 0 || showingPastSeason) && (
-                        <div className="chub-season-switch" role="group" aria-label="Choose a season">
-                          <button
-                            type="button"
-                            className={`chub-season-pill${showingPastSeason ? "" : " active"}`}
-                            aria-pressed={!showingPastSeason}
-                            onClick={() => setSeasonView("current")}
-                          >
-                            {data?.currentSeason ? data.currentSeason.name : "Live season"}
-                          </button>
-                          {pastSeasons.map((season) => (
-                            <button
-                              key={season.id || season.name}
-                              type="button"
-                              className={`chub-season-pill${seasonView === season.name ? " active" : ""}`}
-                              aria-pressed={seasonView === season.name}
-                              onClick={() => setSeasonView(season.name)}
-                            >
-                              {season.name}
-                            </button>
-                          ))}
-                        </div>
-                      )}
                     </div>
                   )}
                   {seasonArchiveError && <p className="chub-season-error">{seasonArchiveError}</p>}
@@ -849,13 +887,13 @@ const ChessHubPage = () => {
             )}
 
             {shownTab === "club" && (
-              (clubGames?.tallies?.length || clubGames?.games?.length) ? (
+              (scopedClub?.tallies?.length || scopedClub?.games?.length) ? (
                 <div className="chub-club">
                   <p className="chub-season-note">
                     Every game two members played against each other on Chess.com, read from the accounts linked on their profiles.
                     A rated win is one point and a rated draw half, the same scale as a tournament game; an unrated friendly is worth half of that.
                   </p>
-                  {clubGames?.tallies?.length ? (
+                  {scopedClub?.tallies?.length ? (
                     <div className="chub-club-table" role="table" aria-label="Club game standings">
                       <div className="chub-club-row chub-club-row--head" role="row">
                         <span role="columnheader" className="chub-club-place">#</span>
@@ -866,7 +904,7 @@ const ChessHubPage = () => {
                         <span role="columnheader" className="chub-club-num">L</span>
                         <span role="columnheader" className="chub-club-points">Pts</span>
                       </div>
-                      {clubGames.tallies.slice(0, 20).map((tally, index) => (
+                      {scopedClub.tallies.slice(0, 20).map((tally, index) => (
                         <div className="chub-club-row" role="row" key={tally.memberProfileId || tally.memberEmail || index}>
                           <span role="cell" className="chub-club-place">{index + 1}</span>
                           <span role="cell" className="chub-club-player">
@@ -887,11 +925,11 @@ const ChessHubPage = () => {
                       ))}
                     </div>
                   ) : null}
-                  {clubGames?.games?.length ? (
+                  {scopedClub?.games?.length ? (
                     <>
                       <h3 className="chub-club-subhead">Recent club games</h3>
                       <div className="chub-club-games">
-                        {clubGames.games.map((game) => (
+                        {scopedClub.games.map((game) => (
                           <div className="chub-club-game" key={game.url || `${game.playedAt}-${game.white?.username}`}>
                             <span className="chub-club-game-players">
                               <span className={game.winner === "white" ? "chub-club-game-winner" : ""}>{game.white?.memberName || game.white?.username}</span>
@@ -915,7 +953,11 @@ const ChessHubPage = () => {
                   </p>
                 </div>
               ) : (
-                <div className="chub-empty">No member-vs-member games recorded yet. They appear here once two linked members play each other on Chess.com.</div>
+                <div className="chub-empty">
+                  {scopeIsPast
+                    ? `No member-vs-member club games were recorded in ${scopeName}.`
+                    : `${scopeName} has no member-vs-member games yet. They appear here once two linked members play each other on Chess.com.`}
+                </div>
               )
             )}
 
@@ -962,13 +1004,17 @@ const ChessHubPage = () => {
                   )}
                 </div>
               ) : (
-                <div className="chub-empty">No stored game is ready to make a puzzle from yet.</div>
+                <div className="chub-empty">
+                  {scopeIsPast
+                    ? `${scopeName} has no featured games saved.`
+                    : `No featured game for ${scopeName} yet. One is picked automatically from each tournament's games.`}
+                </div>
               )
             )}
 
             {shownTab === "games" && (
-              data.featuredGames?.length ? (
-                data.featuredGames.map((game) => (
+              scopedFeatured.length ? (
+                scopedFeatured.map((game) => (
                   <div className="chub-featured-card" key={`${game.tournamentSlug}-${game.url || game.white}`}>
                     <div className="chub-featured-head">
                       <span className="chub-featured-tag">★ Featured</span>

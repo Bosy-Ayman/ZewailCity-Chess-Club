@@ -300,6 +300,209 @@ const ChessHubAdmin = () => {
   };
 
   const discoveryScan = discovery.scan;
+// Seasons: the one place a season begins and ends.
+//
+// A season is a stored record with a name, a start date and an end date, and every
+// tournament belongs to the season whose dates contain the night it was played. So
+// closing a season is one write: the old record gets its end date and its top three
+// frozen, and the next season starts with its own start date, at zero.
+const ChessHubSeasonsCard = () => {
+  const [seasons, setSeasons] = useState({ current: null, past: [], loading: true, error: "" });
+  const [nextName, setNextName] = useState("");
+  // The next season starts the day she closes this one, unless she picks another day.
+  // Nothing has to be decided in advance for the control to work.
+  const [nextStart, setNextStart] = useState(() => new Date().toISOString().slice(0, 10));
+  const [confirming, setConfirming] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [message, setMessage] = useState(null);   // { kind: "ok" | "error", text }
+  const [closed, setClosed] = useState(null);     // the close response, kept so she can check the freeze
+
+  const loadSeasons = useCallback(async () => {
+    try {
+      // A staff read, so it is never answered from the public page cache: after a close the
+      // card has to show the season that is running now, not the one from a minute ago.
+      const payload = await safeFetchJson(`${API_BASE}/api/chesshub`, { cache: "no-store" });
+      setSeasons({
+        current: payload?.currentSeason || null,
+        past: (payload?.seasons || []).filter((season) => season.status === "past"),
+        loading: false,
+        error: ""
+      });
+    } catch (err) {
+      setSeasons({ current: null, past: [], loading: false, error: err.message || "The seasons could not be loaded." });
+    }
+  }, []);
+
+  useEffect(() => { loadSeasons(); }, [loadSeasons]);
+
+  const dateLabel = (value) => {
+    if (!value) return "";
+    const date = new Date(value);
+    return Number.isNaN(date.getTime())
+      ? ""
+      : date.toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" });
+  };
+
+  const closeSeason = async () => {
+    setBusy(true);
+    setMessage(null);
+    try {
+      const res = await fetch(`${API_BASE}/api/chesshub/admin/seasons/close`, {
+        method: "POST",
+        headers: { ...withAuthHeader(), "Content-Type": "application/json" },
+        body: JSON.stringify({ nextName: nextName.trim(), startsOn: nextStart })
+      });
+      const payload = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(payload.error || `Request failed (HTTP ${res.status})`);
+      setClosed(payload);
+      setConfirming(false);
+      setNextName("");
+      setMessage({ kind: "ok", text: payload.note || "Done." });
+      // The answer carries both records, so the card flips at once instead of waiting for a
+      // read that may still be cached.
+      if (payload?.next) {
+        setSeasons((prev) => ({
+          current: payload.next,
+          past: [payload.closed, ...(prev.past || []).filter((season) => season.id !== payload.closed?.id)],
+          loading: false,
+          error: ""
+        }));
+      }
+      await loadSeasons();
+    } catch (err) {
+      setMessage({ kind: "error", text: err.message });
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const canClose = Boolean(seasons.current) && nextName.trim().length >= 3 && !busy;
+
+  return (
+    <div className="chub-admin-card chub-seasons-card">
+      <h4>🗓️ Seasons</h4>
+      {seasons.loading ? (
+        <p style={{ margin: 0, opacity: 0.7, fontSize: "0.82rem" }}>Reading the seasons…</p>
+      ) : seasons.error ? (
+        <p style={{ margin: 0, opacity: 0.8, fontSize: "0.82rem" }}>{seasons.error}</p>
+      ) : (
+        <>
+          <div className="chub-season-current">
+            <div>
+              <span className="chub-season-current-label">Season in progress</span>
+              <strong className="chub-season-current-name">
+                {seasons.current ? seasons.current.name : "No season recorded yet"}
+              </strong>
+              <span className="chub-season-current-dates">
+                {seasons.current
+                  ? `From ${dateLabel(seasons.current.startsOn)} · points counted from this season only`
+                  : "Every tournament since the first one is counted together until a season is recorded."}
+              </span>
+            </div>
+            <span className="chub-season-current-count">
+              {seasons.past.length} closed {seasons.past.length === 1 ? "season" : "seasons"}
+            </span>
+          </div>
+
+          {!seasons.current ? (
+            <p className="chub-seasons-preview-note">
+              No season is running yet, so there is nothing to close. The season the club is in is recorded once,
+              before this control can be used.
+            </p>
+          ) : (
+            <>
+              <h5 className="chub-seasons-subhead">Close this season and start the next one</h5>
+              <p style={{ margin: "0 0 10px", opacity: 0.75, fontSize: "0.82rem" }}>
+                The season that closes keeps its dates, so its table stays exactly as it finished, and its top three are
+                frozen into the record. The new season starts the day you close it, empty and at zero, and only counts
+                nights played from that date. Change the date if you want the new season to begin later; nothing has to
+                be decided in advance.
+              </p>
+              <div className="chub-admin-row chub-seasons-row">
+                <label className="chub-seasons-field">
+                  <span>Next season</span>
+                  <input
+                    className="chub-admin-input"
+                    placeholder="Spring 2027"
+                    value={nextName}
+                    onChange={(event) => { setNextName(event.target.value); setConfirming(false); }}
+                  />
+                </label>
+                <label className="chub-seasons-field">
+                  <span>Starts on (today by default)</span>
+                  <input
+                    className="chub-admin-input"
+                    type="date"
+                    value={nextStart}
+                    onChange={(event) => { setNextStart(event.target.value); setConfirming(false); }}
+                  />
+                </label>
+                {!confirming && (
+                  <button
+                    type="button"
+                    className="chub-admin-btn"
+                    onClick={() => setConfirming(true)}
+                    disabled={!canClose}
+                    title={nextName.trim().length >= 3 ? undefined : "Name the next season first."}
+                  >
+                    Close season and start the next one
+                  </button>
+                )}
+              </div>
+
+              {confirming && (
+                <div className="chub-seasons-confirm">
+                  <p>
+                    Close <strong>{seasons.current.name}</strong> and start <strong>{nextName.trim()}</strong> on{" "}
+                    <strong>{dateLabel(nextStart)}</strong>? {nextName.trim()} begins empty and at zero, and{" "}
+                    {seasons.current.name} keeps its table as it stands today.
+                  </p>
+                  <div className="chub-admin-row">
+                    <button type="button" className="chub-admin-btn" onClick={closeSeason} disabled={busy}>
+                      {busy ? "Closing…" : `Yes, close ${seasons.current.name}`}
+                    </button>
+                    <button
+                      type="button"
+                      className="chub-admin-btn secondary"
+                      onClick={() => setConfirming(false)}
+                      disabled={busy}
+                    >
+                      Cancel
+                    </button>
+                  </div>
+                </div>
+              )}
+            </>
+          )}
+
+          {message && (
+            <div className={message.kind === "ok" ? "chub-empty" : "chub-error"} style={{ padding: 12, marginTop: 10 }}>
+              {message.text}
+            </div>
+          )}
+
+          {closed?.closed?.topThree?.length > 0 && (
+            <div className="chub-seasons-frozen">
+              <span className="chub-seasons-frozen-label">
+                Frozen into {closed.closed.name}: its top three as they stood
+                {closed.counted?.tournaments ? ` after ${closed.counted.tournaments} nights` : ""}
+              </span>
+              <ol>
+                {closed.closed.topThree.map((row) => (
+                  <li key={`${row.place}-${row.key}`}>
+                    <span className="chub-seasons-frozen-name">{row.memberName || row.username}</span>
+                    <span className="chub-seasons-frozen-points">{row.points} pts</span>
+                  </li>
+                ))}
+              </ol>
+            </div>
+          )}
+        </>
+      )}
+    </div>
+  );
+};
+
   return (
     <div className="chub-admin-wrap">
       <div className="chub-admin-card">
@@ -319,6 +522,8 @@ const ChessHubAdmin = () => {
           The system pulls name, dates, time control and status from the official public API. Nothing is visible to members until you publish.
         </p>
       </div>
+
+      <ChessHubSeasonsCard />
 
       <ChessHubMemberUsernameCard />
 

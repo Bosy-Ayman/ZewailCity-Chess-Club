@@ -145,6 +145,7 @@ const { renderMirrorBracketPng } = require('./tournamentBracketMirrorImage');
 const { toPublicUser, toPublicNetworkUser, sanitizePublicPersonalData } = require('./publicUser');
 const { sanitizeTournamentNames, applyTournamentImageUrl, applyPuzzleImageUrl } = require('./tournamentResponse');
 const { readChessHubSnapshot, saveChessHubSnapshot } = require('./chessHubSnapshot');
+const { buildSeasonStandings, seasonTopThree } = require('./chessHubSeasonStandings');
 const { serializeAnnouncement } = require('./announcementResponse');
 const { serializeClubHistoryRecord } = require('./clubHistoryResponse');
 const { registerAnnouncementsReads } = require('./routes/announcementsReads');
@@ -7845,7 +7846,11 @@ const findChessHubSeason = async (name) => {
 
 const chessHubSeasonWindow = (season) => ({
   from: new Date(season?.startsOn || 0),
-  to: season?.endsOn ? new Date(season.endsOn) : null
+  // endsOn is the last day the season counts, stored as a day rather than an instant. The
+  // window is half-open, so its boundary is the day after: a night played on the closing day
+  // still belongs to the season that closed, and one played the next day belongs to the
+  // season that opened.
+  to: season?.endsOn ? new Date(new Date(season.endsOn).getTime() + 24 * 60 * 60 * 1000) : null
 });
 
 // A tournament belongs to the season its own date falls in. Nothing is stored on it.
@@ -7953,6 +7958,88 @@ app.get('/api/chesshub/season/:name', async (req, res) => {
   } catch (err) {
     console.error('Chess Hub season error:', err.message);
     return res.status(500).json({ error: 'That season could not be loaded.' });
+  }
+});
+
+// Closing the season that is running and opening the next one.
+//
+// The admin closes the season in progress and the next one starts on the day she closes it,
+// unless she picks another day: nothing has to be named or dated in advance. The closed season
+// keeps its dates, so the page still works its table out from the same tournaments and club
+// games, and its top three are frozen here. They are computed on the server from the same
+// snapshot the page reads, so a later result sync cannot rewrite a season that has already
+// been announced, and the numbers she sees on the page are the numbers that are stored.
+app.post('/api/chesshub/admin/seasons/close', requireCapability('chesshub.manage'), async (req, res) => {
+  try {
+    const current = await ChessHubSeason.findOne({ status: 'current' });
+    if (!current) {
+      return res.status(409).json({
+        error: 'No season is running yet, so there is nothing to close. The season the club is in is recorded first.',
+        code: 'NO_CURRENT_SEASON'
+      });
+    }
+
+    const nextName = String(req.body?.nextName || '').trim();
+    if (nextName.length < 3 || nextName.length > 60) {
+      return res.status(400).json({ error: 'Name the next season, for example Spring 2027.' });
+    }
+    if (nextName.toLowerCase() === String(current.name || '').trim().toLowerCase()) {
+      return res.status(400).json({ error: `The next season needs a different name from ${current.name}.` });
+    }
+    const existing = await findChessHubSeason(nextName);
+    if (existing) {
+      return res.status(409).json({ error: `A season called ${existing.name} already exists.` });
+    }
+
+    // A day, not an instant: the club plays in the evening, so the day the next season starts
+    // is the first day the previous one no longer counts. No date given means today.
+    const readDay = (value) => {
+      const raw = String(value || '').trim();
+      const day = raw
+        ? new Date(`${raw}T00:00:00.000Z`)
+        : new Date(`${new Date().toISOString().slice(0, 10)}T00:00:00.000Z`);
+      return Number.isNaN(day.getTime()) ? null : day;
+    };
+    const startsOn = readDay(req.body?.startsOn);
+    if (!startsOn) return res.status(400).json({ error: 'That start date could not be read.' });
+    if (startsOn.getTime() <= new Date(current.startsOn).getTime()) {
+      return res.status(400).json({ error: `The next season has to start after ${current.name} began.` });
+    }
+
+    const window = { from: new Date(current.startsOn), to: startsOn };
+    const snapshot = await readChessHubSnapshot();
+    const completed = (Array.isArray(snapshot?.payload?.completed) ? snapshot.payload.completed : [])
+      .filter((tournament) => chessHubTournamentInWindow(tournament, window));
+    const club = await computeChessHubClubTallies(window);
+    const topThree = seasonTopThree(buildSeasonStandings(completed, club.tallies));
+
+    current.status = 'past';
+    // The last day that counts, so the page reads the season the way a person says it.
+    current.endsOn = new Date(startsOn.getTime() - 24 * 60 * 60 * 1000);
+    current.closedAt = new Date();
+    current.closedBy = String(req.authEmail || '').trim().toLowerCase();
+    current.topThree = topThree;
+    await current.save();
+
+    const next = await ChessHubSeason.create({ name: nextName, status: 'current', startsOn });
+
+    const nights = completed.length;
+    return res.json({
+      closed: serializeChessHubSeason(current.toObject()),
+      next: serializeChessHubSeason(next.toObject()),
+      // What was counted, so the admin can check the freeze against the page she just looked at.
+      counted: {
+        tournaments: nights,
+        clubGames: club.count || 0,
+        snapshotAt: snapshot?.generatedAt || null
+      },
+      note: nights
+        ? `${current.name} is closed with ${nights} ${nights === 1 ? 'night' : 'nights'} counted, and ${nextName} is now the season the Hub shows: empty, at zero, from the day it starts.`
+        : `${current.name} is closed with no completed nights counted, and ${nextName} is now the season the Hub shows.`
+    });
+  } catch (error) {
+    console.error('Chess Hub season close failed:', error?.message || error);
+    return res.status(500).json({ error: 'The season could not be closed.' });
   }
 });
 

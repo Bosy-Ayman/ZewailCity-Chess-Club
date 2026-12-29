@@ -2589,3 +2589,175 @@
   .chub-season-actions { justify-content: stretch; }
   .chub-season-actions .chub-season-download { width: 100%; }
 }
+
+/* The season scope: one choice at the top of the page, and every section below it
+   reads the same season. Closed seasons say so, so a read-only table is never
+   mistaken for the live one. */
+.chub-scope {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  flex-wrap: wrap;
+  margin: 22px 0 0;
+  padding: 12px 16px;
+  border-radius: 14px;
+  border: 1px solid rgba(243, 193, 68, 0.22);
+  background: linear-gradient(135deg, rgba(243, 193, 68, 0.08), rgba(255, 255, 255, 0.02));
+}
+
+.chub-scope-id { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+
+.chub-scope-label {
+  font-size: 0.68rem;
+  font-weight: 800;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  color: #9a9488;
+}
+
+.chub-scope-select {
+  appearance: none;
+  min-width: 190px;
+  padding: 8px 34px 8px 12px;
+  border-radius: 10px;
+  border: 1px solid rgba(243, 193, 68, 0.45);
+  background-color: #14110c;
+  background-image: linear-gradient(45deg, transparent 50%, #f3c144 50%), linear-gradient(135deg, #f3c144 50%, transparent 50%);
+  background-position: calc(100% - 18px) 55%, calc(100% - 12px) 55%;
+  background-size: 6px 6px, 6px 6px;
+  background-repeat: no-repeat;
+  color: #f5f1e6;
+  font-size: 0.9rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.chub-scope-select:focus-visible { outline: 2px solid #f3c144; outline-offset: 2px; }
+
+.chub-scope-dates { font-size: 0.8rem; color: #a4aec0; }
+
+.chub-scope-side { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+
+.chub-scope-flag {
+  font-size: 0.68rem;
+  font-weight: 800;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  padding: 4px 10px;
+  border-radius: 999px;
+  border: 1px solid rgba(164, 174, 192, 0.45);
+  color: #c9d2e0;
+}
+
+.chub-scope-count { font-size: 0.78rem; color: #9a9488; }
+
+@media (max-width: 640px) {
+  .chub-scope { padding: 12px; }
+  .chub-scope-select { width: 100%; min-width: 0; }
+  .chub-scope-id { width: 100%; }
+}
+
+/* Seasons, in the Chess Nights admin panel. */
+.chub-season-current {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 14px;
+  flex-wrap: wrap;
+  padding: 12px 14px;
+  border-radius: 12px;
+  border: 1px solid rgba(243, 193, 68, 0.25);
+  background: rgba(243, 193, 68, 0.06);
+  margin-bottom: 14px;
+}
+.chub-season-current-label {
+  display: block;
+  font-size: 0.64rem;
+  font-weight: 800;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: #9a9488;
+  margin-bottom: 4px;
+}
+.chub-season-current-name { display: block; font-size: 1.05rem; color: #f5f1e6; }
+.chub-season-current-dates { display: block; font-size: 0.8rem; color: #a4aec0; margin-top: 3px; }
+.chub-season-current-count {
+  font-size: 0.72rem;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: #c9bda1;
+  white-space: nowrap;
+}
+.chub-seasons-subhead { margin: 4px 0 6px; font-size: 0.9rem; color: #f3c144; }
+.chub-seasons-row { align-items: flex-end; flex-wrap: wrap; }
+.chub-seasons-field { display: flex; flex-direction: column; gap: 4px; min-width: 170px; }
+.chub-seasons-field > span {
+  font-size: 0.64rem;
+  font-weight: 800;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: #9a9488;
+}
+.chub-seasons-preview-note {
+  margin: 10px 0 0;
+  font-size: 0.76rem;
+  color: #c9bda1;
+  border-left: 2px solid rgba(243, 193, 68, 0.5);
+  padding-left: 10px;
+}
+
+/* The season fields sit in a column, so the admin input's row-stretch must not make
+   them tall: they keep the height of a normal field. */
+.chub-seasons-field .chub-admin-input { flex: none; width: 100%; height: 44px; }
+
+/* Closing a season is not undoable, so it is asked once, in place, with the two names and
+   the date spelled out before anything is written. */
+.chub-seasons-confirm {
+  margin-top: 12px;
+  padding: 12px 14px;
+  border-radius: 12px;
+  border: 1px solid rgba(243, 193, 68, 0.4);
+  background: rgba(243, 193, 68, 0.09);
+}
+.chub-seasons-confirm p { margin: 0 0 10px; font-size: 0.85rem; line-height: 1.55; color: #e8e2d4; }
+.chub-seasons-confirm .chub-admin-row { margin: 0; }
+
+/* What the close froze, so the admin can check it against the page she just looked at. */
+.chub-seasons-frozen {
+  margin-top: 12px;
+  padding: 12px 14px;
+  border-radius: 12px;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  background: rgba(255, 255, 255, 0.03);
+}
+.chub-seasons-frozen-label {
+  display: block;
+  font-size: 0.68rem;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: #9a9488;
+  margin-bottom: 8px;
+}
+.chub-seasons-frozen ol {
+  counter-reset: frozen-place;
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.chub-seasons-frozen li { display: flex; align-items: baseline; gap: 10px; font-size: 0.88rem; color: #f5f1e6; }
+.chub-seasons-frozen li::before {
+  counter-increment: frozen-place;
+  content: counter(frozen-place);
+  font-weight: 800;
+  font-size: 0.75rem;
+  color: #f3c144;
+  min-width: 14px;
+}
+.chub-seasons-frozen-name { flex: 1; min-width: 0; }
+.chub-seasons-frozen-points { font-weight: 800; color: #f3c144; }
