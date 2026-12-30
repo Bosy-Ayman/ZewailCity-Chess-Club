@@ -374,7 +374,9 @@ function convertDBMatchesToBracket(dbMatches = [], dbPlayers = [], tournamentWin
         matchCode: parsed ? parsed.matchCode : "3rd Place",
         p1: parsed ? parsed.p1 : openSide,
         p2: parsed ? parsed.p2 : closedSide,
-        status: parsed ? parsed.status : "Pending",
+        // No stored or recorded third-place match means it was never played, not that it is
+        // waiting: nothing is going to fill it on its own.
+        status: parsed ? parsed.status : "Not played",
         // What the select on this card shows: the saved value, or Pending when nothing is.
         resultValue: savedResult || "Pending",
         // The card is derived, so its time comes from the tournament unless the club has
@@ -1374,7 +1376,7 @@ export default function ChallongeBracket({
                               🕒 {match.matchTime}
                             </span>
                           )}
-                          <span className={`match-status-badge ${isByeMatch ? "bye-advance" : (match.status ? match.status.toLowerCase() : "pending")}`}>
+                          <span className={`match-status-badge ${isByeMatch ? "bye-advance" : (match.status ? match.status.toLowerCase().replace(/\s+/g, "-") : "pending")}`}>
                             {isByeMatch ? "BYE ADVANCE" : match.status}
                           </span>
                           {/* Online only. A manual result never claims to come from Chess.com. */}
@@ -1537,7 +1539,9 @@ export default function ChallongeBracket({
                   />
                   <h3 className="champion-name">{bracketData.champion.name}</h3>
                   <span className="champion-title-tag">{bracketData.champion.title || "Grand Champion"}</span>
-                  <span className="champion-seed-tag">Seed #{bracketData.champion.seed}</span>
+                  {/^\d+$/.test(String(bracketData.champion.seed || "")) && (
+                    <span className="champion-seed-tag">Seed #{bracketData.champion.seed}</span>
+                  )}
                 </div>
 
                 {/* Runner-Up Recognition Badge */}
@@ -1557,7 +1561,9 @@ export default function ChallongeBracket({
                       <span className="runnerup-tag">Runner-Up</span>
                       <span className="runnerup-name">{bracketData.runnerUp.name}</span>
                     </div>
-                    <span className="runnerup-seed">#{bracketData.runnerUp.seed}</span>
+                    {/^\d+$/.test(String(bracketData.runnerUp.seed || "")) && (
+                      <span className="runnerup-seed">#{bracketData.runnerUp.seed}</span>
+                    )}
                   </div>
                 )}
               </div>
@@ -1617,7 +1623,7 @@ export default function ChallongeBracket({
                         🕒 {bracketData.thirdPlace.matchTime}
                       </span>
                     )}
-                    <span className={`match-status-badge ${bracketData.thirdPlace.status ? bracketData.thirdPlace.status.toLowerCase() : "pending"}`}>
+                    <span className={`match-status-badge ${bracketData.thirdPlace.status ? bracketData.thirdPlace.status.toLowerCase().replace(/\s+/g, "-") : "pending"}`}>
                       {bracketData.thirdPlace.status}
                     </span>
                   </div>
