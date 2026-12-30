@@ -94,20 +94,26 @@ const buildBracket = (entrants) => {
     for (let i = 0; i < count; i += 1) {
       const feederA = previous[i * 2];
       const feederB = previous[i * 2 + 1];
-      // A bye already decided the slot, so the name is known before the round is played.
-      const winnerA = feederA && feederA.result !== 'Pending' && feederA.result !== 'pending'
-        ? (feederA.result === '1-0' ? feederA.white : feederA.result === '0-1' ? feederA.black : '')
-        : '';
-      const winnerB = feederB && feederB.result !== 'Pending' && feederB.result !== 'pending'
-        ? (feederB.result === '1-0' ? feederB.white : feederB.result === '0-1' ? feederB.black : '')
-        : '';
+      // A bye already decided the slot, so the name is known before the round is played - and
+      // so is the member behind it, which is what the Chess.com lookup needs to find that
+      // pairing's game later.
+      const decidedBy = (feeder) => {
+        if (!feeder || feeder.result === 'Pending' || feeder.result === 'pending') return { name: '', memberId: '' };
+        if (feeder.result === '1-0') return { name: feeder.white, memberId: feeder.whiteMemberId || '' };
+        if (feeder.result === '0-1') return { name: feeder.black, memberId: feeder.blackMemberId || '' };
+        return { name: '', memberId: '' };
+      };
+      const winnerA = decidedBy(feederA);
+      const winnerB = decidedBy(feederB);
+      const filledA = winnerA.name && winnerA.name !== 'BYE';
+      const filledB = winnerB.name && winnerB.name !== 'BYE';
       current.push({
         round,
         matchCode: `R${round}-M${i + 1}`,
-        white: winnerA && winnerA !== 'BYE' ? winnerA : placeholderFor(round - 1, i * 2),
-        black: winnerB && winnerB !== 'BYE' ? winnerB : placeholderFor(round - 1, i * 2 + 1),
-        whiteMemberId: '',
-        blackMemberId: '',
+        white: filledA ? winnerA.name : placeholderFor(round - 1, i * 2),
+        black: filledB ? winnerB.name : placeholderFor(round - 1, i * 2 + 1),
+        whiteMemberId: filledA ? String(winnerA.memberId || '') : '',
+        blackMemberId: filledB ? String(winnerB.memberId || '') : '',
         result: 'Pending',
         bracket: 'upper'
       });

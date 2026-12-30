@@ -9494,7 +9494,9 @@ registerTournamentMatchRoutes(app, {
   namesMatch, findClosestName, notifyTournamentPairings,
   send15MinuteMatchReminder, broadcastWinnerNotification, createNotification, findPlayerContact,
   formatKnockoutSeriesDetails, generateClubEmailHtml, isRealMatchPlayerName, isValidEmail,
-  matchAlertAlreadySent, sendMatchTimeCorrection, sendUniqueMatchEmail, stripStudentIdFromName
+  matchAlertAlreadySent, sendMatchTimeCorrection, sendUniqueMatchEmail, stripStudentIdFromName,
+  // A knockout's last result is entered here, so the Hall of Fame card is written from here too.
+  syncChampionClubHistoryRecord
 });
 
 
@@ -9634,7 +9636,11 @@ app.put('/api/applications/:id/status', requireCapability('applications.review')
 // Handlers live in routes/tournamentWriteRoutes.js; registered here to keep the original order.
 registerTournamentAdminRoutes(app, {
   Tournament, requireCapability, clearCache, isMockId, getMockTournament, MockTournamentDoc, mockTournaments,
-  isRealMatchPlayerName, broadcastWinnerNotification, syncChampionClubHistoryRecord, stripStudentIdFromName
+  isRealMatchPlayerName, broadcastWinnerNotification, syncChampionClubHistoryRecord, stripStudentIdFromName,
+  // The online knockout's own handlers ask who is signed in (the viewer of a bracket check, the
+  // organizer at creation) and record the game they find. Without these three the check answered
+  // 401 to everyone, so no Chess.com result was ever picked up.
+  User, ClubGame, getVerifiedRequestUser, TournamentPrediction, createNotification
 });
 
 

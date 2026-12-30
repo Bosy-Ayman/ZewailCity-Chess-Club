@@ -74,22 +74,43 @@ const advanceWinnerToNextRound = ({ tournament, match, isBye = false }) => {
   if (!targetMatch) return unchanged;
 
   const winner = getMatchWinner(match.result, match.white, match.black);
-  const previous = { white: targetMatch.white, black: targetMatch.black };
+  const previous = {
+    white: targetMatch.white,
+    black: targetMatch.black,
+    whiteMemberId: targetMatch.whiteMemberId || '',
+    blackMemberId: targetMatch.blackMemberId || ''
+  };
   const isWhiteSlot = mIdx % 2 === 0;
+  // The member behind the winner travels with the name. Without it the next round knows who
+  // plays but not which member they are, and the Chess.com lookup - which asks by member id -
+  // can never find that pairing's game, so only the first round could ever resolve itself.
+  const winnerMemberId = winner ? String((winner === match.white ? match.whiteMemberId : match.blackMemberId) || '') : '';
   if (winner && winner !== 'BYE') {
-    if (isWhiteSlot) targetMatch.white = winner;
-    else targetMatch.black = winner;
+    if (isWhiteSlot) {
+      targetMatch.white = winner;
+      targetMatch.whiteMemberId = winnerMemberId;
+    } else {
+      targetMatch.black = winner;
+      targetMatch.blackMemberId = winnerMemberId;
+    }
   } else if (!match.result || match.result === 'Pending') {
     const placeholder = `Winner of R${currentRound}-M${mIdx + 1}`;
-    if (isWhiteSlot) targetMatch.white = placeholder;
-    else targetMatch.black = placeholder;
+    if (isWhiteSlot) {
+      targetMatch.white = placeholder;
+      targetMatch.whiteMemberId = '';
+    } else {
+      targetMatch.black = placeholder;
+      targetMatch.blackMemberId = '';
+    }
     targetMatch.result = 'Pending';
   }
 
-  return {
-    targetMatch,
-    pairingChanged: targetMatch.white !== previous.white || targetMatch.black !== previous.black
-  };
+  const changed = targetMatch.white !== previous.white
+    || targetMatch.black !== previous.black
+    || String(targetMatch.whiteMemberId || '') !== previous.whiteMemberId
+    || String(targetMatch.blackMemberId || '') !== previous.blackMemberId;
+
+  return { targetMatch, pairingChanged: changed };
 };
 
 module.exports = { getMatchWinner, getMatchLoser, advanceWinnerToNextRound, upperRoundMatches };

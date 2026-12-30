@@ -8,6 +8,9 @@ const { getPairingIdentity } = require('../tournamentPairings');
 // The bracket maths lives in one module so the online knockout's automatic result
 // advances a bracket exactly the way this route does.
 const { getMatchWinner, getMatchLoser, advanceWinnerToNextRound } = require('../knockoutAdvance');
+const {
+  crownKnockoutChampion, championAnnouncement, championHistoryRecords
+} = require('../knockoutChampion');
 const { planFixtureNotice } = require('../matchNotices');
 const { tournamentCategory } = require('../hallOfFame');
 const { normalizeBand, ratingBandDecision } = require('../ratingBand');
@@ -20,6 +23,27 @@ const { capabilitiesForUser, hasCapability } = require('../capabilities');
 // Team Swiss: the pairing, the bye and the team standings rules live in their own module so
 // the rules can be tested without a database. Individual Swiss is untouched.
 const { isTeamSwiss, TEAM_TYPE, roundsForTeams, lockBoards, boardsFilled, groupTeamMatches, teamStandings, generateTeamRound } = require('../teamSwiss');
+
+// Crowning a knockout, in one place for both paths that can finish one: the organizer typing
+// the last result and a Chess.com game arriving on its own. The alert and the Hall of Fame cards
+// are the ones the organizer's own completion has always sent, so a bracket that finishes itself
+// looks finished to everyone. It sits at module scope because the two paths are registered by two
+// different functions, and a helper inside one of them is invisible to the other.
+const announceKnockoutChampion = async ({ tournament, crowning, broadcast, record }) => {
+  if (!crowning || !crowning.crowned) return;
+  if (crowning.announce && typeof broadcast === 'function') {
+    broadcast(championAnnouncement(tournament, crowning))
+      .catch((error) => console.warn('Knockout winner broadcast error:', error.message));
+  }
+  if (typeof record !== 'function') return;
+  for (const card of championHistoryRecords(tournament, crowning)) {
+    try {
+      await record(card);
+    } catch (error) {
+      console.warn('Knockout champion history error:', error.message);
+    }
+  }
+};
 
 // One online-knockout check per tournament at a time, for every request this instance
 // serves. Without it two people opening the bracket together can both read Chess.com and
@@ -48,7 +72,10 @@ function registerTournamentAdminRoutes(app, deps) {
   const {
   Tournament, User, ClubGame, getVerifiedRequestUser, requireCapability, clearCache, isMockId, getMockTournament,
   MockTournamentDoc, mockTournaments,
-  isRealMatchPlayerName, broadcastWinnerNotification, syncChampionClubHistoryRecord, stripStudentIdFromName
+  isRealMatchPlayerName, broadcastWinnerNotification, syncChampionClubHistoryRecord, stripStudentIdFromName,
+  // The online knockout's automatic result writes the pairing, clears its predictions and tells
+  // both players and the organizer, so these three belong here as much as in the other handlers.
+  TournamentPrediction, createNotification
   } = deps;
   // POST: create a new tournament
   app.post('/api/tournaments', requireCapability('tournament.manage'), async (req, res) => {
@@ -363,6 +390,9 @@ function registerTournamentAdminRoutes(app, deps) {
     });
 
     const resolved = [];
+    // A pairing this check fills is a new pairing, so any prediction made for the old one no
+    // longer applies - the same cleanup the organizer's path does when it advances a winner.
+    const filledPairings = [];
     // Bounded on purpose: one page open checks at most this many pairings.
     for (const match of pendingPairings.slice(0, 8)) {
       const found = await findGameBetween(match.whiteMemberId, match.blackMemberId, startedAt);
@@ -375,7 +405,8 @@ function registerTournamentAdminRoutes(app, deps) {
       match.resolvedAt = now;
 
       // The same bracket maths the manual route uses, so the two cannot disagree.
-      advanceWinnerToNextRound({ tournament, match, isBye: false });
+      const advancement = advanceWinnerToNextRound({ tournament, match, isBye: false });
+      if (advancement.targetMatch && advancement.pairingChanged) filledPairings.push(advancement.targetMatch);
 
       if (ClubGame && found.uuid) {
         try {
@@ -399,8 +430,28 @@ function registerTournamentAdminRoutes(app, deps) {
       resolved.push({ matchCode: match.matchCode, result: match.result, url: found.url });
     }
 
+    // A final that arrives from Chess.com finishes the tournament, so the champion is crowned
+    // here by the same rule the organizer's own path uses: the winner, the status Completed,
+    // the alert, and the Hall of Fame cards. Without this a bracket could be played to the end
+    // and still read Ongoing with nobody crowned.
+    const crowning = resolved.length ? crownKnockoutChampion(tournament) : { crowned: false };
+
     if (resolved.length) {
       await tournament.save();
+      for (const target of filledPairings) {
+        if (!isMockId(req.params.id)) {
+          await TournamentPrediction.deleteMany({
+            tournamentId: tournament._id,
+            matchId: String(target._id)
+          });
+        }
+      }
+      await announceKnockoutChampion({
+        tournament,
+        crowning,
+        broadcast: broadcastWinnerNotification,
+        record: syncChampionClubHistoryRecord
+      });
       for (const entry of resolved) {
         const match = matches.find((m) => m.matchCode === entry.matchCode);
         if (!match) continue;
@@ -631,7 +682,8 @@ function registerTournamentMatchRoutes(app, deps) {
   namesMatch, findClosestName, notifyTournamentPairings,
   send15MinuteMatchReminder, broadcastWinnerNotification, createNotification, findPlayerContact,
   formatKnockoutSeriesDetails, generateClubEmailHtml, isRealMatchPlayerName, isValidEmail,
-  matchAlertAlreadySent, sendMatchTimeCorrection, sendUniqueMatchEmail, stripStudentIdFromName
+  matchAlertAlreadySent, sendMatchTimeCorrection, sendUniqueMatchEmail, stripStudentIdFromName,
+  syncChampionClubHistoryRecord
   } = deps;
   app.put('/api/tournaments/:id/matches', requireCapability('tournament.manage'), async (req, res) => {
     try {
@@ -857,58 +909,10 @@ function registerTournamentMatchRoutes(app, deps) {
         }
       }
 
-      // Check if this match finishes the tournament
-      const allMatches = tournament.matches || [];
-      const uMax = allMatches.reduce((max, m) => Math.max(max, m.round || 1), 0);
-      const uLast = allMatches.filter(m => (!m.bracket || m.bracket === "upper") && m.round === uMax);
-      const gfMatch = allMatches.find(m => m.bracket === "grand_finals");
-      const gfrMatch = allMatches.find(m => m.bracket === "grand_finals_reset");
-      const allCompleted = allMatches.every(m => m.result && m.result !== "Pending");
-
-      if (allCompleted) {
-        if (!isDoubleElim && uLast.length === 1 && (uMax > 1 || (tournament.playersList && tournament.playersList.length <= 2))) {
-          const finalM = uLast[0];
-          const winner = getMatchWinner(finalM.result, finalM.white, finalM.black);
-          if (winner && winner !== "BYE") {
-            tournament.winner = winner;
-            tournament.status = "Completed";
-          }
-        } else if (isDoubleElim) {
-          if (gfrMatch && gfrMatch.result && gfrMatch.result !== "Pending") {
-            const winner = getMatchWinner(gfrMatch.result, gfrMatch.white, gfrMatch.black);
-            if (winner && winner !== "BYE") {
-              tournament.winner = winner;
-              tournament.status = "Completed";
-            }
-          } else if (gfMatch && gfMatch.result && getMatchWinner(gfMatch.result, gfMatch.white, gfMatch.black) === gfMatch.white) {
-            tournament.winner = gfMatch.white;
-            tournament.status = "Completed";
-          }
-        }
-
-        // 🏆 Dispatch Champion Alert & Emails to all members if winner is crowned
-        if (tournament.winner && tournament.winner !== "BYE" && tournament.winner !== "TBD") {
-          let runnerUp = null;
-          if (!isDoubleElim && uLast.length === 1) {
-            runnerUp = getMatchLoser(uLast[0]?.result, uLast[0]?.white, uLast[0]?.black);
-          } else if (isDoubleElim) {
-            if (gfrMatch && gfrMatch.result) runnerUp = getMatchLoser(gfrMatch.result, gfrMatch.white, gfrMatch.black);
-            else if (gfMatch && gfMatch.result) runnerUp = gfMatch.black;
-          }
-
-          broadcastWinnerNotification({
-            tournamentTitle: tournament.title,
-            tournamentType: isDoubleElim ? "Double Elimination Knockout" : "Knockout Championship",
-            winnerName: tournament.winner,
-            winnerScoreOrPoints: "Grand Finals Champion",
-            runnerUpName: runnerUp && runnerUp !== "BYE" ? runnerUp : "Finalist",
-            runnerUpScoreOrPoints: "Runner-Up Finalist",
-            thirdPlaceName: tournament.podium && tournament.podium[2]?.name ? tournament.podium[2].name : "",
-            thirdPlaceScoreOrPoints: tournament.podium && tournament.podium[2]?.points ? `${tournament.podium[2].points} pts` : "3rd Place",
-            link: `/tournamentdetails?id=${tournament._id}`
-          }).catch(e => console.warn('Knockout winner broadcast error:', e.message));
-        }
-      }
+      // Does this result finish the tournament? The decision, the winner, the Completed status
+      // and the announcement all come from knockoutChampion, so this path and the automatic one
+      // cannot crown a bracket differently.
+      const crowning = crownKnockoutChampion(tournament);
 
       if (match.white !== originalPairing.white || match.black !== originalPairing.black) {
         if (!isMockId(req.params.id)) {
@@ -936,6 +940,17 @@ function registerTournamentMatchRoutes(app, deps) {
       if (noticePlan.resetReminder) match.reminderSent15Min = false;
 
       await tournament.save();
+
+      // Announced once the document is saved, so the alert and the Hall of Fame cards never
+      // describe a crowning that did not persist.
+      if (crowning.crowned) {
+        await announceKnockoutChampion({
+          tournament,
+          crowning,
+          broadcast: broadcastWinnerNotification,
+          record: syncChampionClubHistoryRecord
+        });
+      }
 
       const pairingNotifications = new Map();
       for (const resolvedMatch of newlyResolvedPairings) pairingNotifications.set(String(resolvedMatch._id), resolvedMatch);
