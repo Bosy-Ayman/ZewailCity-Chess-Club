@@ -290,12 +290,13 @@
    face clear. 15% is where the 45-degree point of a circle sits inside its own box, so
    the same rule lands on the rim whatever size the avatar is. The ring is the card
    colour, so the badge separates from the picture instead of merging with it. */
+.winner-celebration-card .podium-medal,
 .podium-medal {
   position: absolute;
   /* Sits on the photo, not on the pedestal: at its old height it covered the end of the
-     RUNNER-UP and 3RD PLACE labels. */
-  right: 8%;
-  bottom: 34%;
+     RUNNER-UP and 3RD PLACE labels. Scoped like the name, for the same reason. */
+  right: 2%;
+  bottom: 46%;
   transform: translate(50%, 50%);
   background: rgba(18, 16, 12, 0.95);
   border-radius: 50%;
@@ -372,6 +373,10 @@
   margin-bottom: 4px;
 }
 
+/* Scoped to this modal on purpose: another sheet defines a bare .podium-name with nowrap and an
+   ellipsis for the bracket's podium cards, and it loads after this one, so an unscoped rule lost
+   and the long name was still cut. */
+.winner-celebration-card .podium-name,
 .podium-name {
   margin: 0 0 4px;
   font-size: 0.95rem;
