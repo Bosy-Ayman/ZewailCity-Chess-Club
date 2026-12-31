@@ -164,7 +164,7 @@ function registerCronRoutes(app, deps) {
     }
     try {
       // Up to the daily cap in one invocation, stopped by the queue's own time budget.
-      emailQueueInFlight = processEmailQueue({ delayMs: 120, budgetMs: 45000 });
+      emailQueueInFlight = processEmailQueue({ delayMs: 60, budgetMs: 52000 });
       const { outcomes, expired } = await emailQueueInFlight;
       return res.json({ processed: outcomes.length, succeeded: outcomes.filter(item => item.success).length, expired });
     } catch (error) {

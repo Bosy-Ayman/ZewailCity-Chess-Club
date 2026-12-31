@@ -1,6 +1,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const {
+  applyLegacyQueueCleanup,
   deliverOnce,
   emailQueueWindowMs,
   expireStaleQueueJobs,
@@ -188,4 +189,31 @@ test('the send window is 24 hours unless the environment sets one', () => {
   assert.equal(emailQueueWindowMs({ EMAIL_QUEUE_MAX_AGE_HOURS: '6' }), 6 * 3600 * 1000);
   assert.equal(emailQueueWindowMs({ EMAIL_QUEUE_MAX_AGE_HOURS: 'nonsense' }), 24 * 3600 * 1000);
   assert.equal(emailQueueWindowMs({ EMAIL_QUEUE_MAX_AGE_HOURS: '0' }), 24 * 3600 * 1000);
+});
+
+test('the legacy cleanup expires champion mail and keeps one copy per recipient and subject', async () => {
+  const before = new Date('2026-12-31T20:40:00.000Z');
+  const jobs = [
+    { _id: 'c1', createdAt: new Date('2026-12-31T13:06:00.000Z'), payload: { to: 'a@x.com', subject: '🏆 [ZC Chess Club] Champion Crowned: Farah Ahmed won Crown Elimination II!' } },
+    { _id: 'c2', createdAt: new Date('2026-12-31T19:00:00.000Z'), payload: { to: 'b@x.com', subject: '🏆 [ZC Chess Club] Champion Crowned: Farah Ahmed won Crown Elimination II!' } },
+    { _id: 'n1', createdAt: new Date('2026-12-31T19:37:00.000Z'), payload: { to: 'a@x.com', subject: '[ZC Chess Club] 🎉 Happy New Year from ZC Chess Club' } },
+    { _id: 'n2', createdAt: new Date('2026-12-31T19:38:00.000Z'), payload: { to: 'a@x.com', subject: '[ZC Chess Club] 🎉 Happy New Year from ZC Chess Club' } },
+    { _id: 'n3', createdAt: new Date('2026-12-31T19:30:00.000Z'), payload: { to: 'c@x.com', subject: '📜 CERTIFICATE OF PARTICIPATION: Crown Elimination II' } }
+  ];
+  const updates = [];
+  const MockEmailQueueJob = {
+    find: () => ({ select: () => ({ lean: async () => jobs }) }),
+    updateMany: async (query, update) => {
+      updates.push({ ids: query._id.$in, error: update.$set.error });
+      return { modifiedCount: query._id.$in.length };
+    }
+  };
+  const result = await applyLegacyQueueCleanup({ EmailQueueJob: MockEmailQueueJob, before });
+  assert.equal(result.expiredChampion, 2);
+  // Two New Year jobs for the same recipient and subject: the older one goes.
+  assert.equal(result.expiredDuplicates, 1);
+  assert.deepEqual(updates[0].ids, ['c1', 'c2']);
+  // n1 is the older of the two identical New Year jobs, so n1 is the one that goes.
+  assert.deepEqual(updates[1].ids, ['n1']);
+  assert.match(updates[1].error, /duplicate/);
 });

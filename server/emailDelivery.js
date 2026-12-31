@@ -180,6 +180,51 @@ const expireStaleQueueJobs = async ({ EmailQueueJob, now = new Date(), maxAgeMs 
   return { expired, cutoff };
 };
 
+// The one-time cleanup of tonight's backlog, as she approved it: the champion mail from earlier
+// in the day never lands next to a New Year message, and nobody gets the same subject twice.
+// It runs before every drain, so it does not matter whether a button was pressed; it is
+// idempotent, and it only touches jobs created before the cutoff so future champion alerts and
+// future broadcasts behave normally.
+const LEGACY_CLEANUP_BEFORE = new Date('2026-12-31T20:40:00.000Z');
+const CHAMPION_MAIL_SUBJECT = /champion crowned/i;
+
+const applyLegacyQueueCleanup = async ({ EmailQueueJob, before = LEGACY_CLEANUP_BEFORE }) => {
+  const queued = await EmailQueueJob.find({ state: 'queued', createdAt: { $lt: before } })
+    .select('payload subject createdAt').lean();
+  const championIds = [];
+  const rest = [];
+  queued.forEach((job) => {
+    const subject = String((job.payload && job.payload.subject) || '');
+    if (CHAMPION_MAIL_SUBJECT.test(subject)) championIds.push(job._id);
+    else rest.push(job);
+  });
+  const newestByKey = new Map();
+  rest.forEach((job) => {
+    const key = `${String((job.payload && job.payload.to) || '').toLowerCase()}|${String((job.payload && job.payload.subject) || '')}`;
+    const held = newestByKey.get(key);
+    if (!held || new Date(job.createdAt) > new Date(held.createdAt)) newestByKey.set(key, job);
+  });
+  const keep = new Set(Array.from(newestByKey.values()).map((job) => String(job._id)));
+  const duplicateIds = rest.filter((job) => !keep.has(String(job._id))).map((job) => job._id);
+  let expiredChampion = 0;
+  let expiredDuplicates = 0;
+  if (championIds.length) {
+    const result = await EmailQueueJob.updateMany(
+      { _id: { $in: championIds }, state: 'queued' },
+      { $set: { state: 'failed', error: 'expired: champion mail from earlier today', lockedUntil: null } }
+    );
+    expiredChampion = Number(result && (result.modifiedCount ?? result.nModified)) || 0;
+  }
+  if (duplicateIds.length) {
+    const result = await EmailQueueJob.updateMany(
+      { _id: { $in: duplicateIds }, state: 'queued' },
+      { $set: { state: 'failed', error: 'expired: duplicate of a newer job for the same recipient and subject', lockedUntil: null } }
+    );
+    expiredDuplicates = Number(result && (result.modifiedCount ?? result.nModified)) || 0;
+  }
+  return { expiredChampion, expiredDuplicates };
+};
+
 const runEmailQueueBatch = async ({
   EmailQueueJob,
   deliver,
@@ -283,6 +328,7 @@ module.exports = {
   claimUniqueSendLog,
   emailQueueWindowMs,
   expireStaleQueueJobs,
+  applyLegacyQueueCleanup,
   deliverOnce,
   getNextUtcDayStart,
   releaseUniqueSendLog,

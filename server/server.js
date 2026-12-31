@@ -26,6 +26,7 @@ const {
   runEmailQueueBatch,
   expireStaleQueueJobs,
   emailQueueWindowMs,
+  applyLegacyQueueCleanup,
   sendWithRetry,
   stripStudentIdFromName,
   validateEmailAddress
@@ -2608,7 +2609,15 @@ const processEmailQueue = async ({ limit = getDailyEmailCap(), delayMs = 120, bu
   // by a drain that was only meant to clear today's mail.
   let expired = 0;
   try {
-    ({ expired } = await expireStaleQueueJobs({ EmailQueueJob }));
+    // Tonight's approved cleanup first, then the age window: neither sends anything.
+    const cleanup = await applyLegacyQueueCleanup({ EmailQueueJob });
+    expired += (cleanup.expiredChampion || 0) + (cleanup.expiredDuplicates || 0);
+  } catch (error) {
+    console.warn('[Email Queue] Could not apply the legacy cleanup:', error.message);
+  }
+  try {
+    const stale = await expireStaleQueueJobs({ EmailQueueJob });
+    expired += stale.expired || 0;
   } catch (error) {
     console.warn('[Email Queue] Could not expire stale jobs:', error.message);
   }
