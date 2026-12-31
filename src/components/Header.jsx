@@ -7,6 +7,7 @@ import GlobalWinnerAlert from "./GlobalWinnerAlert";
 import WinnerCelebrationModal from "./WinnerCelebrationModal";
 import { ListRowsSkeleton } from "./Skeleton";
 import { safeFetchJson, safeSetLocalStorage, compressBase64Image } from "../utils/api";
+import { podiumFromTournament } from "../utils/tournamentPodium";
 import { chessAudio } from "../utils/chessAudio";
 import { withAuthHeader } from "../utils/authHeaders";
 import { getAdminSectionLinks } from "../utils/adminAccess";
@@ -458,16 +459,12 @@ const shortDate = (value) => {
             const tData = await res.json();
             const tourney = tData?.data || tData;
             if (tourney) {
-              let p1 = tourney.podium?.[0] || (tourney.winner ? { name: tourney.winner, points: "Champion" } : winner);
-              let p2 = tourney.podium?.[1] || runnerUp;
-              let p3 = tourney.podium?.[2] || thirdPlace;
-
-              if (Array.isArray(tourney.playersList) && (!p2 || !p3)) {
-                const sorted = [...tourney.playersList].sort((a, b) => (b.points || 0) - (a.points || 0));
-                if (!p1 && sorted[0]) p1 = sorted[0];
-                if (!p2 && sorted[1]) p2 = sorted[1];
-                if (!p3 && sorted[2]) p3 = sorted[2];
-              }
+              // A knockout has no points table: its places come from the bracket, never from the
+              // order players registered in.
+              const derived = podiumFromTournament(tourney);
+              const p1 = derived.winner || winner;
+              const p2 = derived.runnerUp || runnerUp;
+              const p3 = derived.thirdPlace || thirdPlace;
 
               setWinnerCelebrationData(prev => prev ? {
                 ...prev,
