@@ -5314,7 +5314,7 @@ const isPredictionMatch = (match) => {
                                         cursor: "pointer"
                                       }}
                                     >
-                                      {knockoutResultOptions({ finalBestOf: tournament.finalBestOf, isFinal: isFinalRoundMatch(tournament, m) }).map((option) => (
+                                      {knockoutResultOptions({ finalBestOf: tournament.finalBestOf, isFinal: isFinalRoundMatch(tournament, m), first: m.white, second: m.black }).map((option) => (
                                         <option key={option.value} value={option.value}>{option.label}</option>
                                       ))}
                                     </select>
@@ -5363,7 +5363,7 @@ const isPredictionMatch = (match) => {
                                       onChange={(e) => handleUpdateMatch(m._id, { result: e.target.value })}
                                       style={{ width: "100%", background: "#15120c", color: "#f3c144", border: "1px solid #f3c144", padding: "8px 12px", borderRadius: "8px", fontWeight: "800", fontSize: "0.85rem", cursor: "pointer" }}
                                     >
-                                      {knockoutResultOptions({ finalBestOf: tournament.finalBestOf, isFinal: isFinalRoundMatch(tournament, m) }).map((option) => (
+                                      {knockoutResultOptions({ finalBestOf: tournament.finalBestOf, isFinal: isFinalRoundMatch(tournament, m), first: m.white, second: m.black }).map((option) => (
                                         <option key={option.value} value={option.value}>{option.label}</option>
                                       ))}
                                     </select>

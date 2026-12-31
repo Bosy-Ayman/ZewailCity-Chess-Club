@@ -2091,7 +2091,7 @@ export default function ChallongeBracket({
                     cursor: "pointer"
                   }}
                 >
-                  {knockoutResultOptions({ finalBestOf, isFinal: isFinalMatch }).map((option) => (
+                  {knockoutResultOptions({ finalBestOf, isFinal: isFinalMatch, first: selectedMatchModal.p1.name, second: selectedMatchModal.p2.name }).map((option) => (
                     <option key={option.value} value={option.value}>{option.label}</option>
                   ))}
                 </select>

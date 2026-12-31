@@ -3,6 +3,10 @@
 // The bracket stores a score, not a single game: the club's two-game match (2-0, 1.5-0.5,
 // 0-2, 1-1 settled by Armageddon) and a final played as a longer series (3-1, 3-2). One
 // reader, so a score means the same thing in the bracket, the match table and the standings.
+//
+// The two numbers are games won by the match's first-listed player, then its second. The
+// slots are stored as white/black, but a knockout swaps colours every game, so the score is
+// read as a game count per player, not as a colour.
 
 export const KNOCKOUT_SCORE = /^(\d+(?:[.,]\d+)?)\s*[-\u2013]\s*(\d+(?:[.,]\d+)?)$/;
 

@@ -16,6 +16,11 @@ const SCORE = /^(\d+(?:[.,]\d+)?)\s*[-\u2013]\s*(\d+(?:[.,]\d+)?)$/;
 // What a stored result string means for the two sides. Covers the single games the
 // knockout records (1-0, 0-1), the series scores (2-0, 1.5-0.5) and a longer final
 // series (3-1), and Armageddon.
+//
+// The two numbers count games won by the player in the match's first slot and by the player
+// in its second slot. The slots are stored as white/black on every tournament, Swiss included,
+// but a knockout swaps colours every game, so a colour decides nothing there: the score is a
+// game count for each player, and the names below are the slots, not the colours.
 const getMatchWinner = (result, white, black) => {
   if (!result) return null;
   const res = String(result).toLowerCase().trim();
