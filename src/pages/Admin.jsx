@@ -854,6 +854,7 @@ export default function AdminDashboard() {
         remaining = data.remaining;
         setEmailQueueState({ queued: data.remaining, failed: data.failed, dailyCap: data.dailyCap });
         setEmailQueueNote(`Sent ${sent} so far · ${data.remaining} still queued.`);
+        if (data.paused) { stopped = "Sending is paused, so nothing left the queue."; break; }
         if (data.deferred) { stopped = "The daily ceiling was reached, so the rest go tomorrow."; break; }
         if (data.remaining === 0) { stopped = "The queue is empty."; break; }
         if (!data.sent) { stopped = "Nothing more could be sent just now."; break; }

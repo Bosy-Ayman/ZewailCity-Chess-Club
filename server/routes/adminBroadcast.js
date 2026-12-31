@@ -79,12 +79,12 @@ function registerAdminBroadcastRoutes(app, {
       // cut. Whatever is left stays queued and the next call carries on where this one stopped.
       const requested = Number(req.body && req.body.budgetMs);
       const budgetMs = Number.isFinite(requested) ? Math.min(Math.max(requested, 3000), 15000) : 8000;
-      const { outcomes, expired } = await processEmailQueue({ budgetMs });
+      const { outcomes, expired, paused } = await processEmailQueue({ budgetMs });
       const sent = outcomes.filter((outcome) => outcome.success).length;
       const deferred = outcomes.some((outcome) => outcome.deferredForDailyCap);
       const failed = outcomes.filter((outcome) => !outcome.success && !outcome.deferredForDailyCap).length;
       const remaining = await EmailQueueJob.countDocuments({ state: 'queued' });
-      return res.json({ before, sent, failed, deferred, expired, remaining, budgetMs, dailyCap: getDailyEmailCap() });
+      return res.json({ before, sent, failed, deferred, expired, paused: Boolean(paused), remaining, budgetMs, dailyCap: getDailyEmailCap() });
     } catch (error) {
       console.error('Email queue drain failed:', error.message);
       return res.status(500).json({ error: 'Could not drain the email queue.' });
