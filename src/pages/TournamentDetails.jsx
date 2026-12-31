@@ -15,6 +15,7 @@ import { isKnockoutTournament } from "../utils/tournamentRegistration";
 import { isTeamEvent as isTeamEventOf, teamStandingsRows, boardsFilled, boardsPerTeamOf, teamMatchScore, byeScore } from "../utils/teamEvent";
 import { TIEBREAK_LABELS, TIEBREAK_SHORT, TIEBREAK_CHOICES, TIEBREAK_CHOICES_RATED, tieBreakOrderOf, tieBreakCellValue, applyServerStandings } from "../utils/fideStandings";
 import { computeKnockoutStandings } from "../utils/knockoutStandings";
+import { podiumFromTournament } from "../utils/tournamentPodium";
 import { knockoutResultOptions, finalLengthLabel, finalWinTarget, effectiveFinalBestOf } from "../utils/knockoutResultOptions";
 import { isWhiteWinner, isBlackWinner } from "../utils/knockoutScore";
 import { withAuthHeader } from "../utils/authHeaders";
@@ -3192,6 +3193,15 @@ const isPredictionMatch = (match) => {
       if (tournament.podium[1] && !podiumP2) podiumP2 = tournament.podium[1];
       if (tournament.podium[2] && !podiumP3) podiumP3 = tournament.podium[2];
     }
+  }
+
+  // A knockout keeps no third place on the podium array: it is the beaten semi-finalist the
+  // third-place match settled, so read it from the bracket instead of leaving the card blank.
+  if (tournament && !podiumP3 && isKnockoutTournament(tournament.type)) {
+    const bracketPodium = podiumFromTournament(tournament);
+    if (!podiumP1 && bracketPodium.winner) podiumP1 = bracketPodium.winner;
+    if (!podiumP2 && bracketPodium.runnerUp) podiumP2 = bracketPodium.runnerUp;
+    podiumP3 = bracketPodium.thirdPlace;
   }
 
   return (

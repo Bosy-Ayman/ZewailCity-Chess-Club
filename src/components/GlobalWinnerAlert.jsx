@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from "react";
 import { X } from "lucide-react";
 import { getPlayerAvatarUrl } from "../utils/api";
+import { podiumFromTournament } from "../utils/tournamentPodium";
 import WinnerCelebrationModal from "./WinnerCelebrationModal";
 import "./GlobalWinnerAlert.css";
 
@@ -119,16 +120,12 @@ export default function GlobalWinnerAlert({ notifications = [], customAvatars = 
         .then(tData => {
           const tourney = tData?.data || tData;
           if (tourney) {
-            let p1 = tourney.podium?.[0] || (tourney.winner ? { name: tourney.winner, points: "Champion" } : initialWinner);
-            let p2 = tourney.podium?.[1] || initialRunnerUp;
-            let p3 = tourney.podium?.[2] || initialThird;
-
-            if (Array.isArray(tourney.playersList) && (!p2 || !p3)) {
-              const sorted = [...tourney.playersList].sort((a, b) => (b.points || 0) - (a.points || 0));
-              if (!p1 && sorted[0]) p1 = sorted[0];
-              if (!p2 && sorted[1]) p2 = sorted[1];
-              if (!p3 && sorted[2]) p3 = sorted[2];
-            }
+            // A knockout has no points table: its places come from the bracket, never from the
+            // order players registered in.
+            const derived = podiumFromTournament(tourney);
+            const p1 = derived.winner || initialWinner;
+            const p2 = derived.runnerUp || initialRunnerUp;
+            const p3 = derived.thirdPlace || initialThird;
 
             setPodiumDetails(prev => ({
               ...prev,
