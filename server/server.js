@@ -9725,7 +9725,11 @@ async function generateVectorCertificatePdfBuffer({
       : "HONORED TOURNAMENT COMPETITOR";
   }
 
-  const scoreText = pointsOrScore ? " (" + sanitize(pointsOrScore) + ")" : "";
+  // The honour line already names the placing; repeating it in brackets read the rank twice.
+  const scoreWords = String(pointsOrScore || "").toLowerCase().match(/[a-z0-9]+/g) || [];
+  const honorWords = new Set(honorDistinction.toLowerCase().match(/[a-z0-9]+/g) || []);
+  const scoreRepeatsRank = scoreWords.length > 0 && scoreWords.every((word) => honorWords.has(word));
+  const scoreText = pointsOrScore && !scoreRepeatsRank ? " (" + sanitize(pointsOrScore) + ")" : "";
 
   const citation1 = isPodium
     ? "For exceptional strategic rigor, sportsmanship, and outstanding competitive mastery,"
@@ -9767,23 +9771,14 @@ async function generateVectorCertificatePdfBuffer({
   // 1. Warm parchment background
   page.drawRectangle({ x: 0, y: 0, width: W, height: H, color: parchment });
 
-  // Corner vignette blushes
-  for (let i = 0; i < 5; i++) {
-    const s = 200 - i * 35;
-    const op = Math.max(0, 0.035 - i * 0.006);
-    if (s > 0) {
-      page.drawRectangle({ x: 0, y: H - s, width: s, height: s, color: blushColor, opacity: op });
-      page.drawRectangle({ x: W - s, y: H - s, width: s, height: s, color: blushColor, opacity: op });
-      page.drawRectangle({ x: 0, y: 0, width: s, height: s, color: blushColor, opacity: op });
-      page.drawRectangle({ x: W - s, y: 0, width: s, height: s, color: blushColor, opacity: op });
-    }
-  }
+  // Corner vignette: pdf-lib has no gradients, and the old stacked squares showed as
+  // hard-edged blocks on the parchment, so the page stays a clean, even cream.
 
   // 2. Framing
   const pad = 24;
   page.drawRectangle({ x: pad, y: pad, width: W - pad * 2, height: H - pad * 2, borderColor: goldDark, borderWidth: 2.2, ...transparent });
   page.drawRectangle({ x: pad + 5, y: pad + 5, width: W - (pad + 5) * 2, height: H - (pad + 5) * 2, borderColor: goldBright, borderWidth: 0.9, ...transparent });
-  page.drawRectangle({ x: pad + 10, y: pad + 10, width: W - (pad + 10) * 2, height: H - (pad + 10) * 2, borderColor: goldMid, borderWidth: 0.5, opacity: 0.4, color: rgb(0,0,0) });
+  page.drawRectangle({ x: pad + 10, y: pad + 10, width: W - (pad + 10) * 2, height: H - (pad + 10) * 2, borderColor: goldMid, borderWidth: 0.5, borderOpacity: 0.4, ...transparent });
 
   // 3. Header Section
   let logoImg = null;
@@ -9876,7 +9871,7 @@ async function generateVectorCertificatePdfBuffer({
 
   // Center Official Stamp
   try {
-    const stampPath = path.join(__dirname, '../public/Icons/official-stamp.png');
+    const stampPath = path.join(__dirname, '../public/Icons/club-stamp.png');
     if (fs.existsSync(stampPath)) {
       const stampImg = await pdfDoc.embedPng(fs.readFileSync(stampPath));
       const sSize = 74;

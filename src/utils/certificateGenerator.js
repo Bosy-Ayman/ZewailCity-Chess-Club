@@ -88,11 +88,11 @@ export function blobToBase64(blob) {
 }
 
 /**
- * Load the official stamp PNG as-is (no pixel masking — draw at 82% opacity with warm tone)
+ * Load the club's ink stamp PNG (the round seal built from the new logo) as-is
  */
 async function loadOfficialStampImage() {
   const publicBase = (process.env.PUBLIC_URL || "").replace(/\/$/, "");
-  const stampUrl = `${publicBase}/Icons/official-stamp.png`;
+  const stampUrl = `${publicBase}/Icons/club-stamp.png`;
 
   try {
     const response = await fetch(stampUrl);
@@ -458,7 +458,12 @@ export async function generateWinnerCertificate({
     honorDistinction = isPuzzle ? "HONORED TACTICAL COMPETITOR" : "HONORED TOURNAMENT COMPETITOR";
   }
 
-  const scoreText = pointsOrScore ? ` (${pointsOrScore})` : "";
+  // The honour line already names the placing, so do not repeat it in brackets:
+  // "GRAND CHAMPION • FIRST PLACE (Grand Champion)" read the rank twice.
+  const scoreWords = String(pointsOrScore || "").toLowerCase().match(/[a-z0-9]+/g) || [];
+  const honorWords = new Set(honorDistinction.toLowerCase().match(/[a-z0-9]+/g) || []);
+  const scoreRepeatsRank = scoreWords.length > 0 && scoreWords.every((word) => honorWords.has(word));
+  const scoreText = pointsOrScore && !scoreRepeatsRank ? ` (${pointsOrScore})` : "";
 
   ctx.font = "italic 21px 'Georgia', 'Baskerville', serif";
   ctx.fillStyle = "#4a3c2c";
@@ -524,14 +529,10 @@ export async function generateWinnerCertificate({
   ctx.rotate(-0.09); // Authentic slight tilt
 
   if (stampImg) {
-    // Draw actual PNG at warm-toned opacity — no pixel masking
-    ctx.globalAlpha = 0.82;
-    ctx.filter = "sepia(0.25) saturate(1.15) brightness(0.97)";
-    ctx.shadowColor = "rgba(100, 75, 20, 0.25)";
-    ctx.shadowBlur = 16;
+    // The seal is already ink on parchment: no filter, and no drop shadow, which would
+    // make it read as a pasted sticker instead of a stamp pressed once.
+    ctx.globalAlpha = 0.9;
     ctx.drawImage(stampImg, -stampSize / 2, -stampSize / 2, stampSize, stampSize);
-    ctx.filter = "none";
-    ctx.shadowBlur = 0;
     ctx.globalAlpha = 1;
   } else {
     // Fallback drawn stamp ring
