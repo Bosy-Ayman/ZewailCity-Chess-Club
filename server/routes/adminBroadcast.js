@@ -201,6 +201,12 @@ function registerAdminBroadcastRoutes(app, {
       // One short chunk per request. The page asks again and shows the count climbing, instead of
       // holding a single request open for a minute and losing the answer when the function is
       // cut. Whatever is left stays queued and the next call carries on where this one stopped.
+      // "Send now" means now: a job parked in the future by the daily ceiling or by a retry
+      // backoff is brought forward, because the admin is explicitly asking for this run.
+      await EmailQueueJob.updateMany(
+        { state: 'queued', runAt: { $gt: new Date() } },
+        { $set: { runAt: new Date() } }
+      );
       const requested = Number(req.body && req.body.budgetMs);
       // Short on purpose: a round that returns quickly cannot leave her looking at a dropped
       // connection, and the page simply asks again for the next round.
