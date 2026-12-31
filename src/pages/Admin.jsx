@@ -878,6 +878,37 @@ export default function AdminDashboard() {
   };
 
   // The backlog cleanup, with the numbers in front of her before anything is written.
+  // One press: expire the champion mail and the duplicates, clear the pause, then drain in
+  // short rounds. The numbers are shown before anything is written.
+  const handleCleanupAndSend = async () => {
+    setEmailQueueBusy(true);
+    setEmailQueueNote("");
+    try {
+      const plan = await safeFetchJson(`${API_BASE}/api/admin/email-queue/cleanup`, { headers: withAuthHeader() });
+      const confirmed = window.confirm(
+        `Clean the queue and send?\n\n`
+        + `${plan.expireChampion} champion mail(s) will expire - they are from earlier today and members already saw them in the app.\n`
+        + `${plan.expireDuplicates} duplicate(s) will expire, keeping the newest copy per recipient and subject.\n`
+        + `${plan.willSend} email(s) will send (the New Year broadcast and the two certificate mails).\n\n`
+        + `Nothing is deleted; expired mail is marked failed with a reason.`
+      );
+      if (!confirmed) { setEmailQueueBusy(false); return; }
+      const result = await safeFetchJson(`${API_BASE}/api/admin/email-queue/cleanup`, {
+        method: "POST",
+        timeoutMs: 30000,
+        headers: withAuthHeader({ "Content-Type": "application/json" }),
+        body: JSON.stringify({ confirm: true }),
+      });
+      setEmailQueueNote(`Expired ${result.expiredChampion} champion mail(s) and ${result.expiredDuplicates} duplicate(s). Sending the ${result.remaining} that remain...`);
+    } catch (err) {
+      setEmailQueueNote(err.message || "Could not clean the queue.");
+      setEmailQueueBusy(false);
+      return;
+    }
+    setEmailQueueBusy(false);
+    await handleDrainEmailQueue();
+  };
+
   const handleLoadQueueBreakdown = async () => {
     setEmailQueueBusy(true);
     try {
@@ -5077,6 +5108,15 @@ const PrettyRoleData = ({ data }) => {
                         style={{ marginTop: "8px" }}
                       >
                         <span>{emailQueueBusy ? "🔄 Sending the queue..." : "📤 Send queued emails now"}</span>
+                      </button>
+                      <button
+                        type="button"
+                        className="admin-broadcast-submit-btn"
+                        disabled={emailQueueBusy}
+                        onClick={handleCleanupAndSend}
+                        style={{ marginTop: "8px", background: "linear-gradient(135deg,#f7ce68,#f3c144 60%,#c99522)", color: "#12100d", fontWeight: 900 }}
+                      >
+                        <span>🧹 Clean the queue and send</span>
                       </button>
                       <button
                         type="button"

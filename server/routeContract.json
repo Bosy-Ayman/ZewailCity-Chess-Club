@@ -1,6 +1,6 @@
 {
   "generatedFrom": "server/server.js",
-  "routeCount": 223,
+  "routeCount": 225,
   "routes": [
     {
       "method": "GET",
@@ -92,6 +92,18 @@
       "path": "/api/admin/email-queue",
       "access": "session",
       "note": "How many queued emails are waiting; staff with broadcast.send only."
+    },
+    {
+      "method": "GET",
+      "path": "/api/admin/email-queue/cleanup",
+      "access": "session",
+      "note": "Read-only preview of the cleanup: how many champion mails and duplicates would expire."
+    },
+    {
+      "method": "POST",
+      "path": "/api/admin/email-queue/cleanup",
+      "access": "session",
+      "note": "Expires the champion mail and duplicates, then clears the pause so the queue can send."
     },
     {
       "method": "GET",

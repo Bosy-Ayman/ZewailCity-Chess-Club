@@ -30,6 +30,7 @@ const {
   stripStudentIdFromName,
   validateEmailAddress
 } = require('./emailDelivery');
+const { isEmailQueuePaused } = require('./emailQueuePause');
 const { emailLookupCandidates } = require('./emailIdentity');
 const { namesMatch, findClosestName } = require('./playerNameMatch');
 const { propagateRename } = require('./namePropagation');
@@ -2598,13 +2599,9 @@ const processSpecificEmailJob = async (jobId) => {
 // the ceiling, and the time budget stops claiming new jobs well before the function is killed,
 // so a slow connection leaves the rest queued instead of half-sending one.
 const EMAIL_QUEUE_RUN_BUDGET_MS = 45000;
-// KILL SWITCH. While this is true nothing leaves the queue: not the cron, not the admin button,
-// not the inline drain after a dispatch. Flip it to false to resume once the backlog has been
-// inspected. It is a code constant on purpose - no environment change, no dashboard access.
-const EMAIL_QUEUE_PAUSED = true;
-
 const processEmailQueue = async ({ limit = getDailyEmailCap(), delayMs = 120, budgetMs = EMAIL_QUEUE_RUN_BUDGET_MS } = {}) => {
-  if (EMAIL_QUEUE_PAUSED) {
+  // The switch lives in its own module so an admin action can clear it without a deploy.
+  if (isEmailQueuePaused()) {
     return { outcomes: [], expired: 0, paused: true };
   }
   // Anything older than the send window is expired first, so a stale backlog can never be sent

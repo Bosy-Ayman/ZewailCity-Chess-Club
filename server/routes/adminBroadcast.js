@@ -19,6 +19,7 @@ const preferenceBlocksBroadcast = (preference) => {
 };
 
 const { emailQueueWindowMs } = require('../emailDelivery');
+const { isEmailQueuePaused, setEmailQueuePaused } = require('../emailQueuePause');
 
 function registerAdminBroadcastRoutes(app, {
   Notification, BroadcastLog, User, Tournament, requireCapability,
@@ -121,6 +122,75 @@ function registerAdminBroadcastRoutes(app, {
     } catch (error) {
       console.error('Email queue expire failed:', error.message);
       return res.status(500).json({ error: 'Could not expire the stale emails.' });
+    }
+  });
+
+  // The champion mail that went out hours ago: members already saw it in the app, and it must
+  // not land next to a New Year message.
+  const CHAMPION_MAIL = /champion crowned/i;
+
+  // What the cleanup would do, read-only. Same numbers the confirm will act on.
+  const planQueueCleanup = async () => {
+    const queued = await EmailQueueJob.find({ state: 'queued' }).select('payload subject createdAt').lean();
+    const champion = queued.filter((job) => CHAMPION_MAIL.test(String(job.payload && job.payload.subject || '')));
+    const rest = queued.filter((job) => !CHAMPION_MAIL.test(String(job.payload && job.payload.subject || '')));
+    // One job per recipient per subject: keep the newest, expire the older ones.
+    const newestByKey = new Map();
+    rest.forEach((job) => {
+      const key = `${String(job.payload && job.payload.to || '').toLowerCase()}|${String(job.payload && job.payload.subject || '')}`;
+      const held = newestByKey.get(key);
+      if (!held || new Date(job.createdAt) > new Date(held.createdAt)) newestByKey.set(key, job);
+    });
+    const keepIds = new Set(Array.from(newestByKey.values()).map((job) => String(job._id)));
+    const duplicates = rest.filter((job) => !keepIds.has(String(job._id)));
+    return { champion, duplicates, keep: Array.from(newestByKey.values()) };
+  };
+
+  app.get('/api/admin/email-queue/cleanup', requireCapability('broadcast.send'), async (req, res) => {
+    try {
+      const plan = await planQueueCleanup();
+      return res.json({
+        paused: isEmailQueuePaused(),
+        queued: plan.champion.length + plan.duplicates.length + plan.keep.length,
+        expireChampion: plan.champion.length,
+        expireDuplicates: plan.duplicates.length,
+        willSend: plan.keep.length,
+        duplicateRecipients: plan.duplicates.length
+      });
+    } catch (error) {
+      console.error('Email queue cleanup preview failed:', error.message);
+      return res.status(500).json({ error: 'Could not read the cleanup plan.' });
+    }
+  });
+
+  app.post('/api/admin/email-queue/cleanup', requireCapability('broadcast.send'), async (req, res) => {
+    try {
+      const plan = await planQueueCleanup();
+      const championIds = plan.champion.map((job) => job._id);
+      const duplicateIds = plan.duplicates.map((job) => job._id);
+      let expiredChampion = 0;
+      let expiredDuplicates = 0;
+      if (championIds.length) {
+        const result = await EmailQueueJob.updateMany(
+          { _id: { $in: championIds }, state: 'queued' },
+          { $set: { state: 'failed', error: 'expired: champion mail from earlier today', lockedUntil: null } }
+        );
+        expiredChampion = Number(result.modifiedCount ?? result.nModified) || 0;
+      }
+      if (duplicateIds.length) {
+        const result = await EmailQueueJob.updateMany(
+          { _id: { $in: duplicateIds }, state: 'queued' },
+          { $set: { state: 'failed', error: 'expired: duplicate of a newer job for the same recipient and subject', lockedUntil: null } }
+        );
+        expiredDuplicates = Number(result.modifiedCount ?? result.nModified) || 0;
+      }
+      // The switch is cleared here, not by a deploy: this is the admin saying "go".
+      setEmailQueuePaused(false);
+      const remaining = await EmailQueueJob.countDocuments({ state: 'queued' });
+      return res.json({ expiredChampion, expiredDuplicates, remaining, paused: isEmailQueuePaused() });
+    } catch (error) {
+      console.error('Email queue cleanup failed:', error.message);
+      return res.status(500).json({ error: 'Could not clean up the queue.' });
     }
   });
 
