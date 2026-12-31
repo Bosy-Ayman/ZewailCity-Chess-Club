@@ -167,13 +167,60 @@ export const compressBase64Image = (dataUrl, maxWidth = 200, maxHeight = 200, qu
  * 2. Static club champion / executive photos in /Winners/ or /Images/
  * 3. Fallback to /Icons/unknown.png
  */
+const CLUB_PORTRAITS = {
+  "Abdelrahman Mohamed": "/Winners/AbdelrahmanMohamed.png",
+  "Abdelrahman Mane3": "/Winners/AbdelrahmanMane3.png",
+  "Abdelrahman Manee3": "/Winners/AbdelrahmanMane3.png",
+  "Abdelwahab Hamdi": "/Winners/AbdelwahabHamdi.jpg",
+  "Ahmed Elkodariy": "/Winners/AhmedElkodariy.PNG",
+  "Bosy Ayman": "/Winners/BosyAyman.png",
+  "Haneen Yasser": "/Winners/HaneenYasser.png",
+  "Hanen Yasser": "/Winners/HaneenYasser.png",
+  "Mazen Allam": "/Winners/MazenAllam.png",
+  "Mazen Ayman": "/Winners/MazenAyman.jpg",
+  "Mohamed Eslam": "/Winners/MohamedEslam.png",
+  "Mohamed Ezz": "/Winners/MohamedEzz.jpg",
+  "Mohamed Ahmed Ezz": "/Winners/MohamedEzz.jpg",
+  "Omar Ezz": "/Winners/OmarEzz.jpg",
+  "Omar Hafez": "/Winners/OmarHafez.jpeg",
+  "Raphael Robier": "/Winners/RaphaelRobier.png",
+  "Youssef Yasser": "/Winners/YoussefYasser.jpg",
+  "Ahmed Emad": "/Winners/AhmedEmad.png",
+  "Amr Khaled": "/Winners/AmrKhaled.jpg",
+  "Noureldin Mohamed": "/Winners/NourEldinMohamed.jpg",
+  "Nour Eldin Mohamed": "/Winners/NourEldinMohamed.jpg",
+  "Noureldin Newer": "/Winners/NourEldinNewer.png",
+  "Nour Eldin Newer": "/Winners/NourEldinNewer.png",
+  "Salma Ashraf": "/Winners/SalmaAshraf.jpg",
+  "Knights": "/Teams/25/Knights.png",
+  "Gambling": "/Teams/25/Gambling.png",
+  "Epsilon": "/Teams/25/Epsilon.png"
+};
+
+// The club's own portrait for a name, if it has one. Keyed by name, which is why an export
+// that must show only a proven face turns this off.
+const portraitFor = (name) => {
+  const clean = String(name || "").trim().toLowerCase();
+  if (!clean) return "";
+  for (const [key, value] of Object.entries(CLUB_PORTRAITS)) {
+    if (key.toLowerCase() === clean) return value;
+  }
+  return "";
+};
+
 export const getPlayerAvatarUrl = (name, customAvatars = {}, options = {}) => {
-  const { allowStaticClubPhotos = true } = options;
+  const { allowStaticClubPhotos = true, preferStaticClubPhotos = false } = options;
   if (!name || name === "TBD" || name === "BYE" || name === "— BYE —" || name === "Unknown") {
     return "/Icons/unknown.png";
   }
 
   const clean = name.trim();
+  const clubPortrait = allowStaticClubPhotos ? portraitFor(clean) : "";
+
+  // The podium shows the club's own portrait of a winner where one exists: that is the picture
+  // the club uses for the person, while the member photo may be anything they uploaded. The
+  // account itself is untouched; only what the card draws changes.
+  if (preferStaticClubPhotos && clubPortrait) return clubPortrait;
 
   // 1. Direct or case-insensitive match in dynamic profile pictures
   if (customAvatars && customAvatars[clean]) {
@@ -192,42 +239,7 @@ export const getPlayerAvatarUrl = (name, customAvatars = {}, options = {}) => {
   //    player turns this off: these pictures are keyed by a name, so a second member with the
   //    same name would inherit a stranger's photo.
   if (!allowStaticClubPhotos) return "/Icons/unknown.png";
-  const staticMap = {
-    "Abdelrahman Mohamed": "/Winners/AbdelrahmanMohamed.png",
-    "Abdelrahman Mane3": "/Winners/AbdelrahmanMane3.png",
-    "Abdelrahman Manee3": "/Winners/AbdelrahmanMane3.png",
-    "Abdelwahab Hamdi": "/Winners/AbdelwahabHamdi.jpg",
-    "Ahmed Elkodariy": "/Winners/AhmedElkodariy.PNG",
-    "Bosy Ayman": "/Winners/BosyAyman.png",
-    "Haneen Yasser": "/Winners/HaneenYasser.png",
-    "Hanen Yasser": "/Winners/HaneenYasser.png",
-    "Mazen Allam": "/Winners/MazenAllam.png",
-    "Mazen Ayman": "/Winners/MazenAyman.jpg",
-    "Mohamed Eslam": "/Winners/MohamedEslam.png",
-    "Mohamed Ezz": "/Winners/MohamedEzz.jpg",
-    "Mohamed Ahmed Ezz": "/Winners/MohamedEzz.jpg",
-    "Omar Ezz": "/Winners/OmarEzz.jpg",
-    "Omar Hafez": "/Winners/OmarHafez.jpeg",
-    "Raphael Robier": "/Winners/RaphaelRobier.png",
-    "Youssef Yasser": "/Winners/YoussefYasser.jpg",
-    "Ahmed Emad": "/Winners/AhmedEmad.png",
-    "Amr Khaled": "/Winners/AmrKhaled.jpg",
-    "Noureldin Mohamed": "/Winners/NourEldinMohamed.jpg",
-    "Nour Eldin Mohamed": "/Winners/NourEldinMohamed.jpg",
-    "Noureldin Newer": "/Winners/NourEldinNewer.png",
-    "Nour Eldin Newer": "/Winners/NourEldinNewer.png",
-    "Salma Ashraf": "/Winners/SalmaAshraf.jpg",
-    "Knights": "/Teams/25/Knights.png",
-    "Gambling": "/Teams/25/Gambling.png",
-    "Epsilon": "/Teams/25/Epsilon.png"
-  };
-
-  const cleanLower = clean.toLowerCase();
-  for (const [key, val] of Object.entries(staticMap)) {
-    if (key.toLowerCase() === cleanLower) {
-      return val;
-    }
-  }
+  if (clubPortrait) return clubPortrait;
 
   // 3. Fallback
   return "/Icons/unknown.png";

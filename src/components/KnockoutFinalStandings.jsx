@@ -27,7 +27,7 @@ const Face = ({ name, avatars, size, open }) => {
     <img
       className="kfs-face"
       style={{ width: size, height: size }}
-      src={getPlayerAvatarUrl(name, avatars)}
+      src={getPlayerAvatarUrl(name, avatars, { preferStaticClubPhotos: true })}
       alt=""
       loading="lazy"
       decoding="async"
@@ -66,7 +66,8 @@ const KnockoutFinalStandings = ({ finalMatch, thirdPlace, playerAvatars, tournam
     if (busy) return;
     setBusy(true);
     try {
-      const photo = (side) => (side ? getPlayerAvatarUrl(side.name, playerAvatars) : "");
+      // The picture the card downloads is the same picture the card shows.
+      const photo = (side) => (side ? getPlayerAvatarUrl(side.name, playerAvatars, { preferStaticClubPhotos: true }) : "");
       const saved = await downloadFinalStandingsCard({
         tournamentName,
         champion: champion

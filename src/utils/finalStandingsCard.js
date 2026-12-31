@@ -132,28 +132,29 @@ export const drawFinalStandingsCard = (ctx, data = {}) => {
   ctx.lineTo(width - 72, 124);
   ctx.stroke();
 
-  // Champion.
+  // Champion. The photo ends well above the name: the gap is what makes the name read as a
+  // caption rather than as something the picture is resting on.
   const cx = width / 2;
-  crown(ctx, cx, 210, 96);
-  drawFace(ctx, { photo: champion?.photo, name: champion?.name, cx, cy: 420, radius: 150 });
+  crown(ctx, cx, 196, 92);
+  drawFace(ctx, { photo: champion?.photo, name: champion?.name, cx, cy: 404, radius: 146 });
   fitText(ctx, champion?.name || 'To be decided', {
     maxWidth: 820,
     size: 78,
     color: champion?.name ? WHITE : FAINT,
     x: cx,
-    y: 628
+    y: 656
   });
   ctx.textAlign = 'center';
   ctx.fillStyle = champion?.name ? GOLD : FAINT;
   ctx.font = `700 34px ${FAMILY}`;
-  ctx.fillText(champion?.sub || '', cx, 690);
+  ctx.fillText(champion?.sub || '', cx, 710);
 
   // Second and third, side by side.
   const panelW = 420;
-  const panelH = 470;
+  const panelH = 456;
   const gap = 44;
   const left = (width - panelW * 2 - gap) / 2;
-  const top = 720;
+  const top = 740;
 
   [second, third].forEach((place, index) => {
     const x = left + index * (panelW + gap);

@@ -1372,8 +1372,9 @@
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 4px;
-  padding: 6px 0 10px;
+  /* The photo sits above the name with air around it, not on top of it. */
+  gap: 10px;
+  padding: 8px 0 12px;
 }
 
 .kfs-crown { width: 18px; height: 13px; display: block; }
@@ -1407,9 +1408,9 @@
   text-align: center;
   color: #f5f1e6;
   max-width: 100%;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  line-height: 1.15;
+  /* A long name wraps or shrinks; it is never cut off at the edge of the card. */
+  overflow-wrap: anywhere;
 }
 
 .kfs-hero-sub { font-size: 0.6rem; color: #c9bda1; font-weight: 700; }
@@ -1425,7 +1426,7 @@
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 3px;
+  gap: 4px;
   padding: 8px 6px;
   border-radius: 11px;
   background: rgba(255, 255, 255, 0.03);
@@ -1449,9 +1450,11 @@
   font-weight: 800;
   color: #f5f1e6;
   max-width: 100%;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  line-height: 1.15;
+  padding: 0 2px;
+  /* "Ahmed Gamal" was being cut on the left edge of its card; a name that does not fit
+     takes a second line instead of losing a letter. */
+  overflow-wrap: anywhere;
 }
 
 .kfs-slot-sub {
@@ -1459,9 +1462,8 @@
   color: #8c8577;
   font-weight: 700;
   max-width: 100%;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  line-height: 1.2;
+  overflow-wrap: anywhere;
 }
 
 .kfs-note {
