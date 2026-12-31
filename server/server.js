@@ -6147,6 +6147,21 @@ app.post('/api/club-history', requireCapability('history.manage'), async (req, r
     for (const field of allowed) {
       if (body[field] !== undefined) update[field] = body[field];
     }
+    // One event place for this card. The Hall of Fame counts a person's cards from these
+    // entries, so a card added here lands exactly like one the crowning path wrote.
+    const requestedAchievement = (() => {
+      const source = body.achievement && typeof body.achievement === 'object' ? body.achievement : null;
+      if (!source) return null;
+      const eventKey = String(source.eventKey || '').trim();
+      const place = Number(source.place);
+      if (!eventKey || !Number.isFinite(place) || place < 1) return null;
+      return {
+        eventKey,
+        label: String(source.label || update.desc || '').trim(),
+        place,
+        category: String(source.category || update.category || 'open').trim() || 'open'
+      };
+    })();
     if (Array.isArray(body.tied)) update.tied = body.tied.filter((t) => t && t.name);
     if (body.order !== undefined && Number.isFinite(Number(body.order))) update.order = Number(body.order);
     if (kind === 'highboard_term') {
@@ -6185,6 +6200,15 @@ app.post('/api/club-history', requireCapability('history.manage'), async (req, r
     // Re-adding a previously deleted stableId clears its tombstone so the seed
     // treats it as live data again.
     await ClubHistoryDeletion.deleteOne({ stableId });
+    if (requestedAchievement) {
+      const held = (doc.achievements || []).some((entry) => (
+        entry.eventKey === requestedAchievement.eventKey && Number(entry.place) === requestedAchievement.place
+      ));
+      if (!held) {
+        doc.achievements = [...(doc.achievements || []), requestedAchievement];
+        await doc.save();
+      }
+    }
     if (kind === 'highboard_term' && doc.isCurrent) {
       await ClubHistoryRecord.updateMany(
         { kind: 'highboard_term', stableId: { $ne: stableId }, isCurrent: true },
@@ -9519,7 +9543,8 @@ registerTournamentWriteRoutes(app, {
   namesMatch, findClosestName, notifyTournamentPairings,
   send15MinuteMatchReminder, broadcastWinnerNotification, createNotification, findPlayerContact,
   formatKnockoutSeriesDetails, generateClubEmailHtml, isRealMatchPlayerName, isValidEmail,
-  matchAlertAlreadySent, sendMatchTimeCorrection, sendUniqueMatchEmail, stripStudentIdFromName
+  matchAlertAlreadySent, sendMatchTimeCorrection, sendUniqueMatchEmail, stripStudentIdFromName,
+  ClubHistoryRecord, syncChampionClubHistoryRecord
 });
 
 

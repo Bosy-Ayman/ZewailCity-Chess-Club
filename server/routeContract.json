@@ -1,6 +1,6 @@
 {
   "generatedFrom": "server/server.js",
-  "routeCount": 217,
+  "routeCount": 219,
   "routes": [
     {
       "method": "GET",
@@ -450,6 +450,18 @@
       "method": "DELETE",
       "path": "/api/club-history/:stableId",
       "access": "session"
+    },
+    {
+      "method": "GET",
+      "path": "/api/tournaments/:id/podium-cards",
+      "access": "session",
+      "note": "Staff preview of the Hall of Fame cards a finished bracket earned; writes nothing."
+    },
+    {
+      "method": "POST",
+      "path": "/api/tournaments/:id/podium-cards",
+      "access": "session",
+      "note": "Staff write of the cards that are missing; upserts on the stableId, so a second press adds nothing."
     },
     {
       "method": "GET",

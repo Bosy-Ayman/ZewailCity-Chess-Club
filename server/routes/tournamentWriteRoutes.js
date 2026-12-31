@@ -11,6 +11,7 @@ const { getMatchWinner, getMatchLoser, advanceWinnerToNextRound } = require('../
 const {
   crownKnockoutChampion, championAnnouncement, championHistoryRecords
 } = require('../knockoutChampion');
+const { knockoutPodium, podiumCards } = require('../knockoutPodium');
 const { planFixtureNotice } = require('../matchNotices');
 const { tournamentCategory } = require('../hallOfFame');
 const { normalizeBand, ratingBandDecision } = require('../ratingBand');
@@ -1109,7 +1110,8 @@ function registerTournamentWriteRoutes(app, deps) {
   namesMatch, findClosestName, notifyTournamentPairings,
   send15MinuteMatchReminder, broadcastWinnerNotification, createNotification, findPlayerContact,
   formatKnockoutSeriesDetails, generateClubEmailHtml, isRealMatchPlayerName, isValidEmail,
-  matchAlertAlreadySent, sendMatchTimeCorrection, sendUniqueMatchEmail, stripStudentIdFromName
+  matchAlertAlreadySent, sendMatchTimeCorrection, sendUniqueMatchEmail, stripStudentIdFromName,
+  ClubHistoryRecord, syncChampionClubHistoryRecord
   } = deps;
   // POST: Manually dispatch 15-minute match reminder for a specific match
   app.post('/api/tournaments/:id/matches/:matchId/send-15min-reminder', requireCapability('tournament.manage'), async (req, res) => {
@@ -2033,6 +2035,82 @@ function registerTournamentWriteRoutes(app, deps) {
       res.json({ message: `Successfully removed player ${req.params.playerName}!`, data: tournament });
     } catch (error) {
       res.status(500).json({ error: 'Server error removing player' });
+    }
+  });
+
+  // The Hall of Fame cards a finished knockout should have. The celebration card reads the
+  // bracket live, but the Hall of Fame only holds what crowning wrote, and crowning never wrote
+  // a knockout's third place. This plans the cards without writing anything, so an admin sees
+  // exactly what is missing before pressing anything.
+  const planPodiumCards = async (tournament) => {
+    const podium = knockoutPodium(tournament);
+    const cards = podiumCards(tournament, podium);
+    const eventKey = `winner-tournament-${tournament._id}`;
+    const planned = [];
+    for (const card of cards) {
+      // A place is recorded either as its own card or as an achievement on the person's card,
+      // which is where the crowning path puts it when the person already has one.
+      const existing = await ClubHistoryRecord.findOne({
+        $or: [
+          { stableId: card.stableId },
+          { achievements: { $elemMatch: { eventKey, place: card.place } } }
+        ]
+      }).select('_id').lean();
+      planned.push({ ...card, exists: Boolean(existing) });
+    }
+    return { podium, cards: planned };
+  };
+
+  app.get('/api/tournaments/:id/podium-cards', requireCapability('history.manage'), async (req, res) => {
+    try {
+      const tournament = await Tournament.findById(req.params.id);
+      if (!tournament) return res.status(404).json({ error: 'Tournament not found' });
+      const plan = await planPodiumCards(tournament);
+      return res.json({
+        tournamentId: String(tournament._id),
+        title: tournament.title,
+        type: tournament.type,
+        status: tournament.status,
+        podium: plan.podium,
+        cards: plan.cards,
+        missing: plan.cards.filter((card) => !card.exists).length
+      });
+    } catch (error) {
+      console.error('[Podium cards] Preview failed:', error.message);
+      return res.status(500).json({ error: 'Could not read the podium cards.' });
+    }
+  });
+
+  app.post('/api/tournaments/:id/podium-cards', requireCapability('history.manage'), async (req, res) => {
+    try {
+      const tournament = await Tournament.findById(req.params.id);
+      if (!tournament) return res.status(404).json({ error: 'Tournament not found' });
+      const plan = await planPodiumCards(tournament);
+      const written = [];
+      for (const card of plan.cards) {
+        if (card.exists) continue;
+        // Same writer the crowning path uses: it upserts on the stableId, honours a card an
+        // admin deleted on purpose, and merges into the person's own card when they have one.
+        const saved = await syncChampionClubHistoryRecord({
+          stableId: card.stableId,
+          championName: card.name,
+          role: card.role,
+          desc: card.desc,
+          trophies: card.trophies,
+          eventLabel: card.eventLabel,
+          category: card.category,
+          place: card.place
+        });
+        if (saved) written.push({ stableId: card.stableId, name: card.name, place: card.place, role: card.role });
+      }
+      return res.json({
+        tournamentId: String(tournament._id),
+        written,
+        alreadyRecorded: plan.cards.filter((card) => card.exists).length
+      });
+    } catch (error) {
+      console.error('[Podium cards] Write failed:', error.message);
+      return res.status(500).json({ error: 'Could not write the podium cards.' });
     }
   });
 }

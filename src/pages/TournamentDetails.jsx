@@ -19,7 +19,7 @@ import { podiumFromTournament } from "../utils/tournamentPodium";
 import { knockoutResultOptions, finalLengthLabel, finalWinTarget, effectiveFinalBestOf } from "../utils/knockoutResultOptions";
 import { isWhiteWinner, isBlackWinner } from "../utils/knockoutScore";
 import { withAuthHeader } from "../utils/authHeaders";
-import { canDownloadExports, canDownloadSheets } from "../utils/adminAccess";
+import { can, canDownloadExports, canDownloadSheets } from "../utils/adminAccess";
 import { generateWinnerCertificate } from "../utils/certificateGenerator";
 import {
   getCrowdPredictionComparison,
@@ -60,6 +60,11 @@ export default function TournamentDetails() {
   const [certActionLoading, setCertActionLoading] = useState(false);
   const [certStatusMsg, setCertStatusMsg] = useState("");
   const [celebrationModalOpen, setCelebrationModalOpen] = useState(false);
+  // Staff only: the Hall of Fame cards a finished knockout should have. Nothing is written
+  // until the admin has seen the list and pressed the button.
+  const [podiumCardPlan, setPodiumCardPlan] = useState(null);
+  const [podiumCardBusy, setPodiumCardBusy] = useState(false);
+  const [podiumCardNote, setPodiumCardNote] = useState("");
   const [feedbackNotice, setFeedbackNotice] = useState(null);
   const feedbackTimerRef = useRef(null);
   const [tournamentFeedback, setTournamentFeedback] = useState(null);
@@ -3204,6 +3209,47 @@ const isPredictionMatch = (match) => {
     podiumP3 = bracketPodium.thirdPlace;
   }
 
+  const loadPodiumCardPlan = async () => {
+    const res = await fetch(`${API_BASE}/api/tournaments/${tournament._id || tournament.id}/podium-cards`, { headers: withAuthHeader() });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(data.error || "Could not read the podium cards.");
+    setPodiumCardPlan(data);
+  };
+
+  const openPodiumCardPlan = async () => {
+    setPodiumCardBusy(true);
+    setPodiumCardNote("");
+    try {
+      await loadPodiumCardPlan();
+    } catch (err) {
+      setPodiumCardPlan(null);
+      setPodiumCardNote(err.message || "Could not read the podium cards.");
+    } finally {
+      setPodiumCardBusy(false);
+    }
+  };
+
+  const confirmPodiumCards = async () => {
+    setPodiumCardBusy(true);
+    setPodiumCardNote("");
+    try {
+      const res = await fetch(`${API_BASE}/api/tournaments/${tournament._id || tournament.id}/podium-cards`, {
+        method: "POST",
+        headers: withAuthHeader()
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data.error || "Could not write the podium cards.");
+      setPodiumCardNote(data.written && data.written.length
+        ? `Wrote ${data.written.length} card${data.written.length === 1 ? "" : "s"}: ${data.written.map((card) => `${card.name} (${card.role})`).join(", ")}.`
+        : "Nothing to write - every place is already recorded.");
+      await loadPodiumCardPlan();
+    } catch (err) {
+      setPodiumCardNote(err.message || "Could not write the podium cards.");
+    } finally {
+      setPodiumCardBusy(false);
+    }
+  };
+
   return (
     <div className="tournament-wrapper">
       <Header sidebarOpen={sidebarOpen} toggleSidebar={toggleSidebar} />
@@ -3450,6 +3496,93 @@ const isPredictionMatch = (match) => {
                       <span>🏆</span>
                       <span>Championship Podium</span>
                     </button>
+                  )}
+                  {tournament.status === "Completed" && isKnockoutTournament(tournament.type) && can("history.manage") && (
+                    <>
+                      <button
+                        type="button"
+                        onClick={openPodiumCardPlan}
+                        className="export-tournament-btn"
+                        disabled={podiumCardBusy}
+                        style={{
+                          background: "rgba(243,193,68,0.12)",
+                          color: "#f3c144",
+                          fontWeight: "800",
+                          border: "1px solid rgba(243,193,68,0.45)"
+                        }}
+                        title="Check the Hall of Fame cards this bracket should have written"
+                      >
+                        <span>🏅</span>
+                        <span>Podium cards</span>
+                      </button>
+                      {(podiumCardPlan || podiumCardNote) && (
+                        <div
+                          style={{
+                            flexBasis: "100%",
+                            border: "1px solid rgba(243,193,68,0.35)",
+                            background: "rgba(18,16,13,0.72)",
+                            borderRadius: "12px",
+                            padding: "12px 14px",
+                            color: "#f4efe4",
+                            fontSize: "13px",
+                            lineHeight: 1.5
+                          }}
+                        >
+                          {podiumCardPlan && (
+                            <>
+                              <div style={{ fontWeight: 900, marginBottom: "4px" }}>
+                                Hall of Fame cards for {podiumCardPlan.title}
+                              </div>
+                              <div style={{ color: "#b9b2c8", marginBottom: "8px" }}>
+                                Champion: {podiumCardPlan.podium && podiumCardPlan.podium.winner ? podiumCardPlan.podium.winner : "not recorded"}
+                                {" · "}Runner-up: {podiumCardPlan.podium && podiumCardPlan.podium.runnerUp ? podiumCardPlan.podium.runnerUp : "not recorded"}
+                                {" · "}Third: {podiumCardPlan.podium && podiumCardPlan.podium.third ? podiumCardPlan.podium.third : "not recorded"}
+                              </div>
+                              {(podiumCardPlan.cards || []).map((card) => (
+                                <div key={card.stableId} style={{ display: "flex", justifyContent: "space-between", gap: "12px", padding: "3px 0" }}>
+                                  <span>{card.desc} - {card.name}</span>
+                                  <span style={{ color: card.exists ? "#7ee0a1" : "#f3c144", fontWeight: 800, whiteSpace: "nowrap" }}>
+                                    {card.exists ? "already recorded" : "missing"}
+                                  </span>
+                                </div>
+                              ))}
+                              {podiumCardPlan.missing > 0 ? (
+                                <button
+                                  type="button"
+                                  onClick={confirmPodiumCards}
+                                  disabled={podiumCardBusy}
+                                  className="export-tournament-btn"
+                                  style={{
+                                    marginTop: "10px",
+                                    background: "linear-gradient(135deg, #f7ce68 0%, #f3c144 60%, #c99522 100%)",
+                                    color: "#12100d",
+                                    fontWeight: "900",
+                                    border: "none"
+                                  }}
+                                >
+                                  <span>✅</span>
+                                  <span>{podiumCardBusy ? "Writing..." : `Write ${podiumCardPlan.missing} missing card${podiumCardPlan.missing === 1 ? "" : "s"}`}</span>
+                                </button>
+                              ) : (
+                                <div style={{ marginTop: "8px", color: "#7ee0a1", fontWeight: 800 }}>
+                                  Every place this bracket earned is already in the Hall of Fame.
+                                </div>
+                              )}
+                            </>
+                          )}
+                          {podiumCardNote && (
+                            <div style={{ marginTop: "8px", color: "#f3c144", fontWeight: 700 }}>{podiumCardNote}</div>
+                          )}
+                          <button
+                            type="button"
+                            onClick={() => { setPodiumCardPlan(null); setPodiumCardNote(""); }}
+                            style={{ marginTop: "8px", background: "transparent", border: "none", color: "#9d94b8", cursor: "pointer", fontSize: "12px" }}
+                          >
+                            Close
+                          </button>
+                        </div>
+                      )}
+                    </>
                   )}
                   {certificatesAvailable && currentUserHasRegisteredEmail && localStorage.getItem("adminToken") && (
                     <button type="button" className="export-tournament-btn feedback-podium-btn" onClick={() => setFeedbackModalOpen(true)}>
