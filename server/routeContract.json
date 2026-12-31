@@ -1,6 +1,6 @@
 {
   "generatedFrom": "server/server.js",
-  "routeCount": 219,
+  "routeCount": 221,
   "routes": [
     {
       "method": "GET",
