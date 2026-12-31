@@ -160,6 +160,26 @@ const getNextUtcDayStart = (now = new Date()) => new Date(
   Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate() + 1, 0, 0, 5)
 );
 
+// How old a queued email may be before it is no longer worth sending. A backlog built up while
+// the drain was starved would otherwise go out weeks late, so anything past the window is moved
+// out of 'queued' into 'failed' with a reason - never deleted, so it can be put back.
+const EMAIL_QUEUE_MAX_AGE_HOURS = 24;
+const emailQueueWindowMs = (env = process.env) => {
+  const hours = Number(env && env.EMAIL_QUEUE_MAX_AGE_HOURS);
+  const value = Number.isFinite(hours) && hours > 0 ? hours : EMAIL_QUEUE_MAX_AGE_HOURS;
+  return value * 60 * 60 * 1000;
+};
+
+const expireStaleQueueJobs = async ({ EmailQueueJob, now = new Date(), maxAgeMs = emailQueueWindowMs() }) => {
+  const cutoff = new Date(now.getTime() - maxAgeMs);
+  const result = await EmailQueueJob.updateMany(
+    { state: 'queued', createdAt: { $lt: cutoff } },
+    { $set: { state: 'failed', error: 'expired: older than the send window', lockedUntil: null } }
+  );
+  const expired = Number(result && (result.modifiedCount ?? result.nModified)) || 0;
+  return { expired, cutoff };
+};
+
 const runEmailQueueBatch = async ({
   EmailQueueJob,
   deliver,
@@ -261,6 +281,8 @@ const runEmailQueueBatch = async ({
 
 module.exports = {
   claimUniqueSendLog,
+  emailQueueWindowMs,
+  expireStaleQueueJobs,
   deliverOnce,
   getNextUtcDayStart,
   releaseUniqueSendLog,

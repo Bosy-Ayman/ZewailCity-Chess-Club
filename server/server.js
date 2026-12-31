@@ -24,6 +24,8 @@ const {
   releaseUniqueSendLog,
   isHardBounce,
   runEmailQueueBatch,
+  expireStaleQueueJobs,
+  emailQueueWindowMs,
   sendWithRetry,
   stripStudentIdFromName,
   validateEmailAddress
@@ -2596,13 +2598,24 @@ const processSpecificEmailJob = async (jobId) => {
 // the ceiling, and the time budget stops claiming new jobs well before the function is killed,
 // so a slow connection leaves the rest queued instead of half-sending one.
 const EMAIL_QUEUE_RUN_BUDGET_MS = 45000;
-const processEmailQueue = async ({ limit = getDailyEmailCap(), delayMs = 120, budgetMs = EMAIL_QUEUE_RUN_BUDGET_MS } = {}) => runEmailQueueBatch({
-  EmailQueueJob,
-  deliver: (job) => deliverEmailNow({ ...job.payload, deliveryLogId: job.deliveryLogId || job.payload.deliveryLogId }),
-  limit,
-  delayMs,
-  budgetMs
-});
+const processEmailQueue = async ({ limit = getDailyEmailCap(), delayMs = 120, budgetMs = EMAIL_QUEUE_RUN_BUDGET_MS } = {}) => {
+  // Anything older than the send window is expired first, so a stale backlog can never be sent
+  // by a drain that was only meant to clear today's mail.
+  let expired = 0;
+  try {
+    ({ expired } = await expireStaleQueueJobs({ EmailQueueJob }));
+  } catch (error) {
+    console.warn('[Email Queue] Could not expire stale jobs:', error.message);
+  }
+  const outcomes = await runEmailQueueBatch({
+    EmailQueueJob,
+    deliver: (job) => deliverEmailNow({ ...job.payload, deliveryLogId: job.deliveryLogId || job.payload.deliveryLogId }),
+    limit,
+    delayMs,
+    budgetMs
+  });
+  return { outcomes, expired };
+};
 
 const deliverDirectOrQueueEmail = async (payload) => {
   try {

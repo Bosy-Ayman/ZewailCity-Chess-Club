@@ -2,6 +2,8 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const {
   deliverOnce,
+  emailQueueWindowMs,
+  expireStaleQueueJobs,
   getNextUtcDayStart,
   isHardBounce,
   runEmailQueueBatch,
@@ -160,4 +162,30 @@ test('a run stops when its time budget is spent and leaves the rest queued', asy
   assert.equal(delivered, 3);
   assert.equal(outcomes.length, 3);
   assert.deepEqual(jobs.map((job) => job.state), ['sent', 'sent', 'sent', 'queued', 'queued', 'queued']);
+});
+
+test('a queued job past the send window is expired, never sent, and never deleted', async () => {
+  const now = new Date('2026-12-31T20:00:00.000Z');
+  const calls = [];
+  const MockEmailQueueJob = {
+    updateMany: async (query, update) => {
+      calls.push({ query, update });
+      return { modifiedCount: 1754 };
+    }
+  };
+  const { expired, cutoff } = await expireStaleQueueJobs({ EmailQueueJob: MockEmailQueueJob, now, maxAgeMs: 24 * 3600 * 1000 });
+  assert.equal(expired, 1754);
+  assert.equal(cutoff.toISOString(), '2026-12-30T20:00:00.000Z');
+  assert.deepEqual(calls[0].query, { state: 'queued', createdAt: { $lt: cutoff } });
+  assert.equal(calls[0].update.$set.state, 'failed');
+  assert.match(calls[0].update.$set.error, /older than the send window/);
+  // Nothing is removed: the record survives, so it can be put back.
+  assert.equal('$unset' in calls[0].update, false);
+});
+
+test('the send window is 24 hours unless the environment sets one', () => {
+  assert.equal(emailQueueWindowMs({}), 24 * 3600 * 1000);
+  assert.equal(emailQueueWindowMs({ EMAIL_QUEUE_MAX_AGE_HOURS: '6' }), 6 * 3600 * 1000);
+  assert.equal(emailQueueWindowMs({ EMAIL_QUEUE_MAX_AGE_HOURS: 'nonsense' }), 24 * 3600 * 1000);
+  assert.equal(emailQueueWindowMs({ EMAIL_QUEUE_MAX_AGE_HOURS: '0' }), 24 * 3600 * 1000);
 });

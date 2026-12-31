@@ -165,8 +165,8 @@ function registerCronRoutes(app, deps) {
     try {
       // Up to the daily cap in one invocation, stopped by the queue's own time budget.
       emailQueueInFlight = processEmailQueue({ delayMs: 120, budgetMs: 45000 });
-      const outcomes = await emailQueueInFlight;
-      return res.json({ processed: outcomes.length, succeeded: outcomes.filter(item => item.success).length });
+      const { outcomes, expired } = await emailQueueInFlight;
+      return res.json({ processed: outcomes.length, succeeded: outcomes.filter(item => item.success).length, expired });
     } catch (error) {
       console.error('[Email Queue] Worker failed:', error.message);
       return res.status(500).json({ error: 'Email queue processing failed.' });

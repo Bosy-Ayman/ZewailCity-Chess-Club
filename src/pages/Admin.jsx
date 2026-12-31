@@ -836,6 +836,7 @@ export default function AdminDashboard() {
     setEmailQueueBusy(true);
     setEmailQueueNote("");
     let sent = 0;
+    let expired = 0;
     let remaining = emailQueueState && Number.isFinite(emailQueueState.queued) ? emailQueueState.queued : null;
     let stopped = "";
     try {
@@ -849,6 +850,7 @@ export default function AdminDashboard() {
           body: JSON.stringify({ budgetMs: 8000 }),
         });
         sent += data.sent || 0;
+        expired += data.expired || 0;
         remaining = data.remaining;
         setEmailQueueState({ queued: data.remaining, failed: data.failed, dailyCap: data.dailyCap });
         setEmailQueueNote(`Sent ${sent} so far · ${data.remaining} still queued.`);
@@ -857,7 +859,8 @@ export default function AdminDashboard() {
         if (!data.sent) { stopped = "Nothing more could be sent just now."; break; }
       }
       if (!stopped) stopped = "Stopped after a while; press again to carry on with the rest.";
-      setEmailQueueNote(`Sent ${sent} just now · ${remaining === null ? "?" : remaining} still queued. ${stopped}`);
+      const expiredNote = expired > 0 ? ` ${expired} stale email(s) expired instead of being sent.` : "";
+      setEmailQueueNote(`Sent ${sent} just now · ${remaining === null ? "?" : remaining} still queued.${expiredNote} ${stopped}`);
     } catch (err) {
       const head = sent > 0 ? `Sent ${sent} before the connection dropped. ` : "";
       setEmailQueueNote(`${head}${err.message || "Could not send the queued emails."}`);
@@ -5011,9 +5014,17 @@ const PrettyRoleData = ({ data }) => {
                       </div>
                       <p>
                         {emailQueueState
-                          ? `${emailQueueState.queued} waiting to send · daily ceiling ${emailQueueState.dailyCap}${emailQueueState.failed ? ` · ${emailQueueState.failed} failed` : ""}`
+                          ? `${emailQueueState.queued} waiting · ${emailQueueState.pastCutoff || 0} older than the ${emailQueueState.windowHours || 24}h send window (these expire, they do not send) · ${Number.isFinite(emailQueueState.willSend) ? emailQueueState.willSend : emailQueueState.queued} will send · daily ceiling ${emailQueueState.dailyCap}`
                           : "Reading the queue..."}
                       </p>
+                      {emailQueueState && (
+                        <p style={{ color: "#b9b2c8" }}>
+                          {Number.isFinite(emailQueueState.oldestAgeHours)
+                            ? `Oldest waiting: ${emailQueueState.oldestAgeHours} hour(s) old.`
+                            : "Nothing is waiting."}
+                          {emailQueueState.failed ? ` ${emailQueueState.failed} already failed.` : ""}
+                        </p>
+                      )}
                       <button
                         type="button"
                         className="admin-broadcast-submit-btn"

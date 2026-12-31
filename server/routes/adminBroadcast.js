@@ -18,6 +18,8 @@ const preferenceBlocksBroadcast = (preference) => {
   return scope === 'none' || scope === 'matches';
 };
 
+const { emailQueueWindowMs } = require('../emailDelivery');
+
 function registerAdminBroadcastRoutes(app, {
   Notification, BroadcastLog, User, Tournament, requireCapability,
   getAppBaseUrl, generateClubEmailHtml, queueEmail, EmailPreference,
@@ -28,11 +30,26 @@ function registerAdminBroadcastRoutes(app, {
   // anything twice: a job is claimed atomically before it is sent.
   app.get('/api/admin/email-queue', requireCapability('broadcast.send'), async (req, res) => {
     try {
-      const [queued, failed] = await Promise.all([
+      const maxAgeMs = emailQueueWindowMs();
+      const cutoff = new Date(Date.now() - maxAgeMs);
+      const [queued, failed, pastCutoff, oldest] = await Promise.all([
         EmailQueueJob.countDocuments({ state: 'queued' }),
-        EmailQueueJob.countDocuments({ state: 'failed' })
+        EmailQueueJob.countDocuments({ state: 'failed' }),
+        EmailQueueJob.countDocuments({ state: 'queued', createdAt: { $lt: cutoff } }),
+        EmailQueueJob.findOne({ state: 'queued' }).sort({ createdAt: 1 }).select('createdAt').lean()
       ]);
-      return res.json({ queued, failed, dailyCap: getDailyEmailCap() });
+      const oldestAt = oldest && oldest.createdAt ? new Date(oldest.createdAt) : null;
+      return res.json({
+        queued,
+        failed,
+        // What the next drain will do with this queue, before anyone presses anything.
+        pastCutoff,
+        willSend: Math.max(0, queued - pastCutoff),
+        windowHours: Math.round(maxAgeMs / 3600000),
+        oldestQueuedAt: oldestAt ? oldestAt.toISOString() : null,
+        oldestAgeHours: oldestAt ? Math.round((Date.now() - oldestAt.getTime()) / 3600000) : null,
+        dailyCap: getDailyEmailCap()
+      });
     } catch (error) {
       console.error('Email queue read failed:', error.message);
       return res.status(500).json({ error: 'Could not read the email queue.' });
@@ -47,12 +64,12 @@ function registerAdminBroadcastRoutes(app, {
       // cut. Whatever is left stays queued and the next call carries on where this one stopped.
       const requested = Number(req.body && req.body.budgetMs);
       const budgetMs = Number.isFinite(requested) ? Math.min(Math.max(requested, 3000), 15000) : 8000;
-      const outcomes = await processEmailQueue({ budgetMs });
+      const { outcomes, expired } = await processEmailQueue({ budgetMs });
       const sent = outcomes.filter((outcome) => outcome.success).length;
       const deferred = outcomes.some((outcome) => outcome.deferredForDailyCap);
       const failed = outcomes.filter((outcome) => !outcome.success && !outcome.deferredForDailyCap).length;
       const remaining = await EmailQueueJob.countDocuments({ state: 'queued' });
-      return res.json({ before, sent, failed, deferred, remaining, budgetMs, dailyCap: getDailyEmailCap() });
+      return res.json({ before, sent, failed, deferred, expired, remaining, budgetMs, dailyCap: getDailyEmailCap() });
     } catch (error) {
       console.error('Email queue drain failed:', error.message);
       return res.status(500).json({ error: 'Could not drain the email queue.' });
@@ -228,8 +245,8 @@ function registerAdminBroadcastRoutes(app, {
       // once. The queue and the cron stay as the safety net for whatever does not fit.
       let emailSentNow = 0;
       if (emailQueuedCount > 0 && typeof processEmailQueue === 'function') {
-        const outcomes = await processEmailQueue({ budgetMs: 8000 }).catch(() => []);
-        emailSentNow = outcomes.filter((outcome) => outcome.success).length;
+        const drained = await processEmailQueue({ budgetMs: 8000 }).catch(() => ({ outcomes: [], expired: 0 }));
+        emailSentNow = (drained.outcomes || []).filter((outcome) => outcome.success).length;
       }
 
       if (inAppCount === 0 && emailQueuedCount === 0) {
