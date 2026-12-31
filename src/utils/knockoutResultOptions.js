@@ -13,6 +13,40 @@
 // "2-0" for a five-game final is how the wrong score got recorded in the first place, so a
 // longer final does not offer the two-game scores at all.
 
+// The final is the last round of the upper bracket.
+const lastUpperRound = (tournament) => (Array.isArray(tournament?.matches) ? tournament.matches : [])
+  .filter((match) => match && (!match.bracket || match.bracket === "upper"))
+  .reduce((max, match) => Math.max(max, Number(match.round) || 0), 0);
+
+const decided = (result) => {
+  const value = String(result || "").trim().toLowerCase();
+  return Boolean(value) && value !== "pending";
+};
+
+// Has this tournament's final already been played? A final that holds a result was played to
+// whatever length was recorded, which for every final recorded before this setting existed is
+// the club's two-game match.
+export const finalHasBeenPlayed = (tournament) => {
+  const last = lastUpperRound(tournament);
+  if (last < 1) return false;
+  const finalMatch = (tournament.matches || [])
+    .filter((match) => match && (!match.bracket || match.bracket === "upper") && Number(match.round) === last)
+    .pop();
+  return Boolean(finalMatch && decided(finalMatch.result));
+};
+
+// How long this tournament's final is, whether or not anyone chose.
+//
+// A knockout final is best of five - first to three - unless someone set a length. The one
+// exception is a final that has already been played: a two-game final recorded before this
+// setting existed stays a two-game final, so its stored result keeps reading exactly as it did.
+export const effectiveFinalBestOf = (tournament) => {
+  const stored = Number(tournament?.finalBestOf);
+  // A length an organiser actually chose is the answer, whatever state the bracket is in.
+  if (tournament?.finalBestOfChosen && Number.isFinite(stored) && stored >= 2) return finalGames(stored);
+  return finalHasBeenPlayed(tournament) ? 2 : 5;
+};
+
 // The games in the final, kept to what the schema accepts.
 export const finalGames = (bestOf) => {
   const games = Math.round(Number(bestOf));

@@ -1,5 +1,5 @@
 import { knockoutScore, isWhiteWinner, isBlackWinner, scoreParts } from "./knockoutScore";
-import { finalWinTarget, finalGames, knockoutResultOptions, seriesResultOptions } from "./knockoutResultOptions";
+import { finalWinTarget, finalGames, knockoutResultOptions, seriesResultOptions, effectiveFinalBestOf } from "./knockoutResultOptions";
 
 // The bracket stores a score, and a tournament can now set its final longer than the club's
 // standard two-game match. These are the two rules that keep a longer final reading right on
@@ -100,5 +100,46 @@ describe("final length", () => {
   test("the series list names both sides", () => {
     const options = seriesResultOptions(3).map((option) => option.value);
     expect(options).toEqual(["2-0", "2-1", "0-2", "1-2"]);
+  });
+});
+
+// A knockout final is best of five by default, but a final already played as a two-game match
+// must keep reading as one.
+describe("effective final length", () => {
+  const tournament = (finalResult, finalBestOf) => ({
+    finalBestOf,
+    matches: [
+      { round: 4, bracket: "upper", white: "A", black: "B", result: "2-0" },
+      { round: 5, bracket: "upper", white: "Ahmed", black: "Farah", result: finalResult }
+    ]
+  });
+
+  test("a knockout with nothing chosen and no final played is best of five", () => {
+    expect(effectiveFinalBestOf(tournament("Pending", 0))).toBe(5);
+    expect(effectiveFinalBestOf(tournament("Pending", undefined))).toBe(5);
+  });
+
+  test("a final already played as a two-game match stays two games", () => {
+    expect(effectiveFinalBestOf(tournament("0-2", 0))).toBe(2);
+  });
+
+  test("a length someone chose wins over the default", () => {
+    expect(effectiveFinalBestOf({ ...tournament("Pending", 3), finalBestOfChosen: true })).toBe(3);
+    expect(effectiveFinalBestOf({ ...tournament("0-2", 5), finalBestOfChosen: true })).toBe(5);
+  });
+
+  test("a stored two that nobody chose is not a two-game final on an unplayed bracket", () => {
+    // The old schema default was 2, so a tournament that never chose has to read as the
+    // default rather than as a deliberate two-game final.
+    expect(effectiveFinalBestOf({ ...tournament("Pending", 2), finalBestOfChosen: false })).toBe(5);
+  });
+
+  test("a two-player bracket whose only match is played is a two-game final", () => {
+    expect(effectiveFinalBestOf({ matches: [{ round: 1, bracket: "upper", result: "2-0" }] })).toBe(2);
+  });
+
+  test("a bracket that has played nothing yet is best of five", () => {
+    expect(effectiveFinalBestOf({ matches: [{ round: 1, bracket: "upper", result: "Pending" }] })).toBe(5);
+    expect(effectiveFinalBestOf({ matches: [] })).toBe(5);
   });
 });

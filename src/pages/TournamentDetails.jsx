@@ -15,7 +15,7 @@ import { isKnockoutTournament } from "../utils/tournamentRegistration";
 import { isTeamEvent as isTeamEventOf, teamStandingsRows, boardsFilled, boardsPerTeamOf, teamMatchScore, byeScore } from "../utils/teamEvent";
 import { TIEBREAK_LABELS, TIEBREAK_SHORT, TIEBREAK_CHOICES, TIEBREAK_CHOICES_RATED, tieBreakOrderOf, tieBreakCellValue, applyServerStandings } from "../utils/fideStandings";
 import { computeKnockoutStandings } from "../utils/knockoutStandings";
-import { knockoutResultOptions, finalLengthLabel, finalWinTarget } from "../utils/knockoutResultOptions";
+import { knockoutResultOptions, finalLengthLabel, finalWinTarget, effectiveFinalBestOf } from "../utils/knockoutResultOptions";
 import { isWhiteWinner, isBlackWinner } from "../utils/knockoutScore";
 import { withAuthHeader } from "../utils/authHeaders";
 import { canDownloadExports, canDownloadSheets } from "../utils/adminAccess";
@@ -755,7 +755,7 @@ const isPredictionMatch = (match) => {
       rounds: tournament.rounds || 5,
       // How long the final is. Two is the club's standard two-game match and is what a
       // tournament recorded before this setting existed keeps doing.
-      finalBestOf: tournament.finalBestOf || 2,
+      finalBestOf: effectiveFinalBestOf(tournament),
       tieBreakOrder: Array.isArray(tournament.tieBreakOrder) ? tournament.tieBreakOrder : ["DE", "BH-C1", "SB"],
       ratingSource: {
         source: tournament.ratingSource?.source || "chesscom",
@@ -3287,12 +3287,12 @@ const isPredictionMatch = (match) => {
 
                   {/* A final longer than the standard two-game match is part of the format, so
                       it is published with the rest of the format rather than at the end. */}
-                  {Number(tournament.finalBestOf) > 2 && (
+                  {effectiveFinalBestOf(tournament) > 2 && (
                     <div className="hero-meta-item">
                       <span className="meta-icon">🏁</span>
                       <div className="meta-texts">
                         <span className="meta-label">Final</span>
-                        <span className="meta-val">{finalLengthLabel(tournament.finalBestOf)}</span>
+                        <span className="meta-val">{finalLengthLabel(effectiveFinalBestOf(tournament))}</span>
                       </div>
                     </div>
                   )}
@@ -5181,8 +5181,8 @@ const isPredictionMatch = (match) => {
                           <li><strong>Target:</strong> First player to score <strong>1.5 points</strong> (win + draw or 2 wins) wins the match series!</li>
                           {/* The format page is where the rules are published, so a final that is
                               not the standard two games is said here as well as on the date row. */}
-                          {Number(tournament.finalBestOf) > 2 && (
-                            <li><strong>The final:</strong> the exception - best of {Number(tournament.finalBestOf)}, first to {finalWinTarget(tournament.finalBestOf)} games. Every other round stays two games.</li>
+                          {effectiveFinalBestOf(tournament) > 2 && (
+                            <li><strong>The final:</strong> the exception - best of {effectiveFinalBestOf(tournament)}, first to {finalWinTarget(effectiveFinalBestOf(tournament))} games. Every other round stays two games.</li>
                           )}
                         </ul>
                       </div>
@@ -5298,7 +5298,7 @@ const isPredictionMatch = (match) => {
                         onSetThirdPlaceResult={handleSetThirdPlaceResult}
                         onlineMeta={onlineBracketMeta}
                         onlineViewerName={loggedInUserName || ""}
-                        finalBestOf={tournament?.finalBestOf || 2}
+                        finalBestOf={effectiveFinalBestOf(tournament)}
                         onSetFinalLength={handleSetFinalLength}
                       />
 
@@ -5370,7 +5370,7 @@ const isPredictionMatch = (match) => {
                                         cursor: "pointer"
                                       }}
                                     >
-                                      {knockoutResultOptions({ finalBestOf: tournament.finalBestOf, isFinal: isFinalRoundMatch(tournament, m), first: m.white, second: m.black }).map((option) => (
+                                      {knockoutResultOptions({ finalBestOf: effectiveFinalBestOf(tournament), isFinal: isFinalRoundMatch(tournament, m), first: m.white, second: m.black }).map((option) => (
                                         <option key={option.value} value={option.value}>{option.label}</option>
                                       ))}
                                     </select>
@@ -5419,7 +5419,7 @@ const isPredictionMatch = (match) => {
                                       onChange={(e) => handleUpdateMatch(m._id, { result: e.target.value })}
                                       style={{ width: "100%", background: "#15120c", color: "#f3c144", border: "1px solid #f3c144", padding: "8px 12px", borderRadius: "8px", fontWeight: "800", fontSize: "0.85rem", cursor: "pointer" }}
                                     >
-                                      {knockoutResultOptions({ finalBestOf: tournament.finalBestOf, isFinal: isFinalRoundMatch(tournament, m), first: m.white, second: m.black }).map((option) => (
+                                      {knockoutResultOptions({ finalBestOf: effectiveFinalBestOf(tournament), isFinal: isFinalRoundMatch(tournament, m), first: m.white, second: m.black }).map((option) => (
                                         <option key={option.value} value={option.value}>{option.label}</option>
                                       ))}
                                     </select>

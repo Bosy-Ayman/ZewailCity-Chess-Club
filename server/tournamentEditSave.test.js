@@ -150,9 +150,18 @@ test('a tournament that gains its first champion is announced', async () => {
   assert.equal(seen.broadcasts.length, 1);
 });
 
-test('the final length is clamped to what the schema accepts', async () => {
+test('the final length is clamped, and recorded as a choice', async () => {
   const { seen } = await runSave(formSave({ finalBestOf: 99 }));
   assert.equal(seen.updates[0].$set.finalBestOf, 9);
+  assert.equal(seen.updates[0].$set.finalBestOfChosen, true);
   const low = await runSave(formSave({ finalBestOf: 1 }));
-  assert.equal(low.seen.updates[0].$set.finalBestOf, 2);
+  // Below two games is not a final anyone can play: it puts the length back to "not chosen".
+  assert.equal(low.seen.updates[0].$set.finalBestOf, 0);
+  assert.equal(low.seen.updates[0].$set.finalBestOfChosen, false);
+});
+
+test('a saved final length is marked as chosen, so the default cannot override it', async () => {
+  const { seen } = await runSave(formSave({ finalBestOf: 3 }));
+  assert.equal(seen.updates[0].$set.finalBestOf, 3);
+  assert.equal(seen.updates[0].$set.finalBestOfChosen, true);
 });

@@ -138,9 +138,9 @@ function registerTournamentAdminRoutes(app, deps) {
         ratingBand: normalizeBand(ratingBand),
         // How long the final is: two games unless the organiser chose a longer series, which
         // only a knockout has. Clamped here so a stray form value cannot make it nonsense.
-        finalBestOf: Number.isFinite(Number(finalBestOf))
+        finalBestOf: Number.isFinite(Number(finalBestOf)) && Number(finalBestOf) > 0
           ? Math.max(2, Math.min(9, Math.round(Number(finalBestOf))))
-          : 2,
+          : 0,
         teamsMode,
         teamSettings: teamSettingsFor()
       });
@@ -260,9 +260,9 @@ function registerTournamentAdminRoutes(app, deps) {
         players: 0,
         rounds: 0,
         ratingBand: normalizeBand(ratingBand),
-        finalBestOf: Number.isFinite(Number(finalBestOf))
+        finalBestOf: Number.isFinite(Number(finalBestOf)) && Number(finalBestOf) > 0
           ? Math.max(2, Math.min(9, Math.round(Number(finalBestOf))))
-          : 2,
+          : 0,
         organizerEmail,
         organisers: Array.isArray(organisers) ? organisers : [],
         registrationClosesAt: closesAt,
@@ -594,7 +594,11 @@ function registerTournamentAdminRoutes(app, deps) {
       // refused, so a stray form value can never silently shorten a final back to two games.
       if (update.finalBestOf !== undefined) {
         const games = Number(update.finalBestOf);
-        update.finalBestOf = Number.isFinite(games) ? Math.max(2, Math.min(9, Math.round(games))) : 2;
+        // 0 is the schema's own "nobody has chosen", and a save may put it back there; any
+        // real choice is held to a length the final can actually be played to.
+        const chosen = Number.isFinite(games) && games >= 2;
+        update.finalBestOf = chosen ? Math.max(2, Math.min(9, Math.round(games))) : 0;
+        update.finalBestOfChosen = chosen;
       }
       // The third-place result takes the same seven values a match result takes, and
       // nothing else. Anything outside the list is refused rather than stored, because the

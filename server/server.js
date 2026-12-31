@@ -490,11 +490,16 @@ const TournamentSchema = new mongoose.Schema({
   // own, so its result lives here, beside its time. The same seven values a normal match
   // result takes; empty means nobody has recorded anything yet.
   thirdPlaceResult: { type: String, default: '' },
-  // How long the final is: two games is the club's standard match and is what every
-  // tournament recorded before this field existed behaves as. Above two the final is a
+  // How long the final is. 0 means nobody has chosen: a knockout final is then read as best of
+  // five (first to three), unless that final has already been played as a two-game match, which
+  // is what every final recorded before this setting existed was. Above two the final is a
   // series - first to floor(N/2)+1 games, and a level series goes to Armageddon exactly as a
   // 1-1 two-game match does - and only the final round reads it.
-  finalBestOf: { type: Number, default: 2, min: 2, max: 9 },
+  finalBestOf: { type: Number, default: 0, min: 0, max: 9 },
+  // Whether that length was actually chosen by an organiser, as opposed to being the default.
+  // Without it a tournament created before the setting existed cannot be told apart from one
+  // where somebody deliberately asked for two games.
+  finalBestOfChosen: { type: Boolean, default: false },
   // One reminder per third-place game, set when that reminder goes out. It lives here for the
   // same reason the time does: the game has no match document to hold it.
   thirdPlaceReminderSent15Min: { type: Boolean, default: false },
