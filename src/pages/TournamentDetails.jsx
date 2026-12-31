@@ -692,6 +692,8 @@ const isPredictionMatch = (match) => {
   // Edit Tournament Modal State
   const [editModalOpen, setEditModalOpen] = useState(false);
 
+  // The rating source the edit form loaded, so a save that leaves it alone does not post it.
+  const editRatingSourceRef = useRef(null);
   const [editForm, setEditForm] = useState({
     title: "",
     type: "Swiss",
@@ -731,6 +733,16 @@ const isPredictionMatch = (match) => {
 
   const handleOpenEditModal = () => {
     if (!tournament) return;
+    // Where the ratings come from is fixed once Round 1 is drawn, and the server refuses a
+    // save that changes it. The form fills its own defaults for a tournament that never set
+    // one, so the value it loaded is kept here and an untouched field is not sent back.
+    editRatingSourceRef.current = {
+      // The values the form itself starts with, defaults included: what matters is whether
+      // the organiser changed the field, not how the stored record happens to be spelled.
+      source: tournament.ratingSource?.source || "chesscom",
+      timeControl: tournament.ratingSource?.timeControl || "blitz",
+      fallback: tournament.ratingSource?.fallback != null ? String(tournament.ratingSource.fallback) : "1400"
+    };
     setEditForm({
       title: tournament.title || "",
       type: tournament.type || "Swiss",
@@ -768,6 +780,15 @@ const isPredictionMatch = (match) => {
       // a new file or removed the image on purpose.
       const payload = { ...editForm };
       delete payload.imageUrl;
+      // An untouched rating source is left out of the save entirely: sending the form's
+      // default would read as a change to something the competition fixed at the start.
+      const loaded = editRatingSourceRef.current;
+      const sent = payload.ratingSource || {};
+      if (loaded && String(sent.source || "") === String(loaded.source || "")
+        && String(sent.timeControl || "") === String(loaded.timeControl || "")
+        && String(sent.fallback == null ? "" : sent.fallback) === String(loaded.fallback || "")) {
+        delete payload.ratingSource;
+      }
       if (!payload.image && editForm.imageUrl && !editForm.imageRemoved) delete payload.image;
       const res = await fetch(`${API_BASE}/api/tournaments/${tournamentId}`, {
         method: "PUT",

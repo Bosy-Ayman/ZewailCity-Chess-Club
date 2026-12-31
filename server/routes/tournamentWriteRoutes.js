@@ -556,12 +556,17 @@ function registerTournamentAdminRoutes(app, deps) {
       // A rating band is stored as numbers or as nothing at all, never as the empty
       // strings a cleared form field sends.
       const update = { ...req.body };
+      // The state the document was in before this save, so a guard can tell a change from a
+      // save that leaves the same value alone.
+      const previousState = await Tournament.findById(req.params.id)
+        .select('matches ratingSource status winner')
+        .lean();
       if (update.ratingBand !== undefined) update.ratingBand = normalizeBand(update.ratingBand);
       // Where the ratings come from is published before the start (C.07 Article 10), so it
       // is fixed once Round 1 has been drawn: changing it afterwards would rewrite standings
       // that were already published. A save that leaves it alone is unaffected.
       if (update.ratingSource !== undefined) {
-        const existing = await Tournament.findById(req.params.id).select('matches ratingSource');
+        const existing = previousState;
         const previous = existing && existing.ratingSource ? {
           source: existing.ratingSource.source,
           timeControl: existing.ratingSource.timeControl,
@@ -622,8 +627,13 @@ function registerTournamentAdminRoutes(app, deps) {
       const settledTournament = await settleKnockoutChampion(updatedTournament);
       if (settledTournament) updatedTournament = settledTournament;
 
-      // 🏆 If tournament was marked Completed or winner was set, dispatch champion alert & emails
+      // 🏆 If tournament was marked Completed or winner was set, dispatch champion alert & emails.
+      // Only when it becomes completed: an edit to a tournament that was already completed -
+      // a moved date, a longer final, a corrected description - must not tell the whole club
+      // the champion was crowned a second time.
+      const wasAlreadyCompleted = String((previousState && previousState.status) || '') === 'Completed';
       if (
+        !wasAlreadyCompleted &&
         (req.body.status === 'Completed' || req.body.winner) &&
         (updatedTournament.winner || (updatedTournament.podium && updatedTournament.podium[0]?.name))
       ) {
