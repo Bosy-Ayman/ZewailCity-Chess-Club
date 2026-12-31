@@ -23,6 +23,9 @@ const getAlertKeys = (n) => {
 export default function GlobalWinnerAlert({ notifications = [], customAvatars = {} }) {
   const [activeAlert, setActiveAlert] = useState(null);
   const [modalOpen, setModalOpen] = useState(false);
+  // The modal waits until the podium it will draw is whole, so the bronze card cannot pop in
+  // a second after the other two.
+  const [podiumSettled, setPodiumSettled] = useState(true);
   const [podiumDetails, setPodiumDetails] = useState({
     winner: null,
     runnerUp: null,
@@ -115,6 +118,7 @@ export default function GlobalWinnerAlert({ notifications = [], customAvatars = 
 
     const tourneyIdMatch = activeAlert.link?.match(/[?&]id=([a-f0-9]+)/i) || activeAlert.link?.match(/\/tournaments\/([a-f0-9]+)/i);
     if (tourneyIdMatch && (!initialRunnerUp || !initialThird)) {
+      setPodiumSettled(false);
       fetch(`${API_BASE}/api/tournaments/${tourneyIdMatch[1]}`)
         .then(res => res.json())
         .then(tData => {
@@ -136,7 +140,8 @@ export default function GlobalWinnerAlert({ notifications = [], customAvatars = 
             }));
           }
         })
-        .catch(() => {});
+        .catch(() => {})
+        .finally(() => setPodiumSettled(true));
     }
   }, [activeAlert, customAvatars]);
 
@@ -248,7 +253,7 @@ export default function GlobalWinnerAlert({ notifications = [], customAvatars = 
         </div>
       </div>
 
-      {modalOpen && (
+      {modalOpen && podiumSettled && (
         <WinnerCelebrationModal
           isOpen={modalOpen}
           onClose={() => {

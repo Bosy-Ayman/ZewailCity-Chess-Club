@@ -18,6 +18,11 @@
   overflow-y: auto;
 }
 
+@keyframes podiumArrive {
+  from { opacity: 0; transform: translateY(10px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
 @keyframes modalFadeIn {
   from {
     opacity: 0;
@@ -139,6 +144,9 @@
   padding: 0;
   width: 100%;
   max-width: 540px;
+  /* The three places arrive as one block, on one animation, with no per-card delay: the
+     bronze card used to show up noticeably after the other two. */
+  animation: podiumArrive 0.32s ease-out both;
 }
 
 .podium-col {
@@ -284,8 +292,10 @@
    colour, so the badge separates from the picture instead of merging with it. */
 .podium-medal {
   position: absolute;
-  right: 15%;
-  bottom: 15%;
+  /* Sits on the photo, not on the pedestal: at its old height it covered the end of the
+     RUNNER-UP and 3RD PLACE labels. */
+  right: 8%;
+  bottom: 34%;
   transform: translate(50%, 50%);
   background: rgba(18, 16, 12, 0.95);
   border-radius: 50%;
@@ -307,6 +317,7 @@
 /* Pedestals */
 .podium-pedestal {
   width: 100%;
+  /* All three cards are one block: they fade in together, never one after another. */
   border-radius: 14px 14px 10px 10px;
   padding: 24px 10px 16px;
   box-sizing: border-box;
@@ -366,10 +377,24 @@
   font-size: 0.95rem;
   font-weight: 800;
   color: #f5f0e6;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  max-width: 140px;
+  /* A long name wraps onto a second line instead of being cut off. The two-line slot is
+     reserved for every place, so the three pedestals stay level whether the name needs one
+     line or two, and nothing is ever hidden behind an ellipsis. */
+  white-space: normal;
+  overflow: visible;
+  text-overflow: clip;
+  overflow-wrap: anywhere;
+  word-break: break-word;
+  line-height: 1.15;
+  /* The name takes the pedestal's own width and wraps inside it: a fixed max-width let a long
+     name spill out of both edges of the card. */
+  width: 100%;
+  max-width: 100%;
+  box-sizing: border-box;
+  padding: 0 2px;
+  min-height: 2.3em;
+  display: block;
+  text-align: center;
 }
 
 .gold-name {
