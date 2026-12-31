@@ -59,6 +59,59 @@ function registerAdminBroadcastRoutes(app, {
   // The explicit cleanup, separate from sending: it expires the backlog and reports what is
   // left to send, and it never sends anything itself. The preview is the GET above, so nothing
   // is written until an admin has read "X will be expired, Y will send" and pressed confirm.
+  // What is actually in the queue, read-only: by subject and type, by the hour it was created,
+  // and any recipient that would get the same subject more than once. Written after a backlog
+  // nobody could see turned out to hold weeks of old mail.
+  app.get('/api/admin/email-queue/breakdown', requireCapability('broadcast.send'), async (req, res) => {
+    try {
+      const [bySubject, byHour, duplicates, total] = await Promise.all([
+        EmailQueueJob.aggregate([
+          { $match: { state: 'queued' } },
+          { $group: {
+            _id: { subject: '$payload.subject', type: '$payload.emailType' },
+            count: { $sum: 1 },
+            oldest: { $min: '$createdAt' },
+            newest: { $max: '$createdAt' }
+          } },
+          { $sort: { count: -1 } },
+          { $limit: 20 }
+        ]),
+        EmailQueueJob.aggregate([
+          { $match: { state: 'queued' } },
+          { $group: {
+            _id: { $dateToString: { format: '%Y-%m-%d %H:00', date: '$createdAt', timezone: 'Africa/Cairo' } },
+            count: { $sum: 1 }
+          } },
+          { $sort: { _id: 1 } }
+        ]),
+        EmailQueueJob.aggregate([
+          { $match: { state: 'queued' } },
+          { $group: { _id: { to: '$payload.to', subject: '$payload.subject' }, count: { $sum: 1 } } },
+          { $match: { count: { $gt: 1 } } },
+          { $sort: { count: -1 } },
+          { $limit: 20 }
+        ]),
+        EmailQueueJob.countDocuments({ state: 'queued' })
+      ]);
+      return res.json({
+        total,
+        bySubject: bySubject.map((row) => ({
+          subject: row._id.subject || '(no subject)',
+          type: row._id.type || '(no type)',
+          count: row.count,
+          oldest: row.oldest,
+          newest: row.newest
+        })),
+        byHour: byHour.map((row) => ({ hour: row._id, count: row.count })),
+        duplicates: duplicates.map((row) => ({ to: row._id.to, subject: row._id.subject, count: row.count })),
+        duplicateRecipients: duplicates.length
+      });
+    } catch (error) {
+      console.error('Email queue breakdown failed:', error.message);
+      return res.status(500).json({ error: 'Could not read the queue breakdown.' });
+    }
+  });
+
   app.post('/api/admin/email-queue/expire', requireCapability('broadcast.send'), async (req, res) => {
     try {
       const { expireStaleQueueJobs } = require('../emailDelivery');

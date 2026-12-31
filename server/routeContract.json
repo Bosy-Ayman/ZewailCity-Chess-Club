@@ -1,6 +1,6 @@
 {
   "generatedFrom": "server/server.js",
-  "routeCount": 222,
+  "routeCount": 223,
   "routes": [
     {
       "method": "GET",
@@ -92,6 +92,12 @@
       "path": "/api/admin/email-queue",
       "access": "session",
       "note": "How many queued emails are waiting; staff with broadcast.send only."
+    },
+    {
+      "method": "GET",
+      "path": "/api/admin/email-queue/breakdown",
+      "access": "session",
+      "note": "Read-only: what is queued by subject and type, by hour, and any duplicate recipient."
     },
     {
       "method": "POST",

@@ -260,6 +260,7 @@ export default function AdminDashboard() {
   const [emailQueueState, setEmailQueueState] = useState(null);
   const [emailQueueBusy, setEmailQueueBusy] = useState(false);
   const [emailQueueNote, setEmailQueueNote] = useState("");
+  const [queueBreakdown, setQueueBreakdown] = useState(null);
   const [broadcastLogs, setBroadcastLogs] = useState([]);
   const [selectedLogPreview, setSelectedLogPreview] = useState(null);
   const [logSearch, setLogSearch] = useState("");
@@ -877,6 +878,18 @@ export default function AdminDashboard() {
   };
 
   // The backlog cleanup, with the numbers in front of her before anything is written.
+  const handleLoadQueueBreakdown = async () => {
+    setEmailQueueBusy(true);
+    try {
+      const data = await safeFetchJson(`${API_BASE}/api/admin/email-queue/breakdown`, { headers: withAuthHeader() });
+      setQueueBreakdown(data);
+    } catch (err) {
+      setEmailQueueNote(err.message || "Could not read the queue breakdown.");
+    } finally {
+      setEmailQueueBusy(false);
+    }
+  };
+
   const handleExpireStaleEmails = async () => {
     if (!emailQueueState) return;
     const stale = emailQueueState.pastCutoff || 0;
@@ -5065,6 +5078,38 @@ const PrettyRoleData = ({ data }) => {
                       >
                         <span>{emailQueueBusy ? "🔄 Sending the queue..." : "📤 Send queued emails now"}</span>
                       </button>
+                      <button
+                        type="button"
+                        className="admin-broadcast-submit-btn"
+                        disabled={emailQueueBusy}
+                        onClick={handleLoadQueueBreakdown}
+                        style={{ marginTop: "8px", marginLeft: "8px", background: "rgba(255,255,255,0.08)", color: "#e6e0d4", border: "1px solid rgba(255,255,255,0.18)" }}
+                      >
+                        <span>🔍 What is in the queue</span>
+                      </button>
+                      {queueBreakdown && (
+                        <div style={{ marginTop: "10px", fontSize: "12px", lineHeight: 1.5, color: "#cfc7b6" }}>
+                          <div style={{ fontWeight: 800, color: "#f3c144" }}>
+                            {queueBreakdown.total} queued · {queueBreakdown.duplicateRecipients} duplicate recipient/subject pair(s)
+                          </div>
+                          {(queueBreakdown.bySubject || []).map((row) => (
+                            <div key={`${row.subject}|${row.type}`} style={{ display: "flex", justifyContent: "space-between", gap: "10px", padding: "2px 0" }}>
+                              <span>{row.count} × {row.subject} <em style={{ color: "#8f8878" }}>({row.type})</em></span>
+                              <span style={{ whiteSpace: "nowrap", color: "#8f8878" }}>
+                                {row.oldest ? new Date(row.oldest).toLocaleString() : ""}
+                              </span>
+                            </div>
+                          ))}
+                          <div style={{ marginTop: "6px", color: "#8f8878" }}>
+                            By hour: {(queueBreakdown.byHour || []).map((row) => `${row.hour} → ${row.count}`).join(" · ")}
+                          </div>
+                          {(queueBreakdown.duplicates || []).length > 0 && (
+                            <div style={{ marginTop: "6px", color: "#ffb4a2" }}>
+                              Duplicates: {(queueBreakdown.duplicates || []).map((row) => `${row.to} ×${row.count}`).join(", ")}
+                            </div>
+                          )}
+                        </div>
+                      )}
                       {emailQueueState && emailQueueState.pastCutoff > 0 && (
                         <button
                           type="button"
