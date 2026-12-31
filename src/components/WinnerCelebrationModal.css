@@ -524,8 +524,37 @@
   .winner-celebration-title {
     font-size: 1.6rem;
   }
+  /* Phone: the three columns could not hold a real name side by side - each was about 90px and
+     names broke mid-word. The champion takes the full width on top and the other two share the
+     row beneath it, so every card is roughly twice as wide as before. */
   .winner-podium-wrapper {
-    gap: 8px;
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 10px 10px;
+    align-items: end;
+    max-width: 100%;
+  }
+  .podium-gold {
+    grid-column: 1 / -1;
+    order: 1;
+    transform: none;
+    max-width: none;
+    justify-self: center;
+    width: min(100%, 260px);
+  }
+  .podium-silver {
+    grid-column: 1;
+    order: 2;
+    max-width: none;
+  }
+  .podium-bronze {
+    grid-column: 2;
+    order: 3;
+    max-width: none;
+  }
+  .podium-col {
+    max-width: none;
+    min-width: 0;
   }
   .podium-avatar-box {
     width: 60px;
@@ -572,11 +601,19 @@
     border-radius: 50% !important;
   }
   .podium-name {
-    font-size: 0.8rem;
-    max-width: 90px;
+    /* Never mid-word: a name either fits or wraps between words. */
+    font-size: clamp(0.74rem, 3.3vw, 0.95rem);
+    max-width: 100%;
+    overflow-wrap: normal;
+    word-break: normal;
+    hyphens: none;
   }
   .gold-name {
-    font-size: 0.95rem;
+    font-size: clamp(0.82rem, 3.8vw, 1.05rem);
+  }
+  .podium-rank-tag {
+    font-size: 0.6rem;
+    letter-spacing: 0.3px;
   }
   .pedestal-gold {
     min-height: 140px;
