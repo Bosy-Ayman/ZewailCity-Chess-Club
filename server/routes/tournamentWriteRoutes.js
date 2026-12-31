@@ -578,7 +578,10 @@ function registerTournamentAdminRoutes(app, deps) {
           || previous.source !== incoming.source
           || previous.timeControl !== incoming.timeControl
           || Number(previous.fallback) !== Number(incoming.fallback);
-        if (roundOneDrawn && changed) {
+        // A tournament that never recorded a source has published nothing for this rule to
+        // protect, so its first save may set one. Every later change is still refused.
+        const neverPublished = !previous || !String(previous.source || '').trim();
+        if (roundOneDrawn && changed && !neverPublished) {
           return res.status(400).json({
             error: 'Where the ratings come from is published before the start, so it cannot change once Round 1 has been drawn.'
           });
@@ -631,9 +634,12 @@ function registerTournamentAdminRoutes(app, deps) {
       // Only when it becomes completed: an edit to a tournament that was already completed -
       // a moved date, a longer final, a corrected description - must not tell the whole club
       // the champion was crowned a second time.
-      const wasAlreadyCompleted = String((previousState && previousState.status) || '') === 'Completed';
+      // A tournament that already had a champion has already told the club about it, whatever
+      // its status says now: reopening it to correct a detail and completing it again must not
+      // send the alert a second time.
+      const alreadyHadChampion = Boolean(previousState && String(previousState.winner || '').trim());
       if (
-        !wasAlreadyCompleted &&
+        !alreadyHadChampion &&
         (req.body.status === 'Completed' || req.body.winner) &&
         (updatedTournament.winner || (updatedTournament.podium && updatedTournament.podium[0]?.name))
       ) {

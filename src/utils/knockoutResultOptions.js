@@ -44,7 +44,8 @@ const standardResults = (first, second) => [
   { value: "1-1 (Armageddon: Black Wins)", label: `1 - 1 · ${second} wins (Armageddon)` },
   { value: "1-0", label: `1 - 0 · ${first} wins` },
   { value: "0-1", label: `0 - 1 · ${second} wins` },
-  { value: "1/2-1/2", label: "½ - ½ · draw" },
+  // No draw: a knockout match that ends level goes to Armageddon, so a half point is not a
+  // result this picker can offer. The Swiss picker keeps its own draw.
   { value: "Pending", label: "Pending" },
 ];
 

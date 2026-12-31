@@ -61,7 +61,7 @@ describe("final length", () => {
   });
 
   test("every other match, and every tournament that never set a final length, keeps the old scores", () => {
-    const standard = ["1.5-0.5", "2-0", "0.5-1.5", "0-2", "1-1 (Armageddon: White Wins)", "1-1 (Armageddon: Black Wins)", "1-0", "0-1", "1/2-1/2", "Pending"];
+    const standard = ["1.5-0.5", "2-0", "0.5-1.5", "0-2", "1-1 (Armageddon: White Wins)", "1-1 (Armageddon: Black Wins)", "1-0", "0-1", "Pending"];
     expect(knockoutResultOptions({ finalBestOf: 5, isFinal: false, first: "A", second: "B" }).map((o) => o.value)).toEqual(standard);
     expect(knockoutResultOptions({ finalBestOf: 2, isFinal: true, first: "A", second: "B" }).map((o) => o.value)).toEqual(standard);
     expect(knockoutResultOptions().map((o) => o.value)).toEqual(standard);
@@ -77,6 +77,16 @@ describe("final length", () => {
     expect(labels[4]).toBe("1 - 1 · Ahmed Gamal wins (Armageddon)");
     expect(labels[5]).toBe("1 - 1 · Farah Ahmed wins (Armageddon)");
     expect(labels.join(" ")).not.toMatch(/\bwhite\b|\bblack\b/i);
+  });
+
+  // A knockout match that ends level goes to Armageddon, so a half point is not a result
+  // this picker can offer.
+  test("no knockout picker offers a draw", () => {
+    const standard = knockoutResultOptions({ finalBestOf: 2, first: "A", second: "B" }).map((o) => o.value);
+    const final = knockoutResultOptions({ finalBestOf: 5, isFinal: true, first: "A", second: "B" }).map((o) => o.value);
+    expect(standard).not.toContain("1/2-1/2");
+    expect(final).not.toContain("1/2-1/2");
+    expect(standard.concat(final).join(" ")).not.toContain("½");
   });
 
   test("a series label names the player who took the final", () => {
