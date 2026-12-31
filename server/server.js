@@ -2173,6 +2173,10 @@ async function broadcastWinnerNotification({
 }
 
 // --- Email Service & SMTP Transporter ---
+// One pooled connection for the whole process. Gmail charges a full TCP + TLS + AUTH handshake
+// for every fresh connection, which is most of the time a single email used to cost; the queue
+// drain reuses this connection instead, and the pool reconnects on its own if Gmail drops it.
+let cachedEmailTransporter = null;
 const getEmailTransporter = () => {
   if (!nodemailer) return null;
   const host = String(process.env.SMTP_HOST || 'smtp.gmail.com').trim();
@@ -2182,11 +2186,12 @@ const getEmailTransporter = () => {
   if (!host || !user || !pass) {
     return null;
   }
+  if (cachedEmailTransporter) return cachedEmailTransporter;
 
   const port = parseInt(process.env.SMTP_PORT || '587', 10);
   const isSecure = process.env.SMTP_SECURE === 'true' || port === 465;
 
-  return nodemailer.createTransport({
+  cachedEmailTransporter = nodemailer.createTransport({
     host,
     port: port,
     secure: isSecure,
@@ -2197,10 +2202,14 @@ const getEmailTransporter = () => {
     tls: {
       rejectUnauthorized: true
     },
+    pool: true,
+    maxConnections: 1,
+    maxMessages: 500,
     connectionTimeout: 15000,
     greetingTimeout: 15000,
     socketTimeout: 20000
   });
+  return cachedEmailTransporter;
 };
 
 const sendWithResend = async (mailOptions) => {
@@ -2320,9 +2329,11 @@ const generateClubEmailHtml = ({ title, recipientName, message, actionLabel, act
   `;
 };
 
+// 400 a day, the number the club asked for. An explicit EMAIL_DAILY_SEND_CAP in the
+// environment still wins, so the limit stays changeable without a deploy.
 const getDailyEmailCap = () => {
-  const configuredCap = Number.parseInt(process.env.EMAIL_DAILY_SEND_CAP || '500', 10);
-  return Number.isFinite(configuredCap) && configuredCap > 0 ? configuredCap : 500;
+  const configuredCap = Number.parseInt(process.env.EMAIL_DAILY_SEND_CAP || '400', 10);
+  return Number.isFinite(configuredCap) && configuredCap > 0 ? configuredCap : 400;
 };
 
 const reserveDailyEmailCapacity = async () => {
@@ -2581,11 +2592,16 @@ const processSpecificEmailJob = async (jobId) => {
   return { attempted: true, sent: false, error: String(result?.error || 'Email delivery failed.') };
 };
 
-const processEmailQueue = async (limit = 5, delayMs = 600) => runEmailQueueBatch({
+// A run sends for as long as it safely can inside one serverless invocation: the daily cap is
+// the ceiling, and the time budget stops claiming new jobs well before the function is killed,
+// so a slow connection leaves the rest queued instead of half-sending one.
+const EMAIL_QUEUE_RUN_BUDGET_MS = 45000;
+const processEmailQueue = async ({ limit = getDailyEmailCap(), delayMs = 120, budgetMs = EMAIL_QUEUE_RUN_BUDGET_MS } = {}) => runEmailQueueBatch({
   EmailQueueJob,
   deliver: (job) => deliverEmailNow({ ...job.payload, deliveryLogId: job.deliveryLogId || job.payload.deliveryLogId }),
   limit,
-  delayMs
+  delayMs,
+  budgetMs
 });
 
 const deliverDirectOrQueueEmail = async (payload) => {
@@ -10318,9 +10334,11 @@ registerNotificationRoutes(app, { Notification, getVerifiedRequestUser });
 registerAdminBroadcastRoutes(app, {
   Notification, BroadcastLog, User, Tournament, requireCapability,
   getAppBaseUrl, generateClubEmailHtml,
-  // The broadcast queues its email instead of sending it inside the request.
+  // The broadcast queues its email, then drains as much of it as the request can hold; the rest
+  // waits for the cron or the admin's own "send queued emails now".
   queueEmail: sendEmail,
-  EmailPreference
+  EmailPreference,
+  EmailQueueJob, processEmailQueue, getDailyEmailCap
 });
 
 

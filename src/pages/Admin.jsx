@@ -255,6 +255,11 @@ export default function AdminDashboard() {
   const [sendEmailFlag, setSendEmailFlag] = useState(true);
   const [isSendingBroadcast, setIsSendingBroadcast] = useState(false);
   const [broadcastSuccessInfo, setBroadcastSuccessInfo] = useState(null);
+  // The queue behind the broadcast: how much is still waiting, and the button that sends it now
+  // instead of waiting for the daily drain.
+  const [emailQueueState, setEmailQueueState] = useState(null);
+  const [emailQueueBusy, setEmailQueueBusy] = useState(false);
+  const [emailQueueNote, setEmailQueueNote] = useState("");
   const [broadcastLogs, setBroadcastLogs] = useState([]);
   const [selectedLogPreview, setSelectedLogPreview] = useState(null);
   const [logSearch, setLogSearch] = useState("");
@@ -520,6 +525,14 @@ export default function AdminDashboard() {
           if (Array.isArray(logData)) setBroadcastLogs(logData);
         } catch (e) {
           console.warn("Failed to fetch broadcast logs:", e.message);
+        }
+        try {
+          const queueData = await safeFetchJson(`${API_BASE}/api/admin/email-queue`, {
+            headers: withAuthHeader(),
+          });
+          if (queueData) setEmailQueueState(queueData);
+        } catch (e) {
+          console.warn("Failed to read the email queue:", e.message);
         }
       }
     } catch (err) {
@@ -791,7 +804,8 @@ export default function AdminDashboard() {
     try {
       const response = await safeFetchJson(`${API_BASE}/api/admin/broadcast-notification`, {
         method: "POST",
-        timeoutMs: 30000,
+        // The dispatch now sends as much of the queue as the request can hold before answering.
+        timeoutMs: 70000,
         headers: withAuthHeader({ "Content-Type": "application/json" }),
         body: JSON.stringify({
           adminEmail,
@@ -813,6 +827,31 @@ export default function AdminDashboard() {
       setErrorMessage(err.message || "Failed to dispatch broadcast.");
     } finally {
       setIsSendingBroadcast(false);
+    }
+  };
+
+  // Send what is waiting now. The server claims each job before sending it, so pressing twice
+  // never sends the same email twice; whatever does not fit in one request stays queued.
+  const handleDrainEmailQueue = async () => {
+    setEmailQueueBusy(true);
+    setEmailQueueNote("");
+    try {
+      const data = await safeFetchJson(`${API_BASE}/api/admin/email-queue/drain`, {
+        method: "POST",
+        timeoutMs: 70000,
+        headers: withAuthHeader(),
+      });
+      setEmailQueueState({ queued: data.remaining, failed: data.failed, dailyCap: data.dailyCap });
+      const parts = [`Sent ${data.sent} just now.`];
+      if (data.remaining > 0) parts.push(`${data.remaining} still queued.`);
+      else parts.push("The queue is empty.");
+      if (data.deferred) parts.push("The daily ceiling was reached, so the rest go tomorrow.");
+      if (data.failed > 0) parts.push(`${data.failed} failed and will not retry.`);
+      setEmailQueueNote(parts.join(" "));
+    } catch (err) {
+      setEmailQueueNote(err.message || "Could not send the queued emails.");
+    } finally {
+      setEmailQueueBusy(false);
     }
   };
 
@@ -4946,6 +4985,31 @@ const PrettyRoleData = ({ data }) => {
                         </div>
                       </div>
                     )}
+
+                    {/* The queue behind the broadcast */}
+                    <div className="admin-dispatch-result-card" style={{ marginTop: "14px", borderColor: "rgba(243,193,68,0.35)" }}>
+                      <div className="result-header">
+                        <Mail size={18} color="#f3c144" />
+                        <strong>Queued emails</strong>
+                      </div>
+                      <p>
+                        {emailQueueState
+                          ? `${emailQueueState.queued} waiting to send · daily ceiling ${emailQueueState.dailyCap}${emailQueueState.failed ? ` · ${emailQueueState.failed} failed` : ""}`
+                          : "Reading the queue..."}
+                      </p>
+                      <button
+                        type="button"
+                        className="admin-broadcast-submit-btn"
+                        disabled={emailQueueBusy}
+                        onClick={handleDrainEmailQueue}
+                        style={{ marginTop: "8px" }}
+                      >
+                        <span>{emailQueueBusy ? "🔄 Sending the queue..." : "📤 Send queued emails now"}</span>
+                      </button>
+                      {emailQueueNote && (
+                        <p style={{ marginTop: "8px", color: "#f3c144", fontWeight: 700 }}>{emailQueueNote}</p>
+                      )}
+                    </div>
                   </form>
 
                   {/* Right Column: Live Email & Notification Mockup Preview */}

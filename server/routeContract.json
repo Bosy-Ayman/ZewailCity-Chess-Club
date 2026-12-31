@@ -1,6 +1,6 @@
 {
   "generatedFrom": "server/server.js",
-  "routeCount": 217,
+  "routeCount": 219,
   "routes": [
     {
       "method": "GET",
@@ -86,6 +86,18 @@
       "method": "POST",
       "path": "/api/admin/broadcast-notification",
       "access": "session"
+    },
+    {
+      "method": "GET",
+      "path": "/api/admin/email-queue",
+      "access": "session",
+      "note": "How many queued emails are waiting; staff with broadcast.send only."
+    },
+    {
+      "method": "POST",
+      "path": "/api/admin/email-queue/drain",
+      "access": "session",
+      "note": "Sends what is queued now instead of waiting for the daily cron; safe to press twice."
     },
     {
       "method": "GET",

@@ -165,10 +165,13 @@ const runEmailQueueBatch = async ({
   deliver,
   limit = 5,
   delayMs = 600,
+  // How long this invocation may spend sending. Zero means no limit (the tests' default).
+  budgetMs = 0,
   wait = (duration) => new Promise(resolve => setTimeout(resolve, duration)),
   nowFn = () => new Date()
 }) => {
   const now = nowFn();
+  const startedAt = now.getTime();
   await EmailQueueJob.updateMany(
     { state: 'processing', lockedUntil: { $lte: now } },
     { $set: { state: 'queued', lockedUntil: null, runAt: now } }
@@ -176,6 +179,8 @@ const runEmailQueueBatch = async ({
   const outcomes = [];
   for (let i = 0; i < limit; i += 1) {
     const attemptNow = nowFn();
+    // Out of time: stop here. Everything unclaimed stays queued for the next run.
+    if (budgetMs > 0 && attemptNow.getTime() - startedAt >= budgetMs) break;
     const job = await EmailQueueJob.findOneAndUpdate(
       { state: 'queued', runAt: { $lte: attemptNow } },
       { $set: { state: 'processing', lockedUntil: new Date(attemptNow.getTime() + 2 * 60 * 1000) } },

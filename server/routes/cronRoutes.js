@@ -163,7 +163,8 @@ function registerCronRoutes(app, deps) {
       return res.json({ processed: 0, succeeded: 0, skipped: 'already_running' });
     }
     try {
-      emailQueueInFlight = processEmailQueue(5, 600);
+      // Up to the daily cap in one invocation, stopped by the queue's own time budget.
+      emailQueueInFlight = processEmailQueue({ delayMs: 120, budgetMs: 45000 });
       const outcomes = await emailQueueInFlight;
       return res.json({ processed: outcomes.length, succeeded: outcomes.filter(item => item.success).length });
     } catch (error) {

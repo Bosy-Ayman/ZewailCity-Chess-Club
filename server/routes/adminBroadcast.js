@@ -20,8 +20,41 @@ const preferenceBlocksBroadcast = (preference) => {
 
 function registerAdminBroadcastRoutes(app, {
   Notification, BroadcastLog, User, Tournament, requireCapability,
-  getAppBaseUrl, generateClubEmailHtml, queueEmail, EmailPreference
+  getAppBaseUrl, generateClubEmailHtml, queueEmail, EmailPreference,
+  EmailQueueJob, processEmailQueue, getDailyEmailCap
 }) {
+  // What is waiting to go out, and the button that sends it now instead of waiting for the
+  // daily cron. Both read the same queue the cron drains, so pressing the button cannot send
+  // anything twice: a job is claimed atomically before it is sent.
+  app.get('/api/admin/email-queue', requireCapability('broadcast.send'), async (req, res) => {
+    try {
+      const [queued, failed] = await Promise.all([
+        EmailQueueJob.countDocuments({ state: 'queued' }),
+        EmailQueueJob.countDocuments({ state: 'failed' })
+      ]);
+      return res.json({ queued, failed, dailyCap: getDailyEmailCap() });
+    } catch (error) {
+      console.error('Email queue read failed:', error.message);
+      return res.status(500).json({ error: 'Could not read the email queue.' });
+    }
+  });
+
+  app.post('/api/admin/email-queue/drain', requireCapability('broadcast.send'), async (req, res) => {
+    try {
+      const before = await EmailQueueJob.countDocuments({ state: 'queued' });
+      // The queue's own time budget stops it well inside the function timeout; whatever is left
+      // stays queued, so a second press simply carries on where this one stopped.
+      const outcomes = await processEmailQueue({ budgetMs: 45000 });
+      const sent = outcomes.filter((outcome) => outcome.success).length;
+      const deferred = outcomes.some((outcome) => outcome.deferredForDailyCap);
+      const failed = outcomes.filter((outcome) => !outcome.success && !outcome.deferredForDailyCap).length;
+      const remaining = await EmailQueueJob.countDocuments({ state: 'queued' });
+      return res.json({ before, sent, failed, deferred, remaining, dailyCap: getDailyEmailCap() });
+    } catch (error) {
+      console.error('Email queue drain failed:', error.message);
+      return res.status(500).json({ error: 'Could not drain the email queue.' });
+    }
+  });
   app.post('/api/admin/broadcast-notification', requireCapability('broadcast.send'), async (req, res) => {
     try {
       const { 
@@ -188,6 +221,14 @@ function registerAdminBroadcastRoutes(app, {
         console.warn('Could not save BroadcastLog:', logErr.message);
       }
 
+      // Send as much of it as this request can hold, the way a broadcast used to arrive at
+      // once. The queue and the cron stay as the safety net for whatever does not fit.
+      let emailSentNow = 0;
+      if (emailQueuedCount > 0 && typeof processEmailQueue === 'function') {
+        const outcomes = await processEmailQueue({ budgetMs: 25000 }).catch(() => []);
+        emailSentNow = outcomes.filter((outcome) => outcome.success).length;
+      }
+
       if (inAppCount === 0 && emailQueuedCount === 0) {
         return res.status(502).json({
           error: lastEmailError
@@ -202,8 +243,9 @@ function registerAdminBroadcastRoutes(app, {
 
       res.json({
         success: true,
-        message: `Dispatched to ${recipients.length} ${recipientType === 'tournament' ? 'tournament player(s)' : 'tactician(s)'}. ${inAppCount} in-app notification(s) raised, ${emailQueuedCount} email(s) queued to send${emailSkippedCount > 0 ? `, ${emailSkippedCount} skipped` : ''}.`,
+        message: `Dispatched to ${recipients.length} ${recipientType === 'tournament' ? 'tournament player(s)' : 'tactician(s)'}. ${inAppCount} in-app notification(s) raised, ${emailQueuedCount} email(s) queued to send${emailSentNow > 0 ? `, ${emailSentNow} already sent` : ''}${emailSkippedCount > 0 ? `, ${emailSkippedCount} skipped` : ''}.`,
         inAppCount,
+        emailSentNow,
         emailSuccessCount: emailQueuedCount,
         emailQueuedCount,
         emailSkippedCount,

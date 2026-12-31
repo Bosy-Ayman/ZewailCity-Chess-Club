@@ -119,3 +119,45 @@ test('daily cap defers job to next UTC day without incrementing attempts and sto
   assert.equal(jobs[2].state, 'queued');
   assert.equal(jobs[2].attempts, 0);
 });
+
+test('a run stops when its time budget is spent and leaves the rest queued', async () => {
+  const start = new Date('2026-12-04T15:30:00.000Z');
+  let clock = start.getTime();
+  const jobs = Array.from({ length: 6 }, (_, index) => ({
+    _id: `job-${index + 1}`, state: 'queued', attempts: 0, maxAttempts: 3, runAt: new Date(start)
+  }));
+
+  const MockEmailQueueJob = {
+    updateMany: async () => {},
+    findOneAndUpdate: async (query) => {
+      const candidate = jobs.find((job) => job.state === query.state && job.runAt <= query.runAt.$lte);
+      if (!candidate) return null;
+      candidate.state = 'processing';
+      return { ...candidate };
+    },
+    updateOne: async (query, update) => {
+      const target = jobs.find((job) => job._id === query._id && job.state === query.state);
+      if (target) Object.assign(target, update.$set);
+    }
+  };
+
+  let delivered = 0;
+  const outcomes = await runEmailQueueBatch({
+    EmailQueueJob: MockEmailQueueJob,
+    limit: 400,
+    delayMs: 0,
+    budgetMs: 45000,
+    nowFn: () => new Date(clock),
+    deliver: async () => {
+      delivered += 1;
+      // One slow Gmail send.
+      clock += 20000;
+      return { success: true };
+    }
+  });
+
+  // Three sends fit in 45 seconds; the fourth would start past the budget.
+  assert.equal(delivered, 3);
+  assert.equal(outcomes.length, 3);
+  assert.deepEqual(jobs.map((job) => job.state), ['sent', 'sent', 'sent', 'queued', 'queued', 'queued']);
+});
