@@ -102,16 +102,18 @@ const holdsTournamentWin = (champ) => achievementKeys(champ).some((key) => key.s
 const holdsPuzzleWin = (champ) => achievementKeys(champ).some((key) => key.startsWith(PUZZLE_CHAMPION_STABLE_ID_PREFIX));
 const hasNoAchievements = (champ) => achievementKeys(champ).length === 0;
 
+// Additive on purpose: a card stays exactly where the old rule put it, and an achievement it
+// carries can only add it to a second group. The first attempt replaced the old rule instead of
+// adding to it, and thirteen legacy champions - whose achievements predate the "winner-tournament-"
+// key and are named things like "kq1" or "teams-2025" - vanished from Tournament Champions.
 const isPuzzleChampion = (champ) => {
   if (!champ) return false;
-  if (!hasNoAchievements(champ)) return holdsPuzzleWin(champ);
-  return String(champ.stableId || "").startsWith(PUZZLE_CHAMPION_STABLE_ID_PREFIX);
+  return String(champ.stableId || "").startsWith(PUZZLE_CHAMPION_STABLE_ID_PREFIX) || holdsPuzzleWin(champ);
 };
 
 const isTournamentChampion = (champ) => {
   if (!champ) return false;
-  if (!hasNoAchievements(champ)) return holdsTournamentWin(champ);
-  return !String(champ.stableId || "").startsWith(PUZZLE_CHAMPION_STABLE_ID_PREFIX);
+  return !String(champ.stableId || "").startsWith(PUZZLE_CHAMPION_STABLE_ID_PREFIX) || holdsTournamentWin(champ);
 };
 
 const championGroupsFrom = (champions) => {
@@ -120,7 +122,8 @@ const championGroupsFrom = (champions) => {
   // A shared card is shown in both groups, and in the tournament group it is labelled by the
   // tournament it won rather than by whichever competition created the card.
   const tournamentChampions = all.filter(isTournamentChampion).map((champ) => {
-    if (hasNoAchievements(champ) || !isPuzzleChampion(champ)) return champ;
+    const puzzleBorn = String((champ && champ.stableId) || "").startsWith(PUZZLE_CHAMPION_STABLE_ID_PREFIX);
+    if (!puzzleBorn || !holdsTournamentWin(champ)) return champ;
     const win = (champ.achievements || []).find((entry) => (
       String((entry && entry.eventKey) || "").startsWith("winner-tournament-") && Number(entry.place) === 1
     ));
