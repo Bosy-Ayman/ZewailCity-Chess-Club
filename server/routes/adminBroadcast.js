@@ -56,6 +56,21 @@ function registerAdminBroadcastRoutes(app, {
     }
   });
 
+  // The explicit cleanup, separate from sending: it expires the backlog and reports what is
+  // left to send, and it never sends anything itself. The preview is the GET above, so nothing
+  // is written until an admin has read "X will be expired, Y will send" and pressed confirm.
+  app.post('/api/admin/email-queue/expire', requireCapability('broadcast.send'), async (req, res) => {
+    try {
+      const { expireStaleQueueJobs } = require('../emailDelivery');
+      const { expired, cutoff } = await expireStaleQueueJobs({ EmailQueueJob });
+      const queued = await EmailQueueJob.countDocuments({ state: 'queued' });
+      return res.json({ expired, cutoff: cutoff.toISOString(), queued });
+    } catch (error) {
+      console.error('Email queue expire failed:', error.message);
+      return res.status(500).json({ error: 'Could not expire the stale emails.' });
+    }
+  });
+
   app.post('/api/admin/email-queue/drain', requireCapability('broadcast.send'), async (req, res) => {
     try {
       const before = await EmailQueueJob.countDocuments({ state: 'queued' });

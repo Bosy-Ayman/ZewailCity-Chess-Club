@@ -1,6 +1,6 @@
 {
   "generatedFrom": "server/server.js",
-  "routeCount": 221,
+  "routeCount": 222,
   "routes": [
     {
       "method": "GET",
@@ -92,6 +92,12 @@
       "path": "/api/admin/email-queue",
       "access": "session",
       "note": "How many queued emails are waiting; staff with broadcast.send only."
+    },
+    {
+      "method": "POST",
+      "path": "/api/admin/email-queue/expire",
+      "access": "session",
+      "note": "Expires the backlog past the send window without sending it; the GET above is its preview."
     },
     {
       "method": "POST",

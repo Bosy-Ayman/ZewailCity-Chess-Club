@@ -875,6 +875,36 @@ export default function AdminDashboard() {
     }
   };
 
+  // The backlog cleanup, with the numbers in front of her before anything is written.
+  const handleExpireStaleEmails = async () => {
+    if (!emailQueueState) return;
+    const stale = emailQueueState.pastCutoff || 0;
+    if (stale === 0) return;
+    const confirmed = window.confirm(
+      `Expire ${stale} email(s) older than the ${emailQueueState.windowHours || 24}h send window?\n\n`
+      + `They will not be sent and will not be deleted - they are marked failed with a reason, so they can be restored.\n\n`
+      + `${Number.isFinite(emailQueueState.willSend) ? emailQueueState.willSend : 0} email(s) will remain to send.`
+    );
+    if (!confirmed) return;
+    setEmailQueueBusy(true);
+    setEmailQueueNote("");
+    try {
+      const data = await safeFetchJson(`${API_BASE}/api/admin/email-queue/expire`, {
+        method: "POST",
+        timeoutMs: 30000,
+        headers: withAuthHeader({ "Content-Type": "application/json" }),
+        body: JSON.stringify({ confirm: true }),
+      });
+      setEmailQueueNote(`Expired ${data.expired} stale email(s). ${data.queued} left to send.`);
+      const fresh = await safeFetchJson(`${API_BASE}/api/admin/email-queue`, { headers: withAuthHeader() });
+      if (fresh) setEmailQueueState(fresh);
+    } catch (err) {
+      setEmailQueueNote(err.message || "Could not expire the stale emails.");
+    } finally {
+      setEmailQueueBusy(false);
+    }
+  };
+
   const handleDeleteBroadcastLog = async (id) => {
     if (!window.confirm("Delete this broadcast log entry from history?")) return;
     try {
@@ -5034,6 +5064,17 @@ const PrettyRoleData = ({ data }) => {
                       >
                         <span>{emailQueueBusy ? "🔄 Sending the queue..." : "📤 Send queued emails now"}</span>
                       </button>
+                      {emailQueueState && emailQueueState.pastCutoff > 0 && (
+                        <button
+                          type="button"
+                          className="admin-broadcast-submit-btn"
+                          disabled={emailQueueBusy}
+                          onClick={handleExpireStaleEmails}
+                          style={{ marginTop: "8px", marginLeft: "8px", background: "rgba(243,193,68,0.14)", color: "#f3c144", border: "1px solid rgba(243,193,68,0.45)" }}
+                        >
+                          <span>🧹 Expire the {emailQueueState.pastCutoff} stale ones</span>
+                        </button>
+                      )}
                       {emailQueueNote && (
                         <p style={{ marginTop: "8px", color: "#f3c144", fontWeight: 700 }}>{emailQueueNote}</p>
                       )}
