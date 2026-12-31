@@ -42,14 +42,17 @@ function registerAdminBroadcastRoutes(app, {
   app.post('/api/admin/email-queue/drain', requireCapability('broadcast.send'), async (req, res) => {
     try {
       const before = await EmailQueueJob.countDocuments({ state: 'queued' });
-      // The queue's own time budget stops it well inside the function timeout; whatever is left
-      // stays queued, so a second press simply carries on where this one stopped.
-      const outcomes = await processEmailQueue({ budgetMs: 45000 });
+      // One short chunk per request. The page asks again and shows the count climbing, instead of
+      // holding a single request open for a minute and losing the answer when the function is
+      // cut. Whatever is left stays queued and the next call carries on where this one stopped.
+      const requested = Number(req.body && req.body.budgetMs);
+      const budgetMs = Number.isFinite(requested) ? Math.min(Math.max(requested, 3000), 15000) : 8000;
+      const outcomes = await processEmailQueue({ budgetMs });
       const sent = outcomes.filter((outcome) => outcome.success).length;
       const deferred = outcomes.some((outcome) => outcome.deferredForDailyCap);
       const failed = outcomes.filter((outcome) => !outcome.success && !outcome.deferredForDailyCap).length;
       const remaining = await EmailQueueJob.countDocuments({ state: 'queued' });
-      return res.json({ before, sent, failed, deferred, remaining, dailyCap: getDailyEmailCap() });
+      return res.json({ before, sent, failed, deferred, remaining, budgetMs, dailyCap: getDailyEmailCap() });
     } catch (error) {
       console.error('Email queue drain failed:', error.message);
       return res.status(500).json({ error: 'Could not drain the email queue.' });
@@ -225,7 +228,7 @@ function registerAdminBroadcastRoutes(app, {
       // once. The queue and the cron stay as the safety net for whatever does not fit.
       let emailSentNow = 0;
       if (emailQueuedCount > 0 && typeof processEmailQueue === 'function') {
-        const outcomes = await processEmailQueue({ budgetMs: 25000 }).catch(() => []);
+        const outcomes = await processEmailQueue({ budgetMs: 8000 }).catch(() => []);
         emailSentNow = outcomes.filter((outcome) => outcome.success).length;
       }
 

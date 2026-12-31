@@ -835,21 +835,38 @@ export default function AdminDashboard() {
   const handleDrainEmailQueue = async () => {
     setEmailQueueBusy(true);
     setEmailQueueNote("");
+    let sent = 0;
+    let remaining = emailQueueState && Number.isFinite(emailQueueState.queued) ? emailQueueState.queued : null;
+    let stopped = "";
     try {
-      const data = await safeFetchJson(`${API_BASE}/api/admin/email-queue/drain`, {
-        method: "POST",
-        timeoutMs: 70000,
-        headers: withAuthHeader(),
-      });
-      setEmailQueueState({ queued: data.remaining, failed: data.failed, dailyCap: data.dailyCap });
-      const parts = [`Sent ${data.sent} just now.`];
-      if (data.remaining > 0) parts.push(`${data.remaining} still queued.`);
-      else parts.push("The queue is empty.");
-      if (data.deferred) parts.push("The daily ceiling was reached, so the rest go tomorrow.");
-      if (data.failed > 0) parts.push(`${data.failed} failed and will not retry.`);
-      setEmailQueueNote(parts.join(" "));
+      // Short rounds, one request each: the page shows the count climbing instead of waiting a
+      // minute on one request that the platform may cut before it answers.
+      for (let round = 0; round < 20; round += 1) {
+        const data = await safeFetchJson(`${API_BASE}/api/admin/email-queue/drain`, {
+          method: "POST",
+          timeoutMs: 20000,
+          headers: withAuthHeader({ "Content-Type": "application/json" }),
+          body: JSON.stringify({ budgetMs: 8000 }),
+        });
+        sent += data.sent || 0;
+        remaining = data.remaining;
+        setEmailQueueState({ queued: data.remaining, failed: data.failed, dailyCap: data.dailyCap });
+        setEmailQueueNote(`Sent ${sent} so far · ${data.remaining} still queued.`);
+        if (data.deferred) { stopped = "The daily ceiling was reached, so the rest go tomorrow."; break; }
+        if (data.remaining === 0) { stopped = "The queue is empty."; break; }
+        if (!data.sent) { stopped = "Nothing more could be sent just now."; break; }
+      }
+      if (!stopped) stopped = "Stopped after a while; press again to carry on with the rest.";
+      setEmailQueueNote(`Sent ${sent} just now · ${remaining === null ? "?" : remaining} still queued. ${stopped}`);
     } catch (err) {
-      setEmailQueueNote(err.message || "Could not send the queued emails.");
+      const head = sent > 0 ? `Sent ${sent} before the connection dropped. ` : "";
+      setEmailQueueNote(`${head}${err.message || "Could not send the queued emails."}`);
+      try {
+        const fresh = await safeFetchJson(`${API_BASE}/api/admin/email-queue`, { headers: withAuthHeader() });
+        if (fresh) setEmailQueueState(fresh);
+      } catch (e) {
+        // The count is a nicety; the message above already says what happened.
+      }
     } finally {
       setEmailQueueBusy(false);
     }
