@@ -15,7 +15,7 @@ import { isKnockoutTournament } from "../utils/tournamentRegistration";
 import { isTeamEvent as isTeamEventOf, teamStandingsRows, boardsFilled, boardsPerTeamOf, teamMatchScore, byeScore } from "../utils/teamEvent";
 import { TIEBREAK_LABELS, TIEBREAK_SHORT, TIEBREAK_CHOICES, TIEBREAK_CHOICES_RATED, tieBreakOrderOf, tieBreakCellValue, applyServerStandings } from "../utils/fideStandings";
 import { computeKnockoutStandings } from "../utils/knockoutStandings";
-import { knockoutResultOptions, finalLengthLabel } from "../utils/knockoutResultOptions";
+import { knockoutResultOptions, finalLengthLabel, finalWinTarget } from "../utils/knockoutResultOptions";
 import { isWhiteWinner, isBlackWinner } from "../utils/knockoutScore";
 import { withAuthHeader } from "../utils/authHeaders";
 import { canDownloadExports, canDownloadSheets } from "../utils/adminAccess";
@@ -5124,6 +5124,11 @@ const isPredictionMatch = (match) => {
                           <li><strong>Game 1:</strong> Initial assigned colors (White ⚪ vs Black ⚫).</li>
                           <li><strong>Game 2:</strong> Immediate color reversal (Black ⚫ vs White ⚪).</li>
                           <li><strong>Target:</strong> First player to score <strong>1.5 points</strong> (win + draw or 2 wins) wins the match series!</li>
+                          {/* The format page is where the rules are published, so a final that is
+                              not the standard two games is said here as well as on the date row. */}
+                          {Number(tournament.finalBestOf) > 2 && (
+                            <li><strong>The final:</strong> the exception - best of {Number(tournament.finalBestOf)}, first to {finalWinTarget(tournament.finalBestOf)} games. Every other round stays two games.</li>
+                          )}
                         </ul>
                       </div>
 
