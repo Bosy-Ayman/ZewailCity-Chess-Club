@@ -15,6 +15,8 @@ import { isKnockoutTournament } from "../utils/tournamentRegistration";
 import { isTeamEvent as isTeamEventOf, teamStandingsRows, boardsFilled, boardsPerTeamOf, teamMatchScore, byeScore } from "../utils/teamEvent";
 import { TIEBREAK_LABELS, TIEBREAK_SHORT, TIEBREAK_CHOICES, TIEBREAK_CHOICES_RATED, tieBreakOrderOf, tieBreakCellValue, applyServerStandings } from "../utils/fideStandings";
 import { computeKnockoutStandings } from "../utils/knockoutStandings";
+import { knockoutResultOptions, finalLengthLabel, finalWinTarget } from "../utils/knockoutResultOptions";
+import { isWhiteWinner, isBlackWinner } from "../utils/knockoutScore";
 import { withAuthHeader } from "../utils/authHeaders";
 import { canDownloadExports, canDownloadSheets } from "../utils/adminAccess";
 import { generateWinnerCertificate } from "../utils/certificateGenerator";
@@ -214,28 +216,17 @@ export default function TournamentDetails() {
     ? `zc-tournament-feedback-dismissed:${tournamentId}:${loggedInUserEmail}`
     : "";
 
-const isWhiteWinner = (result) => {
-  if (!result || result === "Pending" || result === "1/2-1/2" || result === "1/2 - 1/2" || result === "0-0" || result === "0 - 0") return false;
-  const r = String(result).toLowerCase().trim();
-  return (
-    r === "1-0" || r === "1 - 0" || r === "1-0f" || r === "1 - 0f" ||
-    r.startsWith("1.5 - 0.5") || r.startsWith("1.5-0.5") ||
-    r.startsWith("2 - 0") || r.startsWith("2-0") ||
-    r.includes("white wins") || r.includes("white won") ||
-    r.includes("armageddon: white")
-  );
-};
+// The final is the last round of the upper bracket, which is the round a longer series is
+// recorded on. Empty bracket: no final.
+const finalRoundOf = (matches) => (Array.isArray(matches) ? matches : [])
+  .filter((match) => match && (!match.bracket || match.bracket === "upper"))
+  .reduce((max, match) => Math.max(max, Number(match.round) || 0), 0);
 
-const isBlackWinner = (result) => {
-  if (!result || result === "Pending" || result === "1/2-1/2" || result === "1/2 - 1/2" || result === "0-0" || result === "0 - 0") return false;
-  const r = String(result).toLowerCase().trim();
-  return (
-    r === "0-1" || r === "0 - 1" || r === "0-1f" || r === "0 - 1f" ||
-    r.startsWith("0.5 - 1.5") || r.startsWith("0.5-1.5") ||
-    r.startsWith("0 - 2") || r.startsWith("0-2") ||
-    r.includes("black wins") || r.includes("black won") ||
-    r.includes("armageddon: black")
-  );
+// A bracket whose last round holds one match has a final; the last round is where a longer
+// series is played, so that is the row the series scores are offered on.
+const isFinalRoundMatch = (tournament, match) => {
+  const last = finalRoundOf(tournament && tournament.matches);
+  return last > 1 && Number(match && match.round) === last;
 };
 
 const SWISS_RESULT_OPTIONS = [
@@ -750,6 +741,9 @@ const isPredictionMatch = (match) => {
       location: tournament.location || "Zewail Chess Club",
       organisers: (tournament.organisers || []).map((person) => ({ email: person.email || '', memberId: person.memberId || '', role: person.role || '', name: person.name || '' })),
       rounds: tournament.rounds || 5,
+      // How long the final is. Two is the club's standard two-game match and is what a
+      // tournament recorded before this setting existed keeps doing.
+      finalBestOf: tournament.finalBestOf || 2,
       tieBreakOrder: Array.isArray(tournament.tieBreakOrder) ? tournament.tieBreakOrder : ["DE", "BH-C1", "SB"],
       ratingSource: {
         source: tournament.ratingSource?.source || "chesscom",
@@ -3235,6 +3229,18 @@ const isPredictionMatch = (match) => {
                       <span className="meta-val">{tournament.playersList?.length || tournament.players || 0} Registered</span>
                     </div>
                   </div>
+
+                  {/* A final longer than the standard two-game match is part of the format, so
+                      it is published with the rest of the format rather than at the end. */}
+                  {Number(tournament.finalBestOf) > 2 && (
+                    <div className="hero-meta-item">
+                      <span className="meta-icon">🏁</span>
+                      <div className="meta-texts">
+                        <span className="meta-label">Final</span>
+                        <span className="meta-val">{finalLengthLabel(tournament.finalBestOf)}</span>
+                      </div>
+                    </div>
+                  )}
                 </div>
 
                 {(tournament.organisers || []).length > 0 && (
@@ -5118,6 +5124,11 @@ const isPredictionMatch = (match) => {
                           <li><strong>Game 1:</strong> Initial assigned colors (White ⚪ vs Black ⚫).</li>
                           <li><strong>Game 2:</strong> Immediate color reversal (Black ⚫ vs White ⚪).</li>
                           <li><strong>Target:</strong> First player to score <strong>1.5 points</strong> (win + draw or 2 wins) wins the match series!</li>
+                          {/* The format page is where the rules are published, so a final that is
+                              not the standard two games is said here as well as on the date row. */}
+                          {Number(tournament.finalBestOf) > 2 && (
+                            <li><strong>The final:</strong> the exception - best of {Number(tournament.finalBestOf)}, first to {finalWinTarget(tournament.finalBestOf)} games. Every other round stays two games.</li>
+                          )}
                         </ul>
                       </div>
 
@@ -5232,6 +5243,7 @@ const isPredictionMatch = (match) => {
                         onSetThirdPlaceResult={handleSetThirdPlaceResult}
                         onlineMeta={onlineBracketMeta}
                         onlineViewerName={loggedInUserName || ""}
+                        finalBestOf={tournament?.finalBestOf || 2}
                       />
 
                     </>
@@ -5302,16 +5314,9 @@ const isPredictionMatch = (match) => {
                                         cursor: "pointer"
                                       }}
                                     >
-                                      <option value="1.5-0.5">1.5 - 0.5 (White Wins Match)</option>
-                                      <option value="2-0">2 - 0 (White Wins Match)</option>
-                                      <option value="0.5-1.5">0.5 - 1.5 (Black Wins Match)</option>
-                                      <option value="0-2">0 - 2 (Black Wins Match)</option>
-                                      <option value="1-1 (Armageddon: White Wins)">1 - 1 (Armageddon: White Wins)</option>
-                                      <option value="1-1 (Armageddon: Black Wins)">1 - 1 (Armageddon: Black Wins - Draw Odds)</option>
-                                      <option value="1-0">1 - 0 (White Wins Game)</option>
-                                      <option value="0-1">0 - 1 (Black Wins Game)</option>
-                                      <option value="1/2-1/2">½ - ½ (Draw)</option>
-                                      <option value="Pending">Pending</option>
+                                      {knockoutResultOptions({ finalBestOf: tournament.finalBestOf, isFinal: isFinalRoundMatch(tournament, m), first: m.white, second: m.black }).map((option) => (
+                                        <option key={option.value} value={option.value}>{option.label}</option>
+                                      ))}
                                     </select>
                                   ) : (
                                     <span style={{ color: "#f4c653", fontWeight: "bold", fontSize: "1rem" }}>{m.result}</span>
@@ -5358,16 +5363,9 @@ const isPredictionMatch = (match) => {
                                       onChange={(e) => handleUpdateMatch(m._id, { result: e.target.value })}
                                       style={{ width: "100%", background: "#15120c", color: "#f3c144", border: "1px solid #f3c144", padding: "8px 12px", borderRadius: "8px", fontWeight: "800", fontSize: "0.85rem", cursor: "pointer" }}
                                     >
-                                      <option value="1.5-0.5">1.5 - 0.5 (White Wins Match)</option>
-                                      <option value="2-0">2 - 0 (White Wins Match)</option>
-                                      <option value="0.5-1.5">0.5 - 1.5 (Black Wins Match)</option>
-                                      <option value="0-2">0 - 2 (Black Wins Match)</option>
-                                      <option value="1-1 (Armageddon: White Wins)">1 - 1 (Armageddon: White Wins)</option>
-                                      <option value="1-1 (Armageddon: Black Wins)">1 - 1 (Armageddon: Black Wins - Draw Odds)</option>
-                                      <option value="1-0">1 - 0 (White Wins)</option>
-                                      <option value="0-1">0 - 1 (Black Wins)</option>
-                                      <option value="1/2-1/2">½ - ½ (Draw)</option>
-                                      <option value="Pending">Pending</option>
+                                      {knockoutResultOptions({ finalBestOf: tournament.finalBestOf, isFinal: isFinalRoundMatch(tournament, m), first: m.white, second: m.black }).map((option) => (
+                                        <option key={option.value} value={option.value}>{option.label}</option>
+                                      ))}
                                     </select>
                                   </div>
                                 )}
@@ -6451,6 +6449,27 @@ const isPredictionMatch = (match) => {
                   </select>
                 </div>
               </div>
+
+              {/* Only a knockout has a final, so only a knockout is asked how long it is. */}
+              {String(editForm.type || "").toLowerCase().includes("elimination") && (
+                <div>
+                  <label>Final length</label>
+                  <select
+                    value={String(editForm.finalBestOf || 2)}
+                    onChange={(e) => setEditForm({ ...editForm, finalBestOf: Number(e.target.value) })}
+                    style={{ background: "#15120c", color: "#fff", border: "1px solid #36332b", padding: "8px", borderRadius: "8px", width: "100%", marginTop: "5px" }}
+                  >
+                    <option value="2">Best of 2 (the club's standard match)</option>
+                    <option value="3">Best of 3 (first to 2)</option>
+                    <option value="5">Best of 5 (first to 3)</option>
+                    <option value="7">Best of 7 (first to 4)</option>
+                    <option value="9">Best of 9 (first to 5)</option>
+                  </select>
+                  <p style={{ color: "#8d8577", fontSize: "0.76rem", margin: "6px 0 0" }}>
+                    Every other round stays two games. A level final goes to Armageddon, the same as a 1-1 match.
+                  </p>
+                </div>
+              )}
 
               <div className="modal-grid-2">
                 <div>

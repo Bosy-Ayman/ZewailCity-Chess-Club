@@ -490,6 +490,11 @@ const TournamentSchema = new mongoose.Schema({
   // own, so its result lives here, beside its time. The same seven values a normal match
   // result takes; empty means nobody has recorded anything yet.
   thirdPlaceResult: { type: String, default: '' },
+  // How long the final is: two games is the club's standard match and is what every
+  // tournament recorded before this field existed behaves as. Above two the final is a
+  // series - first to floor(N/2)+1 games, and a level series goes to Armageddon exactly as a
+  // 1-1 two-game match does - and only the final round reads it.
+  finalBestOf: { type: Number, default: 2, min: 2, max: 9 },
   // One reminder per third-place game, set when that reminder goes out. It lives here for the
   // same reason the time does: the game has no match document to hold it.
   thirdPlaceReminderSent15Min: { type: Boolean, default: false },
@@ -3390,7 +3395,10 @@ async function checkAndDispatch15MinuteReminders() {
       for (let i = 0; i < t.matches.length; i++) {
         const m = t.matches[i];
         const resStr = String(m.result || '').toLowerCase().trim();
-        const isFinished = resStr === '1-0' || resStr === '0-1' || resStr === '1/2-1/2' || resStr === '2-0' || resStr === '0-2' || resStr === '1.5-0.5' || resStr === '0.5-1.5' || resStr.includes('wins') || resStr.includes('armageddon');
+        // Any score counts as finished, including a final played as a longer series (3-1):
+        // a stored pair of numbers is a result, whatever the length of the match.
+        const isFinished = resStr === '1/2-1/2' || resStr.includes('wins') || resStr.includes('armageddon')
+          || /^\d+(?:\.\d+)?\s*-\s*\d+(?:\.\d+)?$/.test(resStr);
         
         if (isFinished) continue;
         if (!m.matchTime || m.reminderSent15Min) continue;

@@ -80,7 +80,7 @@ function registerTournamentAdminRoutes(app, deps) {
   // POST: create a new tournament
   app.post('/api/tournaments', requireCapability('tournament.manage'), async (req, res) => {
     try {
-      const { title, type, status, startDate, endDate, time, location, description, image, players, detailsUrl, rounds, tieBreakOrder, ratingSource, isMock, _id, ratingBand, teamSettings, organisers } = req.body;
+      const { title, type, status, startDate, endDate, time, location, description, image, players, detailsUrl, rounds, tieBreakOrder, ratingSource, isMock, _id, ratingBand, teamSettings, organisers, finalBestOf } = req.body;
       // A team event is a Swiss event whose entrants are teams. Everything else about the
       // document is the same, so the only extra is the flag and the board count.
       const teamsMode = String(type || '').trim().toLowerCase() === TEAM_TYPE.toLowerCase();
@@ -136,6 +136,11 @@ function registerTournamentAdminRoutes(app, deps) {
         organisers: Array.isArray(organisers) ? organisers : [],
         ratingSource: normalizeRatingSource(ratingSource),
         ratingBand: normalizeBand(ratingBand),
+        // How long the final is: two games unless the organiser chose a longer series, which
+        // only a knockout has. Clamped here so a stray form value cannot make it nonsense.
+        finalBestOf: Number.isFinite(Number(finalBestOf))
+          ? Math.max(2, Math.min(9, Math.round(Number(finalBestOf))))
+          : 2,
         teamsMode,
         teamSettings: teamSettingsFor()
       });
@@ -170,19 +175,11 @@ function registerTournamentAdminRoutes(app, deps) {
     }
   });
 
-  // The knockout bracket stores a series score, not a single game: 2-0, 1.5-0.5,
-  // 0.5-1.5, 0-2 and the two Armageddon outcomes. Read the winner off that string.
-  const getBracketMatchWinner = (match) => {
-    const result = String(match?.result || '').trim().toLowerCase();
-    if (!result || result === 'pending') return '';
-    if (['2-0', '1.5-0.5', '1-0'].includes(result)) return match.white || '';
-    if (['0-2', '0.5-1.5', '0-1'].includes(result)) return match.black || '';
-    if (result.includes('armageddon')) {
-      if (result.includes('white wins')) return match.white || '';
-      if (result.includes('black wins')) return match.black || '';
-    }
-    return '';
-  };
+  // The knockout bracket stores a series score, not a single game: 2-0, 1.5-0.5, 0.5-1.5,
+  // 0-2, a longer final (3-1) and the two Armageddon outcomes. The winner is read by the
+  // same function the bracket itself uses, so a score means one thing everywhere.
+  const getBracketMatchWinner = (match) =>
+    getMatchWinner(match?.result, match?.white || '', match?.black || '') || '';
 
   // The final is the bracket reset when one was played, otherwise the grand final,
   // otherwise the last decided match of the highest round in a single knockout.
@@ -231,7 +228,7 @@ function registerTournamentAdminRoutes(app, deps) {
     try {
       const {
         title, time, location, description, startDate, endDate, registrationClosesAt,
-        ratingBand, organisers
+        ratingBand, organisers, finalBestOf
       } = req.body || {};
 
       const closesAt = registrationClosesAt ? new Date(registrationClosesAt) : null;
@@ -263,6 +260,9 @@ function registerTournamentAdminRoutes(app, deps) {
         players: 0,
         rounds: 0,
         ratingBand: normalizeBand(ratingBand),
+        finalBestOf: Number.isFinite(Number(finalBestOf))
+          ? Math.max(2, Math.min(9, Math.round(Number(finalBestOf))))
+          : 2,
         organizerEmail,
         organisers: Array.isArray(organisers) ? organisers : [],
         registrationClosesAt: closesAt,
@@ -579,6 +579,14 @@ function registerTournamentAdminRoutes(app, deps) {
           });
         }
         update.ratingSource = incoming;
+      }
+      // How long the final is. Two is the club's standard two-game match, which is what every
+      // tournament recorded before this field existed behaves as; above two the final is a
+      // series and only the final reads it. A value outside 2..9 is clamped rather than
+      // refused, so a stray form value can never silently shorten a final back to two games.
+      if (update.finalBestOf !== undefined) {
+        const games = Number(update.finalBestOf);
+        update.finalBestOf = Number.isFinite(games) ? Math.max(2, Math.min(9, Math.round(games))) : 2;
       }
       // The third-place result takes the same seven values a match result takes, and
       // nothing else. Anything outside the list is refused rather than stored, because the
