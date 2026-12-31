@@ -2,6 +2,8 @@ import React, { useState, useEffect, useLayoutEffect, useRef, useMemo } from "re
 import { FileText, Image as ImageIcon, X } from "lucide-react";
 import { PDFDocument } from "pdf-lib";
 import { getPlayerAvatarUrl } from "../utils/api";
+import { knockoutScore, scoreParts } from "../utils/knockoutScore";
+import { knockoutResultOptions } from "../utils/knockoutResultOptions";
 import KnockoutFinalStandings from "./KnockoutFinalStandings";
 import { canDownloadExports } from "../utils/adminAccess";
 import { findCommonFreeSlots, findNearOverlapSlots, getNextDateForDay, UNIVERSAL_CAMPUS_SLOTS } from "../utils/availabilityMatcher";
@@ -106,23 +108,28 @@ function convertDBMatchesToBracket(dbMatches = [], dbPlayers = [], tournamentWin
     return matchesArr.map((m, mIdx) => {
       const res = String(m.result || "").trim();
       const resLower = res.toLowerCase();
-      const p1Winner = res === "2-0" || res === "2 - 0" || res === "1.5-0.5" || res === "1.5 - 0.5" || res === "1-0" || res === "1 - 0" || resLower.includes("white wins") || resLower.includes("armageddon: white");
-      const p2Winner = res === "0-2" || res === "0 - 2" || res === "0.5-1.5" || res === "0.5 - 1.5" || res === "0-1" || res === "0 - 1" || resLower.includes("black wins") || resLower.includes("armageddon: black");
+      // One reader for every score the bracket can hold, so a two-game match (2-0) and a
+      // final played as a longer series (3-1) are read by the same rule.
+      const outcome = knockoutScore(res);
+      const p1Winner = Boolean(outcome && outcome.white);
+      const p2Winner = Boolean(outcome && outcome.black);
       const isDraw = res === "1/2-1/2" || res === "½ - ½" || res === "Draw";
 
       let p1Score = "-";
       let p2Score = "-";
       if (res && res !== "Pending") {
-        if (res.startsWith("2-0") || res.startsWith("2 - 0")) { p1Score = "2"; p2Score = "0"; }
-        else if (res.startsWith("1.5-0.5") || res.startsWith("1.5 - 0.5")) { p1Score = "1.5"; p2Score = "0.5"; }
-        else if (res.startsWith("0.5-1.5") || res.startsWith("0.5 - 1.5")) { p1Score = "0.5"; p2Score = "1.5"; }
-        else if (res.startsWith("0-2") || res.startsWith("0 - 2")) { p1Score = "0"; p2Score = "2"; }
-        else if (resLower.includes("armageddon: white")) { p1Score = "1 (A)"; p2Score = "1"; }
-        else if (resLower.includes("armageddon: black")) { p1Score = "1"; p2Score = "1 (A)"; }
-        else if (res.startsWith("1-0") || res.startsWith("1 - 0")) { p1Score = "1"; p2Score = "0"; }
-        else if (res.startsWith("0-1") || res.startsWith("0 - 1")) { p1Score = "0"; p2Score = "1"; }
-        else if (isDraw) { p1Score = "½"; p2Score = "½"; }
-        else { p1Score = p1Winner ? "W" : "L"; p2Score = p2Winner ? "W" : "L"; }
+        const numbers = scoreParts(res);
+        if (resLower.includes("armageddon")) {
+          // Armageddon is written after the level score it settles: the games stay 1-1 and
+          // the (A) is what says who took the match.
+          p1Score = p1Winner ? "1 (A)" : "1";
+          p2Score = p1Winner ? "1" : "1 (A)";
+        } else if (numbers) {
+          p1Score = numbers.white;
+          p2Score = numbers.black;
+        } else if (isDraw) { p1Score = "½"; p2Score = "½"; }
+        else if (p1Winner) { p1Score = "W"; p2Score = "L"; }
+        else if (p2Winner) { p1Score = "L"; p2Score = "W"; }
       }
 
       return {
@@ -424,6 +431,9 @@ export default function ChallongeBracket({
   // The third-place match has no document of its own, so its time is kept on the tournament.
   thirdPlaceMatchTime = "",
   thirdPlaceResult = "",
+  // How long this tournament's final is. Two is the club's standard match, so a bracket that
+  // never set it records results exactly as it always has.
+  finalBestOf = 2,
   onSetThirdPlaceResult,
   onSetThirdPlaceTime
 }) {
@@ -877,6 +887,12 @@ export default function ChallongeBracket({
   const rawMatch = selectedMatchModal 
     ? dbMatches.find(m => m._id === selectedMatchModal.id) 
     : null;
+  // The final is the last round of the upper bracket: the one row a longer series is
+  // recorded on. A bracket with a single round has no final to speak of.
+  const finalRoundNumber = dbMatches
+    .filter((match) => !match.bracket || match.bracket === "upper")
+    .reduce((max, match) => Math.max(max, Number(match.round) || 0), 0);
+  const isFinalMatch = Boolean(rawMatch) && finalRoundNumber > 1 && Number(rawMatch.round) === finalRoundNumber;
   const isByePlayer = (playerName) => String(playerName || "").trim().toUpperCase() === "BYE";
   const getByeSide = (match) => isByePlayer(match?.white) ? "white" : isByePlayer(match?.black) ? "black" : null;
   const canReplaceByeMatch = (displayMatch) => {
@@ -2075,13 +2091,9 @@ export default function ChallongeBracket({
                     cursor: "pointer"
                   }}
                 >
-                  <option value="Pending">Pending</option>
-                  <option value="2-0">2 - 0 (White Wins Match)</option>
-                  <option value="1.5-0.5">1.5 - 0.5 (White Wins Match)</option>
-                  <option value="0.5-1.5">0.5 - 1.5 (Black Wins Match)</option>
-                  <option value="0-2">0 - 2 (Black Wins Match)</option>
-                  <option value="1-1 (Armageddon: White Wins)">1 - 1 (Armageddon: White Wins)</option>
-                  <option value="1-1 (Armageddon: Black Wins)">1 - 1 (Armageddon: Black Wins - Draw Odds)</option>
+                  {knockoutResultOptions({ finalBestOf, isFinal: isFinalMatch }).map((option) => (
+                    <option key={option.value} value={option.value}>{option.label}</option>
+                  ))}
                 </select>
               </div>
             )}

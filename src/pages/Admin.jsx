@@ -345,6 +345,9 @@ export default function AdminDashboard() {
     ratingMax: "",
     // Online-only field. Empty on every campus event, which never reads it.
     registrationClosesAt: "",
+    // Knockout only: how long the final is. Two is the club's standard two-game match, so a
+    // tournament created without touching this behaves exactly as every one before it.
+    finalBestOf: 2,
     // Team Swiss only: how many boards a team fields, and whether substitutes are allowed.
     boardsPerTeam: 3,
     substitutesAllowed: false,
@@ -360,6 +363,8 @@ export default function AdminDashboard() {
   // and which endpoint it creates.
   const isOnlineEvent = String(form.type || "").toLowerCase().includes("online");
   const isTeamEventForm = String(form.type || "").toLowerCase().includes("team");
+  const isKnockoutEventForm = String(form.type || "").toLowerCase().includes("elimination")
+    || String(form.type || "").toLowerCase().includes("online knockout");
 
   // Tournament Photo Modal state for managing/completed tournaments
   const [photoModal, setPhotoModal] = useState({
@@ -1471,7 +1476,8 @@ export default function AdminDashboard() {
             registrationClosesAt: new Date(form.registrationClosesAt).toISOString(),
             ratingBand: { min: form.ratingMin, max: form.ratingMax },
             organisers: form.organisers || [],
-            ratingSource: form.ratingSource
+            ratingSource: form.ratingSource,
+            finalBestOf: Number(form.finalBestOf) || 2
           })
         });
       } else {
@@ -1510,6 +1516,7 @@ export default function AdminDashboard() {
         image: "",
         detailsUrl: "",
         rounds: 5,
+        finalBestOf: 2,
         ratingMin: "",
         boardsPerTeam: 3,
         substitutesAllowed: false,
@@ -1972,6 +1979,28 @@ const PrettyRoleData = ({ data }) => {
                     </select>
                   </div>
                 </div>
+
+                {/* Knockout only: how long the final is. Two games is the club's standard
+                    match, so leaving it alone changes nothing. */}
+                {isKnockoutEventForm && (
+                  <div className="form-row">
+                    <div className="form-group">
+                      <label htmlFor="finalBestOf">Final length</label>
+                      <select
+                        id="finalBestOf"
+                        name="finalBestOf"
+                        value={String(form.finalBestOf || 2)}
+                        onChange={(e) => setForm({ ...form, finalBestOf: Number(e.target.value) })}
+                      >
+                        <option value="2">Best of 2 (the club's standard match)</option>
+                        <option value="3">Best of 3 (first to 2)</option>
+                        <option value="5">Best of 5 (first to 3)</option>
+                        <option value="7">Best of 7 (first to 4)</option>
+                        <option value="9">Best of 9 (first to 5)</option>
+                      </select>
+                    </div>
+                  </div>
+                )}
 
                 {/* Team Swiss: how many boards a team fields, and whether substitutes are allowed */}
                 {isTeamEventForm && (

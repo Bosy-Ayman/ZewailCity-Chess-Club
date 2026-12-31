@@ -9,28 +9,36 @@
 // whom. The caller still owns everything around it: deleting predictions, queueing
 // notices, saving the document.
 
+// A stored score, whatever its length: the club's two-game match (2-0, 1.5-0.5) and a
+// final played as a longer series (3-1, 3-2) are the same shape, so one rule reads both.
+const SCORE = /^(\d+(?:[.,]\d+)?)\s*[-\u2013]\s*(\d+(?:[.,]\d+)?)$/;
+
 // What a stored result string means for the two sides. Covers the single games the
-// knockout records (1-0, 0-1), the series scores (2-0, 1.5-0.5) and Armageddon.
+// knockout records (1-0, 0-1), the series scores (2-0, 1.5-0.5) and a longer final
+// series (3-1), and Armageddon.
 const getMatchWinner = (result, white, black) => {
-  if (!result || result === 'Pending' || result === '1/2-1/2' || result === '1/2 - 1/2' || result === '0.5-0.5' || result === '0-0' || result === '0 - 0') return null;
+  if (!result) return null;
   const res = String(result).toLowerCase().trim();
-  if (
-    res === '1-0' || res === '1 - 0' ||
-    res.startsWith('1.5 - 0.5') || res.startsWith('1.5-0.5') ||
-    res.startsWith('2 - 0') || res.startsWith('2-0') ||
-    res.includes('white wins') || res.includes('white won') ||
-    res.includes('armageddon: white')
-  ) {
-    return white;
+  if (!res || res === 'pending') return null;
+  // Armageddon settles a level series, so it is read before the numbers: a result that
+  // says it is decided however level the games were. "1-1 (Armageddon: White Wins)" is a
+  // win for White, not a draw.
+  if (res.includes('armageddon')) {
+    if (res.includes('white wins') || res.includes('white won')) return white;
+    if (res.includes('black wins') || res.includes('black won')) return black;
+    return null;
   }
-  if (
-    res === '0-1' || res === '0 - 1' ||
-    res.startsWith('0.5 - 1.5') || res.startsWith('0.5-1.5') ||
-    res.startsWith('0 - 2') || res.startsWith('0-2') ||
-    res.includes('black wins') || res.includes('black won') ||
-    res.includes('armageddon: black')
-  ) {
-    return black;
+  if (res.includes('white wins') || res.includes('white won')) return white;
+  if (res.includes('black wins') || res.includes('black won')) return black;
+  const score = res.match(SCORE);
+  if (score) {
+    const whitePoints = Number(score[1].replace(',', '.'));
+    const blackPoints = Number(score[2].replace(',', '.'));
+    if (!Number.isFinite(whitePoints) || !Number.isFinite(blackPoints)) return null;
+    // A level score decides nothing: 1-1 without Armageddon is a drawn match, and 0-0 is
+    // the schema's own default.
+    if (whitePoints === blackPoints) return null;
+    return whitePoints > blackPoints ? white : black;
   }
   return null;
 };

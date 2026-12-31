@@ -99,3 +99,37 @@ test('the result words still read the way the site writes them', () => {
   assert.equal(getMatchWinner('Armageddon: black wins', 'A', 'B'), 'B');
   assert.equal(getMatchLoser('1-0', 'A', 'B'), 'B');
 });
+
+// A final can be set longer than the club's standard two-game match, and then the stored
+// result is a longer series score. The reader takes the numbers, whatever their size, so a
+// five-game final recorded 3-1 crowns the same champion a 2-0 does.
+test('a final played as a longer series is decided by its score', () => {
+  assert.equal(getMatchWinner('3-1', 'Ahmed', 'Farah'), 'Ahmed');
+  assert.equal(getMatchWinner('1-3', 'Ahmed', 'Farah'), 'Farah');
+  assert.equal(getMatchWinner('3-2', 'Ahmed', 'Farah'), 'Ahmed');
+  assert.equal(getMatchWinner('0-3', 'Ahmed', 'Farah'), 'Farah');
+  assert.equal(getMatchWinner('5-4', 'Ahmed', 'Farah'), 'Ahmed');
+});
+
+test('every score the bracket already stored reads exactly as it did', () => {
+  assert.equal(getMatchWinner('2-0', 'Ahmed', 'Farah'), 'Ahmed');
+  assert.equal(getMatchWinner('0-2', 'Ahmed', 'Farah'), 'Farah');
+  assert.equal(getMatchWinner('1.5-0.5', 'Ahmed', 'Farah'), 'Ahmed');
+  assert.equal(getMatchWinner('0.5-1.5', 'Ahmed', 'Farah'), 'Farah');
+  assert.equal(getMatchWinner('1-0', 'Ahmed', 'Farah'), 'Ahmed');
+  assert.equal(getMatchWinner('0-1', 'Ahmed', 'Farah'), 'Farah');
+});
+
+test('a level or unreadable result still decides nothing', () => {
+  assert.equal(getMatchWinner('2-2', 'Ahmed', 'Farah'), null);
+  assert.equal(getMatchWinner('1/2-1/2', 'Ahmed', 'Farah'), null);
+  assert.equal(getMatchWinner('0-0', 'Ahmed', 'Farah'), null);
+  assert.equal(getMatchWinner('Pending', 'Ahmed', 'Farah'), null);
+  assert.equal(getMatchWinner('', 'Ahmed', 'Farah'), null);
+});
+
+test('armageddon settles a level series whichever length it was played to', () => {
+  assert.equal(getMatchWinner('1-1 (Armageddon: White Wins)', 'Ahmed', 'Farah'), 'Ahmed');
+  assert.equal(getMatchWinner('1-1 (Armageddon: Black Wins)', 'Ahmed', 'Farah'), 'Farah');
+  assert.equal(getMatchWinner('2-2 (Armageddon: Black Wins)', 'Ahmed', 'Farah'), 'Farah');
+});
