@@ -2335,7 +2335,7 @@ const generateClubEmailHtml = ({ title, recipientName, message, actionLabel, act
 
 // 400 a day, the number the club asked for. An explicit EMAIL_DAILY_SEND_CAP in the
 // environment still wins, so the limit stays changeable without a deploy.
-const EMAIL_DAILY_SEND_CAP_FLOOR = 700;
+const EMAIL_DAILY_SEND_CAP_FLOOR = 2000;
 const getDailyEmailCap = () => {
   // The floor wins over the environment: a stale EMAIL_DAILY_SEND_CAP starved tonight's queue and
   // parked the backlog until midnight. 700 keeps tonight's finish inside the club Gmail's own
