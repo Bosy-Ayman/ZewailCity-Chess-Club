@@ -799,6 +799,13 @@ const isPredictionMatch = (match) => {
       let data;
       try { data = JSON.parse(text); } catch (err) { throw new Error("Invalid server response"); }
       if (!res.ok) throw new Error(data.error || "Failed to update tournament");
+      // A save that answers 200 but comes back without the value it was given has not saved
+      // it. Saying so is better than a success message over an unchanged record.
+      const sentFinal = payload.finalBestOf;
+      const keptFinal = data?.data?.finalBestOf;
+      if (sentFinal !== undefined && keptFinal !== undefined && Number(keptFinal) !== Number(sentFinal)) {
+        throw new Error("the server kept the old final length");
+      }
       notify("Tournament information updated successfully.", "success");
       setEditModalOpen(false);
       fetchTournamentDetails();
@@ -991,6 +998,33 @@ const isPredictionMatch = (match) => {
 
   // The third-place match is derived from the semi-finals, so it has no match of its own. Its
   // time is saved on the tournament, which is what the bracket card reads back.
+  // The final's length, written on its own from the bracket panel. One field, one request,
+  // so it does not depend on the whole edit form being saved correctly.
+  const handleSetFinalLength = async (bestOf) => {
+    const games = Number(bestOf);
+    if (!Number.isFinite(games)) return false;
+    try {
+      const res = await fetch(`${API_BASE}/api/tournaments/${tournamentId}`, {
+        method: "PUT",
+        headers: withAuthHeader({ "Content-Type": "application/json" }),
+        body: JSON.stringify({ finalBestOf: games })
+      });
+      const text = await res.text();
+      let data;
+      try { data = JSON.parse(text); } catch (e) { throw new Error("Invalid response from server"); }
+      if (!res.ok) throw new Error(data.error || "Failed to update the final length");
+      // The save is only real if the record comes back carrying it.
+      const saved = Number(data?.data?.finalBestOf);
+      if (saved !== games) throw new Error("The server did not keep the final length");
+      notify(`Final set to best of ${games}.`, "success");
+      fetchTournamentDetails();
+      return true;
+    } catch (err) {
+      notify("Error updating the final length: " + err.message, "error");
+      return false;
+    }
+  };
+
   const handleSetThirdPlaceTime = async (matchTime) => {
     try {
       const res = await fetch(`${API_BASE}/api/tournaments/${tournamentId}`, {
@@ -5265,6 +5299,7 @@ const isPredictionMatch = (match) => {
                         onlineMeta={onlineBracketMeta}
                         onlineViewerName={loggedInUserName || ""}
                         finalBestOf={tournament?.finalBestOf || 2}
+                        onSetFinalLength={handleSetFinalLength}
                       />
 
                     </>

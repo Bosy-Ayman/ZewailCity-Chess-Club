@@ -434,6 +434,9 @@ export default function ChallongeBracket({
   // How long this tournament's final is. Two is the club's standard match, so a bracket that
   // never set it records results exactly as it always has.
   finalBestOf = 2,
+  // How long the final is, written from here as its own small save: the organiser is already
+  // in this panel to record the score, and the setting should not depend on another form.
+  onSetFinalLength,
   onSetThirdPlaceResult,
   onSetThirdPlaceTime
 }) {
@@ -2049,6 +2052,29 @@ export default function ChallongeBracket({
                     Set Time
                   </button>
                 </div>
+              </div>
+            )}
+
+            {/* The final's length, next to the score it explains. Staff only, final only. */}
+            {isStaff && isFinalMatch && onSetFinalLength && (
+              <div style={{ marginTop: "14px", border: "1px dashed rgba(243, 193, 68, 0.4)", borderRadius: "10px", padding: "12px", background: "rgba(243, 193, 68, 0.05)" }}>
+                <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: "10px", flexWrap: "wrap" }}>
+                  <span style={{ fontSize: "0.82rem", fontWeight: "700", color: "#f3c144" }}>🏁 How long is the final?</span>
+                  <select
+                    value={String(finalBestOf || 2)}
+                    onChange={async (e) => { await onSetFinalLength(Number(e.target.value)); }}
+                    style={{ background: "#15120c", color: "#f3c144", border: "1px solid #f3c144", padding: "6px 10px", borderRadius: "6px", fontWeight: "800", fontSize: "0.82rem", cursor: "pointer" }}
+                  >
+                    <option value="2">Best of 2 (the club's standard match)</option>
+                    <option value="3">Best of 3 (first to 2)</option>
+                    <option value="5">Best of 5 (first to 3)</option>
+                    <option value="7">Best of 7 (first to 4)</option>
+                    <option value="9">Best of 9 (first to 5)</option>
+                  </select>
+                </div>
+                <p style={{ margin: "8px 0 0", fontSize: "0.74rem", color: "#bab19c" }}>
+                  Every other round stays two games. Saving this reloads the page with the final's scores in the picker below.
+                </p>
               </div>
             )}
 
