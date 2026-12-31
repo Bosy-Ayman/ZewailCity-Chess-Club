@@ -2182,7 +2182,8 @@ const isPredictionMatch = (match) => {
     try {
       setCertActionLoading(true);
       let successCount = 0;
-      let skippedEmailCount = 0;
+      const skippedNoAddress = [];
+      const skippedFailed = [];
       const total = targetPlayers.length;
 
       for (let idx = 0; idx < total; idx++) {
@@ -2209,11 +2210,13 @@ const isPredictionMatch = (match) => {
           pEmail = profile?.email || "";
         }
         pEmail = typeof pEmail === "string" ? pEmail.trim() : "";
-        if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(pEmail)) {
-          skippedEmailCount++;
-          console.warn(`Skipping certificate for ${pName}: missing or invalid email address.`);
-          setCertStatusMsg(`Skipping ${idx + 1}/${total}: missing or invalid email for ${pName}.`);
-          continue;
+        // No address inside the tournament document is not a reason to skip anyone: the server
+        // resolves the member account by name (findPlayerContact), exactly as the single-player
+        // "Email PDF" button already does. Only an address that is present but malformed is
+        // dropped here, so a typo can never become a recipient.
+        if (pEmail && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(pEmail)) {
+          console.warn(`Ignoring malformed email for ${pName}: ${pEmail}`);
+          pEmail = "";
         }
 
         // Swiss certificates must use the same sorted standings order shown in the table.
@@ -2273,18 +2276,30 @@ const isPredictionMatch = (match) => {
             })
           });
 
-          const data = await res.json();
+          const data = await res.json().catch(() => ({}));
           if (res.ok && data.success) {
             successCount++;
+          } else if (/no email address/i.test(String(data.error || ""))) {
+            // The server could not tie this name to a member account. That is a real skip, and
+            // it is named in the summary so she knows who to chase.
+            skippedNoAddress.push(pName);
+            console.warn(`No member email for ${pName}: ${data.error || res.status}`);
+          } else {
+            skippedFailed.push(pName);
+            console.warn(`Certificate failed for ${pName}: ${data.error || res.status}`);
           }
         } catch (itemErr) {
+          skippedFailed.push(pName);
           console.warn(`Failed to dispatch cert for ${pName}:`, itemErr);
         }
       }
 
-      const skippedMessage = skippedEmailCount > 0
-        ? ` Skipped ${skippedEmailCount} participant(s) with missing or invalid email addresses.`
-        : "";
+      const skippedTotal = skippedNoAddress.length + skippedFailed.length;
+      const skippedDetail = [
+        skippedNoAddress.length ? `no email address for ${skippedNoAddress.join(", ")}` : "",
+        skippedFailed.length ? `failed for ${skippedFailed.join(", ")}` : ""
+      ].filter(Boolean).join("; ");
+      const skippedMessage = skippedTotal > 0 ? ` Skipped ${skippedTotal}: ${skippedDetail}.` : "";
       setCertStatusMsg(`🎉 Emailed ${successCount} of ${total} tournament certificates.${skippedMessage}`);
       setTimeout(() => setCertStatusMsg(""), 7000);
     } catch (err) {
@@ -5473,7 +5488,6 @@ const isPredictionMatch = (match) => {
                                 <th>Rank</th>
                                 <th>Player</th>
                                 <th>Rating</th>
-                                <th>Major</th>
                                 {certificatesAvailable && <th style={{ textAlign: "center" }}>Honors Certificate</th>}
                                 {isStaff && certificatesAvailable && <th style={{ textAlign: "center" }}>Email PDF</th>}
                               </tr>
@@ -5508,7 +5522,6 @@ const isPredictionMatch = (match) => {
                                       </div>
                                     </td>
                                     <td>{p.rating || "—"}</td>
-                                    <td>{p.major || "—"}</td>
                                     {certificatesAvailable && <td style={{ textAlign: "center", whiteSpace: "nowrap" }}>
                                       {canViewCert ? (
                                         <button
@@ -5604,12 +5617,6 @@ const isPredictionMatch = (match) => {
                                   {isMe && (
                                     <span style={{ marginLeft: "6px", fontSize: "0.7rem", padding: "1px 6px", borderRadius: "4px", background: "linear-gradient(135deg, #f7ce68, #f3c144)", color: "#12100d", fontWeight: "900" }}>YOU</span>
                                   )}
-                                </div>
-                                <div className="mobile-card-details">
-                                  <div className="detail-item">
-                                    <span className="detail-label">Major</span>
-                                    <span className="detail-val">{p.major || "—"}</span>
-                                  </div>
                                 </div>
                                 {canViewCert && (
                                   <div style={{ marginTop: "10px", display: "flex", gap: "8px", flexWrap: "wrap" }}>
