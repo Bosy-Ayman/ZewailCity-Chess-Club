@@ -2347,16 +2347,22 @@ const getDailyEmailCap = () => {
     : EMAIL_DAILY_SEND_CAP_FLOOR;
 };
 
+// The app no longer refuses to send because of a counter of its own. The counter is still kept,
+// because it is useful to see how much went out in a day, but it cannot stop a send: the only
+// ceiling that matters is the mail provider's own, and it is not this code's business to guess
+// where that is. (It guessed wrong twice tonight and stranded the queue both times.)
 const reserveDailyEmailCapacity = async () => {
-  const dayKey = new Date().toISOString().slice(0, 10);
-  const counter = await EmailDailyCounter.findOneAndUpdate(
-    { dayKey },
-    { $inc: { count: 1 }, $setOnInsert: { dayKey } },
-    { new: true, upsert: true }
-  );
-  if (counter.count <= getDailyEmailCap()) return true;
-  await EmailDailyCounter.updateOne({ dayKey }, { $inc: { count: -1 } });
-  return false;
+  try {
+    const dayKey = new Date().toISOString().slice(0, 10);
+    await EmailDailyCounter.findOneAndUpdate(
+      { dayKey },
+      { $inc: { count: 1 }, $setOnInsert: { dayKey } },
+      { new: true, upsert: true }
+    );
+  } catch (error) {
+    console.warn('[Email Service] Could not record the daily count:', error.message);
+  }
+  return true;
 };
 
 const updateEmailSendLog = async (logId, fields) => {
