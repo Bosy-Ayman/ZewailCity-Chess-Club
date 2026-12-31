@@ -2335,9 +2335,15 @@ const generateClubEmailHtml = ({ title, recipientName, message, actionLabel, act
 
 // 400 a day, the number the club asked for. An explicit EMAIL_DAILY_SEND_CAP in the
 // environment still wins, so the limit stays changeable without a deploy.
+const EMAIL_DAILY_SEND_CAP_FLOOR = 400;
 const getDailyEmailCap = () => {
-  const configuredCap = Number.parseInt(process.env.EMAIL_DAILY_SEND_CAP || '400', 10);
-  return Number.isFinite(configuredCap) && configuredCap > 0 ? configuredCap : 400;
+  // The floor wins over the environment: a stale EMAIL_DAILY_SEND_CAP of 150 starved tonight's
+  // queue and parked the backlog until midnight. The environment may raise the ceiling, never
+  // lower it below the number the club asked for.
+  const configuredCap = Number.parseInt(process.env.EMAIL_DAILY_SEND_CAP || '', 10);
+  return Number.isFinite(configuredCap) && configuredCap > EMAIL_DAILY_SEND_CAP_FLOOR
+    ? configuredCap
+    : EMAIL_DAILY_SEND_CAP_FLOOR;
 };
 
 const reserveDailyEmailCapacity = async () => {
@@ -2608,6 +2614,16 @@ const processEmailQueue = async ({ limit = getDailyEmailCap(), delayMs = 120, bu
   // Anything older than the send window is expired first, so a stale backlog can never be sent
   // by a drain that was only meant to clear today's mail.
   let expired = 0;
+  try {
+    // Anything the ceiling parked for tomorrow is claimable again: the ceiling is 400 now, so
+    // there is no reason to make people wait for midnight.
+    await EmailQueueJob.updateMany(
+      { state: 'queued', runAt: { $gt: new Date() }, error: /^Daily email cap reached/ },
+      { $set: { runAt: new Date() } }
+    );
+  } catch (error) {
+    console.warn('[Email Queue] Could not un-defer ceiling-parked jobs:', error.message);
+  }
   try {
     // Tonight's approved cleanup first, then the age window: neither sends anything.
     const cleanup = await applyLegacyQueueCleanup({ EmailQueueJob });
