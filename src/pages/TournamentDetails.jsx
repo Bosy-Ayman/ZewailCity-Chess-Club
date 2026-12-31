@@ -5411,7 +5411,10 @@ const isPredictionMatch = (match) => {
                       players,
                       tournament?.matches || [],
                       (result) => (isWhiteWinner(result) ? "white" : isBlackWinner(result) ? "black" : null),
-                      tournament?.winner
+                      tournament?.winner,
+                      // The third-place match lives on the tournament, not in the bracket, and it
+                      // is what separates third from fourth when it has been played.
+                      { result: tournament?.thirdPlaceResult || "" }
                     );
                     const champName = knockout.championName;
                     const runnerUpName = knockout.runnerUpName;

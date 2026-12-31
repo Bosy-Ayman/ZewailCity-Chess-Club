@@ -164,3 +164,94 @@ describe("knockout standings", () => {
     expect(isPlaceholderPlayer("Farah Ahmed")).toBe(false);
   });
 });
+
+// The finished Crown Elimination II bracket, exactly as the tournament document holds it: every
+// round played, including the final, with the third-place match recorded separately on the
+// tournament as "0-2".
+const FINISHED = [
+  { round: 1, white: "Ahmed Gamal", black: "Dr Ahmed El Deeb", result: "2-0" },
+  { round: 1, white: "Kamel Ahmed Mohamed", black: "Ziad abd al nasser", result: "2-0" },
+  { round: 1, white: "Youssef Mohamed", black: "Mohamed Dawood", result: "2-0" },
+  { round: 1, white: "Ahmed Khaled", black: "Amr Khaled", result: "0-2" },
+  { round: 1, white: "Mahmoud Mohmed Mostafa", black: "Amr Mohamed Elhamsa", result: "0-2" },
+  { round: 1, white: "Khaled Elsayed", black: "John", result: "0-2" },
+  { round: 1, white: "Mahmoud Mohamed", black: "Mohamed Ghrabawy", result: "0-2" },
+  { round: 1, white: "Fatma Ahmed", black: "Mohamed Emam", result: "0-2" },
+  { round: 1, white: "Abdelrahman Mohamed", black: "Moataz Maged", result: "2-0" },
+  { round: 1, white: "Youssef Nassar", black: "Makarios Mofid", result: "0.5-1.5" },
+  { round: 1, white: "Nour-Eldin Mohamed Abdelrazek", black: "Mahmoud wael mohmed doghmish", result: "2-0" },
+  { round: 1, white: "abdelwhab hamdi", black: "Mostafa Mahmoud", result: "2-0" },
+  { round: 1, white: "Farah Ahmed", black: "Ahmed Ayman", result: "2-0" },
+  { round: 1, white: "Raphael Robeir", black: "Hassan khairy", result: "2-0" },
+  { round: 1, white: "Omar Ezz", black: "Mostafa ahmed Dosoky", result: "2-0" },
+  { round: 1, white: "Mohamed Sherkawy", black: "Momen Mohamed Darwish", result: "2-0" },
+  { round: 2, white: "Ahmed Gamal", black: "Kamel Ahmed Mohamed", result: "2-0" },
+  { round: 2, white: "Youssef Mohamed", black: "Amr Khaled", result: "2-0" },
+  { round: 2, white: "Amr Mohamed Elhamsa", black: "John", result: "2-0" },
+  { round: 2, white: "Mohamed Ghrabawy", black: "Mohamed Emam", result: "0-2" },
+  { round: 2, white: "Abdelrahman Mohamed", black: "Makarios Mofid", result: "2-0" },
+  { round: 2, white: "Nour-Eldin Mohamed Abdelrazek", black: "abdelwhab hamdi", result: "1-1 (Armageddon: White Wins)" },
+  { round: 2, white: "Farah Ahmed", black: "Raphael Robeir", result: "1-1 (Armageddon: White Wins)" },
+  { round: 2, white: "Omar Ezz", black: "Mohamed Sherkawy", result: "0-2" },
+  { round: 3, white: "Ahmed Gamal", black: "Youssef Mohamed", result: "2-0" },
+  { round: 3, white: "Amr Mohamed Elhamsa", black: "Mohamed Emam", result: "0-2" },
+  { round: 3, white: "Abdelrahman Mohamed", black: "Nour-Eldin Mohamed Abdelrazek", result: "1-1 (Armageddon: White Wins)" },
+  { round: 3, white: "Farah Ahmed", black: "Mohamed Sherkawy", result: "1-1 (Armageddon: White Wins)" },
+  { round: 4, white: "Ahmed Gamal", black: "Mohamed Emam", result: "2-0" },
+  { round: 4, white: "Abdelrahman Mohamed", black: "Farah Ahmed", result: "1-1 (Armageddon: Black Wins)" },
+  { round: 5, white: "Ahmed Gamal", black: "Farah Ahmed", result: "0-2" },
+];
+
+describe("third place", () => {
+  test("a recorded third-place match separates third from fourth", () => {
+    // Abdelrahman Mohamed beat Mohamed Emam 2-0 in the third-place match, so he is third.
+    const at = byName(computeKnockoutStandings(PLAYERS, FINISHED, decide, null, { result: "0-2" }).rows);
+    expect(at["Abdelrahman Mohamed"].rank).toBe(3);
+    expect(at["Abdelrahman Mohamed"].rankString).toBe("#3 Rank Competitor");
+    expect(at["Mohamed Emam"].rank).toBe(4);
+    expect(at["Mohamed Emam"].rankString).toBe("#4 Rank Competitor");
+  });
+
+  test("with no third-place result both beaten semi-finalists stay third", () => {
+    const at = byName(computeKnockoutStandings(PLAYERS, FINISHED, decide).rows);
+    expect(at["Abdelrahman Mohamed"].rank).toBe(3);
+    expect(at["Mohamed Emam"].rank).toBe(3);
+    expect(at["Abdelrahman Mohamed"].rankString).toBe("#3 Rank Competitor");
+    expect(at["Mohamed Emam"].rankString).toBe("#3 Rank Competitor");
+  });
+
+  test("a pending third-place match is not a result", () => {
+    const at = byName(computeKnockoutStandings(PLAYERS, FINISHED, decide, null, { result: "Pending" }).rows);
+    expect(at["Abdelrahman Mohamed"].rank).toBe(3);
+    expect(at["Mohamed Emam"].rank).toBe(3);
+  });
+
+  test("the Armageddon third-place result decides it the same way", () => {
+    // White is the first semi-final's loser, Mohamed Emam, so this result gives him third.
+    const at = byName(computeKnockoutStandings(PLAYERS, FINISHED, decide, null, "1-1 (Armageddon: White Wins)").rows);
+    expect(at["Mohamed Emam"].rank).toBe(3);
+    expect(at["Abdelrahman Mohamed"].rank).toBe(4);
+  });
+
+  test("only the two semi-final losers move, so every rank below them is unchanged", () => {
+    const withThird = byName(computeKnockoutStandings(PLAYERS, FINISHED, decide, null, { result: "0-2" }).rows);
+    const withoutThird = byName(computeKnockoutStandings(PLAYERS, FINISHED, decide).rows);
+    const moved = ["Abdelrahman Mohamed", "Mohamed Emam"];
+    Object.keys(withoutThird).forEach((name) => {
+      if (moved.includes(name)) return;
+      expect(withThird[name].rank).toBe(withoutThird[name].rank);
+    });
+    // and the places right below the semi-finals still start at five
+    expect(withThird["Nour-Eldin Mohamed Abdelrazek"].rank).toBe(5);
+    expect(withThird["Mohamed Sherkawy"].rank).toBe(5);
+  });
+
+  test("the champion and runner-up are untouched by the third-place match", () => {
+    const done = computeKnockoutStandings(PLAYERS, FINISHED, decide, null, { result: "0-2" });
+    expect(done.championName).toBe("Farah Ahmed");
+    expect(done.runnerUpName).toBe("Ahmed Gamal");
+    const at = byName(done.rows);
+    expect(at["Farah Ahmed"].rank).toBe(1);
+    expect(at["Ahmed Gamal"].rank).toBe(2);
+  });
+});

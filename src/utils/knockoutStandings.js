@@ -38,9 +38,11 @@ export const bracketRoundCount = (playerCount, matches) => {
  * @param {(result: string) => ("white"|"black"|null)} decideResult who won, or null for a draw
  * @param {string} [recordedWinner] the tournament's stored winner, used only when the bracket never
  *   reached a final
+ * @param {string|{result?: string}} [thirdPlace] the recorded third-place match, which decides third
+ *   and fourth between the two beaten semi-finalists
  * @returns {{rows: Array<{name: string, rank: number, isChampion: boolean, isRunnerUp: boolean, isFinalist: boolean, alive: boolean, reachedRound: number|null, eliminatedRound: number|null, rankLabel: string, rankString: string}>, championName: string|null, runnerUpName: string|null, totalRounds: number, finalRound: number}}
  */
-export const computeKnockoutStandings = (players, matches, decideResult, recordedWinner = null) => {
+export const computeKnockoutStandings = (players, matches, decideResult, recordedWinner = null, thirdPlace = null) => {
   const list = (Array.isArray(players) ? players : [])
     .map((player) => String((player && player.name) || "").trim())
     .filter((name) => name && !isPlaceholderPlayer(name));
@@ -95,6 +97,36 @@ export const computeKnockoutStandings = (players, matches, decideResult, recorde
     championName = String(recordedWinner).trim();
   }
 
+  // Third place. It is not a bracket row: the club records that match on the tournament, and it is
+  // played between the two beaten semi-finalists. With a recorded result the winner is third and
+  // the loser fourth; with no result they genuinely tied, so both stay third.
+  const semiRound = finalRound - 1;
+  const thirdPlaceResult = String(
+    thirdPlace && typeof thirdPlace === "object" ? thirdPlace.result : thirdPlace || ""
+  ).trim();
+  let thirdPlaceWinner = null;
+  let thirdPlaceLoser = null;
+  if (thirdPlaceResult && thirdPlaceResult.toLowerCase() !== "pending" && semiRound >= 1) {
+    const semis = played.filter((match) => (Number(match.round) || 1) === semiRound);
+    if (semis.length === 2) {
+      // White is the first semi-final's loser and black the second's, the way the bracket builds
+      // its third-place card, so the recorded score lands on the same two players it did there.
+      const sides = semis.map((match) => {
+        const side = decidedSide(match);
+        if (!side) return null;
+        const loser = String(side === "white" ? match.black : match.white).trim();
+        return loser && !isPlaceholderPlayer(loser) ? loser : null;
+      });
+      const side = sides[0] && sides[1] && sides[0] !== sides[1] && decideResult
+        ? decideResult(thirdPlaceResult)
+        : null;
+      if (side === "white" || side === "black") {
+        thirdPlaceWinner = side === "white" ? sides[0] : sides[1];
+        thirdPlaceLoser = side === "white" ? sides[1] : sides[0];
+      }
+    }
+  }
+
   const alive = new Set(unique.filter((name) => (
     name !== championName && name !== runnerUpName && !eliminationRound.has(name)
   )));
@@ -144,13 +176,30 @@ export const computeKnockoutStandings = (players, matches, decideResult, recorde
   const rows = [];
   let rank = 1;
   groups.forEach((group) => {
-    group.members.forEach((name) => {
+    // A played third-place match orders the two beaten semi-finalists instead of tying them. The
+    // group still fills two places, so every rank below it is unchanged.
+    const splitsThirdPlace = Boolean(
+      thirdPlaceWinner &&
+      group.kind === "out" &&
+      group.round === semiRound &&
+      group.members.includes(thirdPlaceWinner) &&
+      group.members.includes(thirdPlaceLoser)
+    );
+    const members = splitsThirdPlace
+      ? [
+        thirdPlaceWinner,
+        thirdPlaceLoser,
+        ...group.members.filter((name) => name !== thirdPlaceWinner && name !== thirdPlaceLoser)
+      ]
+      : group.members;
+    members.forEach((name, index) => {
+      const place = splitsThirdPlace ? rank + index : rank;
       const isChampion = group.kind === "champion";
       const isRunnerUp = group.kind === "runnerUp";
       const isFinalist = group.kind === "alive" && group.round === finalRound;
       rows.push({
         name,
-        rank,
+        rank: place,
         isChampion,
         isRunnerUp,
         isFinalist,
@@ -164,14 +213,14 @@ export const computeKnockoutStandings = (players, matches, decideResult, recorde
             ? "Finalist"
             : isFinalist
               ? "Finalist · In the final"
-              : `#${rank}`,
+              : `#${place}`,
         rankString: isChampion
           ? "Grand Champion • First Place"
           : isRunnerUp
             ? "Runner-Up Finalist • Second Place"
             : isFinalist
               ? "Finalist • In the Final"
-              : `#${rank} Rank Competitor`
+              : `#${place} Rank Competitor`
       });
     });
     rank += placesFor(group);
