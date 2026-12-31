@@ -107,7 +107,7 @@ const crown = (ctx, cx, y, w) => {
 
 export const drawFinalStandingsCard = (ctx, data = {}) => {
   const { width, height } = FINAL_STANDINGS_CARD;
-  const { tournamentName = '', chip = '', champion, second, third } = data;
+  const { tournamentName = '', champion, second, third } = data;
   ctx.clearRect(0, 0, width, height);
 
   // Ground: the same near-black as the card, with the gold glow at the top.
@@ -124,11 +124,6 @@ export const drawFinalStandingsCard = (ctx, data = {}) => {
   ctx.fillStyle = FAINT;
   ctx.font = `800 26px ${FAMILY}`;
   ctx.fillText('FINAL STANDINGS', 72, 96);
-
-  ctx.textAlign = 'right';
-  ctx.fillStyle = MUTED;
-  ctx.font = `700 24px ${FAMILY}`;
-  ctx.fillText(String(chip).toUpperCase(), width - 72, 96);
 
   ctx.strokeStyle = 'rgba(243, 193, 68, 0.22)';
   ctx.lineWidth = 2;
@@ -220,7 +215,6 @@ export const downloadFinalStandingsCard = async (data) => {
   const ctx = canvas.getContext('2d');
   drawFinalStandingsCard(ctx, {
     tournamentName: data?.tournamentName,
-    chip: data?.chip,
     champion: { ...(data?.champion || {}), photo: championPhoto },
     second: { ...(data?.second || {}), photo: secondPhoto },
     third: { ...(data?.third || {}), photo: thirdPhoto }

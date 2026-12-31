@@ -1353,23 +1353,6 @@
   justify-content: flex-end;
 }
 
-.kfs-chip {
-  font-size: 0.56rem;
-  font-weight: 800;
-  padding: 3px 8px;
-  border-radius: 999px;
-  border: 1px solid rgba(243, 193, 68, 0.32);
-  color: #f3c144;
-  background: rgba(243, 193, 68, 0.08);
-  white-space: nowrap;
-}
-
-.kfs-chip--open {
-  color: #c9bda1;
-  border-color: rgba(200, 190, 160, 0.25);
-  background: rgba(255, 255, 255, 0.04);
-}
-
 .kfs-download {
   font-size: 0.56rem;
   font-weight: 800;

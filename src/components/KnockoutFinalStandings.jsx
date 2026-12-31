@@ -62,13 +62,6 @@ const KnockoutFinalStandings = ({ finalMatch, thirdPlace, playerAvatars, tournam
   const thirdDecided = Boolean(thirdPlace && (thirdPlace.p1?.isWinner || thirdPlace.p2?.isWinner));
   const third = thirdDecided ? (thirdPlace.p1.isWinner ? thirdPlace.p1 : thirdPlace.p2) : null;
 
-  const decidedCount = (champion ? 1 : 0) + (runnerUp ? 1 : 0) + (third ? 1 : 0);
-  const chip = decidedCount === 3
-    ? "All three places decided"
-    : champion
-      ? "2 of 3 places decided"
-      : "Waiting on the final · no places decided";
-
   const handleDownload = async () => {
     if (busy) return;
     setBusy(true);
@@ -76,7 +69,6 @@ const KnockoutFinalStandings = ({ finalMatch, thirdPlace, playerAvatars, tournam
       const photo = (side) => (side ? getPlayerAvatarUrl(side.name, playerAvatars) : "");
       const saved = await downloadFinalStandingsCard({
         tournamentName,
-        chip,
         champion: champion
           ? { name: champion.name, photoUrl: photo(champion), sub: `Champion · won ${scoreLabel(champion)}–${scoreLabel(runnerUp)}` }
           : { name: "", photoUrl: "", sub: "Final still to be played" },
@@ -97,7 +89,6 @@ const KnockoutFinalStandings = ({ finalMatch, thirdPlace, playerAvatars, tournam
       <header className="kfs-head">
         <span className="kfs-kicker">Final standings</span>
         <span className="kfs-head-right">
-          <span className={`kfs-chip${decidedCount === 3 ? "" : " kfs-chip--open"}`}>{chip}</span>
           <button type="button" className="kfs-download" onClick={handleDownload} disabled={busy} aria-label="Download the final standings as an image">
             {busy ? "Saving…" : saved ? "Saved" : "⤓ Image"}
           </button>
