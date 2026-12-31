@@ -439,6 +439,8 @@ const shortDate = (value) => {
       let thirdPlace = n.metadata?.thirdPlace || null;
       let customAvatars = n.metadata?.customAvatars || {};
 
+      // podiumPending holds the modal back until the fetch below has filled in the places the
+      // notification did not carry, so no card appears after the others.
       setWinnerCelebrationData({
         tournamentTitle,
         tournamentType,
@@ -446,7 +448,8 @@ const shortDate = (value) => {
         runnerUp,
         thirdPlace,
         customAvatars,
-        link: n.link
+        link: n.link,
+        podiumPending: Boolean((n.link?.match(/[?&]id=([a-f0-9]+)/i) || n.link?.match(/\/tournaments\/([a-f0-9]+)/i)) && (!runnerUp || !thirdPlace))
       });
       setShowNotifications(false);
 
@@ -471,11 +474,13 @@ const shortDate = (value) => {
                 winner: p1 || prev.winner,
                 runnerUp: p2 || prev.runnerUp,
                 thirdPlace: p3 || prev.thirdPlace,
-                customAvatars: { ...(prev.customAvatars || {}), ...(tourney.playerAvatars || {}) }
+                customAvatars: { ...(prev.customAvatars || {}), ...(tourney.playerAvatars || {}) },
+                podiumPending: false
               } : null);
             }
           }
         } catch (e) {}
+        setWinnerCelebrationData(prev => (prev && prev.podiumPending ? { ...prev, podiumPending: false } : prev));
       }
       return;
     }
@@ -1325,7 +1330,7 @@ const shortDate = (value) => {
       <GlobalWinnerAlert notifications={notifications} />
 
       {/* Champion Celebration Modal triggered from notifications */}
-      {winnerCelebrationData && (
+      {winnerCelebrationData && !winnerCelebrationData.podiumPending && (
         <WinnerCelebrationModal
           isOpen={!!winnerCelebrationData}
           onClose={() => setWinnerCelebrationData(null)}
