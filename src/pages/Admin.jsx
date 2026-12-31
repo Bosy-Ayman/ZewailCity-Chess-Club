@@ -846,9 +846,11 @@ export default function AdminDashboard() {
       for (let round = 0; round < 20; round += 1) {
         const data = await safeFetchJson(`${API_BASE}/api/admin/email-queue/drain`, {
           method: "POST",
-          timeoutMs: 20000,
+          // The server sends for at most five seconds per round; the wait is generous enough
+          // that one slow SMTP send cannot make the browser give up on a round that is working.
+          timeoutMs: 45000,
           headers: withAuthHeader({ "Content-Type": "application/json" }),
-          body: JSON.stringify({ budgetMs: 8000 }),
+          body: JSON.stringify({ budgetMs: 5000 }),
         });
         sent += data.sent || 0;
         expired += data.expired || 0;
@@ -5089,7 +5091,7 @@ const PrettyRoleData = ({ data }) => {
                       </div>
                       <p>
                         {emailQueueState
-                          ? `${emailQueueState.queued} waiting · ${emailQueueState.pastCutoff || 0} older than the ${emailQueueState.windowHours || 24}h send window (these expire, they do not send) · ${Number.isFinite(emailQueueState.willSend) ? emailQueueState.willSend : emailQueueState.queued} will send · daily ceiling ${emailQueueState.dailyCap}`
+                          ? `${emailQueueState.paused ? "Sending is PAUSED · " : "Sending is on · "}${emailQueueState.queued} waiting · ${emailQueueState.pastCutoff || 0} older than the ${emailQueueState.windowHours || 24}h send window (these expire, they do not send) · ${Number.isFinite(emailQueueState.willSend) ? emailQueueState.willSend : emailQueueState.queued} will send · daily ceiling ${emailQueueState.dailyCap}`
                           : "Reading the queue..."}
                       </p>
                       {emailQueueState && (

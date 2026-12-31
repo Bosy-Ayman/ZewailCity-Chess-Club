@@ -41,6 +41,7 @@ function registerAdminBroadcastRoutes(app, {
       ]);
       const oldestAt = oldest && oldest.createdAt ? new Date(oldest.createdAt) : null;
       return res.json({
+        paused: isEmailQueuePaused(),
         queued,
         failed,
         // What the next drain will do with this queue, before anyone presses anything.
@@ -201,7 +202,9 @@ function registerAdminBroadcastRoutes(app, {
       // holding a single request open for a minute and losing the answer when the function is
       // cut. Whatever is left stays queued and the next call carries on where this one stopped.
       const requested = Number(req.body && req.body.budgetMs);
-      const budgetMs = Number.isFinite(requested) ? Math.min(Math.max(requested, 3000), 15000) : 8000;
+      // Short on purpose: a round that returns quickly cannot leave her looking at a dropped
+      // connection, and the page simply asks again for the next round.
+      const budgetMs = Number.isFinite(requested) ? Math.min(Math.max(requested, 2000), 10000) : 5000;
       const { outcomes, expired, paused } = await processEmailQueue({ budgetMs });
       const sent = outcomes.filter((outcome) => outcome.success).length;
       const deferred = outcomes.some((outcome) => outcome.deferredForDailyCap);
