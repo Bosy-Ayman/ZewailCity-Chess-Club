@@ -7,6 +7,8 @@ import { compressImage, safeFetchJson } from "../utils/api";
 import { resolveMemberAvatar } from "../utils/memberAvatar";
 import { defaultHistoricalEvents } from "../utils/historyArchive";
 import { mergeCompletedTournamentHistory } from "../utils/completedTournamentHistory";
+import { isKnockoutTournament } from "../utils/tournamentRegistration";
+import { podiumFromTournament } from "../utils/tournamentPodium";
 import { HistoryArchiveSkeleton } from "../components/Skeleton";
 import PastSeasonCard, { placementLineOf } from "../components/CclPastSeasonCard";
 import "./History.css";
@@ -89,13 +91,42 @@ const renderTiedOrSingleSlot = (slot, kind, openPlayerModal, handleImageError) =
 // filtering keeps the existing order inside each group.
 const PUZZLE_CHAMPION_STABLE_ID_PREFIX = "winner-puzzle-";
 
-const isPuzzleChampion = (champ) =>
-  Boolean(champ) && String(champ.stableId || "").startsWith(PUZZLE_CHAMPION_STABLE_ID_PREFIX);
+const achievementKeys = (champ) => (Array.isArray(champ && champ.achievements) ? champ.achievements : [])
+  .map((entry) => String((entry && entry.eventKey) || ""));
+
+// One person has one card, and that card can hold a puzzle win and a tournament win at the same
+// time. What puts it in a group is the achievements it carries, not the id it was first created
+// under - a champion who also solves puzzles was being filed under puzzles only, so the newest
+// tournament champion never appeared under Tournament Champions.
+const holdsTournamentWin = (champ) => achievementKeys(champ).some((key) => key.startsWith("winner-tournament-"));
+const holdsPuzzleWin = (champ) => achievementKeys(champ).some((key) => key.startsWith(PUZZLE_CHAMPION_STABLE_ID_PREFIX));
+const hasNoAchievements = (champ) => achievementKeys(champ).length === 0;
+
+const isPuzzleChampion = (champ) => {
+  if (!champ) return false;
+  if (!hasNoAchievements(champ)) return holdsPuzzleWin(champ);
+  return String(champ.stableId || "").startsWith(PUZZLE_CHAMPION_STABLE_ID_PREFIX);
+};
+
+const isTournamentChampion = (champ) => {
+  if (!champ) return false;
+  if (!hasNoAchievements(champ)) return holdsTournamentWin(champ);
+  return !String(champ.stableId || "").startsWith(PUZZLE_CHAMPION_STABLE_ID_PREFIX);
+};
 
 const championGroupsFrom = (champions) => {
   const all = Array.isArray(champions) ? champions : [];
   const puzzleChampions = all.filter(isPuzzleChampion);
-  const tournamentChampions = all.filter((champ) => !isPuzzleChampion(champ));
+  // A shared card is shown in both groups, and in the tournament group it is labelled by the
+  // tournament it won rather than by whichever competition created the card.
+  const tournamentChampions = all.filter(isTournamentChampion).map((champ) => {
+    if (hasNoAchievements(champ) || !isPuzzleChampion(champ)) return champ;
+    const win = (champ.achievements || []).find((entry) => (
+      String((entry && entry.eventKey) || "").startsWith("winner-tournament-") && Number(entry.place) === 1
+    ));
+    if (!win || !win.label) return champ;
+    return { ...champ, role: `${win.label} Champion`, desc: `🥇 ${win.label}`, trophies: "1x 🥇" };
+  });
   const groups = [];
   if (tournamentChampions.length > 0) {
     groups.push({
@@ -833,10 +864,19 @@ export default function EventHistory() {
                 });
               });
           } else if (t.winner) {
+            // A knockout never fills `podium`, so its places come from the bracket - champion,
+            // runner-up and third, the same rule the celebration card and the standings use.
+            const bracketPodium = isKnockoutTournament(t.type) ? podiumFromTournament(t) : null;
             podiumEntries.push({
               name: `🥇 1st Place (Champion): ${t.winner}`,
               email: ""
             });
+            if (bracketPodium && bracketPodium.runnerUp && bracketPodium.runnerUp.name) {
+              podiumEntries.push({ name: `🥈 2nd Place (Runner-up): ${bracketPodium.runnerUp.name}`, email: "" });
+            }
+            if (bracketPodium && bracketPodium.thirdPlace && bracketPodium.thirdPlace.name) {
+              podiumEntries.push({ name: `🥉 3rd Place: ${bracketPodium.thirdPlace.name}`, email: "" });
+            }
           }
 
           // 2. Check if matchingDefault has curated historical winners/placements
